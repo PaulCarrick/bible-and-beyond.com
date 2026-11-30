@@ -797,18 +797,20 @@ export interface OfferedTask {
   dates: { value: string; label: string }[]
 }
 
-export async function fetchOfferedTasks(): Promise<OfferedTask[]> {
+// The offered tasks and the names of the member's groups (the page names them when nothing is offered).
+export async function fetchOfferedTasks(): Promise<{ tasks: OfferedTask[]; groups: string[] }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/offered`, { credentials: 'include' })
-  return (await readJson<{ tasks: OfferedTask[] }>(response)).tasks
+  return readJson<{ tasks: OfferedTask[]; groups: string[] }>(response)
 }
 
-// Asks for a task on a date (added unconfirmed; the group leader is emailed). Answers the member's tasks again.
-export async function requestScheduledTask(taskId: number, onDate: string): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
+// Asks for a task on a date, with an optional note (added unconfirmed; the group leader is emailed, with the note).
+// Answers the member's tasks again.
+export async function requestScheduledTask(taskId: number, onDate: string, note = ''): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ task_id: taskId, on_date: onDate }),
+    body: JSON.stringify({ task_id: taskId, on_date: onDate, note: note.trim() ? { text: note } : null }),
   })
   return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }>(response)
 }

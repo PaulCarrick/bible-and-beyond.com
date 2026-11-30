@@ -129,7 +129,8 @@ def _offered_tasks(connection, user_id: int, groups: list[dict]) -> list[dict]:
 
 def offered(user_id: int, today: date | None = None) -> dict:
   """The tasks this member may ask for, each with its dates in the next two months they do not have yet:
-  {"tasks": [{id, name, description_html, dates: [{value, label}]}]}. Tasks with no free date are left out."""
+  {"tasks": [{id, name, description_html, dates: [{value, label}]}], "groups": [names]}. Tasks with no free date are
+  left out; "groups" names the member's groups, so the page can say where it looked when nothing is offered."""
   today = today or date.today()
   with connect() as connection:
     member = _member(connection, user_id)
@@ -144,17 +145,22 @@ def offered(user_id: int, today: date | None = None) -> dict:
           "name": scheduled_tasks.fill_names(task["name"], member["first_name"], member["last_name"]),
           "dates": [{"value": day.isoformat(), "label": scheduled_tasks.date_label(day)} for day in days],
         })
-  return {"tasks": answer}
+  return {"tasks": answer, "groups": [group["name"] for group in groups]}
 
 
-def request_task(user_id: int, task_id: int, on_date: str, today: date | None = None) -> dict:
-  """Adds the member to the task on that date, not confirmed. Answers {"scheduled": {...}, "notice": {...}} where
+def request_task(user_id: int, task_id: int, on_date: str, today: date | None = None, note=None) -> dict:
+  """Adds the member to the task on that date, not confirmed, with their note ({"html"} or {"text"}, optional; cleaned
+  as scheduled_tasks.update_scheduled cleans one). Answers {"scheduled": {...}, "notice": {...}} where
   notice is what tell_leaders sends (after the answer)."""
   today = today or date.today()
   try:
     day = date.fromisoformat(str(on_date))
   except ValueError:
     raise RequestProblem("Choose a date.")
+  try:
+    cleaned = scheduled_tasks._note({"note": note})
+  except TaskProblem as problem:
+    raise RequestProblem(str(problem)) from problem
   with connect() as connection:
     member = _member(connection, user_id)
     groups = _groups(connection, user_id)
@@ -177,14 +183,15 @@ def request_task(user_id: int, task_id: int, on_date: str, today: date | None = 
         409,
       )
     scheduled_id = connection.execute(
-      """INSERT INTO admin_scheduled_tasks (task_id, user_id, on_date, created_by_uid, created_by_name, confirmed)
-      VALUES (%s, %s, %s, 0, %s, false) RETURNING id""",
-      (task_id, user_id, day, f"{member['name']} (on the site)"[:200]),
+      """INSERT INTO admin_scheduled_tasks
+      (task_id, user_id, on_date, created_by_uid, created_by_name, confirmed, note_html, note_text)
+      VALUES (%s, %s, %s, 0, %s, false, %s, %s) RETURNING id""",
+      (task_id, user_id, day, f"{member['name']} (on the site)"[:200], cleaned["html"], cleaned["text"]),
     ).fetchone()[0]
   return {
     "scheduled": scheduled_tasks.get_scheduled(scheduled_id, today),
     "notice": {"kind": "request", "member": member, "task_name": task["name"], "on_date": day.isoformat(),
-               "leaders": _leaders(groups, task["group_id"])},
+               "note": cleaned["text"], "leaders": _leaders(groups, task["group_id"])},
   }
 
 
@@ -239,6 +246,7 @@ def compose_leader_email(settings: dict, notice: dict, leader: dict) -> EmailMes
     subject = f"Task request: {member['name']} for {task_name} on {day}"
     lines = [
       f"{who} asked on {title} to be scheduled for “{task_name}” on {day}.",
+      *([f"Their note: {notice['note']}"] if notice.get("note") else []),
       "It is not confirmed yet. To confirm it, open Scheduled tasks on the admin site, choose Edit beside it and tick "
       "Confirmed; they will be told by email. To turn it down, Remove it there and let them know.",
     ]

@@ -206,13 +206,19 @@ const pickKey = (taskId: number, onDate: string) => `${taskId}|${onDate}`
 // No form element.
 function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   const [offered, setOffered] = useState<OfferedTask[] | null>(null)
+  const [groups, setGroups] = useState<string[]>([])
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  // The note typed under each ticked task (kept if it is unticked and ticked again).
+  const [notes, setNotes] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     fetchOfferedTasks()
-      .then(setOffered)
+      .then((found) => {
+        setOffered(found.tasks)
+        setGroups(found.groups)
+      })
       .catch((error: Error) => setProblem(error.message))
   }, [])
 
@@ -243,7 +249,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
     const added: string[] = []
     for (const choice of chosen) {
       try {
-        lists = await requestScheduledTask(choice.id, choice.day.value)
+        lists = await requestScheduledTask(choice.id, choice.day.value, notes[pickKey(choice.id, choice.day.value)] ?? '')
         added.push(`${choice.name} on ${choice.day.label}`)
       } catch (error) {
         const left = chosen.length - added.length
@@ -273,10 +279,16 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
     <div className="my-task-add" role="group" aria-labelledby="my-task-add-heading">
       <h2 id="my-task-add-heading">Add a task</h2>
       {!offered && !problem && <p>Loading…</p>}
-      {offered && days.length === 0 && <p>There are no tasks with free dates in the next two months.</p>}
+      {offered && days.length === 0 && (
+        <p>
+          {groups.length > 0
+            ? `None of your groups (${groups.join(', ')}) has a task with a free date in the next two months. You are offered only the tasks of groups you belong to; if a task is missing, ask your group leader to add you to its group or to give the task a group.`
+            : 'You are not in a group, so there are no tasks to ask for.'}
+        </p>
+      )}
       {days.length > 0 && (
         <>
-          <p className="my-task-add-hint">Tick each task you would like to do, then Save.</p>
+          <p className="my-task-add-hint">Tick each task you would like to do (a box opens for a note to your group leader if you want one), then Save.</p>
           <div className="my-task-days">
             {days.map((day) => (
               <fieldset key={day.value} className="my-task-day">
@@ -284,10 +296,23 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
                 {day.tasks.map((task) => {
                   const key = pickKey(task.id, day.value)
                   return (
-                    <label key={key}>
-                      <input type="checkbox" checked={picked.has(key)} disabled={isSaving} onChange={() => toggle(key)} />
-                      {task.name}
-                    </label>
+                    <div key={key} className="my-task-pick">
+                      <label>
+                        <input type="checkbox" checked={picked.has(key)} disabled={isSaving} onChange={() => toggle(key)} />
+                        {task.name}
+                      </label>
+                      {picked.has(key) && (
+                        <textarea
+                          rows={2}
+                          maxLength={2000}
+                          placeholder="A note (optional)"
+                          aria-label={`A note for ${task.name} on ${day.label}`}
+                          value={notes[key] ?? ''}
+                          disabled={isSaving}
+                          onChange={(event) => setNotes((current) => ({ ...current, [key]: event.target.value }))}
+                        />
+                      )}
+                    </div>
                   )
                 })}
               </fieldset>

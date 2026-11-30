@@ -169,7 +169,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           you are scheduled for, each with its date, whether it is confirmed, what it involves and any note for you.
           <em>Edit</em> beside a coming task lets you change its note (for your group leader to read, too). There,{' '}
           <em>Add a task</em> lists the next two months date by date, with a box for each of your group&rsquo;s tasks
-          still free that day: tick the ones you would like and press <em>Save</em> (each shows as not confirmed until
+          still free that day (only tasks that belong to one of your groups are offered): tick the ones you would like, add a note to your group leader in the box that opens under each if you want, and press <em>Save</em> (each shows as not confirmed until
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way. On the left is the{' '}
           <strong>menu</strong>: Welcome and Search everything at the top, then groups for the Bible, the commentaries,

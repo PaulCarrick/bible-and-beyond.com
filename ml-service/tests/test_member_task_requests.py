@@ -62,7 +62,7 @@ def test_a_member_is_offered_their_leaders_tasks_for_two_months(setup):
   # Every Sunday from today to the same day two months on (November 26 to January 26).
   assert days == ["2026-11-29", "2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24"]
   assert offered[0]["dates"][0]["label"] == "Sunday, November 29, 2026"
-  assert member_task_requests.offered(setup["outsider"], TODAY) == {"tasks": []}
+  assert member_task_requests.offered(setup["outsider"], TODAY) == {"tasks": [], "groups": []}
 
 
 def test_asking_for_a_task_adds_it_unconfirmed_and_emails_the_group_leader(setup):
@@ -192,3 +192,17 @@ def test_a_member_can_have_only_so_many_requests_waiting(setup, monkeypatch):
   with pytest.raises(member_task_requests.RequestProblem, match="waiting to be confirmed") as refused:
     member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-12-13", TODAY)
   assert refused.value.status_code == 409
+
+
+def test_a_request_can_carry_a_note_for_the_leader(setup):
+  added = member_task_requests.request_task(
+    setup["member"], setup["greeter"]["id"], "2026-12-06", TODAY, note={"text": "I can only stay until noon"}
+  )
+  scheduled = scheduled_tasks.get_scheduled(added["scheduled"]["id"], TODAY)
+  assert scheduled["note_text"] == "I can only stay until noon"
+  assert scheduled["confirmed"] is False
+  member_task_requests.tell_leaders(added["notice"])
+  assert "Their note: I can only stay until noon" in setup["sent"][-1].get_body(("plain",)).get_content()
+  offered = member_task_requests.offered(setup["member"], TODAY)
+  assert offered["groups"] == ["Greeters"]
+  assert member_task_requests.offered(setup["outsider"], TODAY) == {"tasks": [], "groups": []}

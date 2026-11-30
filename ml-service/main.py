@@ -949,6 +949,8 @@ def my_scheduled_tasks(request: Request):
 class TaskRequest(BaseModel):
   task_id: int
   on_date: str = Field(max_length=10)
+  # Optional, from the page: {"text": ...} (or {"html": ...}); cleaned like any scheduled task's note.
+  note: dict | None = None
 
 
 @app.get("/scheduled-tasks/offered")
@@ -963,7 +965,7 @@ def request_scheduled_task(body: TaskRequest, request: Request, background: Back
   """The member asks for a task on a date: added unconfirmed, and their group leader is emailed (after answering)."""
   user = require_user(request, "Please log in to ask for a task.")
   try:
-    added = member_task_requests.request_task(user["id"], body.task_id, body.on_date)
+    added = member_task_requests.request_task(user["id"], body.task_id, body.on_date, note=body.note)
   except member_task_requests.RequestProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   background.add_task(member_task_requests.tell_leaders, added["notice"])
