@@ -18,7 +18,7 @@ const mainSite: SiteMedia = {
   helpFolder: '/help',
   tutorial: 'bible-and-beyond-feature-tour',
   poster: 'poster',
-  version: '2026-11-28',
+  version: '2026-11-30',
   description: null,
 }
 
@@ -27,7 +27,7 @@ const ownMedia: Record<string, SiteMedia> = {
     helpFolder: '/help/cr',
     tutorial: 'cr-feature-tour',
     poster: 'cr-poster',
-    version: '2026-11-28',
+    version: '2026-11-30',
     description:
       'An eleven-minute tour of this site: logging in, reading, searching and listening to the Bible, the devotionals, ' +
       'the Celebrate Recovery lessons and guides, the lesson videos, testimonies and songs, the FAQ, the verse and ' +

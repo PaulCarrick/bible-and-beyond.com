@@ -7,7 +7,7 @@ interface TutorialPageProps {
   siteTitle: string
 }
 
-// The narrated tour of the site, a video of about sixteen minutes (remade 2026-11-28). A site with a tour of its own
+// The narrated tour of the site, a video of about sixteen minutes (remade 2026-11-30). A site with a tour of its own
 // (cr.orcas.church) gets its own files and words from siteMedia.ts. The video files are too large for git: they live
 // in public/tutorial/ on each server only (see "Tutorial video" in CLAUDE.md). The posters and captions are committed.
 function TutorialPage({ onNavigate, siteTitle }: TutorialPageProps) {
