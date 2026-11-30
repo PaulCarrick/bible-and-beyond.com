@@ -23,7 +23,7 @@ function TutorialPage({ onNavigate, siteTitle }: TutorialPageProps) {
             devotionals, the other books, the media and the maps, searching the Internet Archive, the FAQ, the verse and
             devotional of the day and making your own verse cards, and what a free account adds (set up with an email
             address or a cell phone number): notes, lists of search results, daily emails, a verse a day, text messages,
-            playlists, My cards, My scheduled tasks and Account settings (with your picture), and on request sharing lists
+            playlists, My cards, My schedule and Account settings (with your picture), and on request sharing lists
             on Public lists, AI search, your own questions, posting in Conversations (to everyone or one member) and on the
             Prayer Wall, and your own pins and routes on the maps.
           </>

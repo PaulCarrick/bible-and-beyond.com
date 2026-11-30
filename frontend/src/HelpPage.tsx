@@ -206,9 +206,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         <Screenshot
           name="my-tasks"
           width={1152}
-          height={1000}
-          alt="My schedule (once called My scheduled tasks): Add a task with Scripture reading chosen and its dates, then Greeter on a Sunday (Confirmed, with a note) and Coffee and fellowship two weeks later (Not confirmed yet), each with Remove"
-          caption="My schedule (for members of a group): your coming tasks, and Add a task to ask for another."
+          height={1300}
+          alt="My schedule: Add a task open as a checklist, a box for each coming date with the tasks still free that day, one ticked with a note to the leader typed under it, Save and Cancel; below, the coming tasks, Confirmed or Not confirmed yet, each with Edit and Remove"
+          caption="My schedule (for members of a group): Add a task lists the coming dates with the tasks still free; tick the ones you want, add a note if you like, and Save."
         />
       </section>
 
@@ -953,7 +953,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           name="make-card"
           width={1152}
           height={1500}
-          alt="Make your own card: the Bible, book, chapter and verse chosen, five backgrounds to pick from, the card for John 3:16, Save to My cards, Download the card, and Send the card"
+          alt="The Verse of the day page with its Make your own card section open: the card at the top with Save to My cards and Download the card, then the Bible, book, chapter and verse, Add my own message, the backgrounds to pick from, and Send the card"
           caption="Make your own card, the second section of the Verse of the day page: choose a verse and a background, then save, download or send it."
         />
         <Screenshot

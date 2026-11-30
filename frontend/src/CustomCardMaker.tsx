@@ -353,7 +353,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {hasOwnMessage && (
         <div className="custom-card-message">
           <p id={messageLabelId} className="field-hint">
-            Your message takes the place of the verse's words on the card; the reference stays under it. Up to 500
+            Your message takes the place of the verse on the card (nothing of the verse is shown). Up to 500
             characters. A new line in your message starts a new line on the card.
           </p>
           <RichTextEditor
