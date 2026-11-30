@@ -403,7 +403,7 @@ def reminder_words(reminder: dict) -> dict:
 
 def compose_reminder(settings: dict, reminder: dict) -> EmailMessage:
   """The reminder email: To the site user, Reply-To the task's owner, the notification's words, the note and a short
-  foot."""
+  foot; with reminder["sheet"] (file name, PDF bytes), the day's sign-up sheet attached."""
   title = get_public_settings()["title"]
   day = date_label(reminder["on_date"])
   words = reminder_words(reminder)
@@ -427,7 +427,26 @@ def compose_reminder(settings: dict, reminder: dict) -> EmailMessage:
   else:
     email.set_content(f"{reminder['text']}{signature_text}\n")
     email.add_alternative(f"<html><body>{reminder['html']}{signature_html}</body></html>", subtype="html")
+  if reminder.get("sheet"):
+    file_name, pdf = reminder["sheet"]
+    email.add_attachment(pdf, maintype="application", subtype="pdf", filename=file_name)
   return email
+
+
+def _day_sheet(group_id: int, day: date, made: dict) -> tuple[str, bytes] | str:
+  """The group's sign-up sheet for the day (signup_sheet.day_sheet), made once a run for each group and day; a
+  sentence saying why when it cannot be made."""
+  key = (group_id, day)
+  if key not in made:
+    import signup_sheet
+    try:
+      made[key] = signup_sheet.day_sheet(group_id, day)
+    except signup_sheet.SheetProblem as problem:
+      made[key] = f"the sign-up sheet ({problem})"
+    except Exception as failure:  # never stop the run
+      logger.error("Sign-up sheet for group %s on %s not made: %s", group_id, day, type(failure).__name__)
+      made[key] = "the sign-up sheet (the details are in the server's log)"
+  return made[key]
 
 
 def compose_reminder_text(reminder: dict) -> str:
@@ -473,6 +492,8 @@ def send_due(now: datetime | None = None) -> dict:
   now = now or datetime.now(timezone.utc)
   result = {"sent": 0, "skipped": 0, "failed": 0, "already_running": False}
   settings = None
+  # The sign-up sheets made in this run, by group and day (each made once, however many reminders carry it).
+  sheets: dict = {}
   with connect() as lock_connection:
     if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
       result["already_running"] = True
@@ -484,7 +505,8 @@ def send_due(now: datetime | None = None) -> dict:
                t.name, t.timezone, t.owner_name, t.owner_email, t.first_notice_days, t.second_notice_days,
                t.first_notification_html, t.first_notification_text, t.second_notification_html, t.second_notification_text,
                u.email, (u.email_verified_at IS NOT NULL), u.disabled_at IS NOT NULL,
-               s.user_id, u.first_name, u.last_name, s.note_html, s.note_text, sg.html, sg.text, t.show_sent_by
+               s.user_id, u.first_name, u.last_name, s.note_html, s.note_text, sg.html, sg.text, t.show_sent_by,
+               t.group_id, t.first_notice_sheet, t.second_notice_sheet
         FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
         LEFT JOIN admin_signatures sg ON sg.id = t.signature_id
         WHERE s.on_date >= %s
@@ -497,11 +519,12 @@ def send_due(now: datetime | None = None) -> dict:
     for row in rows:
       (scheduled_id, on_date, first_open, second_open, task_name, zone_name, owner_name, owner_email,
        first_days, second_days, first_html, first_text, second_html, second_text, address, confirmed, closed,
-       user_id, first_name, last_name, note_html, note_text, signature_html, signature_text, show_sent_by) = row
+       user_id, first_name, last_name, note_html, note_text, signature_html, signature_text, show_sent_by,
+       group_id, first_sheet, second_sheet) = row
       zone = ZoneInfo(zone_name or "UTC")
       notices = {
-        "first": {"open": first_open, "days": first_days, "html": first_html, "text": first_text},
-        "second": {"open": second_open, "days": second_days, "html": second_html, "text": second_text},
+        "first": {"open": first_open, "days": first_days, "html": first_html, "text": first_text, "sheet": first_sheet},
+        "second": {"open": second_open, "days": second_days, "html": second_html, "text": second_text, "sheet": second_sheet},
       }
       for notice in notices.values():
         notice["due"] = notice["open"] and notice["days"] is not None and _due_moment(on_date, notice["days"], zone) <= now
@@ -548,6 +571,14 @@ def send_due(now: datetime | None = None) -> dict:
         "signature_html": signature_html, "signature_text": signature_text, "show_sent_by": show_sent_by,
       }
       went, failures = [], []
+      # "Send the sign-up sheet" on this notification (2026-11-30): the day's sheet of the task's group, emails and
+      # phones hidden, attached to the email (a text cannot carry it). Made only when the reminder is emailed.
+      if notice["sheet"] and group_id is not None and (by_email or (address and confirmed)):
+        sheet = _day_sheet(group_id, on_date, sheets)
+        if isinstance(sheet, str):
+          failures.append(sheet)
+        else:
+          reminder["sheet"] = sheet
 
       def email_it() -> str | None:
         """Sends the email; None when it went, else why not (for the Reminders column)."""

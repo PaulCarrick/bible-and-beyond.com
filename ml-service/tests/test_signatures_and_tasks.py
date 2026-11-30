@@ -856,3 +856,40 @@ def test_a_member_sees_their_own_scheduled_tasks(site_users, monkeypatch):
   monkeypatch.setattr(main, "user_for_token", lambda token: {"id": open_id})
   answer = client.get("/scheduled-tasks/mine", cookies={"session": "x"}).json()
   assert len(answer["upcoming"]) == 1 and len(answer["past"]) == 1
+
+
+def test_a_reminder_can_carry_the_days_sign_up_sheet_without_emails_or_phones(site_users, mailbox, monkeypatch):
+  open_id, _ = site_users
+  with connect() as connection:
+    group = connection.execute(
+      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, headline) VALUES ('Greeters', %s, 'Paul', 'leader@example.org', 'Thank you for serving') RETURNING id",
+      (OWNER,),
+    ).fetchone()[0]
+  try:
+    # It needs a group, as the sheet lists a group's tasks.
+    with pytest.raises(TaskProblem, match="choose the task's group"):
+      admin_tasks.create_task(reminder_task(first_notice_sheet=True), OWNER, "Paul")
+    task = admin_tasks.create_task(reminder_task(group_id=group, first_notice_sheet=True), OWNER, "Paul")
+    assert (task["first_notice_sheet"], task["second_notice_sheet"]) == (True, False)
+    # Left out of a change, they stay.
+    assert admin_tasks.update_task(task["id"], reminder_task(group_id=group))["first_notice_sheet"] is True
+    choose(open_id, by_email=True, by_text=False)
+    scheduled_tasks.add_scheduled(task["id"], {"user_id": open_id, "on_date": "2026-11-29", "note": {"text": "Bring the cards"}}, OWNER, "Paul", THURSDAY)
+    # The first reminder (7 days before) carries the sheet; the second (the day before) does not.
+    scheduled_tasks.send_due(at_utc(2026, 11, 22, 15))
+    attachments = list(mailbox[0].iter_attachments())
+    assert len(attachments) == 1 and attachments[0].get_content_type() == "application/pdf"
+    assert attachments[0].get_filename() == "Thank you for serving 2026-11-29 to 2026-11-29.pdf"
+    from io import BytesIO
+    from pypdf import PdfReader
+    words = " ".join(page.extract_text() for page in PdfReader(BytesIO(attachments[0].get_content())).pages)
+    assert "Greeter" in words and "Bring the cards" in words
+    assert "Email" not in words and "Phone" not in words and "@" not in words
+    assert mailbox[0].get_body(("plain",)).get_content().startswith("You are the greeter next week.")
+    scheduled_tasks.send_due(at_utc(2026, 11, 28, 15))
+    assert len(mailbox) == 2 and list(mailbox[1].iter_attachments()) == []
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM admin_scheduled_tasks")
+      connection.execute("DELETE FROM admin_tasks WHERE group_id = %s", (group,))
+      connection.execute("DELETE FROM member_groups WHERE id = %s", (group,))

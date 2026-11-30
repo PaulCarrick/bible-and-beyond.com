@@ -41,7 +41,8 @@ COLUMNS = """
   id, name, description_html, description_text, repeat, weekday, first_date, day_of_month,
   first_notification_html, first_notification_text, second_notification_html, second_notification_text,
   owner_uid, owner_name, created_at, updated_at, first_notice_days, second_notice_days, timezone, owner_email,
-  interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id
+  interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
+  first_notice_sheet, second_notice_sheet
 """
 
 
@@ -151,6 +152,9 @@ def _describe(row, today: date | None = None) -> dict:
     "sheet_order": row[26],
     # The group the task belongs to (migration 075), or None: only its sheet lists it, only its members may ask.
     "group_id": row[27],
+    # Whether each notification's reminder email carries the day's sign-up sheet (migration 079).
+    "first_notice_sheet": row[28],
+    "second_notice_sheet": row[29],
   }
   task["how_often"] = describe(task)
   task["next_date"] = next_date(task, today or date.today()).isoformat()
@@ -343,10 +347,24 @@ def _signature(value, owner_uid: int) -> int | None:
   return value
 
 
+def _notice_sheets(details: dict, group_id: int | None, current: dict | None = None) -> tuple[bool, bool]:
+  """Whether the first and the second reminder carry the day's sign-up sheet (left out of an update, they stay). The
+  sheet lists a group's tasks, so the task needs a group."""
+  chosen = []
+  for which in ("first", "second"):
+    key = f"{which}_notice_sheet"
+    value = details[key] if key in details else (current or {}).get(key, False)
+    chosen.append(value is True or value in (1, "1", "yes", "true"))
+  if any(chosen) and group_id is None:
+    raise TaskProblem("To send the sign-up sheet with a reminder, choose the task's group: the sheet lists a group's tasks.")
+  return chosen[0], chosen[1]
+
+
 def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
   values = _check(details)
   expected, order = _sheet_fields(details)
   group_id = _group(details)
+  first_sheet, second_sheet = _notice_sheets(details, group_id)
   signature_id = _signature(details.get("signature_id"), owner_uid)
   with connect() as connection:
     count = connection.execute("SELECT count(*) FROM admin_tasks WHERE owner_uid = %s", (owner_uid,)).fetchone()[0]
@@ -357,10 +375,11 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
         name, description_html, description_text, repeat, weekday, first_date, day_of_month,
         first_notification_html, first_notification_text, second_notification_html, second_notification_text,
         first_notice_days, second_notice_days, interval_count, weekdays, weeks_of_month,
-        owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id
-      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
+        owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
+        first_notice_sheet, second_notice_sheet
+      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
       (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", values["owner_email"] or "", signature_id,
-       details.get("show_sent_by", True) is not False, expected, order, group_id),
+       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet),
     ).fetchone()
   return _describe(row)
 
@@ -373,6 +392,7 @@ def update_task(task_id: int, details: dict) -> dict:
   task = get_task(task_id)
   expected, order = _sheet_fields(details, task)
   group_id = _group(details, task)
+  first_sheet, second_sheet = _notice_sheets(details, group_id, task)
   new_owner = details.get("new_owner_uid")
   owner_uid = int(new_owner) if new_owner is not None else task["owner_uid"]
   wanted = details.get("signature_id") if "signature_id" in details else task["signature_id"]
@@ -398,10 +418,11 @@ def update_task(task_id: int, details: dict) -> dict:
         second_notification_html = %s, second_notification_text = %s, first_notice_days = %s,
         second_notice_days = %s, interval_count = %s, weekdays = %s, weeks_of_month = %s,
         timezone = COALESCE(%s, timezone), owner_email = COALESCE(%s, owner_email), signature_id = %s,
-        show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s, updated_at = now()
+        show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s,
+        first_notice_sheet = %s, second_notice_sheet = %s, updated_at = now()
       WHERE id = %s RETURNING {COLUMNS}""",
       (*_parameters(values), values["timezone"], values["owner_email"], signature_id,
-       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, task_id),
+       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, task_id),
     ).fetchone()
   if row is None:
     raise TaskProblem("That task was not found. It may have been deleted.")

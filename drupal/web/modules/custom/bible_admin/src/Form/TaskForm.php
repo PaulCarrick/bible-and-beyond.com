@@ -166,6 +166,13 @@ class TaskForm extends FormBase {
           ? $this->t('The first notification is sent to the site user (by email, text or both, as they chose on My account) this many days before each date the task is scheduled for them, at 8:00 AM your time. Leave it empty to send none.')
           : $this->t('Fewer days than the first (1 for the day before, 0 for the day itself). Leave it empty to send none.'),
       ];
+      // "Send the sign-up sheet" (2026-11-30, the owner's request): the day's sheet attached to this reminder.
+      $form[$which . '_notice_sheet'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Send the sign-up sheet'),
+        '#default_value' => (bool) ($task[$which . '_notice_sheet'] ?? FALSE),
+        '#description' => $this->t('Ticked: this reminder’s email carries the sign-up sheet of the task’s group for the scheduled day, as a PDF, filled in, with emails and phones hidden and the group’s saved notes. Needs the task’s group. A text cannot carry it, so people who get texts only do not get it.'),
+      ];
     }
 
     // An administrator chooses whose it is (2026-11-23): a signature or task is only ever used with its owner's.
@@ -315,6 +322,8 @@ class TaskForm extends FormBase {
         'signature_id' => (string) $form_state->getValue('signature_id'),
         'owner_uid' => $form_state->getValue('owner_uid') ? (int) $form_state->getValue('owner_uid') : NULL,
         'show_sent_by' => (bool) $form_state->getValue('show_sent_by'),
+        'first_notice_sheet' => (bool) $form_state->getValue('first_notice_sheet'),
+        'second_notice_sheet' => (bool) $form_state->getValue('second_notice_sheet'),
         'expected_occurrences' => (int) $form_state->getValue('expected_occurrences'),
         'sheet_order' => (int) $form_state->getValue('sheet_order'),
         'group_id' => $form_state->getValue('group_id') !== '' ? (int) $form_state->getValue('group_id') : NULL,

@@ -407,6 +407,17 @@ def _day(value, what: str) -> date:
     raise SheetProblem(f"Choose the {what} date.") from error
 
 
+def day_sheet(group_id: int, day: date) -> tuple[str, bytes]:
+  """The group's sign-up sheet for one day, filled in, with Hide emails and phones and the group's saved notes, as
+  (file name, PDF): attached to a task's reminder when its notification asks for it (2026-11-30). Raises
+  SheetProblem (no group, none of its tasks that day)."""
+  with connect() as connection:
+    notes = _group(connection, group_id, None)["sheet_notes_html"]
+  made = make({"group_id": group_id, "start": day.isoformat(), "end": day.isoformat(), "filled": True,
+               "hide_contact": True, "notes": {"html": notes}})
+  return made["file_name"], base64.b64decode(made["pdf"])
+
+
 def make(details: dict, owner_uid: int | None = None) -> dict:
   """The sheet as {pdf (base64), file_name, dates, title}. details: group_id, start, end (YYYY-MM-DD), filled
   (true for names), hide_contact (true leaves out the Email and Phone columns), notes ({html} or {text}), save_notes (true keeps the notes for this report and group next

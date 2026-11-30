@@ -396,7 +396,9 @@ sections:
       before</strong> says when it is sent to the person a date is scheduled for: for example 7 for a week before
       and 1 for the day before (0 is the day itself). The second needs fewer days than the first. It goes at 8:00 AM
       in your time zone (the one on your Drupal account), and replies come to your email address. Leave Days before
-      empty to send nothing for that notification.</p>
+      empty to send nothing for that notification. Tick <strong>Send the sign-up sheet</strong> under a notification
+      to attach that day's sign-up sheet of the task's group to its email, as a PDF: filled in, with emails and phones
+      hidden, and with the group's saved notes. The task needs a group for this, and a text cannot carry the sheet.</p>
       <p>Each reminder goes the way the person chose on their My account page: by email (to a confirmed address), by
       text, or both. If a text cannot be sent, someone who chose texts only gets it by email instead (when their
       address is confirmed). The <strong>Signature</strong> you choose on the task (one of yours, or none) goes at the
