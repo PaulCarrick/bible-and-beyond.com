@@ -459,9 +459,8 @@ sections:
       <p>The <strong>Scheduled Task Report</strong> (the button beside Schedule tasks) lists them day by day, like a
       sign-up sheet: choose <em>From</em>, <em>To</em> and, if you like, a <em>Group</em> (one group's tasks, or the
       tasks with no group; All groups to start) and press <em>Show</em>; each day with something scheduled has its
-      own heading and a table of the task, the person's name, the note, their email and their phone. Tick <em>Hide
-      emails and phones</em> before pressing Show to leave those two columns out (the notes then take their room),
-      for a copy to post where others can see it. <em>Print</em> prints just the report.</p>
+      own heading and a table of the task, the person's name, the note, their email and their phone. <em>Print</em>
+      prints just the report.</p>
       <p>The <strong>Sign-up sheet</strong> button makes a PDF to print and put out, like a paper sign-up sheet: choose
       the <strong>Group</strong> (the sheet lists the tasks whose Group is that group), <strong>From</strong> and
       <strong>To</strong> and, if you like, <strong>Notes</strong>
