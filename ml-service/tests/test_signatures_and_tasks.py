@@ -893,3 +893,51 @@ def test_a_reminder_can_carry_the_days_sign_up_sheet_without_emails_or_phones(si
       connection.execute("DELETE FROM admin_scheduled_tasks")
       connection.execute("DELETE FROM admin_tasks WHERE group_id = %s", (group,))
       connection.execute("DELETE FROM member_groups WHERE id = %s", (group,))
+
+
+def test_a_message_of_a_day_can_carry_the_days_sign_up_sheet(site_users, monkeypatch):
+  import day_messages
+  from io import BytesIO
+  from pypdf import PdfReader
+
+  open_id, _ = site_users
+  with connect() as connection:
+    group = connection.execute(
+      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, headline) VALUES ('Greeters', %s, 'Paul', 'leader@example.org', 'Thank you for serving') RETURNING id",
+      (OWNER,),
+    ).fetchone()[0]
+    other_id = connection.execute(
+      "INSERT INTO users (email, password_hash, first_name, last_name, email_verified_at) VALUES ('sheet-ann@example.org', 'x', 'Ann', 'Test', now()) RETURNING id"
+    ).fetchone()[0]
+  try:
+    sent = []
+    monkeypatch.setattr(day_messages, "load_mail_settings", lambda: {"from_address": "site@example.test"})
+    monkeypatch.setattr(day_messages, "send_email", lambda settings, email, recipients=None: sent.append(email))
+    monkeypatch.setattr(day_messages, "PAUSE_SECONDS", 0)
+    choose(open_id, by_email=True, by_text=False)
+    greeter = admin_tasks.create_task(task_details(name="Greeter", weekday=6, group_id=group), OWNER, "Paul")
+    loose = admin_tasks.create_task(task_details(name="Loose", weekday=6), OWNER, "Paul")  # no group, so no sheet
+    scheduled_tasks.add_scheduled(greeter["id"], {"user_id": open_id, "on_date": "2026-11-29", "note": {"text": "Bring the cards"}}, OWNER, "Paul", THURSDAY)
+    scheduled_tasks.add_scheduled(loose["id"], {"user_id": other_id, "on_date": "2026-11-29"}, OWNER, "Paul", THURSDAY)
+    details = {"on_date": "2026-11-29", "user_ids": [open_id, other_id], "subject": "Sunday", "message": {"text": "See you Sunday"}}
+
+    # Unticked (the default): no sheet.
+    result = day_messages.send(details, OWNER, OWNER)
+    assert len(sent) == 2 and all(not list(email.iter_attachments()) for email in sent)
+    assert result["sheet_problems"] == []
+
+    sent.clear()
+    day_messages.send({**details, "send_sheet": True}, OWNER, OWNER)
+    by_address = {email["To"]: list(email.iter_attachments()) for email in sent}
+    assert by_address["sheet-ann@example.org"] == []  # her only task has no group
+    (sheet,) = [attachments for address, attachments in by_address.items() if address != "sheet-ann@example.org"][0]
+    assert sheet.get_content_type() == "application/pdf" and sheet.get_filename() == "Thank you for serving 2026-11-29 to 2026-11-29.pdf"
+    words = " ".join(page.extract_text() for page in PdfReader(BytesIO(sheet.get_content())).pages)
+    assert "Greeter" in words and "Bring the cards" in words
+    assert "Email" not in words and "Phone" not in words and "@" not in words
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM admin_scheduled_tasks")
+      connection.execute("DELETE FROM admin_tasks WHERE owner_uid = %s", (OWNER,))
+      connection.execute("DELETE FROM member_groups WHERE id = %s", (group,))
+      connection.execute("DELETE FROM users WHERE id = %s", (other_id,))

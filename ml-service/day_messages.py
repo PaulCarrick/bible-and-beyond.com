@@ -107,14 +107,35 @@ def compose(settings: dict, message: dict, person: dict) -> EmailMessage:
   for attachment in message.get("attachments") or []:
     maintype, subtype = attachment["type"].split("/", 1)
     email.add_attachment(Path(attachment["path"]).read_bytes(), maintype=maintype, subtype=subtype, filename=attachment["name"])
+  # "Send the sign-up sheet" (2026-11-30): the day's sheet of each group this person serves in that day.
+  for file_name, pdf in person.get("sheets") or []:
+    email.add_attachment(pdf, maintype="application", subtype="pdf", filename=file_name)
   return email
+
+
+def _groups_of_people(on_date: date, user_ids: set[int], owner_uid: int | None) -> dict[int, list[int]]:
+  """For each chosen person, the groups of the tasks they are scheduled for on that date (tasks with no group have no
+  sheet), among the tasks the sender may see."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT DISTINCT s.user_id, t.group_id FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id
+      WHERE s.on_date = %(day)s AND s.user_id = ANY(%(users)s) AND t.group_id IS NOT NULL
+        AND (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s)
+      ORDER BY 2""",
+      {"day": on_date, "users": sorted(user_ids), "owner": owner_uid},
+    ).fetchall()
+  groups: dict[int, list[int]] = {}
+  for user_id, group_id in rows:
+    groups.setdefault(user_id, []).append(group_id)
+  return groups
 
 
 def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachments: list[tuple[str, str]] | None = None) -> dict:
   """Sends the message to the chosen people of a date. details: on_date, user_ids, subject, message ({html} or
-  {text}), signature_id, sender_name, sender_email. attachments: uploaded files [(path, name)], attached to the
-  emails; a text gets the first picture as an MMS and a link to download them (message_files.py). Returns {sent:
-  [{label, how}], not_sent: [{label, why}]}."""
+  {text}), signature_id, sender_name, sender_email, send_sheet (true attaches the day's sign-up sheet, as a task's
+  reminder does). attachments: uploaded files [(path, name)], attached to the emails; a text gets the first picture
+  as an MMS and a link to download them (message_files.py). Returns {sent: [{label, how}], not_sent: [{label, why}],
+  sheet_problems: [why a sheet could not be made]}."""
   if not isinstance(details, dict):
     raise TaskProblem("The message could not be read.")
   try:
@@ -154,8 +175,30 @@ def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachmen
       FROM users WHERE id = ANY(%s)""",
       (sorted(chosen),),
     ).fetchall()
+  # "Send the sign-up sheet" (2026-11-30, the owner's request; not kept, unticked to start): as on a task's reminder,
+  # each email carries the day's sheet of the group of each task the person has that day (filled in, emails and
+  # phones hidden, the group's saved notes); each sheet made once. A text cannot carry it.
+  sheets_by_person: dict[int, list] = {}
+  sheet_problems: list[str] = []
+  if details.get("send_sheet") is True:
+    import signup_sheet
+    made: dict = {}
+    for user_id, group_ids in _groups_of_people(on_date, chosen, owner_uid).items():
+      for group_id in group_ids:
+        if group_id not in made:
+          try:
+            made[group_id] = signup_sheet.day_sheet(group_id, on_date)
+          except signup_sheet.SheetProblem as problem:
+            made[group_id] = None
+            sheet_problems.append(str(problem))
+          except Exception as failure:  # never stop the sending
+            made[group_id] = None
+            logger.error("Sign-up sheet for group %s on %s not made: %s", group_id, on_date, type(failure).__name__)
+            sheet_problems.append("A sign-up sheet could not be made (the details are in the server's log).")
+        if made[group_id]:
+          sheets_by_person.setdefault(user_id, []).append(made[group_id])
   settings = None
-  result = {"sent": [], "not_sent": []}
+  result = {"sent": [], "not_sent": [], "sheet_problems": sheet_problems}
   for index, (user_id, first_name, last_name, address, confirmed, closed) in enumerate(sorted(rows, key=lambda row: scheduled[row[0]]["label"].lower())):
     label = scheduled[user_id]["label"]
     if index:
@@ -164,7 +207,7 @@ def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachmen
     if problem is not None:
       result["not_sent"].append({"label": label, "why": problem.removeprefix("Not sent: ")})
       continue
-    person = {"first_name": first_name, "last_name": last_name, "address": address}
+    person = {"first_name": first_name, "last_name": last_name, "address": address, "sheets": sheets_by_person.get(user_id, [])}
 
     reasons = []
 

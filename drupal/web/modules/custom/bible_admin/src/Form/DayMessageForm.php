@@ -144,6 +144,13 @@ class DayMessageForm extends FormBase {
       '#default_value' => TRUE,
       '#description' => $this->t('Such as “Sent by you to the people scheduled on Sunday, December 6, through the site.” Untick to leave it out.'),
     ];
+    // "Send the sign-up sheet" (2026-11-30, the owner's request): as on a task's reminder; not kept, unticked to start.
+    $form['send_sheet'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Send the sign-up sheet'),
+      '#default_value' => FALSE,
+      '#description' => $this->t('Ticked: each email carries the sign-up sheet for this day of the group of each task the person has that day, as a PDF, filled in, with emails and phones hidden and the group’s saved notes. Tasks with no group have no sheet. A text cannot carry it, so people who get texts only do not get it.'),
+    ];
 
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Send'), '#button_type' => 'primary'];
@@ -214,6 +221,7 @@ class DayMessageForm extends FormBase {
         (string) $form_state->getValue('signature_id'),
         $this->attachments(),
         (bool) $form_state->getValue('show_sent_by'),
+        (bool) $form_state->getValue('send_sheet'),
       );
     }
     catch (BibleManagerException $exception) {
@@ -228,6 +236,9 @@ class DayMessageForm extends FormBase {
     }
     foreach ($result['not_sent'] as $missed) {
       $this->messenger()->addWarning($this->t('Not sent to @person: @why', ['@person' => $missed['label'], '@why' => $missed['why']]));
+    }
+    foreach ($result['sheet_problems'] ?? [] as $problem) {
+      $this->messenger()->addWarning($this->t('A sign-up sheet was not attached: @why', ['@why' => $problem]));
     }
     $form_state->setRedirect('bible_admin.scheduled_tasks');
   }

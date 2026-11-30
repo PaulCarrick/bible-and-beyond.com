@@ -456,7 +456,10 @@ sections:
       text gets the first picture and a link to download the files for 30 days. Untick <strong>Add the “Sent by …” line at
       the foot</strong> to end the email with your own words; the same box is on a group's Send forms, its scheduled
       emails and each task (for its reminders). A group email keeps each member's stop links either way. Each person gets it the way they chose
-      (email, text or both), and replies come to your email address. The page then says who it reached, and why anyone was not.</p>
+      (email, text or both), and replies come to your email address. Tick <strong>Send the sign-up sheet</strong> (unticked
+      to start, and not kept for next time) to attach that day's sign-up sheet to each email, as a task's reminder does:
+      for each person, the sheet of the group of each task they have that day, filled in, with emails and phones hidden
+      (a task with no group has none, and a text cannot carry it). The page then says who it reached, and why anyone was not.</p>
       <figure><img data-guide="day-message" alt="Message a day: the date with three people, each ticked with their task, the subject About Sunday, December 6, the message in the editor with Hi [FIRST_NAME], Attachments with Paste a picture, the Signature Formal and the Sent by tick box"><figcaption>Message a day.</figcaption></figure>
       <p>The <strong>Scheduled Task Report</strong> (the button beside Schedule tasks) lists them day by day, like a
       sign-up sheet: choose <em>From</em>, <em>To</em> and, if you like, a <em>Group</em> (one group's tasks, or the
