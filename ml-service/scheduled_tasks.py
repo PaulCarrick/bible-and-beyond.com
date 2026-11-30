@@ -216,7 +216,7 @@ MEMBER_PAST_DAYS = 60
 
 
 def member_tasks(user_id: int, today: date | None = None) -> dict:
-  """A logged-in member's own scheduled tasks for "My scheduled tasks" on the site (the owner's request, 2026-11-27):
+  """A logged-in member's own scheduled tasks for "My schedule" on the site (the owner's request, 2026-11-27):
   "upcoming" (today and later, soonest first) and "past" (the last MEMBER_PAST_DAYS days, latest first). Each has id,
   task_name, on_date, confirmed, owner_name (who set the task), description_html (the task's description) and
   note_html (the note for them on that date), with the name fields filled in with the member's name."""

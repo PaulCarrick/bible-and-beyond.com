@@ -1,4 +1,4 @@
-"""Members asking for a task, and taking themselves off one, from My scheduled tasks on the site (the owner's
+"""Members asking for a task, and taking themselves off one, from My schedule on the site (the owner's
 request, 2026-11-27), and the emails that go with it.
 
 - offered(): the tasks a member may ask for (those of the groups they are in: admin_tasks.group_id) with their dates in
@@ -6,6 +6,7 @@ request, 2026-11-27), and the emails that go with it.
   expects (expected_occurrences).
 - request_task(): adds the member to a task on one of those dates, NOT confirmed. Their group leader is emailed.
 - withdraw(): takes the member off one of their own coming tasks (confirmed or not). Their group leader is emailed.
+- save_note(): the member changes the note on one of their own coming tasks.
 - tell_confirmed(): when a leader ticks Confirmed on the Drupal page (scheduled_tasks.update_scheduled), the member
   is told, by email (or by text when that is the only way they chose and can be reached).
 
@@ -169,7 +170,12 @@ def request_task(user_id: int, task_id: int, on_date: str, today: date | None = 
       (user_id, today),
     ).fetchone()[0]
     if waiting >= MAX_WAITING_REQUESTS:
-      raise RequestProblem(f"You have {waiting} tasks waiting to be confirmed. Please wait for those first.", 429)
+      # 409, not 429: the page shows a 429 as the web server's "too many requests".
+      raise RequestProblem(
+        f"You already have {waiting} tasks waiting to be confirmed, the most you can ask for at once. "
+        "Please wait for your group leader to confirm some first.",
+        409,
+      )
     scheduled_id = connection.execute(
       """INSERT INTO admin_scheduled_tasks (task_id, user_id, on_date, created_by_uid, created_by_name, confirmed)
       VALUES (%s, %s, %s, 0, %s, false) RETURNING id""",
@@ -200,6 +206,25 @@ def withdraw(user_id: int, scheduled_id: int, today: date | None = None) -> dict
     connection.execute("DELETE FROM admin_scheduled_tasks WHERE id = %s AND user_id = %s", (scheduled_id, user_id))
   return {"notice": {"kind": "withdraw", "member": member, "task_name": row[2], "on_date": row[0].isoformat(),
                      "was_confirmed": row[1], "leaders": _leaders(groups, row[3])}}
+
+
+def save_note(user_id: int, scheduled_id: int, note, today: date | None = None) -> None:
+  """The member changes the note on one of their own coming tasks (My schedule; the owner's request, 2026-11-30).
+  Saved as scheduled_tasks.update_scheduled saves a note (cleaned html and text); nothing else on the row changes
+  (confirmed stays, no notices are cleared or sent). Someone else's task or a past one is 404."""
+  today = today or date.today()
+  try:
+    cleaned = scheduled_tasks._note({"note": note})
+  except TaskProblem as problem:
+    raise RequestProblem(str(problem)) from problem
+  with connect() as connection:
+    changed = connection.execute(
+      """UPDATE admin_scheduled_tasks SET note_html = %s, note_text = %s
+      WHERE id = %s AND user_id = %s AND on_date >= %s""",
+      (cleaned["html"], cleaned["text"], scheduled_id, user_id, today),
+    ).rowcount
+  if not changed:
+    raise RequestProblem("That task was not found among your coming tasks.", 404)
 
 
 def compose_leader_email(settings: dict, notice: dict, leader: dict) -> EmailMessage:
@@ -288,7 +313,7 @@ def tell_confirmed(scheduled_id: int) -> str:
       if task.get("owner_email"):
         email["Reply-To"] = task["owner_email"]
       greeting = f"Hello {member['first_name']}," if member["first_name"] else "Hello,"
-      more = f"If you can no longer do it, let {leader} know or remove it on My scheduled tasks on {title}."
+      more = f"If you can no longer do it, let {leader} know or remove it on My schedule on {title}."
       email.set_content(f"{greeting}\n\n{words}\n\n{more}\n\n--\nSent by {title}.\n")
       email.add_alternative(
         f"<html><body><p>{escape(greeting)}</p><p>{escape(words)}</p><p>{escape(more)}</p><hr>"

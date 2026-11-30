@@ -941,7 +941,7 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
 
 @app.get("/scheduled-tasks/mine")
 def my_scheduled_tasks(request: Request):
-  """The logged-in member's own scheduled tasks (My scheduled tasks): upcoming and the last 60 days."""
+  """The logged-in member's own scheduled tasks (My schedule): upcoming and the last 60 days."""
   user = require_user(request, "Please log in to see your scheduled tasks.")
   return scheduled_tasks.member_tasks(user["id"])
 
@@ -967,6 +967,22 @@ def request_scheduled_task(body: TaskRequest, request: Request, background: Back
   except member_task_requests.RequestProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   background.add_task(member_task_requests.tell_leaders, added["notice"])
+  return scheduled_tasks.member_tasks(user["id"])
+
+
+class TaskNote(BaseModel):
+  # From the editor: {"html": ...} (or {"text": ...}); cleaned like the note an administrator writes.
+  note: dict | None = None
+
+
+@app.patch("/scheduled-tasks/mine/{scheduled_id}")
+def note_scheduled_task(scheduled_id: int, body: TaskNote, request: Request):
+  """The member changes the note on one of their own coming tasks (nothing else changes, nobody is told)."""
+  user = require_user(request, "Please log in to change your tasks.")
+  try:
+    member_task_requests.save_note(user["id"], scheduled_id, body.note)
+  except member_task_requests.RequestProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
   return scheduled_tasks.member_tasks(user["id"])
 
 

@@ -813,6 +813,18 @@ export async function requestScheduledTask(taskId: number, onDate: string): Prom
   return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }>(response)
 }
 
+// Saves the member's note on one of their own coming tasks (HTML from the editor; nothing else changes, nobody is
+// told). Answers the member's tasks again.
+export async function saveMyTaskNote(id: number, html: string): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
+  const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine/${id}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note: { html } }),
+  })
+  return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }>(response)
+}
+
 // Takes the member off one of their coming tasks (the group leader is emailed). Answers the member's tasks again.
 export async function withdrawScheduledTask(id: number): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine/${id}`, { method: 'DELETE', credentials: 'include' })

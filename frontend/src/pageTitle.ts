@@ -6,5 +6,10 @@ import type { View } from './views'
 // the site's title.
 export function pageTitleFor(view: View): string {
   const info = (pageInfo as Record<string, { title: string }>)[view]
-  return info ? info.title : ''
+  return info ? info.title : (privatePageTitles[view] ?? '')
+}
+
+// Members' own pages, which are not in the sitemap (so not in pageInfo.json, which makes a page file for each).
+const privatePageTitles: Partial<Record<View, string>> = {
+  tasks: 'My schedule',
 }

@@ -442,7 +442,7 @@ export interface AccountUser {
   use_maps: boolean
   // An administrator allowed this account to share its lists on Public lists; off unless set in Drupal.
   share_lists: boolean
-  // A member of at least one group (Drupal Groups): only then does the menu offer My scheduled tasks.
+  // A member of at least one group (Drupal Groups): only then does the menu offer My schedule.
   in_a_group?: boolean
   // The member's own picture (My account; 2026-11-23): its address on the service (headShotAddress), or null.
   head_shot: string | null

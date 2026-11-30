@@ -3438,7 +3438,7 @@ div.welcome-lead > p {
   }
 }
 
-/* My scheduled tasks (MyTasksPage.tsx). */
+/* My schedule (MyTasksPage.tsx). */
 .my-tasks-list {
   list-style: none;
   padding: 0;
@@ -4415,4 +4415,46 @@ div.welcome-lead > p {
 
 .conversation-direct {
   font-weight: 600;
+}
+
+/* My schedule: editing a note (MyTasksPage.tsx). */
+.my-task-note-editor {
+  margin: 0.6rem 0;
+}
+
+.my-task-note-editor > strong {
+  display: block;
+  margin-bottom: 0.3rem;
+}
+
+/* Add a task: a heading per date with a box for each task free that day. */
+.my-task-add-hint {
+  margin: 0 0 0.6rem;
+}
+
+.my-task-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.my-task-day {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.6rem;
+  margin: 0;
+}
+
+.my-task-day legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.my-task-day label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0;
 }

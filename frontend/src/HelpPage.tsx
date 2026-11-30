@@ -165,10 +165,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           right is the <strong>account icon</strong> (a circle with a head and shoulders, or your own picture): point at it
           or click it for its menu, <em>Log in</em> and <em>Set up account</em>, or once you are logged in{' '}
           <em>Account settings</em>, <em>My notes</em>, <em>My lists</em>, <em>My cards</em> and <em>Log out</em>, and{' '}
-          <em>My scheduled tasks</em> if you are in a group (such as your church&rsquo;s greeters): it lists the tasks
+          <em>My schedule</em> if you are in a group (such as your church&rsquo;s greeters): it lists the tasks
           you are scheduled for, each with its date, whether it is confirmed, what it involves and any note for you.
-          There, <em>Add a task</em> lets you ask for one of your group&rsquo;s tasks on one of its dates in the
-          next two months (it shows as not confirmed until the leader confirms it, and you are emailed then), and{' '}
+          <em>Edit</em> beside a coming task lets you change its note (for your group leader to read, too). There,{' '}
+          <em>Add a task</em> lists the next two months date by date, with a box for each of your group&rsquo;s tasks
+          still free that day: tick the ones you would like and press <em>Save</em> (each shows as not confirmed until
+          the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way. On the left is the{' '}
           <strong>menu</strong>: Welcome and Search everything at the top, then groups for the Bible, the commentaries,
           the devotionals, the other books, Christian media, maps, questions (the FAQ), today (Verse of the day and
@@ -205,8 +207,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           name="my-tasks"
           width={1152}
           height={1000}
-          alt="My scheduled tasks: Add a task with Scripture reading chosen and its dates, then Greeter on a Sunday (Confirmed, with a note) and Coffee and fellowship two weeks later (Not confirmed yet), each with Remove"
-          caption="My scheduled tasks (for members of a group): your coming tasks, and Add a task to ask for another."
+          alt="My schedule (once called My scheduled tasks): Add a task with Scripture reading chosen and its dates, then Greeter on a Sunday (Confirmed, with a note) and Coffee and fellowship two weeks later (Not confirmed yet), each with Remove"
+          caption="My schedule (for members of a group): your coming tasks, and Add a task to ask for another."
         />
       </section>
 

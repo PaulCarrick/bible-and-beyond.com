@@ -1,7 +1,9 @@
-import { useContext, useEffect, useState } from 'react'
-import { fetchMyScheduledTasks, fetchOfferedTasks, requestScheduledTask, withdrawScheduledTask } from './api'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchMyScheduledTasks, fetchOfferedTasks, requestScheduledTask, saveMyTaskNote, withdrawScheduledTask } from './api'
 import type { MemberScheduledTask, OfferedTask } from './api'
 import { AccountContext } from './AccountContext'
+import RichTextEditor from './RichTextEditor'
+import type { RichTextEditorHandle } from './RichTextEditor'
 import type { View } from './views'
 
 interface MyTasksPageProps {
@@ -24,13 +26,41 @@ function dayLabel(isoDate: string): string {
 
 interface TaskItemProps {
   task: MemberScheduledTask
-  // Coming tasks can be removed; past ones cannot.
+  // Coming tasks can be removed and their note changed; past ones cannot.
   onRemove?: (task: MemberScheduledTask) => Promise<void>
+  onSaveNote?: (task: MemberScheduledTask, html: string) => Promise<void>
 }
 
-function TaskItem({ task, onRemove }: TaskItemProps) {
+function TaskItem({ task, onRemove, onSaveNote }: TaskItemProps) {
   const [isConfirming, setIsConfirming] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
+  const [noteProblem, setNoteProblem] = useState('')
+  const editorReference = useRef<RichTextEditorHandle>(null)
+
+  // The editor is made when editing starts; fill it with the note as it is.
+  useEffect(() => {
+    if (isEditing) {
+      editorReference.current?.setHtml(task.note_html)
+    }
+  }, [isEditing, task.note_html])
+
+  async function saveNote() {
+    const editor = editorReference.current
+    if (!editor || !onSaveNote) {
+      return
+    }
+    setIsBusy(true)
+    setNoteProblem('')
+    try {
+      await onSaveNote(task, editor.isEmpty() ? '' : editor.getHtml())
+      setIsEditing(false)
+    } catch (error) {
+      setNoteProblem((error as Error).message)
+    } finally {
+      setIsBusy(false)
+    }
+  }
 
   async function remove() {
     if (!onRemove) {
@@ -59,13 +89,36 @@ function TaskItem({ task, onRemove }: TaskItemProps) {
       </p>
       {/* Both are cleaned on the server (formatted_text.clean), like the other editor text the site shows. */}
       {task.description_html && <div className="my-task-text" dangerouslySetInnerHTML={{ __html: task.description_html }} />}
-      {task.note_html && (
+      {task.note_html && !isEditing && (
         <div className="my-task-note">
           <strong>A note for you</strong>
           <div dangerouslySetInnerHTML={{ __html: task.note_html }} />
         </div>
       )}
-      {onRemove && (
+      {isEditing && (
+        <div className="my-task-note-editor">
+          <strong id={`my-task-note-label-${task.id}`}>Note</strong>
+          <RichTextEditor ref={editorReference} placeholder="A note about this task" labelledBy={`my-task-note-label-${task.id}`} />
+          {noteProblem && <p className="error" role="alert">{noteProblem}</p>}
+          <div className="my-task-add-buttons">
+            <button type="button" className="primary-button" disabled={isBusy} onClick={saveNote}>
+              {isBusy ? 'Saving…' : 'Save'}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={isBusy}
+              onClick={() => {
+                setIsEditing(false)
+                setNoteProblem('')
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {onRemove && !isEditing && (
         <div className="my-task-actions">
           {isConfirming ? (
             <>
@@ -78,14 +131,26 @@ function TaskItem({ task, onRemove }: TaskItemProps) {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              className="secondary-button small-button"
-              aria-label={`Remove ${task.task_name} on ${dayLabel(task.on_date)}`}
-              onClick={() => setIsConfirming(true)}
-            >
-              Remove
-            </button>
+            <>
+              {onSaveNote && (
+                <button
+                  type="button"
+                  className="secondary-button small-button"
+                  aria-label={`Edit the note on ${task.task_name} on ${dayLabel(task.on_date)}`}
+                  onClick={() => setIsEditing(true)}
+                >
+                  Edit
+                </button>
+              )}
+              <button
+                type="button"
+                className="secondary-button small-button"
+                aria-label={`Remove ${task.task_name} on ${dayLabel(task.on_date)}`}
+                onClick={() => setIsConfirming(true)}
+              >
+                Remove
+              </button>
+            </>
           )}
         </div>
       )}
@@ -98,12 +163,50 @@ interface AddTaskBoxProps {
   onCancel: () => void
 }
 
-// Add a task: a task (the tasks of the member's group leaders), then one of its dates in the next two months that
-// the member does not have yet, then Save. It is added not confirmed and the group leader is emailed. No form element.
+interface OfferedDay {
+  value: string
+  label: string
+  tasks: { id: number; name: string }[]
+}
+
+// The offered tasks (each with its dates) turned into one entry per date, soonest first, each with the tasks free
+// that day in name order. Dates with no task left never appear (offered() leaves out full and taken dates).
+function byDate(offered: OfferedTask[]): OfferedDay[] {
+  const days = new Map<string, OfferedDay>()
+  for (const task of offered) {
+    for (const day of task.dates) {
+      const entry = days.get(day.value) ?? { value: day.value, label: day.label, tasks: [] }
+      entry.tasks.push({ id: task.id, name: task.name })
+      days.set(day.value, entry)
+    }
+  }
+  const list = [...days.values()].sort((first, second) => first.value.localeCompare(second.value))
+  for (const day of list) {
+    day.tasks.sort((first, second) => first.name.localeCompare(second.name))
+  }
+  return list
+}
+
+// "December 20, 2026" for a date written 2026-12-20.
+function dateHeading(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+const pickKey = (taskId: number, onDate: string) => `${taskId}|${onDate}`
+
+// Add a task (the owner's request, 2026-11-30): a checklist with a heading for each date in the next two months and
+// a box for each task of the member's groups still free that day, then one Save that asks for every ticked one
+// (POST /scheduled-tasks/mine each, one after another). Each is added not confirmed and the group leader is emailed.
+// No form element.
 function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   const [offered, setOffered] = useState<OfferedTask[] | null>(null)
-  const [taskId, setTaskId] = useState('')
-  const [onDate, setOnDate] = useState('')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const [problem, setProblem] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
@@ -113,21 +216,56 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
       .catch((error: Error) => setProblem(error.message))
   }, [])
 
-  const chosen = offered?.find((task) => String(task.id) === taskId)
+  const days = useMemo(() => (offered ? byDate(offered) : []), [offered])
+
+  function toggle(key: string) {
+    setPicked((current) => {
+      const next = new Set(current)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
 
   async function save() {
-    if (!chosen || !onDate) {
+    const chosen = days.flatMap((day) =>
+      day.tasks.filter((task) => picked.has(pickKey(task.id, day.value))).map((task) => ({ ...task, day })),
+    )
+    if (chosen.length === 0) {
       return
     }
     setIsSaving(true)
     setProblem('')
-    try {
-      const lists = await requestScheduledTask(chosen.id, onDate)
-      const label = chosen.dates.find((day) => day.value === onDate)?.label ?? dayLabel(onDate)
-      onSaved(lists, `You asked for ${chosen.name} on ${label}. It is not confirmed yet: your group leader has been emailed, and you will be told when they confirm it.`)
-    } catch (error) {
-      setProblem((error as Error).message)
-      setIsSaving(false)
+    let lists: TaskLists | null = null
+    const added: string[] = []
+    for (const choice of chosen) {
+      try {
+        lists = await requestScheduledTask(choice.id, choice.day.value)
+        added.push(`${choice.name} on ${choice.day.label}`)
+      } catch (error) {
+        const left = chosen.length - added.length
+        const words = (error as Error).message
+        if (lists) {
+          // Some went: show them on the list and say which did not.
+          onSaved(
+            lists,
+            `You asked for ${added.join('; ')}. ${left === 1 ? 'The last one was' : `The other ${left} were`} not added: ${words}`,
+          )
+        } else {
+          setProblem(words)
+          setIsSaving(false)
+        }
+        return
+      }
+    }
+    if (lists) {
+      onSaved(
+        lists,
+        `You asked for ${added.join('; ')}. ${added.length === 1 ? 'It is' : 'They are'} not confirmed yet: your group leader has been emailed, and you will be told when they confirm.`,
+      )
     }
   }
 
@@ -135,41 +273,32 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
     <div className="my-task-add" role="group" aria-labelledby="my-task-add-heading">
       <h2 id="my-task-add-heading">Add a task</h2>
       {!offered && !problem && <p>Loading…</p>}
-      {offered && offered.length === 0 && (
-        <p>There are no tasks with free dates in the next two months.</p>
-      )}
-      {offered && offered.length > 0 && (
-        <div className="my-task-add-fields">
-          <label>
-            Task
-            <select
-              value={taskId}
-              onChange={(event) => {
-                setTaskId(event.target.value)
-                setOnDate('')
-              }}
-            >
-              <option value="">- Choose a task -</option>
-              {offered.map((task) => (
-                <option key={task.id} value={task.id}>{task.name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Date
-            <select value={onDate} onChange={(event) => setOnDate(event.target.value)} disabled={!chosen}>
-              <option value="">{chosen ? '- Choose a date -' : 'Choose a task first'}</option>
-              {chosen?.dates.map((day) => (
-                <option key={day.value} value={day.value}>{day.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
+      {offered && days.length === 0 && <p>There are no tasks with free dates in the next two months.</p>}
+      {days.length > 0 && (
+        <>
+          <p className="my-task-add-hint">Tick each task you would like to do, then Save.</p>
+          <div className="my-task-days">
+            {days.map((day) => (
+              <fieldset key={day.value} className="my-task-day">
+                <legend>{dateHeading(day.value)}</legend>
+                {day.tasks.map((task) => {
+                  const key = pickKey(task.id, day.value)
+                  return (
+                    <label key={key}>
+                      <input type="checkbox" checked={picked.has(key)} disabled={isSaving} onChange={() => toggle(key)} />
+                      {task.name}
+                    </label>
+                  )
+                })}
+              </fieldset>
+            ))}
+          </div>
+        </>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="my-task-add-buttons">
-        <button type="button" className="primary-button" disabled={!chosen || !onDate || isSaving} onClick={save}>
-          {isSaving ? 'Saving…' : 'Save'}
+        <button type="button" className="primary-button" disabled={picked.size === 0 || isSaving} onClick={save}>
+          {isSaving ? 'Saving…' : picked.size > 1 ? `Save the ${picked.size} tasks` : 'Save'}
         </button>
         <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>
           Cancel
@@ -179,7 +308,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   )
 }
 
-// My scheduled tasks (in the account icon's menu for a member of at least one group; the owner's request, 2026-11-27): the
+// My schedule (was My scheduled tasks until 2026-11-30; in the account icon's menu for a member of at least one group; the owner's request, 2026-11-27): the
 // tasks an administrator gave this account on the Drupal Scheduled tasks page (scheduled_tasks.member_tasks), the
 // coming ones soonest first with whether each is confirmed, and those of the last 60 days under Earlier. A member of a
 // group can also ask for a task (Add a task) and take themselves off a coming one (Remove); their group leader is
@@ -203,6 +332,12 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
       .catch((error: Error) => setProblem(error.message))
   }, [user])
 
+  async function saveNote(task: MemberScheduledTask, html: string) {
+    setTasks(await saveMyTaskNote(task.id, html))
+    setProblem('')
+    setMessage(`Your note on ${task.task_name} on ${dayLabel(task.on_date)} was saved.`)
+  }
+
   async function remove(task: MemberScheduledTask) {
     try {
       setTasks(await withdrawScheduledTask(task.id))
@@ -216,7 +351,7 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
   if (!user) {
     return (
       <div className="welcome my-tasks">
-        <h1>My scheduled tasks</h1>
+        <h1>My schedule</h1>
         <p>
           The tasks you are scheduled for show here when you are logged in.{' '}
           <button type="button" className="link-button" onClick={() => onNavigate('login')}>
@@ -229,10 +364,11 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
 
   return (
     <div className="welcome my-tasks">
-      <h1>My scheduled tasks</h1>
+      <h1>My schedule</h1>
       <p className="my-tasks-intro">
-        The tasks you are scheduled for, soonest first. Each says whether it is confirmed.
-        {user.in_a_group && ' You can ask for a task with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
+        The tasks you are scheduled for, soonest first. Each says whether it is confirmed, and Edit lets you change
+        the note on a coming one.
+        {user.in_a_group && ' You can ask for tasks with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
       </p>
       {user.in_a_group && !isAdding && (
         <p>
@@ -265,7 +401,7 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
         <>
           {tasks.upcoming.length > 0 ? (
             <ul className="my-tasks-list">
-              {tasks.upcoming.map((task) => <TaskItem key={task.id} task={task} onRemove={remove} />)}
+              {tasks.upcoming.map((task) => <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} />)}
             </ul>
           ) : (
             <p>You have no scheduled tasks coming up.</p>

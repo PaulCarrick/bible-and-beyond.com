@@ -163,7 +163,7 @@ def _describe_user(row) -> dict:
     # The member's own picture (head_shots.py; 2026-11-23): its address on this service, or None.
     "head_shot": head_shot_address(row[18]),
     # The account is a member of at least one group (groups.py; the owner's rule, 2026-11-27): only then does the
-    # menu offer My scheduled tasks (scheduled_tasks.member_tasks).
+    # menu offer My schedule (scheduled_tasks.member_tasks).
     "in_a_group": row[19],
   }
 

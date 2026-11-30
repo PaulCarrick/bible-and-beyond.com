@@ -148,3 +148,47 @@ def test_a_date_with_as_many_people_as_expected_is_not_offered(setup):
     connection.execute("INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, 'task-requests-token-2')", (group_id, third))
   with pytest.raises(member_task_requests.RequestProblem, match="not offered"):
     member_task_requests.request_task(third, setup["greeter"]["id"], "2026-12-06", TODAY)
+
+
+def test_a_member_can_change_the_note_on_their_own_coming_task_only(setup, monkeypatch):
+  member, greeter = setup["member"], setup["greeter"]["id"]
+  with connect() as connection:
+    coming, past, others = (
+      connection.execute(
+        """INSERT INTO admin_scheduled_tasks (task_id, user_id, on_date, created_by_uid, confirmed, note_html, note_text)
+        VALUES (%s, %s, %s, %s, true, '<p>Old</p>', 'Old') RETURNING id""",
+        (greeter, user, day, LEADER),
+      ).fetchone()[0]
+      for user, day in ((member, "2026-12-06"), (member, "2026-11-22"), (setup["outsider"], "2026-12-13"))
+    )
+  member_task_requests.save_note(member, coming, {"html": "<p>I will <strong>bring</strong> coffee<script>x</script></p>"}, TODAY)
+  scheduled = scheduled_tasks.get_scheduled(coming, TODAY)
+  assert scheduled["note_html"] == "<p>I will <strong>bring</strong> coffee</p>"
+  assert scheduled["note_text"] == "I will bring coffee"
+  assert scheduled["confirmed"] is True  # nothing else changes
+  for scheduled_id in (past, others, 999999999):
+    with pytest.raises(member_task_requests.RequestProblem) as refused:
+      member_task_requests.save_note(member, scheduled_id, {"html": "<p>No</p>"}, TODAY)
+    assert refused.value.status_code == 404
+  assert scheduled_tasks.get_scheduled(past, TODAY)["note_text"] == "Old"
+  assert scheduled_tasks.get_scheduled(others, TODAY)["note_text"] == "Old"
+  member_task_requests.save_note(member, coming, {"html": "<p></p>"}, TODAY)  # an empty note clears it
+  assert scheduled_tasks.get_scheduled(coming, TODAY)["note_html"] == ""
+  assert setup["sent"] == []  # nobody is told
+
+  client = TestClient(main.app)
+  assert client.patch(f"/scheduled-tasks/mine/{coming}", json={"note": {"html": "<p>Hi</p>"}}).status_code == 401
+  monkeypatch.setattr(main, "user_for_token", lambda token: {"id": setup["outsider"]})
+  assert client.patch(f"/scheduled-tasks/mine/{coming}", json={"note": {"html": "<p>Hi</p>"}}, cookies={"session": "x"}).status_code == 404
+  monkeypatch.setattr(main, "user_for_token", lambda token: {"id": member})
+  answer = client.patch(f"/scheduled-tasks/mine/{coming}", json={"note": {"html": "<p>Hi</p>"}}, cookies={"session": "x"})
+  assert answer.status_code == 200
+  assert [task["note_html"] for task in answer.json()["upcoming"] if task["id"] == coming] == ["<p>Hi</p>"]
+
+
+def test_a_member_can_have_only_so_many_requests_waiting(setup, monkeypatch):
+  monkeypatch.setattr(member_task_requests, "MAX_WAITING_REQUESTS", 1)
+  member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-12-06", TODAY)
+  with pytest.raises(member_task_requests.RequestProblem, match="waiting to be confirmed") as refused:
+    member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-12-13", TODAY)
+  assert refused.value.status_code == 409
