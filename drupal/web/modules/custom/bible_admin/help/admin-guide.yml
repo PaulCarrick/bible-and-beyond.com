@@ -468,7 +468,9 @@ sections:
       any of the tasks falls gets a block with a row for each place: a task that expects two people (its
       <em>Expected occurrences</em>) has two rows, "Baked Goods 1" and "Baked Goods 2". With <em>Fill in the people
       scheduled</em> ticked the rows show who is scheduled, with their note, email and phone (and "not confirmed"
-      when they are not yet), then blank rows up to the number expected; unticked, the sheet is blank. The title at the
+      when they are not yet), then blank rows up to the number expected; unticked, the sheet is blank. Tick
+      <strong>Hide emails and phones</strong> for a sheet that others will see: it then has no Email or Phone column,
+      and the Notes run to the edge of the page. The title at the
       top of each page is the group's <strong>Description</strong> (set on the group's Edit page; its name when it has
       none). Tick <strong>Save this note</strong> to have the notes come up again next time you make that group's
       sheet; unticked, they go on that PDF only. Saved notes belong to the sign-up sheet of that group, not to other

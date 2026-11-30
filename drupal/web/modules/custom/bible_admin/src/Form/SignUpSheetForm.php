@@ -101,6 +101,14 @@ class SignUpSheetForm extends FormBase {
       '#default_value' => TRUE,
       '#description' => $this->t('Ticked: each date lists the people scheduled (with their notes, email and phone), then blank rows up to the number each task expects; someone not confirmed yet is marked so. Unticked: a blank sheet, each task with as many rows as it expects.'),
     ];
+    // Hide emails and phones (2026-11-30, the owner's request): for a sheet others will see, without anyone's address
+    // or number.
+    $form['hide_contact'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Hide emails and phones'),
+      '#default_value' => FALSE,
+      '#description' => $this->t('Ticked: the sheet has no Email or Phone (Text) column, and Notes runs to the end of the line, so it can be put out where others will see it.'),
+    ];
 
     // The title and the notes saved for this group.
     $form['group_box'] = ['#type' => 'container', '#attributes' => ['id' => 'sign-up-sheet-group']];
@@ -155,6 +163,7 @@ class SignUpSheetForm extends FormBase {
         'start' => (string) $form_state->getValue('start'),
         'end' => (string) $form_state->getValue('end'),
         'filled' => (bool) $form_state->getValue('filled'),
+        'hide_contact' => (bool) $form_state->getValue('hide_contact'),
         'notes' => GroupEditor::value($form_state->getValue($notesKey)),
         'save_notes' => (bool) $form_state->getValue('save_notes'),
       ]);

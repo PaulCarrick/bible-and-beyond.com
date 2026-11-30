@@ -134,6 +134,15 @@ def test_the_pdf_is_made_and_the_title_and_notes_are_kept(setup):
   assert [group for group in signup_sheet.groups(LEADER) if group["id"] == setup["group"]][0]["title"] == "After Church Fellowship Time"
   assert groups.get_group(setup["group"])["headline"] == "After Church Fellowship Time"
   blank = signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31", "filled": False, "title": "Sheet", "notes": {"html": ""}})
+  # Hide emails and phones: neither column, nor anyone's address or number, is on the sheet.
+  def words(made):
+    from pypdf import PdfReader
+    from io import BytesIO
+    return " ".join(page.extract_text() for page in PdfReader(BytesIO(base64.b64decode(made["pdf"]))).pages)
+  shown = words(signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31", "notes": {"html": ""}}))
+  hidden = words(signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31", "hide_contact": True, "notes": {"html": ""}}))
+  assert "Email" in shown and "Phone (Text)" in shown and "@" in shown
+  assert "Email" not in hidden and "Phone" not in hidden and "@" not in hidden and "Notes" in hidden
   assert blank["file_name"].endswith("(blank).pdf")
   assert signup_sheet.notes_paragraphs("") == [] and len(signup_sheet.notes_paragraphs("<p>a</p><p>b</p>")) == 2
 

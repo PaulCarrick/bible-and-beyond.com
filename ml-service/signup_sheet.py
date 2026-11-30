@@ -40,6 +40,9 @@ COLUMNS = {"task": MARGIN + 24, "name": MARGIN + 160, "notes": MARGIN + 305, "em
            "end": WIDTH - MARGIN}
 # Where each column's writing line ends (a gap before the next column).
 LINE_ENDS = {"name": COLUMNS["notes"] - 12, "notes": COLUMNS["email"] - 26, "email": COLUMNS["phone"] - 14, "phone": COLUMNS["end"] - 4}
+# Hide emails and phones (2026-11-30, the owner's request, so a sheet put out for others shows no one's address or
+# number): no Email or Phone (Text) column, and Notes runs to the end of the line.
+LINE_ENDS_WITHOUT_CONTACT = {"name": COLUMNS["notes"] - 12, "notes": COLUMNS["end"] - 4}
 ROW = 14.5
 TITLE_GAP = 30
 BLOCK_HEAD = 8
@@ -290,11 +293,13 @@ def _day_heading(day: date) -> str:
 
 
 class _Sheet:
-  def __init__(self, title: str):
+  def __init__(self, title: str, hide_contact: bool = False):
     self.buffer = BytesIO()
     self.canvas = canvas.Canvas(self.buffer, pagesize=(WIDTH, HEIGHT))
     self.canvas.setTitle(title)
     self.title = title
+    self.hide_contact = hide_contact
+    self.line_ends = LINE_ENDS_WITHOUT_CONTACT if hide_contact else LINE_ENDS
     self.y = self._heading()
 
   def _heading(self) -> float:
@@ -334,30 +339,34 @@ class _Sheet:
     c.setStrokeColor(black); c.setLineWidth(0.8)
     c.line(MARGIN, y - 3, max(COLUMNS["name"] - 12, MARGIN + stringWidth(heading, "Helvetica-Bold", 12)), y - 3)
     c.setFont("Helvetica-Bold", 10)
-    for key, label in (("name", "Name"), ("notes", "Notes"), ("email", "Email"), ("phone", "Phone (Text)")):
-      c.drawString(COLUMNS[key], y, label)
+    labels = {"name": "Name", "notes": "Notes", "email": "Email", "phone": "Phone (Text)"}
+    for key in self.line_ends:
+      c.drawString(COLUMNS[key], y, labels[key])
     top = y - BLOCK_HEAD
     bottom = top - ROW * len(rows) - 4
-    c.setFillColor(YELLOW); c.rect(COLUMNS["notes"], bottom, COLUMNS["email"] - COLUMNS["notes"] - 20, top - bottom, stroke=0, fill=1)
-    c.setFillColor(BLUE); c.rect(COLUMNS["phone"] - 6, bottom, COLUMNS["end"] - COLUMNS["phone"] + 6, top - bottom, stroke=0, fill=1)
+    if self.hide_contact:
+      c.setFillColor(YELLOW); c.rect(COLUMNS["notes"], bottom, COLUMNS["end"] - COLUMNS["notes"], top - bottom, stroke=0, fill=1)
+    else:
+      c.setFillColor(YELLOW); c.rect(COLUMNS["notes"], bottom, COLUMNS["email"] - COLUMNS["notes"] - 20, top - bottom, stroke=0, fill=1)
+      c.setFillColor(BLUE); c.rect(COLUMNS["phone"] - 6, bottom, COLUMNS["end"] - COLUMNS["phone"] + 6, top - bottom, stroke=0, fill=1)
     c.setFillColor(black)
     for index, row in enumerate(rows):
       base = top - ROW * (index + 1)
       c.setFont("Helvetica-Bold", 9)
       c.drawString(COLUMNS["task"], base + 3, _fit(row["task"], "Helvetica-Bold", 9, COLUMNS["name"] - COLUMNS["task"] - 8))
       c.setStrokeColor(LINE); c.setLineWidth(0.5)
-      for key, end in LINE_ENDS.items():
+      for key, end in self.line_ends.items():
         c.line(COLUMNS[key], base, end, base)
       if blank or not row.get("name"):
         continue
       mark = not row.get("confirmed")
-      for key in ("name", "notes", "email", "phone"):
-        width = LINE_ENDS[key] - COLUMNS[key] - 4 - (52 if key == "name" and mark else 0)
+      for key in self.line_ends:
+        width = self.line_ends[key] - COLUMNS[key] - 4 - (52 if key == "name" and mark else 0)
         c.setFont("Helvetica", 9.5)
         c.drawString(COLUMNS[key] + 2, base + 3, _fit(row.get(key) or "", "Helvetica", 9.5, width))
       if mark:
         c.setFont("Helvetica-Oblique", 7); c.setFillColor(ORANGE)
-        c.drawRightString(LINE_ENDS["name"] - 2, base + 3, "not confirmed")
+        c.drawRightString(self.line_ends["name"] - 2, base + 3, "not confirmed")
         c.setFillColor(black)
     self.y = bottom - BLOCK_FOOT
 
@@ -400,7 +409,7 @@ def _day(value, what: str) -> date:
 
 def make(details: dict, owner_uid: int | None = None) -> dict:
   """The sheet as {pdf (base64), file_name, dates, title}. details: group_id, start, end (YYYY-MM-DD), filled
-  (true for names), notes ({html} or {text}), save_notes (true keeps the notes for this report and group next
+  (true for names), hide_contact (true leaves out the Email and Phone columns), notes ({html} or {text}), save_notes (true keeps the notes for this report and group next
   time; an empty note then clears them), and optionally title (else the group's Description, else its name).
   owner_uid: only that leader's groups (else any)."""
   try:
@@ -413,6 +422,7 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
   if (end - start).days >= MAX_DAYS:
     raise SheetProblem("Choose a period of a year at most.")
   filled = details.get("filled", True) is not False
+  hide_contact = details.get("hide_contact") is True
   try:
     notes = clean(details.get("notes"), "notes", required=False)
   except FormattedTextProblem as problem:
@@ -438,7 +448,7 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
   dates = sheet_dates(tasks, start, end, people)
   if not dates:
     raise SheetProblem("None of the group's tasks fall in that period.")
-  sheet = _Sheet(title)
+  sheet = _Sheet(title, hide_contact)
   for day, rows in dates:
     sheet.block(day, rows, not filled)
   sheet.notes(notes_paragraphs(notes["html"]))
