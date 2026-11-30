@@ -66,6 +66,16 @@
 .scheduled-task-report col.email { width: 20%; }
 .scheduled-task-report col.phone { width: 14%; }
 .scheduled-task-report col.confirmed { width: 9%; }
+/* Hide emails and phones: Notes takes the room of the two columns left out. */
+.scheduled-task-report col.notes.notes-wide { width: 55%; }
+
+.scheduled-task-report-filters label.scheduled-task-report-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: center;
+  font-weight: normal;
+}
 
 /* Printing: only the report, with its own title; nothing of Drupal's page around it. */
 @media print {

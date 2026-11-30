@@ -92,6 +92,9 @@ class ScheduledTaskListController extends ControllerBase {
       $groupOptions[] = ['value' => $id, 'label' => $name, 'selected' => $chosenGroup === (string) $id];
     }
     $groupOptions[] = ['value' => 'none', 'label' => (string) $this->t('Tasks with no group'), 'selected' => $chosenGroup === 'none'];
+    // Hide emails and phones (2026-11-30, the owner's request; unticked to start): the Email and Phone (Text) columns
+    // are left out and Notes takes their room.
+    $hideContact = $request->query->get('hide_contact') === '1';
     $build = [
       '#cache' => ['max-age' => 0],
       '#attached' => ['library' => ['bible_admin/scheduled_task_report']],
@@ -101,6 +104,7 @@ class ScheduledTaskListController extends ControllerBase {
           . '<label>{{ from_label }}<input type="date" name="from" value="{{ from }}"></label>'
           . '<label>{{ to_label }}<input type="date" name="to" value="{{ to }}"></label>'
           . '<label>{{ group_label }}<select name="group">{% for option in groups %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select></label>'
+          . '<label class="scheduled-task-report-check"><input type="checkbox" name="hide_contact" value="1"{% if hide_contact %} checked{% endif %}>{{ hide_contact_label }}</label>'
           . '<button type="submit" class="button">{{ show }}</button>'
           . '<button type="button" class="button button--primary" data-print-report>{{ print }}</button>'
           . '<a href="{{ back_url }}">{{ back }}</a>'
@@ -112,6 +116,8 @@ class ScheduledTaskListController extends ControllerBase {
           'to' => $to->format('Y-m-d'),
           'group_label' => $this->t('Group'),
           'groups' => $groupOptions,
+          'hide_contact' => $hideContact,
+          'hide_contact_label' => $this->t('Hide emails and phones'),
           'show' => $this->t('Show'),
           'print' => $this->t('Print'),
           'back' => $this->t('Back to the scheduled tasks'),
@@ -157,14 +163,17 @@ class ScheduledTaskListController extends ControllerBase {
       usort($daySchedules, fn ($first, $second) => [mb_strtolower($first['task_name']), mb_strtolower($first['user_name'])] <=> [mb_strtolower($second['task_name']), mb_strtolower($second['user_name'])]);
       $rows = [];
       foreach ($daySchedules as $schedule) {
-        $rows[] = [
+        $row = [
           ['data' => ['#plain_text' => $schedule['task_name']]],
           ['data' => ['#plain_text' => $schedule['user_name'] !== '' ? $schedule['user_name'] : $schedule['user_label']]],
           ['data' => ['#plain_text' => $schedule['note_text']], 'class' => ['scheduled-task-report-notes']],
-          ['data' => ['#plain_text' => $schedule['email']]],
-          ['data' => ['#plain_text' => $schedule['phone']]],
-          ['data' => ['#plain_text' => !empty($schedule['confirmed']) ? (string) $this->t('Yes') : (string) $this->t('No')]],
         ];
+        if (!$hideContact) {
+          $row[] = ['data' => ['#plain_text' => $schedule['email']]];
+          $row[] = ['data' => ['#plain_text' => $schedule['phone']]];
+        }
+        $row[] = ['data' => ['#plain_text' => !empty($schedule['confirmed']) ? (string) $this->t('Yes') : (string) $this->t('No')]];
+        $rows[] = $row;
       }
       $build['report']['day_' . $day] = [
         '#type' => 'container',
@@ -172,8 +181,12 @@ class ScheduledTaskListController extends ControllerBase {
         'heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->longDay($day)],
         'table' => [
           '#type' => 'table',
-          '#header' => [$this->t('Task'), $this->t('Name'), $this->t('Notes'), $this->t('Email'), $this->t('Phone (Text)'), $this->t('Confirmed')],
-          '#colgroups' => [[['class' => ['task']], ['class' => ['name']], ['class' => ['notes']], ['class' => ['email']], ['class' => ['phone']], ['class' => ['confirmed']]]],
+          '#header' => $hideContact
+            ? [$this->t('Task'), $this->t('Name'), $this->t('Notes'), $this->t('Confirmed')]
+            : [$this->t('Task'), $this->t('Name'), $this->t('Notes'), $this->t('Email'), $this->t('Phone (Text)'), $this->t('Confirmed')],
+          '#colgroups' => [$hideContact
+            ? [['class' => ['task']], ['class' => ['name']], ['class' => ['notes', 'notes-wide']], ['class' => ['confirmed']]]
+            : [['class' => ['task']], ['class' => ['name']], ['class' => ['notes']], ['class' => ['email']], ['class' => ['phone']], ['class' => ['confirmed']]]],
           '#rows' => $rows,
         ],
       ];
