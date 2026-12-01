@@ -1422,8 +1422,9 @@ def account_two_step_status(request: Request, response: Response):
   try:
     done = two_step.status(request.cookies.get(TWO_STEP_COOKIE))
   except AccountProblem as problem:
-    response.delete_cookie(TWO_STEP_COOKIE, path="/")
-    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+    # no-store on the refusal too: browsers may keep a 410 ("Gone") and answer later checks from it without asking,
+    # which made a new login look expired at once (found 2026-12-01). The cookie is left for /account/login to replace.
+    raise HTTPException(status_code=problem.status_code, detail=str(problem), headers={"Cache-Control": "no-store"})
   response.headers["Cache-Control"] = "no-store"
   if done is None:
     return {"user": None}

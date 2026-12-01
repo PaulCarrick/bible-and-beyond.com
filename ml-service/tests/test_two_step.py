@@ -181,3 +181,8 @@ def test_a_link_opened_in_the_same_browser_logs_it_in_at_once(sent):
   answer = client.post("/account/two-step/confirm", json={"token": link_in(sent[-1][2])})
   assert answer.json()["user"]["email"] == EMAIL
   assert client.get("/account/me").json()["user"]["email"] == EMAIL
+
+
+def test_the_status_answer_is_never_cached_even_when_the_login_is_gone():
+  gone = client.get("/account/two-step/status")
+  assert gone.status_code == 410 and gone.headers["cache-control"] == "no-store"

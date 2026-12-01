@@ -927,8 +927,10 @@ export async function sendTwoStepLink(way: 'email' | 'sms', remember: boolean): 
 }
 
 // Asked every few seconds while waiting: the user once the link has been confirmed, else null.
-export function twoStepStatus(): Promise<AccountUser | null> {
-  return accountRequest('two-step/status', 'GET')
+// Never from the browser's cache (an earlier "expired" answer must not be reused for a new login).
+export async function twoStepStatus(): Promise<AccountUser | null> {
+  const response = await fetch(`${mlServiceUrl}/account/two-step/status`, { credentials: 'include', cache: 'no-store' })
+  return (await readJson<{ user: AccountUser | null }>(response)).user
 }
 
 // "Yes, log me in" on the page the link opens (it logs in the waiting browser, not this one).

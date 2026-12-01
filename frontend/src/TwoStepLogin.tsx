@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { sendTwoStepLink, twoStepStatus } from './api'
+import { fetchCurrentUser, sendTwoStepLink, twoStepStatus } from './api'
 import type { TwoStepWay } from './api'
 import type { AccountUser } from './types'
 
@@ -60,12 +60,20 @@ function TwoStepLogin({ ways, minutes, onDone, onCancel }: TwoStepLoginProps) {
             doneRef.current(user)
           }
         })
-        .catch((error: Error) => {
-          if (isCurrent) {
-            window.clearInterval(timer)
-            setIsExpired(true)
-            setErrorMessage(error.message)
+        .catch(async (error: Error) => {
+          if (!isCurrent) {
+            return
           }
+          window.clearInterval(timer)
+          // The link may have been opened in another tab of this browser, which then logged it in (the waiting
+          // login is used up there): then go on as logged in rather than saying it expired.
+          const user = await fetchCurrentUser().catch(() => null)
+          if (user) {
+            doneRef.current(user)
+            return
+          }
+          setIsExpired(true)
+          setErrorMessage(error.message)
         })
     }, POLL_MILLISECONDS)
     return () => {
