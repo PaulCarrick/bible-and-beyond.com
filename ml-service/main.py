@@ -129,6 +129,7 @@ from search import (
 )
 import document_import
 import direct_posts
+import accounts
 import head_shots
 import two_step
 import message_files
@@ -1461,6 +1462,20 @@ def account_two_step_confirm(body: TwoStepConfirmRequest, request: Request, resp
         _set_cookie(response, request, DEVICE_COOKIE, device_token, two_step.REMEMBER_DAYS * 24 * 60 * 60)
       response.delete_cookie(TWO_STEP_COOKIE, path="/")
   return {"confirmed": True, "user": user}
+
+
+class UsernameRequest(BaseModel):
+  username: str = Field(default="", max_length=100)
+
+
+@app.put("/account/username")
+def account_username(body: UsernameRequest, request: Request):
+  """The logged-in member chooses, changes or (with "") removes the username they may log in with (My account)."""
+  user = require_user(request, "Please log in to change your account.")
+  try:
+    return {"user": accounts.set_username(user["id"], body.username)}
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
 
 class TwoStepSettingRequest(BaseModel):

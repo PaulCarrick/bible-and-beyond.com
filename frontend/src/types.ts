@@ -446,6 +446,8 @@ export interface AccountUser {
   in_a_group?: boolean
   // Two-step login (My account; 2026-12-01): a link by email or text after the password. Off to start.
   two_step?: boolean
+  // The optional username the member may log in with (My account; 2026-12-01), "" when none.
+  username?: string
   // The member's own picture (My account; 2026-11-23): its address on the service (headShotAddress), or null.
   head_shot: string | null
 }

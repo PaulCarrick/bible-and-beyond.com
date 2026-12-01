@@ -875,6 +875,10 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             logged in.
           </li>
           <li>
+            <strong>A username.</strong> On <em>Account settings</em> you can choose a username (optional). Then you
+            can log in with it instead of your email address or phone number, which still work too.
+          </li>
+          <li>
             <strong>Two-step login.</strong> If you want more security, tick <em>Two-step login</em> on{' '}
             <em>Account settings</em>. After your password we then send a link, by email or text message (you choose
             each time), and you are logged in once you open it on any device and press <em>Yes, log me in</em>. Tick{' '}

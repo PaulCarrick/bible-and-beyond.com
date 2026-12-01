@@ -943,6 +943,15 @@ export async function confirmTwoStep(token: string): Promise<AccountUser | null>
   return (await readJson<{ confirmed: boolean; user?: AccountUser | null }>(response)).user ?? null
 }
 
+// The optional username on My account ("" removes it).
+export async function setUsername(username: string): Promise<AccountUser> {
+  const user = await accountRequest('username', 'PUT', { username })
+  if (!user) {
+    throw new Error('Please log in again.')
+  }
+  return user
+}
+
 // The "Two-step login" checkbox on My account.
 export async function setTwoStep(enabled: boolean): Promise<AccountUser> {
   const user = await accountRequest('two-step', 'PUT', { enabled })

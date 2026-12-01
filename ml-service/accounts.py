@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -127,7 +128,7 @@ _USER_COLUMNS = """
   users.phone_is_cell, users.sms_opt_in, users.sms_stopped_at IS NOT NULL, users.use_maps,
   users.send_via_email, users.send_via_sms, users.send_multimedia, users.phone_verified_at IS NOT NULL,
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
-  EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step
+  EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, '')
 """
 
 
@@ -167,6 +168,8 @@ def _describe_user(row) -> dict:
     "in_a_group": row[19],
     # Two-step login (two_step.py; 2026-12-01): a login link by email or text after the password. Off to start.
     "two_step": row[20],
+    # The optional username the member may log in with (My account; 2026-12-01), "" when none.
+    "username": row[21],
   }
 
 
@@ -299,11 +302,45 @@ def _hash_token(token: str) -> str:
   return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,30}$")
+
+
+def check_username(username: str) -> str | None:
+  """A username as kept (trimmed), None for none (empty), or AccountProblem. At least one letter, so it is never
+  taken for a phone number in the login box, and no "@", so never for an email address."""
+  username = (username or "").strip()
+  if username == "":
+    return None
+  if not USERNAME_PATTERN.match(username) or not re.search(r"[A-Za-z]", username):
+    raise AccountProblem(
+      "A username is 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter (no spaces)."
+    )
+  return username
+
+
+def set_username(user_id: int, username: str) -> dict:
+  """The member chooses, changes or (with "") removes the username they may log in with (My account)."""
+  checked = check_username(username)
+  try:
+    with connect() as connection:
+      row = connection.execute(
+        f"UPDATE users SET username = %s WHERE id = %s RETURNING {_USER_COLUMNS}", (checked, user_id)
+      ).fetchone()
+  except psycopg.errors.UniqueViolation as error:
+    raise AccountProblem("That username is taken. Please choose another.", 409) from error
+  if row is None:
+    raise AccountProblem("Please log in again.", 401)
+  return _describe_user(row)
+
+
 def _login_column(identifier: str) -> tuple[str, str] | None:
-  """("email", address) or ("login_phone", +15551234567) for what was typed in the login box, or None."""
+  """What was typed in the login box: ("email", address), ("username", lower-case name) when it has a letter and
+  no "@", ("login_phone", +15551234567), or None. The username is matched as lower(username)."""
   identifier = (identifier or "").strip()
   if "@" in identifier:
     return "email", identifier.lower()
+  if re.search(r"[A-Za-z]", identifier):
+    return ("lower(username)", identifier.lower()) if USERNAME_PATTERN.match(identifier) else None
   number = texting_number(identifier)
   return ("login_phone", number) if number else None
 
@@ -315,7 +352,7 @@ def log_in(email: str, password: str, device_token: str | None = None) -> tuple[
   instead, unless device_token is a browser it remembered."""
   import two_step
 
-  refusal = AccountProblem("The email address or phone number, or the password, is not right.", 401)
+  refusal = AccountProblem("The email address, phone number or username, or the password, is not right.", 401)
   found = _login_column(email)
   if found is None or not password or len(password) > PASSWORD_MAXIMUM:
     password_matches((password or "x")[:PASSWORD_MAXIMUM], _DUMMY_HASH)
@@ -438,13 +475,16 @@ def start_password_reset(email: str) -> tuple[str, str, str] | None:
     return None
   column, value = found
   with connect() as connection:
-    row = connection.execute(f"SELECT id FROM users WHERE {column} = %s AND disabled_at IS NULL", (value,)).fetchone()
-    if row is None:
+    row = connection.execute(
+      f"SELECT id, email, login_phone FROM users WHERE {column} = %s AND disabled_at IS NULL", (value,)
+    ).fetchone()
+    if row is None or (row[1] is None and row[2] is None):
       return None
     token = _issue_token(connection, row[0], "reset", timedelta(minutes=RESET_LINK_MINUTES))
   if not token:
     return None
-  return ("email" if column == "email" else "phone", value, token)
+  # By email when the account has an address (also when a username was typed), else to the phone it logs in with.
+  return ("email", row[1], token) if row[1] else ("phone", row[2], token)
 
 
 def reset_password(token: str, password: str, confirmation: str) -> None:

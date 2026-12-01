@@ -85,7 +85,8 @@ class SiteUserListController extends ControllerBase {
       ];
       $name = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
       $rows[] = [
-        ['data' => ['#plain_text' => $name]],
+        // The username, when the member has one, after the name (2026-12-01).
+        ['data' => ['#plain_text' => $name . (($user['username'] ?? '') !== '' ? ($name !== '' ? ' ' : '') . '(' . $user['username'] . ')' : '')]],
         // A closed account (its owner closed it on My account) says so after its address.
         // An account with no address logs in with its phone (2026-11-17); a closed one says so after it.
         ['data' => ['#plain_text' => ($user['email'] !== '' ? $user['email'] : (string) $this->t('(none: logs in with phone)')) . (!empty($user['closed']) ? ' ' . $this->t('(closed)') : '')]],

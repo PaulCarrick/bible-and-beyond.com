@@ -593,7 +593,7 @@ def test_an_account_can_be_set_up_and_log_in_with_a_phone_number_only(texts):
     assert answer.status_code == 200 and answer.json()["user"]["id"] == user["id"]
   client.cookies.clear()
   wrong = client.post("/account/login", json={"email": PHONE, "password": "not the password"})
-  assert wrong.status_code == 401 and wrong.json()["detail"] == "The email address or phone number, or the password, is not right."
+  assert wrong.status_code == 401 and wrong.json()["detail"] == "The email address, phone number or username, or the password, is not right."
 
 
 @pytest.mark.parametrize(

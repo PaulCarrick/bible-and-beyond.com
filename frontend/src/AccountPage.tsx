@@ -133,7 +133,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
         : 'An account is optional. Everything on this site works without one; it will be used later for features that are just for you.') +
       ' Set it up with an email address (we email you a link to confirm it) or, if you have none, with a cell phone number (we text you a code to confirm it, and you log in with it).',
     login: isLoginRequired ? 'Please log in to use this site.' : 'Logging in is optional. Everything on this site works without it.',
-    forgot: 'Enter the email address of your account, or the phone number you log in with, and we will send you a link to choose a new password (by email or by text).',
+    forgot: 'Enter the email address of your account, the phone number you log in with or your username, and we will send you a link to choose a new password (by email or by text).',
     reset: 'Choose a new password for your account.',
   }[mode]
   const submitLabel = { register: 'Set up account', login: 'Log in', forgot: 'Send the link', reset: 'Change password' }[mode]
@@ -195,7 +195,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
           )}
           {(mode === 'login' || mode === 'forgot') && (
             <label className="contact-field">
-              Email address or phone number
+              Email address, phone number or username
               <input
                 type="text"
                 value={emailAddress}

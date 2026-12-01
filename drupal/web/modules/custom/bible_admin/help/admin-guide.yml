@@ -517,6 +517,9 @@ sections:
         logs in with its phone. Texts go only to a confirmed number. Tick it only if you know the number is
         theirs.</li>
         <li>The search box finds accounts by address, name, or the digits of their phone.</li>
+        <li><em>Username</em> (on Edit): optional; the member may log in with it instead of their email address or
+        phone number. Members choose their own on My account; each must be different. The list shows it in
+        brackets after the name, and the search finds it.</li>
         <li><em>Two-step login</em>: members turn it on themselves on My account (a link by email or text after their
         password). Untick it if they can no longer get the link, for example after losing their phone.</li>
         <li><em>Open AI queries</em> (their own questions on the FAQ page), <em>Conversations</em> (writing on

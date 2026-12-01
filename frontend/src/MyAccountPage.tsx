@@ -4,6 +4,7 @@ import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSu
 import ChangePasswordSection from './ChangePasswordSection'
 import CloseAccountSection from './CloseAccountSection'
 import TwoStepSection from './TwoStepSection'
+import UsernameSection from './UsernameSection'
 import HeadShotSection from './HeadShotSection'
 import MessagePermissionsSection from './MessagePermissionsSection'
 import { deliveryChoice } from './deliveryChoice'
@@ -168,6 +169,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
         </p>
       )}
       <HeadShotSection user={user} onUserChanged={onUserChanged} />
+      <UsernameSection user={user} onUserChanged={onUserChanged} />
       <form className="contact-form" onSubmit={handleSubmit}>
         <label className="contact-field">
           {user.email ? 'Phone (optional)' : 'Cell phone number (you log in with it)'}

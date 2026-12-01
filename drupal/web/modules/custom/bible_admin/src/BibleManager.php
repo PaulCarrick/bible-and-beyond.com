@@ -526,6 +526,10 @@ class BibleManager {
     if ($texts !== NULL) {
       $arguments[] = '--texts=' . ($texts ? 'yes' : 'no');
     }
+    if (array_key_exists('username', $profile)) {
+      // The username the member may log in with ('' removes it; the ML service checks it).
+      $arguments[] = '--username=' . $profile['username'];
+    }
     if ($twoStep !== NULL) {
       // Two-step login (the member's own choice on My account; turned off here when they cannot get the link).
       $arguments[] = '--two-step=' . ($twoStep ? 'yes' : 'no');

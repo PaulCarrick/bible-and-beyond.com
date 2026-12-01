@@ -13,7 +13,7 @@ import psycopg
 import head_shots
 import saved_cards
 
-from accounts import AccountProblem, check_new_password, check_profile, hash_password, normalize_email
+from accounts import AccountProblem, check_new_password, check_profile, check_username, hash_password, normalize_email
 from search import connect
 from sms import texting_number, welcome_text
 
@@ -31,7 +31,7 @@ _COLUMNS = """
   users.use_maps, (SELECT count(*) FROM map_marks WHERE map_marks.user_id = users.id), users.disabled_at,
   users.phone_verified_at IS NOT NULL, users.login_phone, users.share_lists,
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
-  users.get_conversation_posts, users.drupal_uid, users.two_step
+  users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, '')
 """
 
 
@@ -79,6 +79,8 @@ def _describe(row) -> dict:
     "drupal_uid": row[23],
     # Two-step login (two_step.py): the member turns it on; an administrator can turn it off (a lost phone).
     "two_step": row[24],
+    # The username the member may log in with (accounts.set_username), "" when none.
+    "username": row[25],
   }
 
 
@@ -103,10 +105,10 @@ def _checked_profile(first_name: str, last_name: str, phone: str) -> tuple[str, 
     raise UserProblem(str(problem)) from problem
 
 
-# An account matches a search when its address or its name ("first last") contains the words searched for, or its
+# An account matches a search when its address, its name ("first last") or its username contains the words searched for, or its
 # phone number contains the digits searched for.
 _MATCHES = (
-  "(email LIKE %s OR lower(concat_ws(' ', first_name, last_name)) LIKE %s"
+  "(email LIKE %s OR lower(concat_ws(' ', first_name, last_name, username)) LIKE %s"
   " OR regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE %s)"
 )
 
@@ -254,6 +256,7 @@ def update_user(
   texts: bool | None = None,
   drupal_uid: int | None = None,
   two_step: bool | None = None,
+  username: str | None = None,
 ) -> dict:
   """Changes what is given and leaves the rest. two_step: two-step login on or off (off forgets the browsers it
   remembered; on needs a way to send the link). drupal_uid: the Drupal administrator account this site account
@@ -354,6 +357,14 @@ def update_user(
   if closed is not None and closed != current["closed"]:
     changes.append("disabled_at = CASE WHEN %s THEN now() END")
     values.append(closed)
+  if username is not None:
+    try:
+      new_username = check_username(username)
+    except AccountProblem as problem:
+      raise UserProblem(str(problem)) from problem
+    if (new_username or "") != current["username"]:
+      changes.append("username = %s")
+      values.append(new_username)
   if two_step is not None and two_step != current["two_step"]:
     changes.append("two_step = %s")
     values.append(two_step)
@@ -383,7 +394,7 @@ def update_user(
               "Two-step login needs a confirmed email address, or a cell phone number that can be texted."
             )
     except psycopg.errors.UniqueViolation as error:
-      raise UserProblem("Another account already uses that email address or phone number.") from error
+      raise UserProblem("Another account already uses that email address, phone number or username.") from error
   if welcome_number:
     _welcome(welcome_number)
   return get_user(user_id)
