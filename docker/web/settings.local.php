@@ -29,5 +29,9 @@ $settings['trusted_host_patterns'] = array_merge(
   array_filter(array_map('trim', explode(',', (string) getenv('DRUPAL_TRUSTED_HOSTS')))),
 );
 
+// Two-step login is required on the admin site (bible_admin TwoStepLogin). A copy that sends no email
+// (OUTGOING_EMAIL=off), or ADMIN_TWO_STEP=off, logs in with the password alone.
+$settings['bible_admin_two_step_off'] = getenv('ADMIN_TWO_STEP') === 'off' || getenv('OUTGOING_EMAIL') === 'off';
+
 $settings['file_private_path'] = '/app/drupal-private';
 $settings['config_sync_directory'] = '/app/drupal-config';

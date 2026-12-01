@@ -444,6 +444,8 @@ export interface AccountUser {
   share_lists: boolean
   // A member of at least one group (Drupal Groups): only then does the menu offer My schedule.
   in_a_group?: boolean
+  // Two-step login (My account; 2026-12-01): a link by email or text after the password. Off to start.
+  two_step?: boolean
   // The member's own picture (My account; 2026-11-23): its address on the service (headShotAddress), or null.
   head_shot: string | null
 }

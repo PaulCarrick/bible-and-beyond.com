@@ -31,3 +31,74 @@ function bible_admin_menu_links_discovered_alter(array &$links): void {
     $links[$id]['weight'] = $weight++;
   }
 }
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_login_form.
+ *
+ * Two-step login (TwoStepLogin; required on the admin site since 2026-12-01): a right password no longer logs in
+ * at once, unless this browser was remembered (or two-step login is turned off for the site).
+ */
+function bible_admin_form_user_login_form_alter(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $position = array_search('::submitForm', $form['#submit'] ?? [], TRUE);
+  if ($position !== FALSE) {
+    $form['#submit'][$position] = 'bible_admin_two_step_login_submit';
+  }
+}
+
+/**
+ * The login form's submit handler while two-step login is on.
+ */
+function bible_admin_two_step_login_submit(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $uid = $form_state->get('uid');
+  $account = $uid ? \Drupal\user\Entity\User::load($uid) : NULL;
+  $request = \Drupal::request();
+  if (!$account || \Drupal\bible_admin\TwoStepLogin::isOff() || \Drupal\bible_admin\TwoStepLogin::isTrusted($account, $request)) {
+    $form_state->getFormObject()->submitForm($form, $form_state);
+    return;
+  }
+  // The page asked for is kept for after the link; Drupal's ?destination= would otherwise win over the redirect.
+  $destination = (string) $request->query->get('destination', '');
+  $request->query->remove('destination');
+  \Drupal\bible_admin\TwoStepLogin::start($account, $request, $destination);
+  $form_state->setRedirect('bible_admin.two_step_choose');
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_form (a Drupal user's account page).
+ *
+ * The cell phone number a two-step login link may be texted to (TwoStepLogin), kept in user.data.
+ */
+function bible_admin_form_user_form_alter(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $account = $form_state->getFormObject()->getEntity();
+  $form['bible_admin_two_step'] = [
+    '#type' => 'details',
+    '#title' => t('Two-step login'),
+    '#open' => TRUE,
+    '#weight' => -5,
+    'bible_admin_login_phone' => [
+      '#type' => 'tel',
+      '#title' => t('Cell phone for login texts'),
+      '#default_value' => $account->isNew() ? '' : \Drupal\bible_admin\TwoStepLogin::phone((int) $account->id()),
+      '#maxlength' => 40,
+      '#description' => t('Optional: a US or Canadian cell number. Logging in to this admin site needs a link sent by email (to the address above) or, when a number is given here, by text message.'),
+    ],
+  ];
+  $form['#validate'][] = 'bible_admin_user_form_phone_validate';
+  $form['actions']['submit']['#submit'][] = 'bible_admin_user_form_phone_submit';
+}
+
+function bible_admin_user_form_phone_validate(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $typed = trim((string) $form_state->getValue('bible_admin_login_phone'));
+  if ($typed !== '' && \Drupal\bible_admin\TwoStepLogin::normalizePhone($typed) === NULL) {
+    $form_state->setErrorByName('bible_admin_login_phone', t('Please enter a US or Canadian cell number with its area code.'));
+  }
+}
+
+function bible_admin_user_form_phone_submit(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $account = $form_state->getFormObject()->getEntity();
+  if (!$account->id()) {
+    return;
+  }
+  $typed = trim((string) $form_state->getValue('bible_admin_login_phone'));
+  \Drupal\bible_admin\TwoStepLogin::setPhone((int) $account->id(), $typed === '' ? '' : (string) \Drupal\bible_admin\TwoStepLogin::normalizePhone($typed));
+}

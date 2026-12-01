@@ -2,3 +2,9 @@ services:
   bible_admin.manager:
     class: Drupal\bible_admin\BibleManager
     arguments: ['@file_system', '@logger.factory', '@current_user']
+
+  # Two-step login (TwoStepLogin): closes Drupal's JSON login, which would skip the second step.
+  bible_admin.route_subscriber:
+    class: Drupal\bible_admin\Routing\TwoStepRouteSubscriber
+    tags:
+      - { name: event_subscriber }

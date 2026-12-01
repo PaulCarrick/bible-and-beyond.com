@@ -826,3 +826,45 @@ bible_admin.kindle_book_delete:
     _permission: 'administer bibles'
     collection: 'devotionals|books'
     book_id: '\d+'
+
+# Two-step login for the admin site (TwoStepLogin; 2026-12-01). Open to anyone: each page works only for the
+# browser holding a waiting login in its session, or for the holder of a link.
+bible_admin.two_step_choose:
+  path: '/user/two-step'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\TwoStepChooseForm'
+    _title: 'Finish logging in'
+  requirements:
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+bible_admin.two_step_wait:
+  path: '/user/two-step/wait'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\TwoStepController::wait'
+    _title: 'Finish logging in'
+  requirements:
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+bible_admin.two_step_status:
+  path: '/user/two-step/status'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\TwoStepController::status'
+  requirements:
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+bible_admin.two_step_confirm:
+  path: '/user/two-step/confirm/{token}'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\TwoStepConfirmForm'
+    _title: 'Finish logging in'
+  requirements:
+    _access: 'TRUE'
+    token: '[A-Za-z0-9_-]+'
+  options:
+    no_cache: TRUE

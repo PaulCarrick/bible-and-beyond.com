@@ -27,6 +27,12 @@ sections:
         <li><strong>Bible administrator</strong>: Bibles, Commentaries, Devotionals, Other books, Christian music, Maps and Verse a day pictures, and on Site settings only the verse-window numbers.</li>
         <li><strong>Group leader</strong>: only Groups, Signatures, Tasks and Scheduled tasks, and only the ones they made (for example a deacon and the people in their care).</li>
       </ul>
+      <p><strong>Logging in takes two steps</strong> for everyone (since December 2026): after the password, choose
+      where to send a link (your Drupal email address, or a cell number put under <em>Two-step login</em> on your
+      account page: People, then Edit), open it on any device and press <em>Yes, log me in</em>; the page you logged
+      in on carries on by itself. Tick <em>Remember this device</em> on your own computer and it will not ask there
+      again for a year, or until your password changes. Locked out (no email, a lost phone)? Someone with access to
+      the server can give a one-time login link: <code>drush user:login</code>.</p>
       <p>To add someone, use People, then Add user: give them a user name, an email address (replies to their group
       emails go there) and a first password, tick the role, and tell them the password privately. The site cannot
       email it to them.</p>
@@ -511,6 +517,8 @@ sections:
         logs in with its phone. Texts go only to a confirmed number. Tick it only if you know the number is
         theirs.</li>
         <li>The search box finds accounts by address, name, or the digits of their phone.</li>
+        <li><em>Two-step login</em>: members turn it on themselves on My account (a link by email or text after their
+        password). Untick it if they can no longer get the link, for example after losing their phone.</li>
         <li><em>Open AI queries</em> (their own questions on the FAQ page), <em>Conversations</em> (writing on
         Conversations and the Prayer Wall), <em>Maps</em> (their own notes, pins and routes) and <em>Can share
         lists</em> (putting their lists on the Public lists page under Members, where everyone sees them; unticking

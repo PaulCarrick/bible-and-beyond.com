@@ -875,6 +875,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             logged in.
           </li>
           <li>
+            <strong>Two-step login.</strong> If you want more security, tick <em>Two-step login</em> on{' '}
+            <em>Account settings</em>. After your password we then send a link, by email or text message (you choose
+            each time), and you are logged in once you open it on any device and press <em>Yes, log me in</em>. Tick{' '}
+            <em>Remember this device</em> on your own computer or phone and it will not ask there again for a year (never
+            on a shared or public computer). It is off unless you turn it on.
+          </li>
+          <li>
             <strong>Account settings.</strong> Choose <em>Account settings</em> in the account icon's menu at the top right.
             There you can add a picture of yourself (<em>Your picture</em>: choose a photo and its middle is kept as a
             square; it shows in the account icon, and only you see it), change your phone number, how your messages

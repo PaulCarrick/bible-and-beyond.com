@@ -1685,13 +1685,15 @@ div.welcome-lead > p {
   max-width: 28rem;
 }
 
-.change-password {
+.change-password,
+.two-step-setting {
   margin-top: 2rem;
   padding-top: 1.25rem;
   border-top: 1px solid rgba(127, 127, 127, 0.35);
 }
 
-.change-password h2 {
+.change-password h2,
+.two-step-setting h2 {
   margin: 0 0 0.75rem;
   font-size: 1.3rem;
 }
@@ -4469,4 +4471,17 @@ div.welcome-lead > p {
   max-width: calc(100% - 1.4rem);
   padding: 0.3rem 0.45rem;
   resize: vertical;
+}
+
+/* Two-step login (TwoStepLogin.tsx): the ways the link can be sent. */
+.two-step-ways {
+  border: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.two-step-ways legend {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+  padding: 0;
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { fetchAccountRequestAddress, forgotPassword, logIn, registerAccount, resetPassword } from './api'
+import type { TwoStepWay } from './api'
+import TwoStepLogin from './TwoStepLogin'
 import { deliveryChoice } from './deliveryChoice'
 import TextMessageChoices from './TextMessageChoices'
 import { formatUsPhone, nextPhoneValue } from './phoneFormat'
@@ -56,6 +58,8 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
   const [errorMessage, setErrorMessage] = useState('')
   const [doneMessage, setDoneMessage] = useState('')
   const [isSending, setIsSending] = useState(false)
+  // Two-step login: the password was right and the member must now get a link (TwoStepLogin).
+  const [twoStep, setTwoStep] = useState<{ ways: TwoStepWay[]; minutes: number } | null>(null)
   const needsTwoPasswords = mode === 'register' || mode === 'reset'
   // Sign-up without an email address: the phone is the login, a cell number, and nothing is emailed.
   const hasEmail = emailAddress.trim() !== ''
@@ -84,6 +88,14 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
       } else if (mode === 'reset') {
         await resetPassword(token, password, passwordConfirmation)
         setDoneMessage('Your password has been changed. You can log in with it now.')
+      } else if (mode === 'login') {
+        const answer = await logIn(emailAddress, password)
+        if (answer.user) {
+          onDone(answer.user)
+        } else if (answer.twoStep) {
+          setPassword('')
+          setTwoStep(answer.twoStep)
+        }
       } else {
         const user =
           mode === 'register'
@@ -101,7 +113,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
                 verseTime,
                 timezone: timeZone,
               })
-            : await logIn(emailAddress, password)
+            : null
         if (user) {
           onDone(user)
         }
@@ -129,9 +141,11 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
   return (
     <div className="account-page">
       <h1>{heading}</h1>
-      <p>{intro}</p>
+      {!twoStep && <p>{intro}</p>}
 
-      {doneMessage ? (
+      {twoStep ? (
+        <TwoStepLogin ways={twoStep.ways} minutes={twoStep.minutes} onDone={onDone} onCancel={() => setTwoStep(null)} />
+      ) : doneMessage ? (
         <p className="contact-sent" role="status">
           {doneMessage}{' '}
           {mode === 'reset' && (
@@ -273,7 +287,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
       )}
 
       {/* The other account pages, as buttons under the form (the site's rule: no links beside buttons). */}
-      {(mode === 'login' || mode === 'register' || mode === 'forgot') && (
+      {!twoStep && (mode === 'login' || mode === 'register' || mode === 'forgot') && (
         <div className="account-other-actions">
           {mode === 'login' && (
             <>

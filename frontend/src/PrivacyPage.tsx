@@ -55,7 +55,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: November 27, 2026</p>
+      <p className="privacy-updated">Last updated: December 1, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -125,6 +125,12 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
         <li>
           <strong>One login cookie</strong> that keeps you logged in. It is needed for the site to work, lasts 30
           days, and is removed when you log out.
+        </li>
+        <li>
+          <strong>If you turn on two-step login:</strong> while you log in, a cookie for that login (15 minutes); and,
+          if you tick <em>Remember this device</em>, a cookie that lets that browser skip the link for a year. We keep
+          only a scrambled copy of each, and forget remembered browsers when you change your password or turn two-step
+          login off.
         </li>
       </ul>
 

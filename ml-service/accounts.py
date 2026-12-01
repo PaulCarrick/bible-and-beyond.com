@@ -127,7 +127,7 @@ _USER_COLUMNS = """
   users.phone_is_cell, users.sms_opt_in, users.sms_stopped_at IS NOT NULL, users.use_maps,
   users.send_via_email, users.send_via_sms, users.send_multimedia, users.phone_verified_at IS NOT NULL,
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
-  EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id)
+  EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step
 """
 
 
@@ -165,6 +165,8 @@ def _describe_user(row) -> dict:
     # The account is a member of at least one group (groups.py; the owner's rule, 2026-11-27): only then does the
     # menu offer My schedule (scheduled_tasks.member_tasks).
     "in_a_group": row[19],
+    # Two-step login (two_step.py; 2026-12-01): a login link by email or text after the password. Off to start.
+    "two_step": row[20],
   }
 
 
@@ -306,16 +308,20 @@ def _login_column(identifier: str) -> tuple[str, str] | None:
   return ("login_phone", number) if number else None
 
 
-def log_in(email: str, password: str) -> tuple[dict, str]:
+def log_in(email: str, password: str, device_token: str | None = None) -> tuple[dict, str]:
   """Returns the user and a new session token, or raises AccountProblem (the same message whatever was wrong).
   email is what was typed in the login box: an email address, or the phone number of an account that logs in
-  with it."""
+  with it. An account with two-step login on (two_step.py) is not logged in: two_step.TwoStepNeeded is raised
+  instead, unless device_token is a browser it remembered."""
+  import two_step
+
   refusal = AccountProblem("The email address or phone number, or the password, is not right.", 401)
   found = _login_column(email)
   if found is None or not password or len(password) > PASSWORD_MAXIMUM:
     password_matches((password or "x")[:PASSWORD_MAXIMUM], _DUMMY_HASH)
     raise refusal
   column, value = found
+  waiting = None
   with connect() as connection:
     row = connection.execute(
       f"SELECT users.password_hash, users.disabled_at IS NOT NULL, {_USER_COLUMNS} FROM users WHERE {column} = %s",
@@ -330,15 +336,27 @@ def log_in(email: str, password: str) -> tuple[dict, str]:
       # Closed by its owner (close_account): said only to someone who has its password.
       raise AccountProblem("This account was closed. To reopen it, please ask us through the Contact page.", 403)
     user = _describe_user(row[2:])
-    token = secrets.token_urlsafe(32)
-    expires_at = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
-    connection.execute("DELETE FROM user_sessions WHERE expires_at < now()")
-    connection.execute(
-      "INSERT INTO user_sessions (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
-      (_hash_token(token), user["id"], expires_at),
-    )
-    connection.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (user["id"],))
+    if user["two_step"] and not two_step.is_trusted(connection, user["id"], device_token):
+      # Raised after the block, so the waiting login is saved.
+      waiting = two_step.start(connection, user["id"])
+    else:
+      token = open_session(connection, user["id"])
+  if waiting is not None:
+    raise waiting
   return user, token
+
+
+def open_session(connection, user_id: int) -> str:
+  """A new session for the account; returns the token for the browser's cookie (only its hash is kept)."""
+  token = secrets.token_urlsafe(32)
+  expires_at = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+  connection.execute("DELETE FROM user_sessions WHERE expires_at < now()")
+  connection.execute(
+    "INSERT INTO user_sessions (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+    (_hash_token(token), user_id, expires_at),
+  )
+  connection.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (user_id,))
+  return token
 
 
 def user_for_token(token: str | None) -> dict | None:
@@ -448,9 +466,12 @@ def reset_password(token: str, password: str, confirmation: str) -> None:
     )
     connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
     connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user_id,))
+    connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
 
 
-def change_password(user_id: int, session_token: str | None, current: str, password: str, confirmation: str) -> None:
+def change_password(
+  user_id: int, session_token: str | None, current: str, password: str, confirmation: str, device_token: str | None = None
+) -> None:
   """A logged-in member chooses a new password (the My account page). The current password must be right
   (the same scrypt check as logging in, so a wrong one takes about as long). Every other session of the
   account is logged out and any emailed reset link is cancelled; the session making the change stays."""
@@ -474,6 +495,10 @@ def change_password(user_id: int, session_token: str | None, current: str, passw
       (user_id, _hash_token(session_token or "")),
     )
     connection.execute("DELETE FROM account_tokens WHERE user_id = %s AND purpose = 'reset'", (user_id,))
+    # Two-step login asks again on every other remembered browser.
+    connection.execute(
+      "DELETE FROM trusted_devices WHERE user_id = %s AND token_hash <> %s", (user_id, _hash_token(device_token or ""))
+    )
 
 
 def close_account(user_id: int, password: str) -> str:
@@ -499,6 +524,7 @@ def close_account(user_id: int, password: str) -> str:
     connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (user_id,))
     connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
     connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user_id,))
+    connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
   logger.info("Account %s closed by its owner.", user_id)
   return row[1]
 

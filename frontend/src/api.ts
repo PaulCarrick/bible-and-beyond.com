@@ -893,8 +893,62 @@ export async function savePhone(
   return user
 }
 
-export function logIn(email: string, password: string) {
-  return accountRequest('login', 'POST', { email, password })
+// Two-step login (2026-12-01): the ways a login link can be sent to this account (masked addresses).
+export interface TwoStepWay {
+  way: 'email' | 'sms'
+  to: string
+}
+
+// A right password logs the visitor in (user), or, with two-step login on, answers twoStep: the page then asks
+// how to send the link, and nothing is logged in until it is confirmed.
+export async function logIn(
+  email: string,
+  password: string,
+): Promise<{ user: AccountUser | null; twoStep: { ways: TwoStepWay[]; minutes: number } | null }> {
+  const response = await fetch(`${mlServiceUrl}/account/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  const answer = await readJson<{ user: AccountUser | null; two_step?: { ways: TwoStepWay[]; minutes: number } }>(response)
+  return { user: answer.user, twoStep: answer.two_step ?? null }
+}
+
+// Sends the link of the login waiting in this browser; answers where it went (masked).
+export async function sendTwoStepLink(way: 'email' | 'sms', remember: boolean): Promise<string> {
+  const response = await fetch(`${mlServiceUrl}/account/two-step/send`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ way, remember }),
+  })
+  return (await readJson<{ to: string }>(response)).to
+}
+
+// Asked every few seconds while waiting: the user once the link has been confirmed, else null.
+export function twoStepStatus(): Promise<AccountUser | null> {
+  return accountRequest('two-step/status', 'GET')
+}
+
+// "Yes, log me in" on the page the link opens (it logs in the waiting browser, not this one).
+export async function confirmTwoStep(token: string): Promise<void> {
+  const response = await fetch(`${mlServiceUrl}/account/two-step/confirm`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  await readJson<{ confirmed: boolean }>(response)
+}
+
+// The "Two-step login" checkbox on My account.
+export async function setTwoStep(enabled: boolean): Promise<AccountUser> {
+  const user = await accountRequest('two-step', 'PUT', { enabled })
+  if (!user) {
+    throw new Error('Please log in again.')
+  }
+  return user
 }
 
 // The member's head shot (My account): the full address of the picture, shown only to them.

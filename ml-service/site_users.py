@@ -31,7 +31,7 @@ _COLUMNS = """
   users.use_maps, (SELECT count(*) FROM map_marks WHERE map_marks.user_id = users.id), users.disabled_at,
   users.phone_verified_at IS NOT NULL, users.login_phone, users.share_lists,
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
-  users.get_conversation_posts, users.drupal_uid
+  users.get_conversation_posts, users.drupal_uid, users.two_step
 """
 
 
@@ -77,6 +77,8 @@ def _describe(row) -> dict:
     # The Drupal administrator account this site account belongs to (saved_cards.account_for_admin; 2026-11-26),
     # None when it is matched by email address only.
     "drupal_uid": row[23],
+    # Two-step login (two_step.py): the member turns it on; an administrator can turn it off (a lost phone).
+    "two_step": row[24],
   }
 
 
@@ -251,8 +253,10 @@ def update_user(
   phone_verified: bool | None = None,
   texts: bool | None = None,
   drupal_uid: int | None = None,
+  two_step: bool | None = None,
 ) -> dict:
-  """Changes what is given and leaves the rest. drupal_uid: the Drupal administrator account this site account
+  """Changes what is given and leaves the rest. two_step: two-step login on or off (off forgets the browsers it
+  remembered; on needs a way to send the link). drupal_uid: the Drupal administrator account this site account
   belongs to (0 unlinks it; another site account linked to that Drupal account is unlinked). A new password logs the account out everywhere. An empty
   name or phone ("") clears it. closed: False reopens an account its owner closed (it can log in again and get
   emails); True closes it, as the owner's Close my account does but with no email. An empty email ("") leaves the
@@ -350,6 +354,9 @@ def update_user(
   if closed is not None and closed != current["closed"]:
     changes.append("disabled_at = CASE WHEN %s THEN now() END")
     values.append(closed)
+  if two_step is not None and two_step != current["two_step"]:
+    changes.append("two_step = %s")
+    values.append(two_step)
   if changes:
     try:
       with connect() as connection:
@@ -364,6 +371,17 @@ def update_user(
           # Whoever was logged in with the old password, and any reset link, no longer works.
           connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
           connection.execute("DELETE FROM account_tokens WHERE user_id = %s AND purpose = 'reset'", (user_id,))
+          connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
+        if two_step is False:
+          connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
+          connection.execute("DELETE FROM two_step_logins WHERE user_id = %s", (user_id,))
+        if two_step and not current["two_step"]:
+          import two_step as two_step_login
+
+          if not two_step_login.ways_for(connection, user_id):
+            raise UserProblem(
+              "Two-step login needs a confirmed email address, or a cell phone number that can be texted."
+            )
     except psycopg.errors.UniqueViolation as error:
       raise UserProblem("Another account already uses that email address or phone number.") from error
   if welcome_number:

@@ -173,6 +173,16 @@ class SiteUserForm extends FormBase {
           : $this->t('A closed account cannot log in and gets no emails or texts; everything in it is kept. Members close their own on My account.'),
       ];
     }
+    // Two-step login (added 2026-12-01): the member turns it on on My account; untick it when they cannot get the
+    // link any more (a lost phone, an address that changed).
+    if ($user !== NULL) {
+      $form['two_step'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Two-step login'),
+        '#default_value' => !empty($user['two_step']),
+        '#description' => $this->t('After their password, a link by email or text finishes logging in. Members turn it on themselves on My account; untick it if they can no longer get the link (for example a lost phone). Turning it off also forgets the devices they asked to be remembered.'),
+      ];
+    }
     // The Drupal administrator account this site account belongs to (added 2026-11-26): the administrator's
     // saved verse cards (My cards) are offered on a group's Send a message. Without one chosen, a Drupal account
     // is matched to the site account with the same email address.
@@ -264,7 +274,7 @@ class SiteUserForm extends FormBase {
         $this->messenger()->addStatus($this->t('Added the account @email.', ['@email' => $user['email'] ?: $user['phone']]));
       }
       else {
-        $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'));
+        $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'));
         $this->messenger()->addStatus($password === ''
           ? $this->t('Saved @email.', ['@email' => $user['email'] ?: $user['phone']])
           : $this->t('Saved @email with the new password; it has been logged out everywhere.', ['@email' => $user['email'] ?: $user['phone']]));

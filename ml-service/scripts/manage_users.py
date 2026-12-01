@@ -9,7 +9,7 @@ administrator, and the exit status is not 0.
     manage_users.py create [--email=ann@example.com] [--first-name=Ann] [--last-name=Lee] [--phone=...]
                            [--email-verified] [--phone-verified] [--open-ai-queries] [--use-conversations] [--see-private-prayers] [--use-maps] [--share-lists] [--get-conversation-posts] [--texts] --password-on-input
     manage_users.py update --id=7 [--email=...] [--first-name=...] [--last-name=...] [--phone=...]
-                           [--email-verified=yes|no] [--open-ai-queries=yes|no] [--use-conversations=yes|no] [--see-private-prayers=yes|no] [--use-maps=yes|no] [--share-lists=yes|no] [--get-conversation-posts=yes|no] [--closed=yes|no] [--phone-verified=yes|no] [--texts=yes|no]
+                           [--email-verified=yes|no] [--open-ai-queries=yes|no] [--use-conversations=yes|no] [--see-private-prayers=yes|no] [--use-maps=yes|no] [--share-lists=yes|no] [--get-conversation-posts=yes|no] [--closed=yes|no] [--phone-verified=yes|no] [--texts=yes|no] [--two-step=yes|no]
                            [--password-on-input]
 
 An empty --first-name=, --last-name= or --phone= on update clears it; leaving the option out keeps it. Without an
@@ -76,6 +76,7 @@ def parse_arguments():
   update.add_argument("--share-lists", type=yes_or_no)
   update.add_argument("--get-conversation-posts", type=yes_or_no)
   update.add_argument("--closed", type=yes_or_no)
+  update.add_argument("--two-step", type=yes_or_no)
   update.add_argument("--phone-verified", type=yes_or_no)
   update.add_argument("--texts", type=yes_or_no)
   # The Drupal administrator account it belongs to (0: none, matched by email address only).
@@ -131,6 +132,7 @@ def run(arguments) -> dict:
     share_lists=arguments.share_lists,
     get_conversation_posts=arguments.get_conversation_posts,
     closed=arguments.closed,
+    two_step=arguments.two_step,
     phone_verified=arguments.phone_verified,
     texts=arguments.texts,
     drupal_uid=arguments.drupal_uid,

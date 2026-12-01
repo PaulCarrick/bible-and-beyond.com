@@ -117,3 +117,12 @@ music_form_check:
     - core/drupal
     - core/drupalSettings
     - core/once
+
+# Two-step login: the waiting page asks whether the link was confirmed (TwoStepController::wait).
+two_step:
+  js:
+    js/two-step.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once

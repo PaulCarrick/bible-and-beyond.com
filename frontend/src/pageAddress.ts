@@ -44,6 +44,7 @@ const addresses: Record<View, string> = {
   verify: '/',
   unsubscribe: '/',
   messageRequest: '/',
+  twoStep: '/',
 }
 
 export function addressFor(view: View): string {

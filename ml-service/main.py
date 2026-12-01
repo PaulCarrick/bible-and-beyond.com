@@ -130,6 +130,7 @@ from search import (
 import document_import
 import direct_posts
 import head_shots
+import two_step
 import message_files
 import kindle_books
 import site_icons
@@ -1372,14 +1373,94 @@ async def sms_webhook(request: Request):
   return {"done": await run_in_threadpool(sms.handle_webhook, body)}
 
 
+# Two-step login (two_step.py): the waiting browser's cookie, and the cookie of a browser it remembers.
+TWO_STEP_COOKIE = "two_step"
+DEVICE_COOKIE = "trusted_device"
+
+
+def _set_cookie(response: Response, request: Request, name: str, value: str, seconds: int):
+  is_secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+  response.set_cookie(name, value, max_age=seconds, httponly=True, secure=is_secure, samesite="lax", path="/")
+
+
 @app.post("/account/login")
 def account_login(body: LoginRequest, request: Request, response: Response):
+  """Logs in, or, for an account with two-step login (two_step.py), answers {"two_step": {"ways": [...]}}: the
+  page then asks how to send the link. Nothing is logged in until the link is confirmed."""
   try:
-    user, token = log_in(body.email, body.password)
+    user, token = log_in(body.email, body.password, request.cookies.get(DEVICE_COOKIE))
+  except two_step.TwoStepNeeded as waiting:
+    _set_cookie(response, request, TWO_STEP_COOKIE, waiting.wait_token, two_step.WAIT_MINUTES * 60)
+    return {"user": None, "two_step": {"ways": waiting.ways, "minutes": two_step.WAIT_MINUTES}}
   except AccountProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   start_session(response, request, token)
   return {"user": user}
+
+
+class TwoStepSendRequest(BaseModel):
+  way: str = Field(max_length=10)
+  remember: bool = False
+
+
+@app.post("/account/two-step/send")
+def account_two_step_send(body: TwoStepSendRequest, request: Request, background: BackgroundTasks):
+  """Sends the link of the login waiting in this browser, by email or text (sent after answering)."""
+  try:
+    way, destination, masked, link_token = two_step.send_link(request.cookies.get(TWO_STEP_COOKIE), body.way, body.remember)
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  background.add_task(two_step.send_email_link if way == "email" else two_step.send_text_link, destination, link_token)
+  return {"sent": True, "way": way, "to": masked}
+
+
+@app.get("/account/two-step/status")
+def account_two_step_status(request: Request, response: Response):
+  """Asked by the waiting browser every few seconds: {"user": null} until the link is confirmed, then the user,
+  with the session cookie (and the remembered-browser cookie when asked for)."""
+  try:
+    done = two_step.status(request.cookies.get(TWO_STEP_COOKIE))
+  except AccountProblem as problem:
+    response.delete_cookie(TWO_STEP_COOKIE, path="/")
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  response.headers["Cache-Control"] = "no-store"
+  if done is None:
+    return {"user": None}
+  user, session_token, device_token = done
+  start_session(response, request, session_token)
+  if device_token:
+    _set_cookie(response, request, DEVICE_COOKIE, device_token, two_step.REMEMBER_DAYS * 24 * 60 * 60)
+  response.delete_cookie(TWO_STEP_COOKIE, path="/")
+  return {"user": user}
+
+
+class TwoStepConfirmRequest(BaseModel):
+  token: str = Field(max_length=200)
+
+
+@app.post("/account/two-step/confirm")
+def account_two_step_confirm(body: TwoStepConfirmRequest):
+  """The "Yes, log me in" button on the page the link opens (any device): the waiting browser is then logged in.
+  This browser is not."""
+  try:
+    two_step.confirm(body.token)
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return {"confirmed": True}
+
+
+class TwoStepSettingRequest(BaseModel):
+  enabled: bool
+
+
+@app.put("/account/two-step")
+def account_two_step_setting(body: TwoStepSettingRequest, request: Request):
+  """The logged-in member turns two-step login on or off (the checkbox on My account)."""
+  user = require_user(request, "Please log in to change your account.")
+  try:
+    return {"user": two_step.set_enabled(user["id"], body.enabled)}
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
 
 @app.post("/account/logout")
@@ -1448,6 +1529,7 @@ def account_password(body: PasswordChangeRequest, request: Request):
       body.current_password,
       body.password,
       body.password_confirmation,
+      request.cookies.get(DEVICE_COOKIE),
     )
   except AccountProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))

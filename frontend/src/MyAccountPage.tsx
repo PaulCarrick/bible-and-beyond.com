@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription } from './api'
 import ChangePasswordSection from './ChangePasswordSection'
 import CloseAccountSection from './CloseAccountSection'
+import TwoStepSection from './TwoStepSection'
 import HeadShotSection from './HeadShotSection'
 import MessagePermissionsSection from './MessagePermissionsSection'
 import { deliveryChoice } from './deliveryChoice'
@@ -228,6 +229,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       </form>
       <MessagePermissionsSection />
       <ChangePasswordSection />
+      <TwoStepSection user={user} onUserChanged={onUserChanged} />
       <CloseAccountSection onClosed={onAccountClosed} />
     </div>
   )

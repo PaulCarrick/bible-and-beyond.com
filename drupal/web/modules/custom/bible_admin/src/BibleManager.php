@@ -498,8 +498,8 @@ class BibleManager {
    * @param array $profile
    *   first_name, last_name and phone; an empty one clears it.
    */
-  public function updateSiteUser(int $userId, string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, ?bool $closed = NULL, ?bool $phoneVerified = NULL, ?bool $shareLists = NULL, ?bool $getConversationPosts = NULL, ?bool $texts = NULL, ?int $drupalUid = NULL): array {
-    $before = $closed === NULL && $texts === NULL ? NULL : $this->getSiteUser($userId);
+  public function updateSiteUser(int $userId, string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, ?bool $closed = NULL, ?bool $phoneVerified = NULL, ?bool $shareLists = NULL, ?bool $getConversationPosts = NULL, ?bool $texts = NULL, ?int $drupalUid = NULL, ?bool $twoStep = NULL): array {
+    $before = $closed === NULL && $texts === NULL && $twoStep === NULL ? NULL : $this->getSiteUser($userId);
     $arguments = [
       'update',
       '--id=' . $userId,
@@ -525,6 +525,10 @@ class BibleManager {
     }
     if ($texts !== NULL) {
       $arguments[] = '--texts=' . ($texts ? 'yes' : 'no');
+    }
+    if ($twoStep !== NULL) {
+      // Two-step login (the member's own choice on My account; turned off here when they cannot get the link).
+      $arguments[] = '--two-step=' . ($twoStep ? 'yes' : 'no');
     }
     if ($drupalUid !== NULL) {
       // The Drupal administrator account it belongs to (0: none, matched by email address).
@@ -552,6 +556,13 @@ class BibleManager {
       $this->logger->notice('@user @change the site account @email.', [
         '@user' => $this->currentUser->getAccountName(),
         '@change' => !empty($user['closed']) ? 'closed' : 'reopened',
+        '@email' => $user['email'] ?: $user['phone'],
+      ]);
+    }
+    if ($before !== NULL && $twoStep !== NULL && !empty($before['two_step']) !== !empty($user['two_step'])) {
+      $this->logger->notice('@user turned two-step login @change for the site account @email.', [
+        '@user' => $this->currentUser->getAccountName(),
+        '@change' => !empty($user['two_step']) ? 'on' : 'off',
         '@email' => $user['email'] ?: $user['phone'],
       ]);
     }
@@ -1353,6 +1364,14 @@ class BibleManager {
 
   public function dayMessagePeople(string $onDate): array {
     return $this->run(['day-people', '--date=' . $onDate, ...$this->ownerArguments()], 'manage_tasks.py')['people'];
+  }
+
+  /**
+   * Sends a two-step login link for the admin site (TwoStepLogin) by email or text. The link goes on the tool's
+   * standard input, never as an argument, since it is a secret.
+   */
+  public function sendLoginLink(string $way, string $to, string $link, int $minutes): void {
+    $this->run([], 'send_admin_login_link.py', json_encode(['way' => $way, 'to' => $to, 'link' => $link, 'minutes' => $minutes]), 60);
   }
 
   /**
