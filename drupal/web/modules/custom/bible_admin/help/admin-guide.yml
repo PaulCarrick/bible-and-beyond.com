@@ -32,7 +32,9 @@ sections:
       account page: People, then Edit), open it on any device and press <em>Yes, log me in</em>; the page you logged
       in on carries on by itself. Tick <em>Remember this device</em> on your own computer and it will not ask there
       again for a year, or until your password changes. Locked out (no email, a lost phone)? Someone with access to
-      the server can give a one-time login link: <code>drush user:login</code>.</p>
+      the server can give a one-time login link: <code>drush user:login</code>. Drupal's own <em>Reset your
+      password</em> page is turned off while two-step login is on (its emailed link would skip the second step); an
+      administrator can set a new password on a person's account page instead.</p>
       <p>To add someone, use People, then Add user: give them a user name, an email address (replies to their group
       emails go there) and a first password, tick the role, and tell them the password privately. The site cannot
       email it to them.</p>
