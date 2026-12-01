@@ -33,7 +33,7 @@ class BulkUploadController extends ControllerBase {
    * What each collection takes: the extensions, the tool's kind, and the words for the page.
    */
   private const COLLECTIONS = [
-    'music' => ['extensions' => ['mp3', 'mp4'], 'kind' => 'music', 'one' => 'song', 'many' => 'songs'],
+    'music' => ['extensions' => ['mp3', 'wav', 'mp4'], 'kind' => 'music', 'one' => 'song', 'many' => 'songs'],
     'books' => ['extensions' => ['pdf', 'docx', 'epub', 'txt', 'tsv'], 'kind' => 'book', 'one' => 'book', 'many' => 'books'],
     'devotionals' => ['extensions' => ['pdf', 'docx', 'epub', 'txt', 'tsv'], 'kind' => 'devotional', 'one' => 'devotional', 'many' => 'devotionals'],
     'maps' => ['extensions' => ['png', 'jpg', 'jpeg', 'webp', 'gif', 'tif', 'tiff', 'pdf'], 'kind' => 'map', 'one' => 'map', 'many' => 'maps'],

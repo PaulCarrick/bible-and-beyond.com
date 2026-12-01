@@ -21,7 +21,7 @@ below the typed words), and update takes --remove-words. Both also take --words-
 --words-document-name=hymn.docx: a PDF or Word document whose text becomes the song's words, with its formatting
 (the typed words are replaced).
 
---name is the file's name as uploaded (its .mp3 or .mp4 says what it is). The details are sent on the
+--name is the file's name as uploaded (its .mp3, .wav or .mp4 says what it is). The details are sent on the
 standard input rather than as arguments, because the words can be long.
 """
 

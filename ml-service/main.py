@@ -674,7 +674,7 @@ def music():
 
 @app.get("/music/{song_id}/file")
 def music_file(song_id: str):
-  """A published song's MP3 or MP4. The player asks for parts of it (Range requests), so it can seek.
+  """A published song's MP3, WAV or MP4. The player asks for parts of it (Range requests), so it can seek.
   Cached for a month: the page adds ?v= with the song's version, which changes when the file is replaced."""
   found = song_file(song_id)
   if found is None:

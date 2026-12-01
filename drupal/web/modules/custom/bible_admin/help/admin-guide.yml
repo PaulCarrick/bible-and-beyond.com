@@ -88,7 +88,7 @@ sections:
     title: Christian music
     permissions: ['administer bibles']
     body: |
-      <p>The songs and talks of the site's Christian media pages: an MP3 or MP4 file each, with the title, author,
+      <p>The songs and talks of the site's Christian media pages: an MP3, WAV or MP4 file each, with the title, author,
       words and keywords. A new song is hidden until you publish it, and the media section appears on the
       site only once one is published.</p>
       <figure><img data-guide="music" alt="The Christian music page with the drop area for several files and the list of songs"><figcaption>Christian music, with the drop area for several files at once (see below) and the list.</figcaption></figure>

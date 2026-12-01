@@ -430,7 +430,7 @@ class SiteSettingsForm extends FormBase {
       'recaptcha_minimum_score' => $this->t('From 0 to 1. Messages scoring lower are refused as robots; 0.5 is usual.'),
       'telnyx_from_number' => $this->t('The number texts are sent from, in international form, such as +18885551234 (a verified toll-free number in your Telnyx account). Leave empty to send no texts.'),
       'telnyx_public_key' => $this->t('From the Telnyx portal (Keys & Credentials, Public Key). It checks that STOP and HELP replies really come from Telnyx; set the messaging profile\'s webhook to https://bible-and-beyond.com/api/sms/webhook.'),
-      'music_folder' => $this->t('A full path on the server, such as /mnt/music. The MP3 and MP4 files uploaded on the Christian music page are kept here. To move them (for example to a bigger volume), copy the files to the new folder first, then change this; the files are not moved for you. The folder is made if it does not exist.'),
+      'music_folder' => $this->t('A full path on the server, such as /mnt/music. The MP3, WAV and MP4 files uploaded on the Christian music page are kept here. To move them (for example to a bigger volume), copy the files to the new folder first, then change this; the files are not moved for you. The folder is made if it does not exist.'),
     ];
 
     foreach ($sections as $section => $definition) {

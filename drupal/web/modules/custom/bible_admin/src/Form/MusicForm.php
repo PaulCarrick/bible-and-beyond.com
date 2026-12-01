@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * Uploads a song of the Christian music section, or changes one (a new file is then optional).
  *
  * The Python tool (ml-service/scripts/manage_music.py) checks everything again, including that the file
- * really is an MP3 or MP4; the checks here only give quicker messages.
+ * really is an MP3, WAV or MP4; the checks here only give quicker messages.
  */
 class MusicForm extends FormBase {
 
@@ -56,13 +56,13 @@ class MusicForm extends FormBase {
       '#type' => 'file',
       '#title' => $song === NULL ? $this->t('The song file') : $this->t('A new file (optional)'),
       '#description' => ($song === NULL
-        ? $this->t('An MP3 (sound) or MP4 (video) file of up to @size MB.', ['@size' => (int) ($limit / 1048576)])
-        : $this->t('Leave this empty to keep the present file (@kind, @size MB). An MP3 or MP4 of up to @limit MB replaces it.', [
-          '@kind' => $song['kind'] === 'video' ? 'MP4' : 'MP3',
+        ? $this->t('An MP3 or WAV (sound) or MP4 (video) file of up to @size MB. A WAV is about ten times the size of an MP3 and slower to load on a phone, so an MP3 is better when you have one.', ['@size' => (int) ($limit / 1048576)])
+        : $this->t('Leave this empty to keep the present file (@kind, @size MB). An MP3, WAV or MP4 of up to @limit MB replaces it.', [
+          '@kind' => $song['kind'] === 'video' ? 'MP4' : ($song['media_type'] === 'audio/wav' ? 'WAV' : 'MP3'),
           '@size' => number_format($song['file_size'] / 1048576, 1),
           '@limit' => (int) ($limit / 1048576),
         ])),
-      '#attributes' => ['accept' => '.mp3,.mp4,audio/mpeg,video/mp4'],
+      '#attributes' => ['accept' => '.mp3,.wav,.mp4,audio/mpeg,audio/wav,audio/x-wav,video/mp4'],
     ];
     if ($song === NULL) {
       $form['id'] = [
@@ -156,14 +156,14 @@ class MusicForm extends FormBase {
     $file = $this->uploadedFile();
     if ($file === NULL) {
       if ($isNew) {
-        $form_state->setErrorByName('upload_file', $this->t('Choose an MP3 or MP4 file to upload. (A file larger than the server allows also arrives empty.)'));
+        $form_state->setErrorByName('upload_file', $this->t('Choose an MP3, WAV or MP4 file to upload. (A file larger than the server allows also arrives empty.)'));
       }
     }
     elseif (!$file->isValid()) {
       $form_state->setErrorByName('upload_file', $this->t('The file could not be uploaded: @reason', ['@reason' => $file->getErrorMessage()]));
     }
-    elseif (!in_array(strtolower($file->getClientOriginalExtension()), ['mp3', 'mp4'], TRUE)) {
-      $form_state->setErrorByName('upload_file', $this->t('The file must be an MP3 (.mp3) or an MP4 (.mp4).'));
+    elseif (!in_array(strtolower($file->getClientOriginalExtension()), ['mp3', 'wav', 'mp4'], TRUE)) {
+      $form_state->setErrorByName('upload_file', $this->t('The file must be an MP3 (.mp3), a WAV (.wav) or an MP4 (.mp4).'));
     }
     elseif ($file->getSize() > BibleManager::MAX_MUSIC_BYTES) {
       $form_state->setErrorByName('upload_file', $this->t('The file is larger than @size MB.', ['@size' => (int) (BibleManager::MAX_MUSIC_BYTES / 1048576)]));

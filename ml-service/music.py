@@ -1,4 +1,4 @@
-"""The Christian music section: songs with an MP3 or MP4 file, a title, an author and the words.
+"""The Christian music section: songs with an MP3, WAV or MP4 file, a title, an author and the words.
 
 The words can also be given as a PDF or a picture (a scan of the hymnal page, say), kept beside the song as
 "<id>-words.pdf" (or .png, .jpg, .webp, .gif); the music page then shows that file below the typed words,
@@ -38,7 +38,9 @@ KEYWORDS_LIMIT = 500
 # Characters of words: a song's, or a sermon's transcript (the owner's Road to Recovery sermons run to 34,000).
 LYRICS_LIMIT = 100_000
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$")
-MEDIA_TYPES = {".mp3": "audio/mpeg", ".mp4": "video/mp4"}
+# WAV (added 2026-11-30 at the owner's request) is kept and played as uploaded: every current browser plays it, but
+# it is about ten times the size of an MP3 (about 10 MB a minute).
+MEDIA_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4"}
 MAX_WORDS_BYTES = 1024 * 1024 * 1024
 # The words file: a PDF or a picture (no SVG: it can carry scripts). .jpeg is kept as .jpg.
 WORDS_TYPES = {
@@ -69,10 +71,10 @@ def file_path(file_name: str) -> Path:
 
 
 def check_file(path: Path, original_name: str) -> str:
-  """The media type of an uploaded file, after checking it is a real MP3 or MP4 of a size the site takes."""
+  """The media type of an uploaded file, after checking it is a real MP3, WAV or MP4 of a size the site takes."""
   extension = Path(original_name).suffix.lower()
   if extension not in MEDIA_TYPES:
-    raise MusicProblem("The file must be an MP3 (.mp3) or an MP4 (.mp4).")
+    raise MusicProblem("The file must be an MP3 (.mp3), a WAV (.wav) or an MP4 (.mp4).")
   size = path.stat().st_size
   if size == 0:
     raise MusicProblem("The file is empty.")
@@ -83,6 +85,9 @@ def check_file(path: Path, original_name: str) -> str:
   if extension == ".mp3":
     # An ID3 tag, or straight into an MPEG audio frame (eleven bits set).
     looks_right = start[:3] == b"ID3" or (len(start) >= 2 and start[0] == 0xFF and start[1] & 0xE0 == 0xE0)
+  elif extension == ".wav":
+    # A RIFF file of the WAVE kind (RF64 for one over 4 GB, which the size limit rules out anyway).
+    looks_right = start[:4] in (b"RIFF", b"RF64") and start[8:12] == b"WAVE"
   else:
     looks_right = start[4:8] == b"ftyp"
   if not looks_right:
@@ -320,7 +325,7 @@ def upload(path: Path, original_name: str, song_id: str, details: dict, words: t
       (song_id, checked["title"], checked["author"], checked["lyrics"], file_name, media_type, size,
        checked["keywords"], checked["keywords"]),
     ).fetchone()
-  # An MP3 replaced by an MP4 (or the other way round) leaves the old file behind; remove it.
+  # A file replaced by one of another kind (an MP3 by a WAV or MP4, say) leaves the old file behind; remove it.
   if old and old[0] != file_name:
     file_path(old[0]).unlink(missing_ok=True)
   if words is not None:

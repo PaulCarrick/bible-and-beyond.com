@@ -115,7 +115,7 @@ DRUPAL_GENERATED = {"css", "js", "php"}
 # Drupal tables saved as structure only (caches and the log).
 DRUPAL_STRUCTURE_ONLY = "cache,cache_*,watchdog"
 # Kinds of file that are compressed already: stored in the zip as they are.
-STORED_SUFFIXES = {".dump", ".gz", ".zip", ".mp3", ".mp4", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
+STORED_SUFFIXES = {".dump", ".gz", ".zip", ".mp3", ".wav", ".mp4", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 # A job that has said nothing for this long is taken to have died (the server restarted, say).
 STALE_SECONDS = 6 * 60 * 60
 COUNTED_TABLES = {

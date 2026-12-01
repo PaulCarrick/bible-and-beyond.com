@@ -18,6 +18,7 @@ client = TestClient(app)
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "manage_music.py"
 MP4 = b"\x00\x00\x00\x18ftypisom" + bytes(range(256)) * 40
 MP3 = b"ID3\x04\x00\x00" + bytes(range(256)) * 20
+WAV = b"RIFF\x24\x10\x00\x00WAVEfmt " + bytes(range(256)) * 20
 DETAILS = {"title": "  Amazing   Grace ", "author": "John Newton", "lyrics": "Amazing grace! How sweet the sound\r\nThat saved a wretch like me!\n\n\n\nI once was lost"}
 
 
@@ -73,8 +74,10 @@ def test_uploading_again_replaces_the_file_keeps_the_state_and_removes_an_old_ki
 
 
 def test_wrong_files_and_details_are_refused(tmp_path):
-  with pytest.raises(music.MusicProblem, match="MP3"):
-    music.upload(write(tmp_path, "a", MP4), "a.wav", "test-music-a", DETAILS)
+  with pytest.raises(music.MusicProblem, match="WAV"):
+    music.upload(write(tmp_path, "a", MP4), "a.ogg", "test-music-a", DETAILS)
+  with pytest.raises(music.MusicProblem, match="not a real WAV"):
+    music.upload(write(tmp_path, "f", MP3), "f.wav", "test-music-f", DETAILS)
   with pytest.raises(music.MusicProblem, match="not a real MP4"):
     music.upload(write(tmp_path, "b", b"<html>not a video</html>"), "b.mp4", "test-music-b", DETAILS)
   with pytest.raises(music.MusicProblem, match="not a real MP3"):
@@ -263,3 +266,15 @@ def test_the_tool_adds_a_spotify_item():
     capture_output=True, text=True, check=False,
   )
   assert completed.returncode == 1 and "Spotify link" in json.loads(completed.stdout)["error"]
+
+
+def test_a_wav_is_kept_and_served_as_it_was_uploaded(tmp_path, folder):
+  song = music.upload(write(tmp_path, "w", WAV), "Hymn.WAV", "test-music-wav", DETAILS)
+  assert song["file_name"] == "test-music-wav.wav" and song["media_type"] == "audio/wav" and song["kind"] == "audio"
+  assert (folder / "test-music-wav.wav").read_bytes() == WAV
+  music.set_published("test-music-wav", True)
+  answer = client.get("/music/test-music-wav/file")
+  assert answer.status_code == 200 and answer.headers["content-type"] == "audio/wav" and answer.content == WAV
+  # Replaced by an MP3, the WAV goes.
+  music.upload(write(tmp_path, "m", MP3), "m.mp3", "test-music-wav", DETAILS)
+  assert not (folder / "test-music-wav.wav").exists() and (folder / "test-music-wav.mp3").exists()
