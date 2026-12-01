@@ -860,12 +860,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           </li>
           <li>
             <strong>Logging in and out.</strong> <PageLink onNavigate={onNavigate} view="login">Log in</PageLink> and <em>Log out</em> are in the
-            account icon's menu at the top right. Log in with your email address, or with your phone number if your account was set up with one
-            (written any way: 555-123-4567 works). You stay logged in on that browser for 30 days.
+            account icon's menu at the top right. Log in with your email address, your username if you chose one, or your phone number if
+            your account was set up with one (written any way: 555-123-4567 works). You stay logged in on that browser for 30 days.
           </li>
           <li>
             <strong>A forgotten password.</strong> On the Log in page choose <em>Forgot your password?</em>, enter your
-            address (or the phone number you log in with), and use the link we email (or text) you within an hour to
+            address (or your username, or the phone number you log in with), and use the link we email (or text) you within an hour to
             choose a new password.
           </li>
           <li>

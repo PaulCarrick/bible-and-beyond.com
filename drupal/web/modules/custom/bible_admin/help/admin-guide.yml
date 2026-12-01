@@ -35,6 +35,8 @@ sections:
       the server can give a one-time login link: <code>drush user:login</code>. Drupal's own <em>Reset your
       password</em> page is turned off while two-step login is on (its emailed link would skip the second step); an
       administrator can set a new password on a person's account page instead.</p>
+      <figure><img data-guide="two-step-login" alt="Finish logging in: where to send the login link (email or text message), Remember this device, and Send the link"><figcaption>After the password: where to send the link.</figcaption></figure>
+      <figure><img data-guide="login-phone" alt="Two-step login on a Drupal account page: the box Cell phone for login texts"><figcaption>A cell number for login texts, on your account page.</figcaption></figure>
       <p>To add someone, use People, then Add user: give them a user name, an email address (replies to their group
       emails go there) and a first password, tick the role, and tell them the password privately. The site cannot
       email it to them.</p>
