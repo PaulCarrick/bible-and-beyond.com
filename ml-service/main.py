@@ -1439,14 +1439,28 @@ class TwoStepConfirmRequest(BaseModel):
 
 
 @app.post("/account/two-step/confirm")
-def account_two_step_confirm(body: TwoStepConfirmRequest):
+def account_two_step_confirm(body: TwoStepConfirmRequest, request: Request, response: Response):
   """The "Yes, log me in" button on the page the link opens (any device): the waiting browser is then logged in.
-  This browser is not."""
+  When the link was opened in that same browser (it holds the waiting login's cookie), it is logged in here and
+  now, so the page can go straight to the welcome page; another device is not."""
   try:
     two_step.confirm(body.token)
   except AccountProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
-  return {"confirmed": True}
+  user = None
+  wait_token = request.cookies.get(TWO_STEP_COOKIE)
+  if wait_token:
+    try:
+      done = two_step.status(wait_token)
+    except AccountProblem:
+      done = None
+    if done is not None:
+      user, session_token, device_token = done
+      start_session(response, request, session_token)
+      if device_token:
+        _set_cookie(response, request, DEVICE_COOKIE, device_token, two_step.REMEMBER_DAYS * 24 * 60 * 60)
+      response.delete_cookie(TWO_STEP_COOKIE, path="/")
+  return {"confirmed": True, "user": user}
 
 
 class TwoStepSettingRequest(BaseModel):

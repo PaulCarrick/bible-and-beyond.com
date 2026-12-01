@@ -932,14 +932,15 @@ export function twoStepStatus(): Promise<AccountUser | null> {
 }
 
 // "Yes, log me in" on the page the link opens (it logs in the waiting browser, not this one).
-export async function confirmTwoStep(token: string): Promise<void> {
+// Answers the user when this is the browser that was waiting (it is then logged in at once), else null.
+export async function confirmTwoStep(token: string): Promise<AccountUser | null> {
   const response = await fetch(`${mlServiceUrl}/account/two-step/confirm`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),
   })
-  await readJson<{ confirmed: boolean }>(response)
+  return (await readJson<{ confirmed: boolean; user?: AccountUser | null }>(response)).user ?? null
 }
 
 // The "Two-step login" checkbox on My account.

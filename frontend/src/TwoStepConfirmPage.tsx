@@ -1,8 +1,30 @@
 import { useState } from 'react'
-import { confirmTwoStep } from './api'
+import { confirmTwoStep, fetchCurrentUser } from './api'
 
 interface TwoStepConfirmPageProps {
   token: string
+}
+
+// After "Yes, log me in": how often, and how many times, to look for the login before going to the welcome page.
+const LOOK_MILLISECONDS = 1000
+const MOST_LOOKS = 6
+
+// Goes to the welcome page once this browser is logged in (it is, when the link was opened in the same browser
+// as the waiting page, which logs in within a few seconds), or after a few seconds whatever happens (another
+// device: the welcome page then shows it logged out, and the waiting page is logged in). Added 2026-12-01 at the
+// owner's request.
+async function goToWelcomePage() {
+  for (let look = 0; look < MOST_LOOKS; look += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, LOOK_MILLISECONDS))
+    try {
+      if (await fetchCurrentUser()) {
+        break
+      }
+    } catch {
+      // Look again.
+    }
+  }
+  window.location.assign('/')
 }
 
 // The page a two-step login link opens (?two-step=TOKEN; 2026-12-01). It confirms only when the button is
@@ -20,8 +42,13 @@ function TwoStepConfirmPage({ token }: TwoStepConfirmPageProps) {
     setErrorMessage('')
     setIsSending(true)
     try {
-      await confirmTwoStep(token)
+      const user = await confirmTwoStep(token)
       setIsDone(true)
+      if (user) {
+        window.location.assign('/')
+      } else {
+        void goToWelcomePage()
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
     } finally {
@@ -34,7 +61,7 @@ function TwoStepConfirmPage({ token }: TwoStepConfirmPageProps) {
       <h1>Finish logging in</h1>
       {isDone ? (
         <p className="contact-sent" role="status">
-          Done. You are logged in on the device where you typed your password; go back to it. You can close this page.
+          Done. You are logged in. Taking you to the welcome page…
         </p>
       ) : (
         <>

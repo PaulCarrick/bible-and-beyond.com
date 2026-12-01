@@ -170,3 +170,14 @@ def test_changing_the_password_forgets_other_remembered_browsers(sent):
   assert changed.status_code == 200
   with connect() as connection:
     assert connection.execute("SELECT count(*) FROM trusted_devices WHERE token_hash = 'other'").fetchone()[0] == 0
+
+
+def test_a_link_opened_in_the_same_browser_logs_it_in_at_once(sent):
+  make_account(sent)
+  client.put("/account/two-step", json={"enabled": True})
+  client.post("/account/logout")
+  log_in()
+  client.post("/account/two-step/send", json={"way": "email", "remember": False})
+  answer = client.post("/account/two-step/confirm", json={"token": link_in(sent[-1][2])})
+  assert answer.json()["user"]["email"] == EMAIL
+  assert client.get("/account/me").json()["user"]["email"] == EMAIL
