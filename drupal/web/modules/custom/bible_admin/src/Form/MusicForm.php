@@ -38,6 +38,10 @@ class MusicForm extends FormBase {
     // A spinner and the percent sent while the file goes up, with the buttons turned off (js/upload-progress.js).
     $form['#attributes']['class'][] = 'bible-admin-upload-progress-form';
     $form['#attached']['library'][] = 'bible_admin/upload_progress';
+    // The button stays off until the form would be accepted, so a long upload is never refused at its end for
+    // a bad id or a missing title (js/music-form-check.js, 2026-11-30).
+    $form['#attributes']['class'][] = 'bible-admin-music-form';
+    $form['#attached']['library'][] = 'bible_admin/music_form_check';
     $song = NULL;
     if ($song_id !== NULL) {
       try {
@@ -51,6 +55,24 @@ class MusicForm extends FormBase {
     }
     // The largest file the server takes: the module's own limit, or PHP's when that is lower.
     $limit = min(BibleManager::MAX_MUSIC_BYTES, $this->phpUploadLimit());
+    // The songs already there (for a new one), so the page can say an id replaces one or is a Spotify item's.
+    $existing = [];
+    if ($song === NULL) {
+      try {
+        foreach ($this->manager->listMusic() as $each) {
+          $existing[$each['id']] = ['title' => $each['title'], 'spotify' => $each['kind'] === 'spotify'];
+        }
+      }
+      catch (BibleManagerException) {
+        $existing = [];
+      }
+    }
+    $form['#attached']['drupalSettings']['bibleAdminMusicForm'] = [
+      'isNew' => $song === NULL,
+      'maxBytes' => $limit,
+      'documentMaxBytes' => min(BibleManager::MAX_DOCUMENT_BYTES, $this->phpUploadLimit()),
+      'songs' => (object) $existing,
+    ];
 
     $form['upload_file'] = [
       '#type' => 'file',

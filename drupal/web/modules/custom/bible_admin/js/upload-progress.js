@@ -52,6 +52,7 @@
 
     function busy(text) {
       isBusy = true;
+      form.classList.add('is-uploading');
       status.hidden = false;
       words.textContent = text;
       buttons.forEach((button) => {
@@ -67,6 +68,7 @@
 
     function ready(problem = '') {
       isBusy = false;
+      form.classList.remove('is-uploading');
       words.textContent = problem;
       status.hidden = problem === '';
       status.classList.toggle('is-problem', problem !== '');
@@ -75,6 +77,8 @@
         button.removeAttribute('aria-disabled');
         button.classList.remove('is-disabled');
       });
+      // Lets a form's own checks (js/music-form-check.js) turn its button off again if something is wrong.
+      form.dispatchEvent(new CustomEvent('bible-admin-upload-ready'));
     }
 
     function hasFile() {

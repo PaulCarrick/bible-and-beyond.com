@@ -105,3 +105,15 @@ verse_images:
   dependencies:
     - core/drupal
     - core/once
+
+# The song form's own checks before anything is sent: the button stays off until it would be accepted.
+music_form_check:
+  js:
+    js/music-form-check.js: {}
+  css:
+    component:
+      css/music-form-check.css: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
