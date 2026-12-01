@@ -7,11 +7,13 @@ namespace Drupal\bible_admin\Form;
 use Drupal\bible_admin\TwoStepLogin;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
 /**
  * The page a two-step login link opens (TwoStepLogin). It confirms only when the button is pressed, so a mail
- * program that opens links to check them confirms nothing; and it logs in the browser where the password was
- * typed, not this one, so the link can be opened on a phone.
+ * program that opens links to check them confirms nothing. Opened in the browser where the password was typed, it
+ * logs that browser in and goes to the page asked for (the admin pages by default); on another device (a phone),
+ * the waiting browser logs in by itself and this one goes to the home page.
  */
 class TwoStepConfirmForm extends FormBase {
 
@@ -21,12 +23,6 @@ class TwoStepConfirmForm extends FormBase {
 
   public function buildForm(array $form, FormStateInterface $form_state, string $token = ''): array {
     $form['#cache']['max-age'] = 0;
-    if ($form_state->get('done')) {
-      $form['done'] = [
-        '#markup' => '<p>' . $this->t('Done. You are logged in on the device where you typed your password; go back to it. You can close this page.') . '</p>',
-      ];
-      return $form;
-    }
     $form_state->set('token', $token);
     $form['intro'] = [
       '#markup' => '<p>' . $this->t('Did you just type your password to log in to the admin site? If so, press the button and you will be logged in there.') . '</p>'
@@ -46,8 +42,21 @@ class TwoStepConfirmForm extends FormBase {
       $this->messenger()->addError($this->t('This link has expired or has already been used. Please log in again.'));
       return;
     }
-    $form_state->set('done', TRUE);
-    $form_state->setRebuild();
+    // Opened in the same browser where the password was typed (it holds the waiting login): log it in here and go
+    // to the page asked for, the admin pages by default (the owner's request, 2026-12-01).
+    $done = TwoStepLogin::complete($this->getRequest());
+    if ($done !== NULL) {
+      $form_state->setResponse(TwoStepLogin::withCookie(new RedirectResponse($done['redirect']), $done['cookie']));
+      return;
+    }
+    if ($this->currentUser()->isAuthenticated()) {
+      // Logged in already: the waiting page in another tab of this browser finished first.
+      $form_state->setRedirect('system.admin');
+      return;
+    }
+    // Another device (a phone): the browser that is waiting logs in by itself; this one goes to the home page.
+    $this->messenger()->addStatus($this->t('Done. You are logged in on the device where you typed your password.'));
+    $form_state->setRedirect('<front>');
   }
 
 }
