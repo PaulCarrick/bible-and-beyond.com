@@ -11,6 +11,7 @@ import accounts
 import prayer_list
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 DOMAIN = "prayer-wall-test.example"
@@ -28,7 +29,7 @@ def fakes(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   client.cookies.clear()

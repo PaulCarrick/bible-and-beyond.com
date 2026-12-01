@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 import groups
 from groups import GroupProblem
+import pii
 from search import connect
 from subscriptions import SubscriptionProblem, check_timezone, parse_time
 
@@ -167,13 +168,18 @@ def list_schedules(group_id: int) -> list[dict]:
       """,
       (group_id,),
     ).fetchall())
-    names = dict(connection.execute(
-      """
-      SELECT m.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), NULLIF(m.name, ''), COALESCE(u.email, m.email), '')
-      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %s
-      """,
-      (group_id,),
-    ).fetchall())
+    # A member with no name is shown by their address, decrypted here (pii.py).
+    names = {
+      member_id: name or pii.decrypt(address) or ""
+      for member_id, name, address in connection.execute(
+        """
+        SELECT m.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), NULLIF(m.name, '')),
+               COALESCE(u.email, m.email)
+        FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %s
+        """,
+        (group_id,),
+      ).fetchall()
+    }
     signature_names = dict(connection.execute(
       "SELECT a.id, a.name FROM admin_signatures a JOIN group_schedules s ON s.signature_id = a.id WHERE s.group_id = %s", (group_id,)
     ).fetchall())

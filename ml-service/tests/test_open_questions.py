@@ -13,6 +13,7 @@ from faq import OPEN_QUESTIONS_PER_DAY, FaqProblem, ask_open_question
 from main import app
 from search import connect
 from site_users import create_user, update_user
+import pii_sql
 
 PASSWORD = "a long enough password"
 DOMAIN = "open-questions-test.example"
@@ -28,7 +29,7 @@ class VerseLimits(dict):
 def setup(monkeypatch):
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE %s", (f"%@{DOMAIN}",))
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   faq.clear_cache()

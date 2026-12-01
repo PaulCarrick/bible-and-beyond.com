@@ -36,6 +36,7 @@ import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
 from formatted_text import FormattedTextProblem, clean
+import pii
 from search import connect
 from site_settings import get_public_settings
 
@@ -75,15 +76,17 @@ NAME_LIMIT = 200
 
 COLUMNS = """
   s.id, s.task_id, t.name, t.owner_uid, t.owner_name, s.user_id,
-  COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone, ''),
+  COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone),
   s.on_date, s.created_by_name, s.created_at, s.updated_at,
   s.first_notice_at, s.first_notice_result, s.second_notice_at, s.second_notice_result,
-  t.first_notice_days, t.second_notice_days, s.note_html, s.note_text, COALESCE(u.email, ''), COALESCE(u.phone, ''), s.confirmed, t.group_id
+  t.first_notice_days, t.second_notice_days, s.note_html, s.note_text, u.email, u.phone, s.confirmed, t.group_id
 """
 FROM = "admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id"
 
 
 def _describe(row, today: date) -> dict:
+  # The site user's address and phone are kept encrypted (pii.py).
+  row = (*row[:7], pii.decrypt(row[7]) or "", *row[8:20], pii.decrypt(row[20]) or "", pii.decrypt(row[21]) or "", *row[22:])
   return {
     "id": row[0], "task_id": row[1], "task_name": row[2], "owner_uid": row[3], "owner_name": row[4],
     "user_id": row[5], "user_name": row[6], "user_email": row[7], "user_label": _user_label(row[6], row[7]),
@@ -127,13 +130,15 @@ def list_users() -> list[dict]:
   with connect() as connection:
     rows = connection.execute(
       """
-      SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone, '')
+      SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone)
       FROM users u
       WHERE u.disabled_at IS NULL
-      ORDER BY lower(COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email, u.phone)), u.id
+      ORDER BY u.id
       """
     ).fetchall()
-  return [{"id": row[0], "label": _user_label(row[1], row[2])} for row in rows]
+  # Decrypted (pii.py), then by name, else address or phone.
+  people = sorted(((row[0], row[1], pii.decrypt(row[2]) or "") for row in rows), key=lambda row: (row[1] or row[2]).lower())
+  return [{"id": user_id, "label": _user_label(name, address)} for user_id, name, address in people]
 
 
 def options(task_id: int, today: date | None = None) -> dict:
@@ -326,12 +331,12 @@ def day_options(on_date: date, owner_uid: int | None = None, today: date | None 
   if tasks:
     with connect() as connection:
       for task_id, name, address in connection.execute(
-        """SELECT s.task_id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone, '')
+        """SELECT s.task_id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone)
         FROM admin_scheduled_tasks s JOIN users u ON u.id = s.user_id
         WHERE s.on_date = %s AND s.task_id = ANY(%s) ORDER BY s.id""",
         (on_date, [task["id"] for task in tasks]),
       ).fetchall():
-        taken.setdefault(task_id, []).append(_user_label(name, address))
+        taken.setdefault(task_id, []).append(_user_label(name, pii.decrypt(address) or ""))
   for task in tasks:
     task["scheduled_for"] = taken.get(task["id"], [])
   return {"on_date": on_date.isoformat(), "label": date_label(on_date), "tasks": tasks, "users": list_users()}
@@ -521,6 +526,7 @@ def send_due(now: datetime | None = None) -> dict:
        first_days, second_days, first_html, first_text, second_html, second_text, address, confirmed, closed,
        user_id, first_name, last_name, note_html, note_text, signature_html, signature_text, show_sent_by,
        group_id, first_sheet, second_sheet) = row
+      owner_email, address = pii.decrypt(owner_email), pii.decrypt(address)
       zone = ZoneInfo(zone_name or "UTC")
       notices = {
         "first": {"open": first_open, "days": first_days, "html": first_html, "text": first_text, "sheet": first_sheet},

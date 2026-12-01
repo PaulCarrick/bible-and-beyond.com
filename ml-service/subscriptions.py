@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, available_timezones
 from accounts import site_link
 from contact import MailUnavailable, load_mail_settings, send_email
 from devotionals import get_unit
+import pii
 from search import connect
 from site_settings import get_public_settings
 import message_cards
@@ -299,6 +300,7 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS) -
     settings = None
     for (sub_id, devotional_id, name, kind, send_time, zone_name, next_section, next_unit, last_sent_on,
          attempts_on, attempts, token, address, user_id, multimedia) in rows:
+      address = pii.decrypt(address)
       if result["sent"] + result["failed"] >= EMAILS_PER_RUN:
         break
       try:

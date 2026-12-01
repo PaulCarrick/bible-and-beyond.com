@@ -21,6 +21,7 @@ from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
 from formatted_text import FormattedTextProblem, clean, one_line
 from scheduled_tasks import _user_label, _ways, date_label, fill_names
+import pii
 from search import connect
 from site_settings import get_public_settings
 
@@ -51,14 +52,16 @@ def people(on_date: date, owner_uid: int | None = None) -> list[dict]:
   with connect() as connection:
     rows = connection.execute(
       """
-      SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone, ''),
+      SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone),
              array_agg(t.name ORDER BY lower(t.name)), u.disabled_at IS NULL
       FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
       WHERE s.on_date = %(day)s AND (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s)
-      GROUP BY u.id ORDER BY lower(COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email, u.phone)), u.id
+      GROUP BY u.id ORDER BY u.id
       """,
       {"day": on_date, "owner": owner_uid},
     ).fetchall()
+  # The address or phone is kept encrypted (pii.py): decrypted here, then by name, else address or phone.
+  rows = sorted(((row[0], row[1], pii.decrypt(row[2]) or "", row[3], row[4]) for row in rows), key=lambda row: (row[1] or row[2]).lower())
   return [{"id": row[0], "label": _user_label(row[1], row[2]), "tasks": list(row[3]), "open": row[4]} for row in rows]
 
 
@@ -175,6 +178,8 @@ def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachmen
       FROM users WHERE id = ANY(%s)""",
       (sorted(chosen),),
     ).fetchall()
+  # The addresses are kept encrypted (pii.py).
+  rows = [(row[0], row[1], row[2], pii.decrypt(row[3]), row[4], row[5]) for row in rows]
   # "Send the sign-up sheet" (2026-11-30, the owner's request; not kept, unticked to start): as on a task's reminder,
   # each email carries the day's sheet of the group of each task the person has that day (filled in, emails and
   # phones hidden, the group's saved notes); each sheet made once. A text cannot carry it.

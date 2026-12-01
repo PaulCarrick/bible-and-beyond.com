@@ -18,6 +18,7 @@ import site_users
 import sms
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 DOMAIN = "saved-cards-test.example"
@@ -43,7 +44,7 @@ def outbox(monkeypatch):
   def clear():
     with connect() as connection:
       connection.execute("DELETE FROM member_groups WHERE owner_uid = %s", (OWNER,))
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   client.cookies.clear()

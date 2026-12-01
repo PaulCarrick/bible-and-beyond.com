@@ -18,6 +18,7 @@ from email.message import EmailMessage
 import sms
 from accounts import site_link
 from contact import MailUnavailable, load_mail_settings, send_email
+import pii
 from search import connect
 from site_settings import get_public_settings
 
@@ -177,6 +178,7 @@ def _deliver(recipient_id: int, subject: str, lines: list[str], words: str, link
       ).fetchone()
     if row is None:
       raise MailUnavailable("The member's address is not confirmed.")
+    row = (pii.decrypt(row[0]),)
     settings = load_mail_settings()
     email = EmailMessage()
     email["Subject"] = subject

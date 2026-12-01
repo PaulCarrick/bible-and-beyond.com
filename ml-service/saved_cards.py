@@ -20,6 +20,7 @@ import secrets
 from pathlib import Path
 
 import message_cards
+import pii
 from search import connect
 
 MAX_CARDS = 500
@@ -206,14 +207,15 @@ def account_for_admin(drupal_uid: int, email: str | None) -> dict | None:
       """
       SELECT id, NULLIF(concat_ws(' ', first_name, last_name), ''), email FROM users
       WHERE disabled_at IS NULL AND (drupal_uid = %(uid)s
-        OR (drupal_uid IS NULL AND %(email)s <> '' AND lower(email) = lower(%(email)s)))
+        OR (drupal_uid IS NULL AND %(lookup)s::text IS NOT NULL AND email_lookup = %(lookup)s))
       ORDER BY drupal_uid IS NULL, id LIMIT 1
       """,
-      {"uid": int(drupal_uid), "email": (email or "").strip()},
+      {"uid": int(drupal_uid), "lookup": pii.email_lookup(email)},
     ).fetchone()
   if row is None:
     return None
-  return {"id": row[0], "name": row[1] or row[2] or "A member", "email": row[2]}
+  address = pii.decrypt(row[2])
+  return {"id": row[0], "name": row[1] or address or "A member", "email": address}
 
 
 def admin_cards(drupal_uid: int, email: str | None, limit: int = 30) -> dict:

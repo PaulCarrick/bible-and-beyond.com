@@ -8,7 +8,9 @@ from fastapi.testclient import TestClient
 import accounts
 from accounts import hash_password, password_matches
 from main import app
+import pii
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 client = TestClient(app)
@@ -32,7 +34,7 @@ def clean_accounts():
   def clear():
     with connect() as connection:
       connection.execute("DELETE FROM user_sessions")
-      connection.execute("DELETE FROM users WHERE email LIKE '%@accounts-test.example'")
+      pii_sql.delete_users(connection, "%@accounts-test.example")
 
   clear()
   client.cookies.clear()
@@ -72,7 +74,7 @@ def test_the_password_is_not_stored_and_not_returned():
   response = register()
 
   with connect() as connection:
-    stored = connection.execute("SELECT password_hash FROM users WHERE email = 'ann@accounts-test.example'").fetchone()[0]
+    stored = connection.execute("SELECT password_hash FROM users WHERE email_lookup = %s", (pii.email_lookup("ann@accounts-test.example"),)).fetchone()[0]
   assert PASSWORD not in stored and PASSWORD not in response.text
 
 
@@ -99,7 +101,7 @@ def test_a_bad_sign_up_is_refused(email, password, confirmation, fragment):
 
   assert response.status_code == 422 and fragment in response.json()["detail"]
   with connect() as connection:
-    assert connection.execute("SELECT count(*) FROM users WHERE email LIKE '%@accounts-test.example'").fetchone()[0] == 0
+    assert pii_sql.user_ids(connection, "%@accounts-test.example") == []
 
 
 def test_the_names_and_phone_are_stored_and_returned():
@@ -120,14 +122,12 @@ def test_the_phone_is_optional_and_stored_as_empty():
 
   assert response.status_code == 200 and response.json()["user"]["phone"] == ""
   with connect() as connection:
-    assert connection.execute("SELECT phone FROM users WHERE email = 'ann@accounts-test.example'").fetchone()[0] is None
+    assert connection.execute("SELECT phone FROM users WHERE email_lookup = %s", (pii.email_lookup("ann@accounts-test.example"),)).fetchone()[0] is None
 
 
 def test_an_older_account_without_names_still_logs_in():
   with connect() as connection:
-    connection.execute(
-      "INSERT INTO users (email, password_hash) VALUES ('old@accounts-test.example', %s)", (hash_password(PASSWORD),)
-    )
+    pii_sql.insert_user(connection, email="old@accounts-test.example", password_hash=hash_password(PASSWORD))
 
   response = client.post("/account/login", json={"email": "old@accounts-test.example", "password": PASSWORD})
 
@@ -152,7 +152,7 @@ def test_only_the_email_and_password_are_needed():
   assert (user["first_name"], user["last_name"], user["phone"]) == ("", "", "")
   with connect() as connection:
     stored = connection.execute(
-      "SELECT first_name, last_name, phone FROM users WHERE email = 'bare@accounts-test.example'"
+      "SELECT first_name, last_name, phone FROM users WHERE email_lookup = %s", (pii.email_lookup("bare@accounts-test.example"),)
     ).fetchone()
   assert stored == (None, None, None)
 
@@ -171,7 +171,7 @@ def test_bad_names_or_phone_are_refused(profile, fragment):
 
   assert response.status_code == 422 and fragment in response.json()["detail"]
   with connect() as connection:
-    assert connection.execute("SELECT count(*) FROM users WHERE email LIKE '%@accounts-test.example'").fetchone()[0] == 0
+    assert pii_sql.user_ids(connection, "%@accounts-test.example") == []
 
 
 def test_one_address_cannot_have_two_accounts_whatever_its_case():
@@ -347,8 +347,8 @@ def test_the_links_are_stored_only_as_hashes(sent_mail):
     stored = [
       row[0]
       for row in connection.execute(
-        "SELECT t.token_hash FROM account_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = %s",
-        ("ann@accounts-test.example",),
+        "SELECT t.token_hash FROM account_tokens t JOIN users u ON u.id = t.user_id WHERE u.email_lookup = %s",
+        (pii.email_lookup("ann@accounts-test.example"),),
       ).fetchall()
     ]
   assert token not in stored and len(stored) == 1
@@ -441,7 +441,7 @@ def test_closing_the_account_needs_a_login():
   client.cookies.clear()
   assert close_account().status_code == 401
   with connect() as connection:
-    assert connection.execute("SELECT disabled_at FROM users WHERE email = 'ann@accounts-test.example'").fetchone()[0] is None
+    assert connection.execute("SELECT disabled_at FROM users WHERE email_lookup = %s", (pii.email_lookup("ann@accounts-test.example"),)).fetchone()[0] is None
 
 
 def test_a_wrong_password_closes_nothing():
@@ -498,7 +498,7 @@ def test_no_email_or_text_goes_to_a_closed_account(monkeypatch):
   register(email="Bob@Accounts-Test.example")
   with connect() as connection:
     connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (user["id"],))
-    number = connection.execute("SELECT sms_number FROM users WHERE id = %s", (user["id"],)).fetchone()[0]
+    number = pii.decrypt(connection.execute("SELECT sms_number FROM users WHERE id = %s", (user["id"],)).fetchone()[0])
   delivered = []
 
   class FakeServer:
@@ -565,7 +565,7 @@ def texts(monkeypatch):
   monkeypatch.setattr(sms, "send_text", lambda number, text, media_url=None: sent.append((number, text)) or True)
   yield sent
   with connect() as connection:
-    connection.execute("DELETE FROM users WHERE login_phone LIKE '+1555%' AND email IS NULL")
+    pii_sql.delete_users(connection, phone_like="+1555%")
 
 
 def register_by_phone(phone=PHONE, **profile):

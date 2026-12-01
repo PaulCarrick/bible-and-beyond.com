@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 
 import accounts
 from main import app
+import pii
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 DOMAIN = "saved-lists-test.example"
@@ -18,7 +20,7 @@ def clean(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   client.cookies.clear()
@@ -130,7 +132,7 @@ def test_a_long_list_is_cut_to_fit_a_note():
 
 def allow_sharing(email, allowed=True):
   with connect() as connection:
-    connection.execute("UPDATE users SET share_lists = %s WHERE email = %s", (allowed, email))
+    connection.execute("UPDATE users SET share_lists = %s WHERE email_lookup = %s", (allowed, pii.email_lookup(email)))
 
 
 def test_export_then_import_makes_the_same_lists_renamed_when_the_name_is_taken():

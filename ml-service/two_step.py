@@ -19,6 +19,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
+import pii
 import sms
 from accounts import AccountProblem, _USER_COLUMNS, _describe_user, _hash_token, open_session, send_account_email, site_link
 from search import connect
@@ -64,14 +65,14 @@ def _number(connection, user_id: int) -> str | None:
     """,
     (user_id,),
   ).fetchone()
-  return row[0] if row and row[0] else None
+  return pii.decrypt(row[0]) if row and row[0] else None
 
 
 def _address(connection, user_id: int) -> str | None:
   row = connection.execute(
     "SELECT email FROM users WHERE id = %s AND email IS NOT NULL AND email_verified_at IS NOT NULL", (user_id,)
   ).fetchone()
-  return row[0] if row else None
+  return pii.decrypt(row[0]) if row else None
 
 
 def ways_for(connection, user_id: int) -> list[dict]:

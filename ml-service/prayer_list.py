@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from accounts import site_link
 from contact import MailUnavailable, load_mail_settings, send_email
 from conversations import ANONYMOUS
+import pii
 from search import connect
 from site_settings import get_public_settings
 import sms
@@ -201,6 +202,7 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS) -
       ).fetchall()
     settings = None
     for sub_id, weekday, send_time, zone_name, last_sent_on, sent_through, attempts_on, attempts, token, address, is_admin, user_id in rows:
+      address = pii.decrypt(address)
       if result["sent"] + result["failed"] >= EMAILS_PER_RUN:
         break
       try:

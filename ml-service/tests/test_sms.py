@@ -16,7 +16,9 @@ import prayer_list
 import site_users
 import sms
 from main import app
+import pii
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 DOMAIN = "sms-test.example"
@@ -36,7 +38,7 @@ def texts(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   client.cookies.clear()
@@ -176,7 +178,7 @@ def test_the_prayer_list_is_texted_as_well_as_emailed(texts, monkeypatch):
   prayer_list.save_subscription(reader, 5, "07:00", "UTC", now=friday_noon)
   register("ann", texts=False)
   with connect() as connection:
-    connection.execute("UPDATE users SET use_conversations = true WHERE email = %s", (f"ann@{DOMAIN}",))
+    connection.execute("UPDATE users SET use_conversations = true WHERE email_lookup = %s", (pii.email_lookup(f"ann@{DOMAIN}"),))
   post = client.post("/conversations", json={"title": "Travel", "body": "<p>x</p>", "board": "prayer", "email_to_prayer_list": True}).json()["post"]
   with connect() as connection:
     connection.execute("UPDATE conversation_posts SET listed_at = %s WHERE id = %s", (friday_noon + timedelta(hours=1), post["id"]))

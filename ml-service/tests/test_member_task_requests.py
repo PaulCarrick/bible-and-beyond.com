@@ -11,7 +11,9 @@ import admin_tasks
 import main
 import member_task_requests
 import scheduled_tasks
+import pii
 from search import connect
+import pii_sql
 
 LEADER = 990401
 OTHER_OWNER = 990402
@@ -32,19 +34,15 @@ def setup(monkeypatch):
     with connect() as connection:
       connection.execute("DELETE FROM admin_tasks WHERE owner_uid IN (%s, %s)", (LEADER, OTHER_OWNER))
       connection.execute("DELETE FROM member_groups WHERE owner_uid = %s", (LEADER,))
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   with connect() as connection:
-    member = connection.execute(
-      f"INSERT INTO users (email, password_hash, first_name, last_name, email_verified_at) VALUES ('grace@{DOMAIN}', 'x', 'Grace', 'Sample', now()) RETURNING id"
-    ).fetchone()[0]
-    outsider = connection.execute(
-      f"INSERT INTO users (email, password_hash, first_name, email_verified_at) VALUES ('sam@{DOMAIN}', 'x', 'Sam', now()) RETURNING id"
-    ).fetchone()[0]
+    member = pii_sql.insert_user(connection, email=f"grace@{DOMAIN}", password_hash="x", first_name="Grace", last_name="Sample", email_verified_at=pii_sql.Raw("now()"))
+    outsider = pii_sql.insert_user(connection, email=f"sam@{DOMAIN}", password_hash="x", first_name="Sam", email_verified_at=pii_sql.Raw("now()"))
     group = connection.execute(
-      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email) VALUES ('Greeters', %s, 'Pastor Dan', 'dan@example.test') RETURNING id",
-      (LEADER,),
+      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email) VALUES ('Greeters', %s, 'Pastor Dan', %s) RETURNING id",
+      (LEADER, pii.encrypt("dan@example.test")),
     ).fetchone()[0]
     connection.execute("INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, 'task-requests-token')", (group, member))
   sunday = SUNDAY
@@ -141,9 +139,7 @@ def test_a_date_with_as_many_people_as_expected_is_not_offered(setup):
   assert "2026-12-06" in days
   member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-12-06", TODAY)
   with connect() as connection:
-    third = connection.execute(
-      f"INSERT INTO users (email, password_hash, first_name) VALUES ('ruth@{DOMAIN}', 'x', 'Ruth') RETURNING id"
-    ).fetchone()[0]
+    third = pii_sql.insert_user(connection, email=f"ruth@{DOMAIN}", password_hash="x", first_name="Ruth")
     group_id = connection.execute("SELECT id FROM member_groups WHERE owner_uid = %s", (LEADER,)).fetchone()[0]
     connection.execute("INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, 'task-requests-token-2')", (group_id, third))
   with pytest.raises(member_task_requests.RequestProblem, match="not offered"):

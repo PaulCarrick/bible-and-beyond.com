@@ -18,6 +18,7 @@ from main import app
 from search import connect
 from site_users import create_user
 from subscriptions import SubscriptionProblem, save_subscription
+import pii_sql
 
 client = TestClient(app)
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "manage_library.py"
@@ -42,7 +43,7 @@ def clean():
       connection.execute("DELETE FROM commentaries WHERE id LIKE 'test-upload-%'")
       connection.execute("DELETE FROM devotional_subscriptions WHERE devotional_id LIKE 'test-upload-%'")
       connection.execute("DELETE FROM devotionals WHERE id LIKE 'test-upload-%'")
-      connection.execute("DELETE FROM users WHERE email LIKE '%@library-test.example'")
+      pii_sql.delete_users(connection, "%@library-test.example")
 
   clear()
   yield

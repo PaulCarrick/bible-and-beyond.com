@@ -31,6 +31,7 @@ from reportlab.platypus import Frame, Paragraph
 
 import admin_tasks
 from formatted_text import FormattedTextProblem, clean, one_line
+import pii
 from search import connect
 
 WIDTH, HEIGHT = landscape(letter)
@@ -102,8 +103,8 @@ def _tasks(connection, group_id: int) -> list[dict]:
 def _people(connection, task_ids: list[int], start: date, end: date) -> dict:
   """The scheduled people by (task id, date): confirmed first, then in the order they were added."""
   rows = connection.execute(
-    """SELECT s.task_id, s.on_date, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email, u.phone, ''),
-              s.note_text, COALESCE(u.email, ''), COALESCE(u.phone, ''), s.confirmed
+    """SELECT s.task_id, s.on_date, NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''),
+              s.note_text, u.email, u.phone, s.confirmed
     FROM admin_scheduled_tasks s JOIN users u ON u.id = s.user_id
     WHERE s.task_id = ANY(%s) AND s.on_date BETWEEN %s AND %s
     ORDER BY s.task_id, s.on_date, s.confirmed DESC, s.id""",
@@ -111,6 +112,9 @@ def _people(connection, task_ids: list[int], start: date, end: date) -> dict:
   ).fetchall()
   people = {}
   for task_id, day, name, note, email, phone, confirmed in rows:
+    # The address and phone are kept encrypted (pii.py); a person with no name is shown by them.
+    email, phone = pii.decrypt(email) or "", pii.decrypt(phone) or ""
+    name = name or email or phone
     note = " ".join((note or "").split())
     people.setdefault((task_id, day), []).append(
       {"name": name, "notes": note, "email": email, "phone": phone, "confirmed": confirmed}

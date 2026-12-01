@@ -22,6 +22,7 @@ from datetime import date, timedelta
 from subscriptions import SubscriptionProblem, check_timezone
 
 from formatted_text import FormattedTextProblem, clean, one_line
+import pii
 from search import connect
 
 NAME_LIMIT = 200
@@ -141,7 +142,9 @@ def _describe(row, today: date | None = None) -> dict:
     "first_notification_html": row[8], "first_notification_text": row[9],
     "second_notification_html": row[10], "second_notification_text": row[11],
     "owner_uid": row[12], "owner_name": row[13], "created_at": row[14].isoformat(), "updated_at": row[15].isoformat(),
-    "first_notice_days": row[16], "second_notice_days": row[17], "timezone": row[18], "owner_email": row[19],
+    "first_notice_days": row[16], "second_notice_days": row[17], "timezone": row[18],
+    # The owner's address (the Reply-To of reminders), kept encrypted (pii.py).
+    "owner_email": pii.decrypt(row[19]),
     "interval_count": row[20], "weekdays": list(row[21] or []), "weeks_of_month": list(row[22] or []),
     # The owner's signature at the foot of the reminder emails (migration 068), or None.
     "signature_id": row[23],
@@ -378,7 +381,7 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
         owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
         first_notice_sheet, second_notice_sheet
       ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
-      (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", values["owner_email"] or "", signature_id,
+      (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", pii.encrypt(values["owner_email"] or ""), signature_id,
        details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet),
     ).fetchone()
   return _describe(row)
@@ -421,7 +424,7 @@ def update_task(task_id: int, details: dict) -> dict:
         show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s,
         first_notice_sheet = %s, second_notice_sheet = %s, updated_at = now()
       WHERE id = %s RETURNING {COLUMNS}""",
-      (*_parameters(values), values["timezone"], values["owner_email"], signature_id,
+      (*_parameters(values), values["timezone"], pii.encrypt(values["owner_email"]), signature_id,
        details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, task_id),
     ).fetchone()
   if row is None:

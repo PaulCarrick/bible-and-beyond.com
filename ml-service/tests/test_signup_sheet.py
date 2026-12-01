@@ -13,7 +13,9 @@ import pytest
 
 import admin_tasks
 import signup_sheet
+import pii
 from search import connect
+import pii_sql
 
 LEADER = 990501
 DOMAIN = "sign-up-sheet-test.example"
@@ -27,7 +29,7 @@ def setup():
     with connect() as connection:
       connection.execute("DELETE FROM admin_tasks WHERE owner_uid = %s", (LEADER,))
       connection.execute("DELETE FROM member_groups WHERE owner_uid = %s", (LEADER,))
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   with connect() as connection:
@@ -43,10 +45,10 @@ def setup():
   with connect() as connection:
     people = []
     for first in ("Ruth", "Daniel", "Grace"):
-      people.append(connection.execute(
-        f"INSERT INTO users (email, password_hash, first_name, last_name, phone) VALUES ('{first.lower()}@{DOMAIN}', 'x', %s, 'Sample', '+1 (555) 201-0000') RETURNING id",
-        (first,),
-      ).fetchone()[0])
+      people.append(pii_sql.insert_user(
+        connection, email=f"{first.lower()}@{DOMAIN}", password_hash="x", first_name=first, last_name="Sample",
+        phone="+1 (555) 201-0000",
+      ))
     for task, person, day, confirmed, note in (
       (baked, people[0], "2026-12-06", True, "cookies"), (coffee, people[1], "2026-12-06", True, ""),
       (coffee, people[2], "2026-12-06", False, "decaf"), (cleanup, people[2], "2026-12-13", True, ""),

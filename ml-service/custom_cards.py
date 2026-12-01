@@ -29,6 +29,7 @@ import verse_images
 from accounts import site_link
 from contact import EMAIL_LIMIT, EMAIL_PATTERN, ContactProblem, MailUnavailable, check_rich_text, load_mail_settings, send_email
 from day_cards import find_verse
+import pii
 from search import connect
 from site_settings import get_public_settings
 
@@ -305,7 +306,7 @@ def send(
     row = connection.execute(
       "SELECT email, email_verified_at IS NOT NULL FROM users WHERE id = %s AND disabled_at IS NULL", (recipient_id,)
     ).fetchone()
-  address, confirmed = (row[0], row[1]) if row else (None, False)
+  address, confirmed = (pii.decrypt(row[0]), row[1]) if row else (None, False)
 
   def send_the_email():
     if not address or not confirmed or settings is None:

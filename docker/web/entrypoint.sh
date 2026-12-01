@@ -40,6 +40,10 @@ drush() {
 
 # Bring the Bible database up to date with this image (every migration is safe to run again).
 (cd /app/ml-service && as_site .venv/bin/python scripts/apply_migrations.py)
+# Email addresses and phone numbers are stored encrypted (pii.py). A container makes its own keys on its first
+# start (data/pii-keys.json on the service_data volume; or set PII_ENCRYPTION_KEY and PII_LOOKUP_KEY in docker/.env),
+# then encrypts any rows still in plain text.
+(cd /app/ml-service && as_site .venv/bin/python pii.py make-keys-file && as_site .venv/bin/python scripts/encrypt_pii.py)
 
 if ! drush status --field=bootstrap 2>/dev/null | grep -q Successful; then
   echo "First start: setting up Drupal and the site ..."

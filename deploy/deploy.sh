@@ -45,6 +45,17 @@ lock_settings() {
   chmod 555 "$SETTINGS_DIR/settings.php" 2>/dev/null || true
 }
 trap lock_settings EXIT
+
+# Email addresses and phone numbers are stored encrypted (ml-service/pii.py). Without the two keys in
+# ml-service/.env the service cannot read or save any of them, so nothing is updated until they are there.
+for key in PII_ENCRYPTION_KEY PII_LOOKUP_KEY; do
+  if ! grep -qE "^${key}=.{40,}" ml-service/.env; then
+    echo "Stopped: $key is not set in ~/bible-and-beyond.com/ml-service/.env on this server. Nothing was changed." >&2
+    echo "Make the keys with: ml-service/.venv/bin/python ml-service/pii.py new-keys (and keep a copy off the server)." >&2
+    exit 1
+  fi
+done
+
 chmod u+w "$SETTINGS_DIR" "$SETTINGS_DIR/settings.php"
 
 before="$(git rev-parse HEAD)"
@@ -72,6 +83,11 @@ if touched '^ml-service/database/migrations/'; then
 else
   echo "  no changes"
 fi
+
+# Encrypt any email address or phone number still stored as plain text (one transaction, every value checked
+# before it commits; nothing to do once done). If it fails, the deploy stops here, before the service restarts,
+# so the running service keeps working with the data as it was.
+(cd ml-service && .venv/bin/python scripts/encrypt_pii.py)
 
 # The data itself is loaded by hand (see "Related Verses" in CLAUDE.md); say so if it is missing.
 if [ "$(psql -d bibleandbeyond -tAc 'SELECT COUNT(*) FROM cross_references' 2>/dev/null || echo 0)" = "0" ]; then

@@ -211,6 +211,10 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
       <ul>
         <li>The whole site uses an encrypted connection (HTTPS).</li>
         <li>Passwords are stored only in scrambled form, and login cookies cannot be read by scripts on the page.</li>
+        <li>
+          Email addresses and phone numbers are stored encrypted (AES-256), so a copy of the database alone does not
+          reveal them; the keys are kept apart from the database and its backups.
+        </li>
         <li>Limits on requests slow down anyone trying to guess passwords or flood the site with spam.</li>
         <li>Backups are kept privately by the site owner.</li>
       </ul>

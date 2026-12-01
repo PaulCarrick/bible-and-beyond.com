@@ -288,7 +288,7 @@ sections:
     permissions: ['administer site users']
     body: |
       <p>Every post on the public site's Conversations and Prayer Wall pages, newest first, with a search (title,
-      text, author's name or address) and <em>Show</em> to see one of the two. The <em>Where</em> column says which, and
+      text, author's name or whole email address) and <em>Show</em> to see one of the two. The <em>Where</em> column says which, and
       for a prayer request whether it is private, anonymous, on the prayer list email or answered; a Conversations
       post a member sent to one other member says "private, to Name (address) only". Here you always see
       the real author, even of an anonymous request.</p>
@@ -516,7 +516,8 @@ sections:
         <li><em>Phone number confirmed</em> (shown when there is no email address): the same for an account that
         logs in with its phone. Texts go only to a confirmed number. Tick it only if you know the number is
         theirs.</li>
-        <li>The search box finds accounts by address, name, or the digits of their phone.</li>
+        <li>The search box finds accounts by address, name, username, or the digits of their phone. (Addresses and
+        phone numbers are stored encrypted since December 2026; the list still searches and sorts them as before.)</li>
         <li><em>Username</em> (on Edit): optional; the member may log in with it instead of their email address or
         phone number. Members choose their own on My account; each must be different. The list shows it in
         brackets after the name, and the search finds it.</li>

@@ -19,6 +19,7 @@ import sms
 from groups import GroupProblem
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 DOMAIN = "groups-test.example"
@@ -46,7 +47,7 @@ def outbox(monkeypatch):
   def clear():
     with connect() as connection:
       connection.execute("DELETE FROM member_groups WHERE owner_uid IN (%s, %s)", (OWNER, OWNER + 1))
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   yield sent

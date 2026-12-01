@@ -10,6 +10,8 @@ import secrets
 
 import psycopg
 
+import pii
+
 import head_shots
 import saved_cards
 
@@ -24,7 +26,7 @@ QUERY_LIMIT = 200
 
 _COLUMNS = """
   users.id, users.email, users.created_at, users.last_login_at, users.email_verified_at IS NOT NULL,
-  users.open_ai_queries, COALESCE(users.first_name, ''), COALESCE(users.last_name, ''), COALESCE(users.phone, ''),
+  users.open_ai_queries, COALESCE(users.first_name, ''), COALESCE(users.last_name, ''), users.phone,
   (SELECT count(*) FROM notes WHERE notes.user_id = users.id),
   (SELECT count(*) FROM devotional_subscriptions WHERE devotional_subscriptions.user_id = users.id),
   users.use_conversations, users.see_private_prayers, users.sms_opt_in, users.sms_stopped_at IS NOT NULL,
@@ -43,14 +45,15 @@ def _describe(row) -> dict:
   return {
     "id": row[0],
     # "" for an account set up with a phone number only (it logs in with login_phone; 2026-11-17).
-    "email": row[1] or "",
+    # Addresses and numbers are kept encrypted (pii.py).
+    "email": pii.decrypt(row[1]) or "",
     "created_at": row[2].isoformat(),
     "last_login_at": row[3].isoformat() if row[3] else None,
     "email_verified": row[4],
     "open_ai_queries": row[5],
     "first_name": row[6],
     "last_name": row[7],
-    "phone": row[8],
+    "phone": pii.decrypt(row[8]) or "",
     "note_count": row[9],
     "subscription_count": row[10],
     "use_conversations": row[11],
@@ -68,7 +71,7 @@ def _describe(row) -> dict:
     "closed_at": row[17].isoformat() if row[17] else None,
     # Phone login (accounts.py): the number it logs in with (+15551234567) and whether it is confirmed.
     "phone_verified": row[18],
-    "login_phone": row[19],
+    "login_phone": pii.decrypt(row[19]),
     # May share its lists on Public lists (saved_lists.py), and how many it shares now.
     "share_lists": row[20],
     "shared_list_count": row[21],
@@ -105,48 +108,49 @@ def _checked_profile(first_name: str, last_name: str, phone: str) -> tuple[str, 
     raise UserProblem(str(problem)) from problem
 
 
-# An account matches a search when its address, its name ("first last") or its username contains the words searched for, or its
-# phone number contains the digits searched for.
-_MATCHES = (
-  "(email LIKE %s OR lower(concat_ws(' ', first_name, last_name, username)) LIKE %s"
-  " OR regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE %s)"
-)
-
-
-def _digits_pattern(query: str) -> str:
-  """The pattern for the phone digits searched for; one that matches nothing when the search has no digits."""
+def _matches(user: dict, query: str) -> bool:
+  """An account matches a search when its address, its name ("first last") or its username contains it, or its phone
+  number contains the digits searched for (3 or more). Done here, not in the database, since the addresses and
+  numbers are encrypted there (pii.py; the owner's choice, 2026-12-01)."""
+  if not query:
+    return True
+  name = " ".join(part for part in (user["first_name"], user["last_name"], user["username"]) if part).lower()
+  if query in user["email"].lower() or query in name:
+    return True
   digits = "".join(character for character in query if character.isdigit())
-  # A phone's digits never equal "-", so without digits the phone part matches no account.
-  return f"%{digits}%" if len(digits) >= 3 else "-"
+  return len(digits) >= 3 and digits in "".join(character for character in user["phone"] if character.isdigit())
 
 
-# How the Site users list may be sorted (2026-11-23, the owner's request): by name or by address, either way; the
-# accounts with no name (or no address) come last either way, then the newest. Without a sort, newest first.
-_NAME = "lower(trim(concat_ws(' ', users.first_name, users.last_name)))"
-_SORTS = {
-  "name": f"({_NAME} = '') ASC, {_NAME} {{direction}}, lower(COALESCE(users.email, users.phone, '')) ASC",
-  "email": f"(users.email IS NULL) ASC, lower(COALESCE(users.email, '')) {{direction}}, {_NAME} ASC",
-  "newest": "users.created_at DESC",
-}
+def _sorted(users: list[dict], sort: str, direction: str) -> list[dict]:
+  """By name or by address, either way (accounts with no name, or no address, last either way), else newest first;
+  ties by the newest account (the larger id)."""
+  descending = direction == "desc"
+  users = sorted(users, key=lambda user: -user["id"])
+  if sort == "newest":
+    return sorted(users, key=lambda user: user["created_at"], reverse=True)
+  name = lambda user: " ".join(part for part in (user["first_name"], user["last_name"]) if part).strip().lower()  # noqa: E731
+  if sort == "name":
+    users = sorted(users, key=lambda user: (user["email"] or user["phone"]).lower())
+    users = sorted(users, key=name, reverse=descending)
+    return sorted(users, key=lambda user: name(user) == "")
+  users = sorted(users, key=name)
+  users = sorted(users, key=lambda user: user["email"].lower(), reverse=descending)
+  return sorted(users, key=lambda user: user["email"] == "")
 
 
 def list_users(query: str = "", page: int = 1, sort: str = "newest", direction: str = "asc") -> dict:
   """The accounts, PER_PAGE at a time, sorted by name or email (direction asc or desc), or newest first; query keeps
-  those whose address or name contains it."""
-  if sort not in _SORTS:
+  those whose address, name or username contains it (or whose phone has its digits). Every account is read and
+  decrypted, then searched and sorted here (pii.py)."""
+  if sort not in ("name", "email", "newest"):
     sort = "newest"
-  order = _SORTS[sort].format(direction="DESC" if direction == "desc" else "ASC") + ", users.id DESC"
   query = query.strip().lower()[:QUERY_LIMIT]
   page = max(page, 1)
-  pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
   with connect() as connection:
-    digits = _digits_pattern(query) if query else pattern
-    total = connection.execute(f"SELECT count(*) FROM users WHERE {_MATCHES}", (pattern, pattern, digits)).fetchone()[0]
-    rows = connection.execute(
-      f"SELECT {_COLUMNS} FROM users WHERE {_MATCHES} ORDER BY {order} LIMIT %s OFFSET %s",
-      (pattern, pattern, digits, PER_PAGE, (page - 1) * PER_PAGE),
-    ).fetchall()
-  return {"users": [_describe(row) for row in rows], "total": total, "page": page, "per_page": PER_PAGE}
+    rows = connection.execute(f"SELECT {_COLUMNS} FROM users").fetchall()
+  found = _sorted([user for user in map(_describe, rows) if _matches(user, query)], sort, direction)
+  start = (page - 1) * PER_PAGE
+  return {"users": found[start:start + PER_PAGE], "total": len(found), "page": page, "per_page": PER_PAGE}
 
 
 def get_user(user_id: int) -> dict:
@@ -187,15 +191,22 @@ def create_user(
       user_id = connection.execute(
         """
         INSERT INTO users
-          (email, password_hash, email_verified_at, open_ai_queries, first_name, last_name, phone, use_conversations,
-           see_private_prayers, use_maps, login_phone, phone_is_cell, phone_verified_at, send_via_email)
-        VALUES (%s, %s, CASE WHEN %s THEN now() END, %s, NULLIF(%s, ''), NULLIF(%s, ''), NULLIF(%s, ''), %s, %s, %s,
-                %s, %s, CASE WHEN %s THEN now() END, %s)
+          (email, email_lookup, password_hash, email_verified_at, open_ai_queries, first_name, last_name, phone,
+           phone_lookup, use_conversations, see_private_prayers, use_maps, login_phone, login_phone_lookup,
+           phone_is_cell, phone_verified_at, send_via_email)
+        VALUES (%(email)s, %(email_lookup)s, %(password)s, CASE WHEN %(verified)s THEN now() END, %(ai)s,
+                NULLIF(%(first)s, ''), NULLIF(%(last)s, ''), %(phone)s, %(phone_lookup)s, %(conversations)s,
+                %(private)s, %(maps)s, %(login_phone)s, %(login_phone_lookup)s, %(cell)s,
+                CASE WHEN %(phone_verified)s THEN now() END, %(by_email)s)
         RETURNING id
         """,
-        (email, password_hash, bool(email and email_verified), open_ai_queries, first_name, last_name, phone,
-         use_conversations, see_private_prayers, use_maps, login_phone, login_phone is not None,
-         bool(login_phone and phone_verified), email is not None),
+        {
+          **pii.user_values(email=email, phone=phone, login_phone=login_phone),
+          "password": password_hash, "verified": bool(email and email_verified), "ai": open_ai_queries,
+          "first": first_name, "last": last_name, "conversations": use_conversations, "private": see_private_prayers,
+          "maps": use_maps, "cell": login_phone is not None, "phone_verified": bool(login_phone and phone_verified),
+          "by_email": email is not None,
+        },
       ).fetchone()[0]
       if share_lists:
         connection.execute("UPDATE users SET share_lists = true WHERE id = %s", (user_id,))
@@ -203,9 +214,9 @@ def create_user(
         _turn_on_conversation_posts(connection, user_id)
       if text_number:
         connection.execute(
-          """UPDATE users SET phone_is_cell = true, sms_number = %s, sms_opt_in = true, sms_consent_at = now(),
-            sms_stopped_at = NULL, send_via_sms = true WHERE id = %s""",
-          (text_number, user_id),
+          """UPDATE users SET phone_is_cell = true, sms_number = %s, sms_number_lookup = %s, sms_opt_in = true,
+            sms_consent_at = now(), sms_stopped_at = NULL, send_via_sms = true WHERE id = %s""",
+          (pii.encrypt(text_number), pii.phone_lookup(text_number), user_id),
         )
   except psycopg.errors.UniqueViolation as error:
     what = "email address" if email else "phone number"
@@ -275,8 +286,8 @@ def update_user(
   if email is not None:
     new_email = _checked_email(email) if email.strip() else None
     if new_email != (current["email"] or None):
-      changes.append("email = %s")
-      values.append(new_email)
+      changes.append("email = %s, email_lookup = %s")
+      values.extend([pii.encrypt(new_email), pii.email_lookup(new_email)])
       if new_email is None:
         changes.append("email_verified_at = NULL, send_via_email = false")
       elif not current["email"]:
@@ -290,8 +301,8 @@ def update_user(
   elif login_phone is not None and phone is not None:
     login_phone = texting_number(new_phone)
   if login_phone != current["login_phone"]:
-    changes.append("login_phone = %s")
-    values.append(login_phone)
+    changes.append("login_phone = %s, login_phone_lookup = %s")
+    values.extend([pii.encrypt(login_phone), pii.phone_lookup(login_phone)])
     if phone_verified is None:
       changes.append("phone_verified_at = NULL")
   if phone_verified is not None and login_phone is not None and phone_verified != current["phone_verified"]:
@@ -300,8 +311,12 @@ def update_user(
   new_number = False
   for column, given, value in zip(("first_name", "last_name", "phone"), (first_name, last_name, phone), checked):
     if given is not None and value != current[column]:
-      changes.append(f"{column} = NULLIF(%s, '')")
-      values.append(value)
+      if column == "phone":
+        changes.append("phone = %s, phone_lookup = %s")
+        values.extend([pii.encrypt(value or None), pii.phone_lookup(value)])
+      else:
+        changes.append(f"{column} = NULLIF(%s, '')")
+        values.append(value)
       if column == "phone":
         # The same number written another way (555-123-4567 becoming +1 (555) 123-4567) is not a new number.
         number = texting_number(value)
@@ -311,16 +326,16 @@ def update_user(
     text_number = _texting_number(new_phone)
     if new_number or not current["sms_opt_in"]:
       changes.append(
-        "phone_is_cell = true, sms_number = %s, sms_opt_in = true, sms_consent_at = now(), sms_stopped_at = NULL, send_via_sms = true"
+        "phone_is_cell = true, sms_number = %s, sms_number_lookup = %s, sms_opt_in = true, sms_consent_at = now(), sms_stopped_at = NULL, send_via_sms = true"
       )
-      values.append(text_number)
+      values.extend([pii.encrypt(text_number), pii.phone_lookup(text_number)])
       welcome_number = text_number
   elif new_number or (texts is False and current["sms_opt_in"]):
     # A new number has not been agreed to for texts (the member turns them on again on My account, or here).
     changes.append("sms_opt_in = false, send_via_sms = false, send_via_email = %s")
     values.append(new_email is not None)
     if new_number:
-      changes.append("phone_is_cell = %s, sms_number = NULL")
+      changes.append("phone_is_cell = %s, sms_number = NULL, sms_number_lookup = NULL")
       values.append(login_phone is not None)
   if password:
     _checked_password(password)

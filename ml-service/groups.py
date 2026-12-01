@@ -40,6 +40,7 @@ from email.message import EmailMessage
 
 import day_cards
 import message_cards
+import pii
 import sms
 import verse_a_day
 from accounts import AccountProblem, normalize_email, site_link
@@ -97,7 +98,8 @@ def _text(value: str, label: str, limit: int) -> str:
 def _describe_group(row) -> dict:
   return {
     "id": row[0], "name": row[1], "description": row[2], "owner_uid": row[3], "owner_name": row[4],
-    "owner_email": row[5], "created_at": row[6].isoformat(), "member_count": row[7], "last_sent_at": row[8].isoformat() if row[8] else None,
+    # The leader's address is kept encrypted (pii.py).
+    "owner_email": pii.decrypt(row[5]), "created_at": row[6].isoformat(), "member_count": row[7], "last_sent_at": row[8].isoformat() if row[8] else None,
     # Its Description (migration 076): one line, the title of its sign-up sheet ('' for none).
     "headline": row[9],
   }
@@ -159,25 +161,28 @@ def save_group(
   with connect() as connection:
     if group_id is None:
       group_id = connection.execute(
-        "INSERT INTO member_groups (name, description, headline, owner_uid, owner_name, owner_email) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-        (name, description, headline or "", owner_uid, owner_name, owner_email),
+        """INSERT INTO member_groups (name, description, headline, owner_uid, owner_name, owner_email, owner_email_lookup)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (name, description, headline or "", owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email)),
       ).fetchone()[0]
     else:
       changed = connection.execute(
         """
         UPDATE member_groups SET name = %s, description = %s, headline = COALESCE(%s, headline),
           owner_name = CASE WHEN owner_uid = %s THEN %s ELSE owner_name END,
-          owner_email = CASE WHEN owner_uid = %s THEN %s ELSE owner_email END
+          owner_email = CASE WHEN owner_uid = %s THEN %s ELSE owner_email END,
+          owner_email_lookup = CASE WHEN owner_uid = %s THEN %s ELSE owner_email_lookup END
         WHERE id = %s RETURNING id
         """,
-        (name, description, headline, owner_uid, owner_name, owner_uid, owner_email, group_id),
+        (name, description, headline, owner_uid, owner_name, owner_uid, pii.encrypt(owner_email), owner_uid,
+         pii.email_lookup(owner_email), group_id),
       ).fetchone()
       if changed is None:
         raise GroupProblem("That group does not exist (it may have been deleted).")
       if set_owner:
         connection.execute(
-          "UPDATE member_groups SET owner_uid = %s, owner_name = %s, owner_email = %s WHERE id = %s",
-          (owner_uid, owner_name, owner_email, group_id),
+          "UPDATE member_groups SET owner_uid = %s, owner_name = %s, owner_email = %s, owner_email_lookup = %s WHERE id = %s",
+          (owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), group_id),
         )
   return get_group(group_id)
 
@@ -196,7 +201,7 @@ MEMBER_COLUMNS = """
   m.id, m.user_id, m.stopped_at,
   CASE WHEN m.user_id IS NULL THEN m.name
        ELSE COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), m.name, '') END,
-  COALESCE(u.email, m.email), CASE WHEN m.user_id IS NULL THEN m.phone ELSE COALESCE(u.phone, '') END,
+  COALESCE(u.email, m.email), CASE WHEN m.user_id IS NULL THEN m.phone ELSE u.phone END,
   (u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL), m.schedules_stopped_at IS NOT NULL,
   (SELECT count(*) FROM group_schedule_stops s WHERE s.member_id = m.id), u.disabled_at IS NOT NULL
 """
@@ -221,10 +226,13 @@ def list_members(group_id: int) -> list[dict]:
     rows = connection.execute(
       f"""
       SELECT {MEMBER_COLUMNS} FROM group_members m LEFT JOIN users u ON u.id = m.user_id
-      WHERE m.group_id = %s ORDER BY lower(COALESCE(NULLIF(m.name, ''), u.first_name, u.email, m.email)), m.id
+      WHERE m.group_id = %s ORDER BY m.id
       """,
       (group_id,),
     ).fetchall()
+    # Addresses and phones are encrypted (pii.py): decrypted here, then sorted by name (else address).
+    rows = [(*row[:4], pii.decrypt(row[4]), pii.decrypt(row[5]) or "", *row[6:]) for row in rows]
+    rows.sort(key=lambda row: (row[3] or row[4] or "").lower())
     return [
       {
         "id": row[0], "is_account": row[1] is not None, "user_id": row[1], "stopped": row[2] is not None,
@@ -255,10 +263,11 @@ def add_member(group_id: int, details: dict) -> dict:
   with connect() as connection:
     if connection.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0] >= MAX_MEMBERS:
       raise GroupProblem(f"A group can have at most {MAX_MEMBERS} members.")
-    account = connection.execute("SELECT id FROM users WHERE email = %s", (email,)).fetchone()
+    lookup = pii.email_lookup(email)
+    account = connection.execute("SELECT id FROM users WHERE email_lookup = %s", (lookup,)).fetchone()
     taken = connection.execute(
-      "SELECT 1 FROM group_members WHERE group_id = %s AND (user_id = %s OR lower(email) = %s)",
-      (group_id, account[0] if account else None, email),
+      "SELECT 1 FROM group_members WHERE group_id = %s AND (user_id = %s OR email_lookup = %s)",
+      (group_id, account[0] if account else None, lookup),
     ).fetchone()
     if taken:
       raise GroupProblem("That person is already in the group.")
@@ -266,10 +275,11 @@ def add_member(group_id: int, details: dict) -> dict:
       raise GroupProblem("That address has no account on the site, so type the person's name too.")
     member_id = connection.execute(
       """
-      INSERT INTO group_members (group_id, user_id, name, email, phone, stop_token)
-      VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
+      INSERT INTO group_members (group_id, user_id, name, email, email_lookup, phone, stop_token)
+      VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id
       """,
-      (group_id, account[0] if account else None, name, None if account else email, "" if account else phone, secrets.token_urlsafe(24)),
+      (group_id, account[0] if account else None, name, None if account else pii.encrypt(email),
+       None if account else lookup, pii.encrypt("" if account else phone), secrets.token_urlsafe(24)),
     ).fetchone()[0]
   return next(member for member in list_members(group_id) if member["id"] == member_id)
 
@@ -281,15 +291,17 @@ def list_candidates(group_id: int) -> list[dict]:
   with connect() as connection:
     rows = connection.execute(
       """
-      SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone, ''),
+      SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone),
              (u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL)
       FROM users u
       WHERE u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = %s AND m.user_id = u.id)
-      ORDER BY lower(COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email, u.phone)), u.id
+      ORDER BY u.id
       """,
       (group_id,),
     ).fetchall()
-  return [{"id": row[0], "name": row[1], "email": row[2], "confirmed": row[3]} for row in rows]
+  # Decrypted (pii.py), then by name, else address or phone.
+  people = [{"id": row[0], "name": row[1], "email": pii.decrypt(row[2]) or "", "confirmed": row[3]} for row in rows]
+  return sorted(people, key=lambda person: (person["name"] or person["email"]).lower())
 
 
 def add_accounts(group_id: int, user_ids: list) -> list[dict]:
@@ -334,11 +346,15 @@ def update_member(group_id: int, member_id: int, details: dict) -> dict:
   if not name:
     raise GroupProblem("The name is needed.")
   with connect() as connection:
+    lookup = pii.email_lookup(email)
     if connection.execute(
-      "SELECT 1 FROM group_members WHERE group_id = %s AND lower(email) = %s AND id <> %s", (group_id, email, member_id)
+      "SELECT 1 FROM group_members WHERE group_id = %s AND email_lookup = %s AND id <> %s", (group_id, lookup, member_id)
     ).fetchone():
       raise GroupProblem("Another member of the group has that address.")
-    connection.execute("UPDATE group_members SET name = %s, email = %s, phone = %s WHERE id = %s", (name, email, phone, member_id))
+    connection.execute(
+      "UPDATE group_members SET name = %s, email = %s, email_lookup = %s, phone = %s WHERE id = %s",
+      (name, pii.encrypt(email), lookup, pii.encrypt(phone), member_id),
+    )
   return next(member for member in list_members(group_id) if member["id"] == member_id)
 
 
@@ -667,6 +683,7 @@ def send(
   bcc = []
   settings = None
   for user_id, address, token, stopped, confirmed in members:
+    address = pii.decrypt(address)
     if stopped or not confirmed:
       counts["skipped"] += 1
       continue
@@ -858,6 +875,7 @@ def member_recipient(group_id: int, member_id: int) -> tuple[str, str]:
   if row is None:
     raise GroupProblem("That member is not in the group (they may have been removed).")
   address, token, stopped, confirmed, closed = row
+  address = pii.decrypt(address)
   if closed:
     raise GroupProblem("This member closed their account, so nothing can be sent to them.")
   if stopped:
@@ -942,6 +960,7 @@ def send_prayer_request(
         (group_id, author_id),
       ).fetchall()
     for user_id, address, token, stopped, confirmed in members:
+      address = pii.decrypt(address)
       if stopped or not confirmed:
         counts["skipped"] += 1
         continue
@@ -1037,7 +1056,9 @@ def _insert_copy(connection, message_id: int, email: EmailMessage, bcc: list[str
     INSERT INTO group_message_copies (message_id, from_address, to_address, reply_to, bcc, leader_copy, subject, text, html)
     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
     """,
-    (message_id, str(email["From"] or ""), str(email["To"] or ""), str(email["Reply-To"] or ""), list(bcc), leader_copy,
+    # The addresses are kept encrypted (pii.py).
+    (message_id, pii.encrypt(str(email["From"] or "")), pii.encrypt(str(email["To"] or "")),
+     pii.encrypt(str(email["Reply-To"] or "")), pii.encrypt_list(list(bcc)), leader_copy,
      str(email["Subject"] or ""), plain.get_content() if plain is not None else "", html),
   )
 
@@ -1059,7 +1080,8 @@ def get_copy(group_id: int, message_id: int) -> dict:
     raise GroupProblem("There is no copy of that email (only emails sent since November 18, 2026 have one).")
   return {
     "id": row[0], "kind": row[1], "sent_by": row[2], "sent_at": row[3].isoformat(), "emailed": row[4], "texted": row[5],
-    "skipped": row[6], "failed": row[7], "from": row[8], "to": row[9], "reply_to": row[10], "bcc": list(row[11]),
+    "skipped": row[6], "failed": row[7], "from": pii.decrypt(row[8]), "to": pii.decrypt(row[9]),
+    "reply_to": pii.decrypt(row[10]), "bcc": pii.decrypt_list(row[11]),
     "leader_copy": row[12], "subject": row[13], "text": row[14], "html": row[15],
     "stop_code_placeholder": STOP_CODE_PLACEHOLDER,
   }

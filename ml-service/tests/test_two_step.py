@@ -11,6 +11,7 @@ import site_users
 import sms
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 EMAIL = "ann@two-step-test.example"
@@ -27,8 +28,8 @@ def sent(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE '%@two-step-test.example'")
-      connection.execute("DELETE FROM users WHERE login_phone = '+15552349876' AND email IS NULL")
+      pii_sql.delete_users(connection, "%@two-step-test.example")
+      pii_sql.delete_users(connection, phone_like="+15552349876")
 
   clear()
   client.cookies.clear()

@@ -17,6 +17,7 @@ from main import app
 from passage_embeddings import DIMENSIONS, PassageSearchProblem, cut_into_pieces, query_vector, update_embeddings
 from search import connect
 from site_users import create_user
+import pii_sql
 
 PASSWORD = "a long enough password"
 DOMAIN = "passage-search-test.example"
@@ -46,7 +47,7 @@ def remove_test_rows():
     connection.execute("DELETE FROM passage_embeddings WHERE source_id IN (%s, %s)", (COMMENTARY, DEVOTIONAL))
     connection.execute("DELETE FROM commentaries WHERE id = %s", (COMMENTARY,))
     connection.execute("DELETE FROM devotionals WHERE id = %s", (DEVOTIONAL,))
-    connection.execute("DELETE FROM users WHERE email LIKE %s", (f"%@{DOMAIN}",))
+    pii_sql.delete_users(connection, f"%@{DOMAIN}")
     # The kept answers (ai_cache.py) outlive a test; only the local database is ever tested.
     connection.execute("DELETE FROM ai_search_cache")
 

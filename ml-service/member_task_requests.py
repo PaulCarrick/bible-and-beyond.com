@@ -24,6 +24,7 @@ import scheduled_tasks
 import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
+import pii
 from search import connect
 from site_settings import get_public_settings
 
@@ -49,12 +50,14 @@ def _months_on(day: date, months: int) -> date:
 
 def _member(connection, user_id: int) -> dict:
   row = connection.execute(
-    """SELECT first_name, last_name, email, email_verified_at IS NOT NULL, COALESCE(phone, ''), disabled_at IS NOT NULL
+    """SELECT first_name, last_name, email, email_verified_at IS NOT NULL, phone, disabled_at IS NOT NULL
     FROM users WHERE id = %s""",
     (user_id,),
   ).fetchone()
   if row is None:
     raise RequestProblem("Please log in again.", 401)
+  # The address and phone are kept encrypted (pii.py).
+  row = (row[0], row[1], pii.decrypt(row[2]), row[3], pii.decrypt(row[4]) or "", row[5])
   name = " ".join(part for part in (row[0] or "", row[1] or "") if part).strip()
   return {"id": user_id, "first_name": row[0], "last_name": row[1], "name": name or (row[2] or row[4] or "A member"),
           "email": row[2], "email_verified": row[3], "phone": row[4], "closed": row[5]}
@@ -67,7 +70,7 @@ def _groups(connection, user_id: int) -> list[dict]:
     FROM member_groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = %s ORDER BY g.id""",
     (user_id,),
   ).fetchall()
-  return [{"id": row[0], "name": row[1], "owner_uid": row[2], "owner_name": row[3], "owner_email": row[4]} for row in rows]
+  return [{"id": row[0], "name": row[1], "owner_uid": row[2], "owner_name": row[3], "owner_email": pii.decrypt(row[4])} for row in rows]
 
 
 def _leaders(groups: list[dict], task_group_id: int | None) -> list[dict]:

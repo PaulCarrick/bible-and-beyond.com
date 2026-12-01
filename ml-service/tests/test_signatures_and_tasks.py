@@ -13,6 +13,8 @@ import admin_tasks
 import scheduled_tasks
 import signatures
 from admin_tasks import TaskProblem, next_date
+import pii
+import pii_sql
 from search import connect
 from signatures import SignatureProblem
 
@@ -235,12 +237,13 @@ def test_the_tasks_tool():
 def site_users():
   """Two made-up site accounts (one closed), deleted afterwards."""
   with connect() as connection:
-    open_id = connection.execute(
-      "INSERT INTO users (email, password_hash, first_name, last_name, email_verified_at) VALUES ('scheduled-ruth@example.org', 'x', 'Ruth', 'Test', now()) RETURNING id"
-    ).fetchone()[0]
-    closed_id = connection.execute(
-      "INSERT INTO users (email, password_hash, disabled_at) VALUES ('scheduled-closed@example.org', 'x', now()) RETURNING id"
-    ).fetchone()[0]
+    open_id = pii_sql.insert_user(
+      connection, email="scheduled-ruth@example.org", password_hash="x", first_name="Ruth", last_name="Test",
+      email_verified_at=pii_sql.Raw("now()"),
+    )
+    closed_id = pii_sql.insert_user(
+      connection, email="scheduled-closed@example.org", password_hash="x", disabled_at=pii_sql.Raw("now()")
+    )
   yield open_id, closed_id
   with connect() as connection:
     connection.execute("DELETE FROM users WHERE id IN (%s, %s)", (open_id, closed_id))
@@ -475,12 +478,17 @@ def texts(monkeypatch):
   return sent
 
 
+def _numbers():
+  """The test phone, encrypted, with its fingerprint, and the texting number likewise (pii.py)."""
+  return (pii.encrypt("+1 (555) 201-4567"), pii.phone_lookup("+1 (555) 201-4567"), pii.encrypt("+15552014567"), pii.phone_lookup("+15552014567"))
+
+
 def choose(user_id, by_email, by_text, verified_email=True):
   with connect() as connection:
     connection.execute(
-      """UPDATE users SET phone = '+1 (555) 201-4567', phone_is_cell = true, sms_number = '+15552014567', sms_opt_in = %s,
-        send_via_email = %s, send_via_sms = %s, email_verified_at = CASE WHEN %s THEN now() END WHERE id = %s""",
-      (by_text, by_email, by_text, verified_email, user_id),
+      """UPDATE users SET phone = %s, phone_lookup = %s, phone_is_cell = true, sms_number = %s, sms_number_lookup = %s,
+        sms_opt_in = %s, send_via_email = %s, send_via_sms = %s, email_verified_at = CASE WHEN %s THEN now() END WHERE id = %s""",
+      (*_numbers(), by_text, by_email, by_text, verified_email, user_id),
     )
 
 
@@ -512,9 +520,9 @@ def test_an_unconfirmed_address_still_gets_the_text(site_users, mailbox, texts):
   scheduled = scheduled_tasks.add_scheduled(task["id"], {"user_id": open_id, "on_date": "2026-11-29"}, OWNER, "Paul", THURSDAY)
   with connect() as connection:
     connection.execute(
-      """UPDATE users SET email_verified_at = NULL, phone_verified_at = now(), sms_number = '+15552014567', sms_opt_in = true,
-        phone_is_cell = true, send_via_email = true, send_via_sms = true WHERE id = %s""",
-      (open_id,),
+      """UPDATE users SET email_verified_at = NULL, phone_verified_at = now(), sms_number = %s, sms_number_lookup = %s,
+        sms_opt_in = true, phone_is_cell = true, send_via_email = true, send_via_sms = true WHERE id = %s""",
+      (*_numbers()[2:], open_id),
     )
   scheduled_tasks.send_due(at_utc(2026, 11, 22, 15))
   assert mailbox == [] and len(texts) == 1
@@ -676,9 +684,10 @@ def test_a_message_to_the_people_of_a_day(site_users, monkeypatch):
 
   open_id, _ = site_users
   with connect() as connection:
-    other_id = connection.execute(
-      "INSERT INTO users (email, password_hash, first_name, last_name, email_verified_at) VALUES ('scheduled-ann@example.org', 'x', 'Ann', 'Test', now()) RETURNING id"
-    ).fetchone()[0]
+    other_id = pii_sql.insert_user(
+      connection, email="scheduled-ann@example.org", password_hash="x", first_name="Ann", last_name="Test",
+      email_verified_at=pii_sql.Raw("now()"),
+    )
   try:
     sent = []
     monkeypatch.setattr(day_messages, "load_mail_settings", lambda: {"from_address": "site@example.test"})
@@ -862,8 +871,8 @@ def test_a_reminder_can_carry_the_days_sign_up_sheet_without_emails_or_phones(si
   open_id, _ = site_users
   with connect() as connection:
     group = connection.execute(
-      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, headline) VALUES ('Greeters', %s, 'Paul', 'leader@example.org', 'Thank you for serving') RETURNING id",
-      (OWNER,),
+      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, headline) VALUES ('Greeters', %s, 'Paul', %s, 'Thank you for serving') RETURNING id",
+      (OWNER, pii.encrypt("leader@example.org")),
     ).fetchone()[0]
   try:
     # It needs a group, as the sheet lists a group's tasks.
@@ -903,12 +912,13 @@ def test_a_message_of_a_day_can_carry_the_days_sign_up_sheet(site_users, monkeyp
   open_id, _ = site_users
   with connect() as connection:
     group = connection.execute(
-      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, headline) VALUES ('Greeters', %s, 'Paul', 'leader@example.org', 'Thank you for serving') RETURNING id",
-      (OWNER,),
+      "INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, headline) VALUES ('Greeters', %s, 'Paul', %s, 'Thank you for serving') RETURNING id",
+      (OWNER, pii.encrypt("leader@example.org")),
     ).fetchone()[0]
-    other_id = connection.execute(
-      "INSERT INTO users (email, password_hash, first_name, last_name, email_verified_at) VALUES ('sheet-ann@example.org', 'x', 'Ann', 'Test', now()) RETURNING id"
-    ).fetchone()[0]
+    other_id = pii_sql.insert_user(
+      connection, email="sheet-ann@example.org", password_hash="x", first_name="Ann", last_name="Test",
+      email_verified_at=pii_sql.Raw("now()"),
+    )
   try:
     sent = []
     monkeypatch.setattr(day_messages, "load_mail_settings", lambda: {"from_address": "site@example.test"})

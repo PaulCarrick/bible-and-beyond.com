@@ -10,6 +10,7 @@ import accounts
 import subscriptions
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 client = TestClient(app)
@@ -31,7 +32,7 @@ def fakes(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE '%@subs-test.example'")
+      pii_sql.delete_users(connection, "%@subs-test.example")
 
   clear()
   client.cookies.clear()

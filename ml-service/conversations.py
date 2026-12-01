@@ -42,6 +42,7 @@ import post_moderation
 from contact import ContactProblem, MailUnavailable, check_rich_text, load_mail_settings, send_email
 from search import connect
 from site_settings import get_public_settings
+import pii
 import sms
 
 logger = logging.getLogger("conversations")
@@ -325,7 +326,12 @@ def _search_conditions(words: list[str], include_email: bool = False) -> tuple[l
   for number, word in enumerate(words):
     name = f"%(word_{number})s"
     values[f"word_{number}"] = _like_pattern(word)
-    email = f" OR users.email ILIKE {name}" if include_email else ""
+    # The admin page also finds an author by their whole email address (addresses are encrypted, pii.py, so only an
+    # exact address can be matched, by its fingerprint).
+    email = ""
+    if include_email and "@" in word:
+      values[f"lookup_{number}"] = pii.email_lookup(word)
+      email = f" OR users.email_lookup = %(lookup_{number})s"
     named = "true" if include_email else "NOT conversation_posts.is_anonymous"
     conditions.append(
       f"""(
@@ -461,6 +467,7 @@ def send_shared_request(post_id: int) -> dict | None:
   if row is None:
     return None
   group_id, share_with, author_id, title, text, author_name, author_email = row
+  author_email = pii.decrypt(author_email)
   try:
     return groups.send_prayer_request(group_id, share_with, author_id, author_name, author_email, title, text)
   except Exception as problem:
@@ -551,6 +558,7 @@ def compose_reply_email(from_address: str, reply_id: int) -> EmailMessage | None
   if row is None:
     return None
   post_title, token, address, replier, text, _ = row
+  address = pii.decrypt(address)
   site = site_link("").rstrip("?").rstrip("/")
   email = EmailMessage()
   email["Subject"] = f"New reply to your post “{post_title}”"
@@ -614,7 +622,7 @@ WATCHER_EMAIL_PAUSE_SECONDS = 0.5
 def _conversation_watchers(connection, writer_id: int, skip_id: int | None = None) -> list[tuple]:
   """The accounts with Get Conversation Posts that can be emailed: a confirmed address, not closed, not the writer
   (nor skip_id). Each is (address, stop token)."""
-  return connection.execute(
+  rows = connection.execute(
     """
     SELECT email, conversation_posts_token FROM users
     WHERE get_conversation_posts AND conversation_posts_token IS NOT NULL AND email IS NOT NULL
@@ -623,6 +631,7 @@ def _conversation_watchers(connection, writer_id: int, skip_id: int | None = Non
     """,
     (writer_id, skip_id if skip_id is not None else writer_id),
   ).fetchall()
+  return [(pii.decrypt(address), token) for address, token in rows]
 
 
 def compose_watcher_email(from_address: str, address: str, token: str, subject: str, lines: list[str]) -> EmailMessage:
@@ -794,7 +803,7 @@ def _admin_post(row) -> dict:
     "created_at": row[4].isoformat(),
     "updated_at": row[5].isoformat(),
     "author": row[6],
-    "author_email": row[7],
+    "author_email": pii.decrypt(row[7]),
     "reply_count": row[8],
     "board": row[9],
     "is_anonymous": row[10],
@@ -803,7 +812,7 @@ def _admin_post(row) -> dict:
     "answered_at": row[13].isoformat() if row[13] else None,
     # Sent to one member (direct_posts.py): their name and address, or None.
     "recipient": row[14],
-    "recipient_email": row[15],
+    "recipient_email": pii.decrypt(row[15]),
   }
 
 
@@ -832,7 +841,7 @@ def _admin_reply(row) -> dict:
     "created_at": row[4].isoformat(),
     "updated_at": row[5].isoformat(),
     "author": row[6],
-    "author_email": row[7],
+    "author_email": pii.decrypt(row[7]),
     "post_title": row[8],
   }
 

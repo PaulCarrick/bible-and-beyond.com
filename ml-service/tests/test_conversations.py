@@ -6,7 +6,9 @@ from fastapi.testclient import TestClient
 import accounts
 import conversations
 from main import app
+import pii
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 client = TestClient(app)
@@ -19,7 +21,7 @@ def clean(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE '%@conversations-test.example'")
+      pii_sql.delete_users(connection, "%@conversations-test.example")
 
   clear()
   client.cookies.clear()
@@ -163,7 +165,7 @@ def test_an_author_without_a_name_is_a_member_and_never_their_address():
     json={"email": "noname@conversations-test.example", "password": PASSWORD, "password_confirmation": PASSWORD},
   )
   with connect() as connection:
-    connection.execute("UPDATE users SET use_conversations = true WHERE email = 'noname@conversations-test.example'")
+    connection.execute("UPDATE users SET use_conversations = true WHERE email_lookup = %s", (pii.email_lookup("noname@conversations-test.example"),))
   post = client.post("/conversations", json=POST).json()["post"]
   assert post["author"] == "A member"
 
@@ -205,7 +207,10 @@ def test_an_administrator_lists_and_deletes_any_post_with_the_tool():
   sign_up("ann")
   post = client.post("/conversations", json={"title": "Grace", "body": "<p>" + "word " * 100 + "</p>"}).json()["post"]
 
+  # Addresses are encrypted (pii.py): the admin search finds an author by their whole address only.
   status, listing = run_tool("list", "--query=ann@conversations-test")
+  assert status == 0 and listing["posts"] == []
+  status, listing = run_tool("list", "--query=ann@conversations-test.example")
   assert status == 0 and [entry["id"] for entry in listing["posts"]] == [post["id"]]
   entry = listing["posts"][0]
   assert entry["author"] == "Ann Test" and entry["author_email"] == "ann@conversations-test.example"

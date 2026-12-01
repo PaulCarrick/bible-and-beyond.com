@@ -18,6 +18,8 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 
+import pii
+
 from contact import CONTROL_CHARACTERS, EMAIL_LIMIT, EMAIL_PATTERN, MailUnavailable, send_plain_message
 import sms
 from sms import SmsProblem, check_choices, format_phone, texting_number
@@ -124,7 +126,7 @@ def check_profile(first_name: str, last_name: str, phone: str) -> tuple[str, str
 # What the site is told about a logged-in account. The columns are read in this order.
 _USER_COLUMNS = """
   users.id, users.email, users.email_verified_at IS NOT NULL, users.open_ai_queries,
-  COALESCE(users.first_name, ''), COALESCE(users.last_name, ''), COALESCE(users.phone, ''), users.use_conversations,
+  COALESCE(users.first_name, ''), COALESCE(users.last_name, ''), users.phone, users.use_conversations,
   users.phone_is_cell, users.sms_opt_in, users.sms_stopped_at IS NOT NULL, users.use_maps,
   users.send_via_email, users.send_via_sms, users.send_multimedia, users.phone_verified_at IS NOT NULL,
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
@@ -138,12 +140,13 @@ def _describe_user(row) -> dict:
   # The names and phone are "" when the account has none (accounts set up before they were asked for).
   return {
     "id": row[0],
-    "email": row[1],
+    # The address and phone are kept encrypted (pii.py).
+    "email": pii.decrypt(row[1]),
     "email_verified": row[2],
     "open_ai_queries": row[3],
     "first_name": row[4],
     "last_name": row[5],
-    "phone": row[6],
+    "phone": pii.decrypt(row[6]) or "",
     "use_conversations": row[7],
     # Text messages (sms.py): the phone is a cell number; the member asked for texts; they replied STOP since.
     "phone_is_cell": row[8],
@@ -233,15 +236,19 @@ def create_account(
       row = connection.execute(
         f"""
         INSERT INTO users
-          (email, password_hash, first_name, last_name, phone, phone_is_cell, sms_number, sms_opt_in, sms_consent_at,
-           send_via_email, send_via_sms, send_multimedia, login_phone)
-        VALUES (%s, %s, NULLIF(%s, ''), NULLIF(%s, ''), NULLIF(%s, ''), %s, %s, %s, CASE WHEN %s THEN now() END, %s, %s, %s, %s)
+          (email, email_lookup, password_hash, first_name, last_name, phone, phone_lookup, phone_is_cell, sms_number,
+           sms_number_lookup, sms_opt_in, sms_consent_at, send_via_email, send_via_sms, send_multimedia, login_phone,
+           login_phone_lookup)
+        VALUES (%(email)s, %(email_lookup)s, %(password)s, NULLIF(%(first)s, ''), NULLIF(%(last)s, ''), %(phone)s,
+          %(phone_lookup)s, %(cell)s, %(sms_number)s, %(sms_number_lookup)s, %(opt_in)s, CASE WHEN %(opt_in)s THEN now() END,
+          %(by_email)s, %(opt_in)s, %(multimedia)s, %(login_phone)s, %(login_phone_lookup)s)
         RETURNING {_USER_COLUMNS}
         """,
-        (
-          email, password_hash, first_name, last_name, phone, phone_is_cell, sms_number, send_via_sms, send_via_sms,
-          send_via_email, send_via_sms, bool(send_multimedia), login_phone,
-        ),
+        {
+          **pii.user_values(email=email, phone=phone, sms_number=sms_number, login_phone=login_phone),
+          "password": password_hash, "first": first_name, "last": last_name, "cell": phone_is_cell,
+          "opt_in": send_via_sms, "by_email": send_via_email, "multimedia": bool(send_multimedia),
+        },
       ).fetchone()
   except psycopg.errors.UniqueViolation:
     what = "email address" if email else "phone number"
@@ -275,26 +282,31 @@ def update_phone(
 
 def _update_phone(user_id, phone, phone_is_cell, sms_number, send_via_email, sms_opt_in, send_multimedia, login_phone):
   with connect() as connection:
-    before = connection.execute("SELECT sms_opt_in, sms_number FROM users WHERE id = %s", (user_id,)).fetchone()
+    before = connection.execute("SELECT sms_opt_in, sms_number_lookup FROM users WHERE id = %s", (user_id,)).fetchone()
     row = connection.execute(
       f"""
-      UPDATE users SET phone = NULLIF(%(phone)s, ''), phone_is_cell = %(cell)s, sms_number = %(number)s,
+      UPDATE users SET phone = %(phone)s, phone_lookup = %(phone_lookup)s, phone_is_cell = %(cell)s,
+        sms_number = %(sms_number)s, sms_number_lookup = %(sms_number_lookup)s,
         sms_opt_in = %(opt_in)s,
         sms_consent_at = CASE WHEN %(opt_in)s THEN now() ELSE sms_consent_at END,
         sms_stopped_at = CASE WHEN %(opt_in)s THEN NULL ELSE sms_stopped_at END,
         send_via_email = %(by_email)s, send_via_sms = %(opt_in)s,
         send_multimedia = COALESCE(%(multimedia)s, send_multimedia),
-        phone_verified_at = CASE WHEN %(login)s::text IS NOT NULL AND login_phone IS DISTINCT FROM %(login)s THEN NULL
+        phone_verified_at = CASE WHEN %(login_phone_lookup)s::text IS NOT NULL
+                                   AND login_phone_lookup IS DISTINCT FROM %(login_phone_lookup)s THEN NULL
                                  ELSE phone_verified_at END,
-        login_phone = COALESCE(%(login)s, login_phone)
+        login_phone = CASE WHEN %(login_phone_lookup)s::text IS NULL OR login_phone_lookup IS DISTINCT FROM %(login_phone_lookup)s
+                           THEN COALESCE(%(login_phone)s, login_phone) ELSE login_phone END,
+        login_phone_lookup = COALESCE(%(login_phone_lookup)s, login_phone_lookup)
       WHERE id = %(user)s RETURNING {_USER_COLUMNS}
       """,
       {
-        "phone": phone, "cell": phone_is_cell, "number": sms_number, "opt_in": sms_opt_in, "by_email": send_via_email,
-        "multimedia": send_multimedia, "user": user_id, "login": login_phone,
+        **pii.user_values(phone=phone, sms_number=sms_number, login_phone=login_phone),
+        "cell": phone_is_cell, "opt_in": sms_opt_in, "by_email": send_via_email,
+        "multimedia": send_multimedia, "user": user_id,
       },
     ).fetchone()
-  newly_on = sms_opt_in and (before is None or not before[0] or before[1] != sms_number)
+  newly_on = sms_opt_in and (before is None or not before[0] or before[1] != pii.phone_lookup(sms_number))
   return _describe_user(row), sms_number if newly_on else None
 
 
@@ -341,15 +353,17 @@ def set_username(user_id: int, username: str) -> dict:
 
 
 def _login_column(identifier: str) -> tuple[str, str] | None:
-  """What was typed in the login box: ("email", address), ("username", lower-case name) when it has a letter and
-  no "@", ("login_phone", +15551234567), or None. The username is matched as lower(username)."""
+  """What was typed in the login box, as the column to match and its value: ("email_lookup", fingerprint of the
+  address), ("lower(username)", lower-case name) when it has a letter and no "@", ("login_phone_lookup",
+  fingerprint of +15551234567), or None. Addresses and numbers are encrypted, so they are found by fingerprint
+  (pii.py)."""
   identifier = (identifier or "").strip()
   if "@" in identifier:
-    return "email", identifier.lower()
+    return "email_lookup", pii.email_lookup(identifier)
   if re.search(r"[A-Za-z]", identifier):
     return ("lower(username)", identifier.lower()) if USERNAME_PATTERN.match(identifier) else None
   number = texting_number(identifier)
-  return ("login_phone", number) if number else None
+  return ("login_phone_lookup", pii.phone_lookup(number)) if number else None
 
 
 def log_in(email: str, password: str, device_token: str | None = None) -> tuple[dict, str]:
@@ -462,7 +476,7 @@ def start_verification(user_id: int) -> tuple[str, str] | None:
     if row is None or row[0] is None or row[1]:
       return None
     token = _issue_token(connection, user_id, "verify", timedelta(hours=VERIFY_LINK_HOURS))
-  return (row[0], token) if token else None
+  return (pii.decrypt(row[0]), token) if token else None
 
 
 def verify_email(token: str) -> None:
@@ -485,6 +499,8 @@ def start_password_reset(email: str) -> tuple[str, str, str] | None:
     row = connection.execute(
       f"SELECT id, email, login_phone FROM users WHERE {column} = %s AND disabled_at IS NULL", (value,)
     ).fetchone()
+    if row is not None:
+      row = (row[0], pii.decrypt(row[1]), pii.decrypt(row[2]))
     if row is None or (row[1] is None and row[2] is None):
       return None
     token = _issue_token(connection, row[0], "reset", timedelta(minutes=RESET_LINK_MINUTES))
@@ -573,7 +589,7 @@ def close_account(user_id: int, password: str) -> str:
     connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user_id,))
     connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
   logger.info("Account %s closed by its owner.", user_id)
-  return row[1]
+  return pii.decrypt(row[1])
 
 
 def send_goodbye_email(address: str) -> None:
@@ -660,7 +676,7 @@ def start_phone_code(user_id: int) -> tuple[str, str] | None:
       "INSERT INTO account_tokens (token_hash, user_id, purpose, expires_at) VALUES (%s, %s, 'phone', %s)",
       (_hash_token(f"{user_id}:{code}"), user_id, datetime.now(timezone.utc) + timedelta(minutes=PHONE_CODE_MINUTES)),
     )
-  return row[0], code
+  return pii.decrypt(row[0]), code
 
 
 def confirm_phone(user_id: int, code: str) -> dict:

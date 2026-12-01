@@ -14,6 +14,7 @@ from ai_search import AI_SEARCHES_PER_DAY, AiSearchProblem, find_verses, read_re
 from main import app
 from search import connect
 from site_users import create_user
+import pii_sql
 
 PASSWORD = "a long enough password"
 DOMAIN = "ai-search-test.example"
@@ -29,7 +30,7 @@ class VerseLimits(dict):
 def setup(monkeypatch):
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE %s", (f"%@{DOMAIN}",))
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
       # The kept answers (ai_cache.py) outlive a test; only the local database is ever tested.
       connection.execute("DELETE FROM ai_search_cache")
 

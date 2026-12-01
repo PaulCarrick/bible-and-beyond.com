@@ -397,9 +397,15 @@ def closed_addresses(addresses: list[str]) -> set[str]:
     return set()
   from search import connect  # here, not at the top: search is not needed for the contact form's own checks
 
+  import pii
+
+  # Addresses are encrypted (pii.py): matched by their fingerprints.
+  by_lookup = {pii.email_lookup(address): address for address in wanted}
   with connect() as connection:
-    rows = connection.execute("SELECT lower(email) FROM users WHERE disabled_at IS NOT NULL AND lower(email) = ANY(%s)", (wanted,)).fetchall()
-  return {row[0] for row in rows}
+    rows = connection.execute(
+      "SELECT email_lookup FROM users WHERE disabled_at IS NOT NULL AND email_lookup = ANY(%s)", (list(by_lookup),)
+    ).fetchall()
+  return {by_lookup[row[0]] for row in rows}
 
 
 def send_email(settings: dict, email: EmailMessage, recipients: list[str] | None = None, even_if_closed: bool = False) -> None:

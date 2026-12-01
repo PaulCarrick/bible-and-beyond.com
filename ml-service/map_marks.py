@@ -26,6 +26,7 @@ import json
 import re
 
 from scripture_references import find_references
+import pii
 from search import connect
 
 KINDS = ("note", "pin", "route")
@@ -87,11 +88,12 @@ def _shares_of(connection, mark_ids: list[int]) -> dict[int, list[dict]]:
       f"""
       SELECT map_mark_shares.mark_id, users.email, {MEMBER_NAME}
       FROM map_mark_shares JOIN users ON users.id = map_mark_shares.user_id
-      WHERE map_mark_shares.mark_id = ANY(%s) ORDER BY lower(users.email)
+      WHERE map_mark_shares.mark_id = ANY(%s)
       """,
       (mark_ids,),
     ).fetchall()
-    for mark_id, email, name in rows:
+    # Addresses are encrypted (pii.py): decrypted, then sorted here.
+    for mark_id, email, name in sorted(((mark, pii.decrypt(email), name) for mark, email, name in rows), key=lambda row: (row[1] or "").lower()):
       shares[mark_id].append({"email": email, "name": name})
   return shares
 
@@ -150,11 +152,14 @@ def _recipients(connection, user_id: int, addresses) -> list[int] | None:
       wanted.append(address)
   if len(wanted) > MAX_SHARES:
     raise MarkProblem(f"A note, pin or route can be shared with at most {MAX_SHARES} members.")
-  found = dict(
-    connection.execute(
-      "SELECT email, id FROM users WHERE email = ANY(%s) AND use_maps AND id <> %s", (wanted, user_id)
+  # Matched by the addresses' fingerprints (pii.py).
+  by_lookup = {pii.email_lookup(address): address for address in wanted}
+  found = {
+    by_lookup[lookup]: user
+    for lookup, user in connection.execute(
+      "SELECT email_lookup, id FROM users WHERE email_lookup = ANY(%s) AND use_maps AND id <> %s", (list(by_lookup), user_id)
     ).fetchall()
-  )
+  }
   missing = [address for address in wanted if address not in found]
   if missing:
     # The same words whether or not the address has an account, so nothing about other people is given away.

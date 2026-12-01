@@ -14,7 +14,9 @@ import site_users
 import sms
 import verse_a_day
 from main import app
+import pii
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 DOMAIN = "delivery-choice-test.example"
@@ -35,7 +37,7 @@ def outbox(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute(f"DELETE FROM users WHERE email LIKE '%@{DOMAIN}'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   client.cookies.clear()
@@ -167,11 +169,11 @@ def test_a_reply_notice_goes_the_way_the_author_chose(outbox):
   author = register("ann")
   choose(False, True)
   with connect() as connection:
-    connection.execute("UPDATE users SET use_conversations = true WHERE email LIKE %s", (f"%@{DOMAIN}",))
+    connection.execute("UPDATE users SET use_conversations = true WHERE id = ANY(%s)", (pii_sql.user_ids(connection, f"%@{DOMAIN}"),))
   post = client.post("/conversations", json={"title": "Grace", "body": "<p>x</p>", "email_replies": True}).json()["post"]
   register("bob")
   with connect() as connection:
-    connection.execute("UPDATE users SET use_conversations = true WHERE email = %s", (f"bob@{DOMAIN}",))
+    connection.execute("UPDATE users SET use_conversations = true WHERE email_lookup = %s", (pii.email_lookup(f"bob@{DOMAIN}"),))
   outbox["texts"].clear()
   assert client.post(f"/conversations/{post['id']}/replies", json={"body": "<p>Amen</p>"}).status_code == 200
   assert outbox["emails"] == []

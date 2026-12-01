@@ -11,6 +11,7 @@ import group_schedules
 import groups
 import sms
 from groups import GroupProblem
+import pii
 from search import connect
 
 OWNER = 990101
@@ -238,7 +239,8 @@ def test_a_scheduled_email_can_be_stopped_alone_or_all_without_leaving_the_group
   assert "You stay in the group" in text
 
   with connect() as connection:
-    tokens = dict(connection.execute("SELECT email, stop_token FROM group_members WHERE group_id = %s", (group["id"],)).fetchall())
+    # The contacts' addresses are kept encrypted (pii.py).
+    tokens = {pii.decrypt(email): token for email, token in connection.execute("SELECT email, stop_token FROM group_members WHERE group_id = %s", (group["id"],)).fetchall()}
   # The one-click header of a scheduled email stops that scheduled email only.
   headers = [email["List-Unsubscribe"] for email in outbox["emails"]]
   assert f"token={tokens['pat@example.org']}.s{weekly['id']}>" in " ".join(headers)

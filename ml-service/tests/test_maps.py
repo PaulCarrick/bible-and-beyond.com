@@ -16,6 +16,7 @@ import accounts
 import maps
 from main import app
 from search import connect
+import pii_sql
 
 client = TestClient(app)
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "manage_maps.py"
@@ -36,7 +37,7 @@ def folder(tmp_path, monkeypatch):
   def clear():
     with connect() as connection:
       connection.execute("DELETE FROM maps WHERE id LIKE 'test-map-%'")
-      connection.execute("DELETE FROM users WHERE email LIKE '%@maps-test.example'")
+      pii_sql.delete_users(connection, "%@maps-test.example")
 
   monkeypatch.setenv("MAPS_FOLDER", str(tmp_path / "maps"))
   clear()

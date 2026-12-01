@@ -30,6 +30,7 @@ import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+import pii
 from search import connect
 from service_settings import get_setting
 from site_settings import get_public_settings
@@ -98,7 +99,8 @@ def compose(words: str, link: str = "") -> str:
 def _turn_off(number: str, reason: str) -> None:
   with connect() as connection:
     connection.execute(
-      "UPDATE users SET sms_opt_in = false, sms_stopped_at = now() WHERE sms_number = %s AND sms_opt_in", (number,)
+      "UPDATE users SET sms_opt_in = false, sms_stopped_at = now() WHERE sms_number_lookup = %s AND sms_opt_in",
+      (pii.phone_lookup(number),),
     )
   logger.info("Texts turned off for a member (%s)", reason)
 
@@ -112,7 +114,8 @@ def send_text(number: str, text: str, media_url: str | None = None) -> bool:
   # Never to a closed account's number (users.disabled_at, added 2026-11-17), whichever part of the site sends.
   with connect() as connection:
     closed = connection.execute(
-      "SELECT bool_and(disabled_at IS NOT NULL) FROM users WHERE sms_number = %s OR phone = %s", (number, number)
+      "SELECT bool_and(disabled_at IS NOT NULL) FROM users WHERE sms_number_lookup = %s OR phone_lookup = %s",
+      (pii.phone_lookup(number), pii.phone_lookup(number)),
     ).fetchone()[0]
   if closed:
     logger.info("A text was not sent to a closed account.")
@@ -152,7 +155,7 @@ def number_for_user(connection, user_id: int) -> str | None:
     """,
     (user_id,),
   ).fetchone()
-  return row[0] if row else None
+  return pii.decrypt(row[0]) if row else None
 
 
 class TextNotSent(Exception):
@@ -273,9 +276,9 @@ def handle_webhook(body: bytes) -> str:
       restarted = connection.execute(
         """
         UPDATE users SET sms_opt_in = true, sms_stopped_at = NULL, send_via_sms = true
-        WHERE sms_number = %s AND sms_consent_at IS NOT NULL AND phone_is_cell RETURNING id
+        WHERE sms_number_lookup = %s AND sms_consent_at IS NOT NULL AND phone_is_cell RETURNING id
         """,
-        (number,),
+        (pii.phone_lookup(number),),
       ).fetchall()
     if restarted:
       send_text(number, compose("Texts are on again.", site_address("/account")))

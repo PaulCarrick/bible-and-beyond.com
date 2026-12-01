@@ -660,6 +660,9 @@ def _restore_parts(sources: dict, scratch: Path, report):
 
 def _apply_migrations():
   _run([sys.executable, str(ML_DIRECTORY / "scripts" / "apply_migrations.py")], "Applying the migrations", cwd=ML_DIRECTORY)
+  # A backup from before the encryption of addresses and phones (pii.py) is encrypted now; one taken since needs
+  # this site's keys to be the same as the site it came from (the check fails and says so otherwise).
+  _run([sys.executable, str(ML_DIRECTORY / "scripts" / "encrypt_pii.py")], "Encrypting email addresses and phone numbers", cwd=ML_DIRECTORY)
 
 
 def _restore_bible_database(dump: Path):

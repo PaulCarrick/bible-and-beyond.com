@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 import accounts
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 client = TestClient(app)
@@ -18,7 +19,7 @@ def clean(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE '%@notes-test.example'")
+      pii_sql.delete_users(connection, "%@notes-test.example")
 
   clear()
   client.cookies.clear()

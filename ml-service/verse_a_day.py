@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 from accounts import site_link
 from contact import MailUnavailable, load_mail_settings, send_email
+import pii
 from search import connect
 import message_cards
 import sms
@@ -191,6 +192,7 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS, c
       pool = verse_pool(connection) if rows else []
     settings = None
     for sub_id, send_time, zone_name, last_sent_on, last_verse, attempts_on, attempts, token, address, user_id, multimedia in rows:
+      address = pii.decrypt(address)
       if result["sent"] + result["failed"] >= EMAILS_PER_RUN:
         break
       try:

@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 
 from accounts import log_in, password_matches
+import pii
 from search import connect
 from site_users import UserProblem, create_user, delete_user, get_user, list_users, update_user
+import pii_sql
 
 PASSWORD = "a long enough password"
 DOMAIN = "site-users-test.example"
@@ -22,7 +24,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "manage_users.py"
 def clean_accounts():
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE %s", (f"%@{DOMAIN}",))
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
 
   clear()
   yield
@@ -84,9 +86,7 @@ def test_the_list_can_be_searched_by_name():
 
 def test_open_ai_queries_is_off_for_accounts_made_on_the_site():
   with connect() as connection:
-    user_id = connection.execute(
-      "INSERT INTO users (email, password_hash) VALUES (%s, 'x') RETURNING id", (f"bob@{DOMAIN}",)
-    ).fetchone()[0]
+    user_id = pii_sql.insert_user(connection, email=f"bob@{DOMAIN}", password_hash="x")
 
   assert get_user(user_id)["open_ai_queries"] is False
 
@@ -261,7 +261,8 @@ def test_an_account_can_have_a_phone_instead_of_an_email():
     assert update_user(user["id"], phone_verified=True)["phone_verified"] is True
   finally:
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE login_phone IN ('+15552347777', '+15552348888')")
+      pii_sql.delete_users(connection, phone_like="+15552347777")
+      pii_sql.delete_users(connection, phone_like="+15552348888")
 
 
 def test_an_email_account_needs_its_email_unless_it_logs_in_with_a_phone():
@@ -272,10 +273,12 @@ def test_an_email_account_needs_its_email_unless_it_logs_in_with_a_phone():
 
 def texting(user_id):
   with connect() as connection:
-    return connection.execute(
+    row = connection.execute(
       "SELECT sms_opt_in, sms_number, send_via_sms, send_via_email, sms_consent_at IS NOT NULL, sms_stopped_at IS NOT NULL FROM users WHERE id = %s",
       (user_id,),
     ).fetchone()
+  # The texting number is kept encrypted (pii.py).
+  return (row[0], pii.decrypt(row[1]), *row[2:])
 
 
 @pytest.fixture

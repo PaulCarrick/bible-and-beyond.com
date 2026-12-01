@@ -8,6 +8,7 @@ import accounts
 import playlists
 from main import app
 from search import connect
+import pii_sql
 
 PASSWORD = "correct horse battery"
 client = TestClient(app)
@@ -20,7 +21,7 @@ def clean(monkeypatch):
 
   def clear():
     with connect() as connection:
-      connection.execute("DELETE FROM users WHERE email LIKE '%@playlists-test.example'")
+      pii_sql.delete_users(connection, "%@playlists-test.example")
       connection.execute("DELETE FROM music_tracks WHERE id LIKE 'playlists-test-%'")
 
   clear()
