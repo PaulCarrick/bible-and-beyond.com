@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription } from './api'
+import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setTwoStep, setUsername } from './api'
 import ChangePasswordSection from './ChangePasswordSection'
 import CloseAccountSection from './CloseAccountSection'
-import TwoStepSection from './TwoStepSection'
-import UsernameSection from './UsernameSection'
 import HeadShotSection from './HeadShotSection'
 import MessagePermissionsSection from './MessagePermissionsSection'
 import { deliveryChoice } from './deliveryChoice'
@@ -32,13 +30,17 @@ interface MyAccountPageProps {
 // 2026-11-16) and the verse a day, which they can change here, and their picture (HeadShotSection, 2026-11-23).
 // Opened from Account settings in the account menu at the top right. Below them, a section of its own changes
 // the password (ChangePasswordSection), and at the foot the
-// member can close their account (CloseAccountSection, 2026-11-17).
+// member can close their account (CloseAccountSection, 2026-11-17). The optional username (top of the form) and
+// two-step login (above Save) were added 2026-12-01 and are saved with Save.
 function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed }: MyAccountPageProps) {
   const [phone, setPhone] = useState(user?.phone ?? '')
   const [phoneIsCell, setPhoneIsCell] = useState(user?.phone_is_cell ?? false)
   const [sendViaEmail, setSendViaEmail] = useState(user?.send_via_email ?? true)
   const [sendViaSms, setSendViaSms] = useState(user?.send_via_sms ?? false)
   const [sendMultimedia, setSendMultimedia] = useState(user?.send_multimedia ?? false)
+  // The optional username (an empty box changes nothing) and two-step login (2026-12-01), saved with Save.
+  const [username, setUsernameText] = useState(user?.username ?? '')
+  const [twoStep, setTwoStepChoice] = useState(user?.two_step ?? false)
   // The verse a day: undefined while loading.
   const [verseLoaded, setVerseLoaded] = useState<boolean | undefined>(undefined)
   const [verseADay, setVerseADay] = useState(false)
@@ -121,16 +123,26 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
     setErrorMessage('')
     const hasPhone = phone.trim() !== ''
     try {
+      // The username first: a taken one stops the save before anything else changes.
+      if (username.trim() !== '' && username.trim() !== (user?.username ?? '')) {
+        await setUsername(username)
+      }
       const hasEmail = Boolean(user?.email)
       const choice = deliveryChoice(phone, phoneIsCell, sendViaEmail, sendViaSms, hasEmail)
-      const saved = await savePhone(phone, hasPhone && (phoneIsCell || !hasEmail), choice.sendViaEmail, choice.sendViaSms, sendMultimedia)
+      let saved = await savePhone(phone, hasPhone && (phoneIsCell || !hasEmail), choice.sendViaEmail, choice.sendViaSms, sendMultimedia)
       if (verseADay) {
         await saveVerseSubscription(verseTime, timeZone)
       } else if (verseLoaded) {
         await deleteVerseSubscription()
       }
       setVerseLoaded(verseADay)
+      // After the phone, so a cell number added in the same save can carry the login link.
+      if (twoStep !== (saved.two_step === true)) {
+        saved = await setTwoStep(twoStep)
+      }
       onUserChanged(saved)
+      setUsernameText(saved.username ?? '')
+      setTwoStepChoice(saved.two_step === true)
       setPhone(saved.phone)
       setPhoneIsCell(saved.phone_is_cell)
       setSendViaEmail(saved.send_via_email)
@@ -169,8 +181,23 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
         </p>
       )}
       <HeadShotSection user={user} onUserChanged={onUserChanged} />
-      <UsernameSection user={user} onUserChanged={onUserChanged} />
       <form className="contact-form" onSubmit={handleSubmit}>
+        <label className="contact-field">
+          Username (optional)
+          <input
+            type="text"
+            value={username}
+            maxLength={30}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(event) => setUsernameText(event.target.value)}
+          />
+          <small>
+            If you choose one, you can log in with it instead of your email address or phone number (they still work
+            too). 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter.
+          </small>
+        </label>
         <label className="contact-field">
           {user.email ? 'Phone (optional)' : 'Cell phone number (you log in with it)'}
           <input
@@ -217,6 +244,16 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
         {user.logs_in_with_phone && phone !== user.phone && (
           <p className="account-note">A new number is the one you log in with; we will text it a code to confirm it.</p>
         )}
+        <div className="prayer-options">
+          <label className="inline-label">
+            <input type="checkbox" checked={twoStep} onChange={(event) => setTwoStepChoice(event.target.checked)} />
+            Two-step login
+            <small>
+              After your password, we send a link to finish logging in, by email or text message (you choose each
+              time). A device can be remembered so it does not ask again.
+            </small>
+          </label>
+        </div>
         {errorMessage && (
           <p className="error" role="alert">
             {errorMessage}
@@ -231,7 +268,6 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       </form>
       <MessagePermissionsSection />
       <ChangePasswordSection />
-      <TwoStepSection user={user} onUserChanged={onUserChanged} />
       <CloseAccountSection onClosed={onAccountClosed} />
     </div>
   )

@@ -57,7 +57,7 @@ def test_usernames_that_are_not_allowed_are_refused(bad):
   assert refused.status_code == 422
 
 
-def test_a_username_is_unique_whatever_the_case_and_can_be_removed():
+def test_a_username_is_unique_whatever_the_case_and_an_empty_box_keeps_it():
   register()
   client.put("/account/username", json={"username": "Grace"})
   client.cookies.clear()
@@ -66,7 +66,9 @@ def test_a_username_is_unique_whatever_the_case_and_can_be_removed():
   assert taken.status_code == 409 and "taken" in taken.json()["detail"]
   client.cookies.clear()
   client.post("/account/login", json={"email": "ann@usernames-test.example", "password": PASSWORD})
-  assert client.put("/account/username", json={"username": ""}).json()["user"]["username"] == ""
+  # An empty box leaves it as it is; another name replaces it.
+  assert client.put("/account/username", json={"username": ""}).json()["user"]["username"] == "Grace"
+  assert client.put("/account/username", json={"username": "Gracie"}).json()["user"]["username"] == "Gracie"
   client.post("/account/logout")
   assert client.post("/account/login", json={"email": "grace", "password": PASSWORD}).status_code == 401
 

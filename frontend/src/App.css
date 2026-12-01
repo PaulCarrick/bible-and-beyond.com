@@ -1685,17 +1685,13 @@ div.welcome-lead > p {
   max-width: 28rem;
 }
 
-.change-password,
-.two-step-setting,
-.username-setting {
+.change-password {
   margin-top: 2rem;
   padding-top: 1.25rem;
   border-top: 1px solid rgba(127, 127, 127, 0.35);
 }
 
-.change-password h2,
-.two-step-setting h2,
-.username-setting h2 {
+.change-password h2 {
   margin: 0 0 0.75rem;
   font-size: 1.3rem;
 }
@@ -4486,11 +4482,4 @@ div.welcome-lead > p {
   font-weight: 600;
   margin-bottom: 0.4rem;
   padding: 0;
-}
-
-/* The Username section on My account sits above the phone and messages form: a line below it too. */
-.username-setting {
-  margin-bottom: 1.5rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 1px solid rgba(127, 127, 127, 0.35);
 }

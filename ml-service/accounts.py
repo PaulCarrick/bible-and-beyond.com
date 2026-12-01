@@ -319,8 +319,15 @@ def check_username(username: str) -> str | None:
 
 
 def set_username(user_id: int, username: str) -> dict:
-  """The member chooses, changes or (with "") removes the username they may log in with (My account)."""
+  """The member chooses or changes the username they may log in with (My account). An empty box changes nothing:
+  the owner sees no need for members to remove one (an administrator can, on Site users)."""
   checked = check_username(username)
+  if checked is None:
+    with connect() as connection:
+      row = connection.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = %s", (user_id,)).fetchone()
+    if row is None:
+      raise AccountProblem("Please log in again.", 401)
+    return _describe_user(row)
   try:
     with connect() as connection:
       row = connection.execute(

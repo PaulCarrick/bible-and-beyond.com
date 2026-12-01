@@ -1470,7 +1470,7 @@ class UsernameRequest(BaseModel):
 
 @app.put("/account/username")
 def account_username(body: UsernameRequest, request: Request):
-  """The logged-in member chooses, changes or (with "") removes the username they may log in with (My account)."""
+  """The logged-in member chooses or changes the username they may log in with (My account; "" changes nothing)."""
   user = require_user(request, "Please log in to change your account.")
   try:
     return {"user": accounts.set_username(user["id"], body.username)}
