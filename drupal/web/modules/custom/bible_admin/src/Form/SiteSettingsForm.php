@@ -549,7 +549,8 @@ class SiteSettingsForm extends FormBase {
           '#default_value' => $entry['value'],
           // Only a value other than the built-in default counts as filled in (the API.Bible address, the limits,
           // the music folder always show one), so a service never set up keeps its section open.
-          '#bible_admin_set' => (string) $entry['value'] !== '' && (string) $entry['value'] !== (string) ($entry['default'] ?? ''),
+          // The music folder is always in use, its default too, so it always counts (2026-12-02, the owner's report).
+          '#bible_admin_set' => (string) $entry['value'] !== '' && ($entry['kind'] === 'folder' || (string) $entry['value'] !== (string) ($entry['default'] ?? '')),
           '#bible_admin_ignore_default' => TRUE,
         ];
       }
