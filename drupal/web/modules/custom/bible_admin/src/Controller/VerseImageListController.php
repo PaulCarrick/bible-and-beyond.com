@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -100,6 +101,8 @@ class VerseImageListController extends ControllerBase {
       ];
     }
 
+    // A box that filters the list as you type (ListFilter; 2026-12-02, the owner's request).
+    $build['filter'] = ListFilter::element((string) $this->t('Name contains'));
     $build['table'] = [
       '#type' => 'table',
       '#header' => [
@@ -115,7 +118,7 @@ class VerseImageListController extends ControllerBase {
       '#rows' => $rows,
       // Click a header to sort by it (js/sortable-table.js): again to reverse, a third time to clear.
       '#attributes' => [
-        'class' => ['bible-admin-sortable', 'verse-images-table'],
+        'class' => ['bible-admin-sortable', 'verse-images-table', ListFilter::TABLE_CLASS],
         'data-token-url' => Url::fromRoute('system.csrftoken')->toString(),
       ],
       '#attached' => ['library' => ['bible_admin/sortable_table', 'bible_admin/verse_images']],

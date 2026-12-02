@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -47,6 +48,9 @@ class ScheduledTaskListController extends ControllerBase {
 
     $build['#attached']['library'][] = 'bible_admin/sortable_table';
     $build['#attached']['library'][] = 'core/drupal.dialog.ajax';
+    // A box that filters both lists as you type (ListFilter; 2026-12-02, the owner's request); a match in Past
+    // opens it.
+    $build['filter'] = ListFilter::element((string) $this->t('Task, person or date contains'));
     $build['coming'] = $this->table($coming, $showOwner, $this->t('Nothing is scheduled from today on.'), 'ascending');
     if ($past) {
       $build['past'] = [
@@ -261,7 +265,7 @@ class ScheduledTaskListController extends ControllerBase {
       '#header' => $header,
       '#rows' => $rows,
       '#empty' => $empty,
-      '#attributes' => ['class' => ['bible-admin-sortable']],
+      '#attributes' => ['class' => ['bible-admin-sortable', ListFilter::TABLE_CLASS]],
     ];
   }
 

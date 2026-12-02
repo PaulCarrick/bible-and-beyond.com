@@ -1,0 +1,28 @@
+/* The filter box of an admin list (ListFilter.php, js/list-filter.js), laid out like Site users' search. */
+.bible-admin-list-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 1rem 0;
+}
+.bible-admin-list-filter label {
+  font-weight: 600;
+}
+.bible-admin-list-filter .button {
+  margin: 0;
+}
+.bible-admin-list-filter [hidden] {
+  display: none;
+}
+.bible-admin-list-filter-count {
+  flex-basis: 100%;
+  margin: 0;
+}
+.bible-admin-list-filter-count:empty {
+  display: none;
+}
+
+table.bible-admin-filterable tr[hidden] {
+  display: none;
+}

@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -70,6 +71,8 @@ class MapListController extends ControllerBase {
       ];
     }
 
+    // A box that filters the list as you type (ListFilter; 2026-12-02, the owner's request).
+    $build['filter'] = ListFilter::element((string) $this->t('Title, verses or keywords contains'));
     $build['table'] = [
       '#type' => 'table',
       '#header' => [
@@ -84,7 +87,7 @@ class MapListController extends ControllerBase {
       ],
       '#rows' => $rows,
       // Click a header to sort by it (js/sortable-table.js): again to reverse, a third time to clear.
-      '#attributes' => ['class' => ['bible-admin-sortable']],
+      '#attributes' => ['class' => ['bible-admin-sortable', ListFilter::TABLE_CLASS]],
       '#attached' => ['library' => ['bible_admin/sortable_table']],
       '#empty' => $this->t('There are no maps yet. Use "Upload a map" to add one.'),
     ];

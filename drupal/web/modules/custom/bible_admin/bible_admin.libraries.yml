@@ -170,3 +170,15 @@ voicemail:
     - core/drupal
     - core/drupalSettings
     - core/once
+
+# The filter box of an admin list (ListFilter.php): Christian music, Maps, Other books, Scheduled tasks, Verse a day
+# pictures.
+list_filter:
+  js:
+    js/list-filter.js: {}
+  css:
+    component:
+      css/list-filter.css: {}
+  dependencies:
+    - core/drupal
+    - core/once

@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -116,6 +117,10 @@ class LibraryListController extends ControllerBase {
         '#value' => $this->t('Under each book is its link: put it after the site\'s address, for example https://bible-and-beyond.com/books?book=apostles-creed, to open that book. In an FAQ note, such a link opens the book in a new tab.'),
       ];
     }
+    // Other books: a box that filters the list (and the Kindle books) as you type (ListFilter; 2026-12-02).
+    if ($collection === 'books') {
+      $build['filter'] = ListFilter::element((string) $this->t('Name, author or id contains'));
+    }
     $build['table'] = [
       '#type' => 'table',
       '#header' => [
@@ -128,7 +133,7 @@ class LibraryListController extends ControllerBase {
       ],
       '#rows' => $rows,
       // Click a header to sort by it (js/sortable-table.js): again to reverse, a third time to clear.
-      '#attributes' => ['class' => ['bible-admin-sortable']],
+      '#attributes' => ['class' => array_merge(['bible-admin-sortable'], $collection === 'books' ? [ListFilter::TABLE_CLASS] : [])],
       '#attached' => ['library' => ['bible_admin/sortable_table']],
       '#empty' => $this->t('There are none.'),
     ];
@@ -211,6 +216,7 @@ class LibraryListController extends ControllerBase {
     }
     $section['table'] = [
       '#type' => 'table',
+      '#attributes' => ['class' => $collection === 'books' ? [ListFilter::TABLE_CLASS] : []],
       '#header' => [$this->t('Title'), $this->t('Author'), $this->t('Link'), $this->t('Picture'), $this->t('On the site'), $this->t('Operations')],
       '#rows' => $rows,
       '#empty' => $this->t('No Kindle books yet.'),
