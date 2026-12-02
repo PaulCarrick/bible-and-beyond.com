@@ -37,6 +37,13 @@
     return answer;
   }
 
+  // The caller's number: the site's transfer puts it in the display name (the SIP caller is the site's own number).
+  function callerNumber(incoming) {
+    const options = incoming.options || {};
+    const named = String(options.remoteCallerName || '');
+    return /^\+?\d{7,15}$/.test(named) ? named : (options.remoteCallerNumber || options.callerNumber || '');
+  }
+
   function formatNumber(number) {
     const digits = String(number || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     return digits.length === 10 ? `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : String(number || Drupal.t('an unknown number'));
@@ -198,8 +205,7 @@
     }
 
     async function ringing(incoming) {
-      const options = incoming.options || {};
-      const number = options.remoteCallerNumber || options.callerNumber || '';
+      const number = callerNumber(incoming);
       callerLabel = formatNumber(number);
       who.textContent = Drupal.t('Incoming call from @caller', { '@caller': callerLabel });
       answerButton.hidden = false;
@@ -219,7 +225,7 @@
       }
       try {
         const answer = await post(settings, settings.incomingUrl, { number });
-        if (answer.name && call === incoming) {
+        if (answer.name && call && call.id === incoming.id) {
           callerLabel = `${answer.name} (${callerLabel})`;
           who.textContent = Drupal.t('Incoming call from @caller', { '@caller': callerLabel });
         }
@@ -231,12 +237,17 @@
 
     function onUpdate(updated) {
       const state = String(updated.state || '').toLowerCase();
-      if (state === 'ringing' && updated.direction === 'inbound' && !call) {
-        call = updated;
-        ringing(updated);
+      // A new call's first update comes before its direction is known ("new"): only a ringing inbound call is
+      // taken up, and updates of other calls are ignored (found 2026-12-02: the "new" update was taken for the call
+      // and the real ring ignored).
+      if (!call) {
+        if (state === 'ringing' && updated.direction === 'inbound') {
+          call = updated;
+          ringing(updated);
+        }
         return;
       }
-      if (updated !== call && call && updated.id !== call.id) {
+      if (updated !== call && updated.id !== call.id) {
         return;
       }
       call = updated;
@@ -289,7 +300,7 @@
       who.textContent = Drupal.t('Connecting…');
       call.answer({ remoteElement: audio });
       post(settings, settings.incomingUrl, {
-        number: (call.options || {}).remoteCallerNumber || '',
+        number: callerNumber(call),
         answered: true,
       }).catch(() => {});
     });

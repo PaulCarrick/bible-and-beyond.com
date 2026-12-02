@@ -250,7 +250,7 @@ def test_a_call_to_the_number_rings_the_admin_pages_and_falls_back_to_a_message(
   monkeypatch.setattr(voice, "get_setting", lambda name: settings.get(name, ""))
   (tmp_path / "telnyx-webrtc.json").write_text(json.dumps({"connection_id": "9990001", "credential_id": "cred-1", "sip_username": "gencredabc"}))
   monkeypatch.setenv("WEBRTC_CREDENTIAL_FILE", str(tmp_path / "telnyx-webrtc.json"))
-  incoming = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:caller", "direction": "incoming"}}}).encode()
+  incoming = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:caller", "direction": "incoming", "from": "+13605550123"}}}).encode()
 
   def leg(kind, state, call="v3:caller"):
     payload = {"call_control_id": call, "call_session_id": "session-1"}
@@ -264,6 +264,7 @@ def test_a_call_to_the_number_rings_the_admin_pages_and_falls_back_to_a_message(
   assert signed_post(leg("call.speak.ended", voice.HOLD_STATE)).json() == {"done": "ringing the admin pages"}
   address, body = telnyx[-1]
   assert address.endswith("/v3:caller/actions/transfer") and body["to"] == "sip:gencredabc@sip.telnyx.com"
+  assert body["from_display_name"] == "+13605550123"
   assert telnyx[-1][1]["target_leg_client_state"]
   # Nobody answered (the leg to the admin pages came without a state, as Telnyx sends it): the caller hears that no
   # one is available, then the call ends.
