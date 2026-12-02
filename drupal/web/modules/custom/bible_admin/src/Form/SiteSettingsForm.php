@@ -12,6 +12,7 @@ use Drupal\Component\Utility\EmailValidatorInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Element;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -224,6 +225,7 @@ class SiteSettingsForm extends FormBase {
           : $this->t('No password is saved yet.'),
         '#maxlength' => 255,
         '#attributes' => ['autocomplete' => 'new-password'],
+        '#bible_admin_set' => (bool) $hasPassword,
       ];
       if ($hasPassword) {
         $form['mail']['smtp_password_remove'] = [
@@ -275,7 +277,69 @@ class SiteSettingsForm extends FormBase {
       '#value' => $this->t('Save'),
       '#button_type' => 'primary',
     ];
+    // The email server's fields always show the built-in defaults (port 587, "login", a stock subject): only a
+    // value other than those counts as filled in.
+    if (isset($form['mail'])) {
+      foreach (MailSettings::DEFAULTS as $name => $default) {
+        if (isset($form['mail'][$name]) && $name !== 'smtp_password') {
+          $value = (string) ($form['mail'][$name]['#default_value'] ?? '');
+          $form['mail'][$name]['#bible_admin_ignore_default'] = TRUE;
+          $form['mail'][$name]['#bible_admin_set'] = $value !== '' && $value !== (string) $default;
+        }
+      }
+    }
+    // Each section starts closed when anything in it is filled in, and open when it is empty, so what still needs
+    // setting up stands out (2026-12-02, the owner's request). A section holding an error is opened by Drupal.
+    foreach (Element::children($form) as $key) {
+      if (($form[$key]['#type'] ?? '') === 'details') {
+        $form[$key]['#open'] = !$this->hasData($form[$key]);
+      }
+    }
     return $form;
+  }
+
+  /**
+   * Whether anything in this part of the form is filled in: a value in a box, a ticked checkbox, a saved key or
+   * password (#bible_admin_set), or an uploaded icon (a preview).
+   */
+  private function hasData(array $element): bool {
+    if (!empty($element['#bible_admin_set'])) {
+      return TRUE;
+    }
+    foreach (Element::children($element) as $key) {
+      $child = $element[$key];
+      $type = $child['#type'] ?? '';
+      if ($key === 'preview' && $type === 'html_tag') {
+        return TRUE;
+      }
+      if (in_array($type, ['password', 'submit', 'button', 'html_tag', 'item', 'markup', 'managed_file', 'file'], TRUE)) {
+        if (!empty($child['#bible_admin_set'])) {
+          return TRUE;
+        }
+        continue;
+      }
+      if (!empty($child['#bible_admin_ignore_default'])) {
+        if (!empty($child['#bible_admin_set'])) {
+          return TRUE;
+        }
+        continue;
+      }
+      if (array_key_exists('#default_value', $child)) {
+        $value = $child['#default_value'];
+        $filled = is_bool($value) ? $value : (is_array($value) ? $value !== [] : trim(strip_tags((string) $value)) !== '');
+        // An unticked checkbox (FALSE or 0) is not something filled in.
+        if ($type === 'checkbox' && !$value) {
+          $filled = FALSE;
+        }
+        if ($filled) {
+          return TRUE;
+        }
+      }
+      if ($this->hasData($child)) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   public function validateForm(array &$form, FormStateInterface $form_state): void {
@@ -460,6 +524,7 @@ class SiteSettingsForm extends FormBase {
             '#maxlength' => 500,
             '#size' => 60,
             '#attributes' => ['autocomplete' => 'new-password'],
+            '#bible_admin_set' => (bool) $entry['is_set'],
           ];
           if ($entry['is_set']) {
             $form[$section][$name . '_remove'] = [
@@ -482,6 +547,10 @@ class SiteSettingsForm extends FormBase {
           '#title' => $labels[$name],
           '#description' => $description,
           '#default_value' => $entry['value'],
+          // Only a value other than the built-in default counts as filled in (the API.Bible address, the limits,
+          // the music folder always show one), so a service never set up keeps its section open.
+          '#bible_admin_set' => (string) $entry['value'] !== '' && (string) $entry['value'] !== (string) ($entry['default'] ?? ''),
+          '#bible_admin_ignore_default' => TRUE,
         ];
       }
     }
