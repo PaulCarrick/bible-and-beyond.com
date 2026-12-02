@@ -102,11 +102,11 @@ class SignUpSheetForm extends FormBase {
       '#description' => $this->t('Ticked: each date lists the people scheduled (with their notes, email and phone), then blank rows up to the number each task expects; someone not confirmed yet is marked so. Unticked: a blank sheet, each task with as many rows as it expects.'),
     ];
     // Hide emails and phones (2026-11-30, the owner's request): for a sheet others will see, without anyone's address
-    // or number.
+    // or number. Ticked to start (2026-12-02, the owner's request).
     $form['hide_contact'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Hide emails and phones'),
-      '#default_value' => FALSE,
+      '#default_value' => TRUE,
       '#description' => $this->t('Ticked: the sheet has no Email or Phone (Text) column, and Notes runs to the end of the line, so it can be put out where others will see it.'),
     ];
 
