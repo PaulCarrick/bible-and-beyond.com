@@ -171,7 +171,8 @@ class LibraryListController extends ControllerBase {
     $section = [
       '#type' => 'details',
       '#title' => $this->t('Kindle books'),
-      '#open' => TRUE,
+      // Closed to start (2026-12-02, the owner's request); its title says how many there are.
+      '#open' => FALSE,
       '#weight' => 50,
       'intro' => [
         '#type' => 'html_tag',
@@ -214,6 +215,7 @@ class LibraryListController extends ControllerBase {
       '#rows' => $rows,
       '#empty' => $this->t('No Kindle books yet.'),
     ];
+    $section['#title'] = $this->t('Kindle books (@count)', ['@count' => count($books)]);
     return $section;
   }
 
