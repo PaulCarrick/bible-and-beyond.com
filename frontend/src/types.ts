@@ -468,6 +468,8 @@ export interface NewAccount {
   // A verse a day: its time of day and the visitor's time zone.
   verseADay: boolean
   verseTime: string
+  verseBookStart: number
+  verseBookEnd: number
   timezone: string
 }
 
@@ -476,6 +478,9 @@ export interface VerseSubscription {
   send_time: string
   timezone: string
   last_sent_on: string | null
+  // The books its verses come from (1 to 66 for the whole Bible).
+  book_start: number
+  book_end: number
 }
 
 // A note a logged-in visitor wrote about a verse, a commentary note or a devotional reading.

@@ -8,7 +8,7 @@ import TextMessageChoices from './TextMessageChoices'
 import { formatUsPhone, nextPhoneValue } from './phoneFormat'
 import { ownTimeZone } from './timeZones'
 import VerseADayChoice from './VerseADayChoice'
-import type { AccountUser } from './types'
+import type { AccountUser, Book } from './types'
 import type { View } from './views'
 
 interface AccountPageProps {
@@ -27,11 +27,13 @@ interface AccountPageProps {
   isLoginRequired?: boolean
   // For the subject of the account request email.
   siteTitle?: string
+  // For the verse a day's "Verses from" list on the sign-up form.
+  books?: Book[]
 }
 
 // The pages for setting up an account, logging in and getting a forgotten password back. None is
 // needed to use the site.
-function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false, siteTitle = '' }: AccountPageProps) {
+function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false, siteTitle = '', books = [] }: AccountPageProps) {
   // The administrator's address, for the "Email us to ask for one" button while login is required.
   const [requestAddress, setRequestAddress] = useState('')
   useEffect(() => {
@@ -51,6 +53,8 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
   const [sendMultimedia, setSendMultimedia] = useState(false)
   const [verseADay, setVerseADay] = useState(false)
   const [verseTime, setVerseTime] = useState('07:00')
+  const [verseBookStart, setVerseBookStart] = useState(1)
+  const [verseBookEnd, setVerseBookEnd] = useState(66)
   const [timeZone, setTimeZone] = useState(ownTimeZone)
   const [emailAddress, setEmailAddress] = useState('')
   const [password, setPassword] = useState('')
@@ -111,6 +115,8 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
                 sendMultimedia,
                 verseADay,
                 verseTime,
+                verseBookStart,
+                verseBookEnd,
                 timezone: timeZone,
               })
             : null
@@ -240,6 +246,13 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
               isOn={verseADay}
               sendTime={verseTime}
               timeZone={timeZone}
+              books={books}
+              bookStart={verseBookStart}
+              bookEnd={verseBookEnd}
+              onBookRangeChange={(start, end) => {
+                setVerseBookStart(start)
+                setVerseBookEnd(end)
+              }}
               onIsOnChange={setVerseADay}
               onSendTimeChange={setVerseTime}
               onTimeZoneChange={setTimeZone}

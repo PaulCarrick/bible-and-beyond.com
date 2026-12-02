@@ -643,6 +643,7 @@ function App() {
                     navigate('welcome')
                   }}
                   onNavigate={navigate}
+                  books={books}
                 />
               )}
               {activeView === 'help' && <HelpPage translations={translations} onNavigate={navigate} hasMusic={songs.length > 0} hasMaps={maps.length > 0} hasCommentaries={commentaries.length > 0} loginRequired={siteSettings.login_required === true} hasApostlesCreed={otherBooks.some((book) => book.id === 'apostles-creed')} siteTitle={siteSettings.title} />}
@@ -675,6 +676,7 @@ function App() {
                     setWasAccountClosed(true)
                     setUser(null)
                   }}
+                  books={books}
                 />
               )}
               {activeView === 'copyright' && (

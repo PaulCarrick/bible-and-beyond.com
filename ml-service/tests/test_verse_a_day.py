@@ -128,3 +128,28 @@ def test_the_stop_link_ends_it(sent):
   response = client.post("/subscriptions/unsubscribe", params={"token": token})
   assert response.status_code == 200 and response.json()["devotional"] == "the verse a day" and response.json()["message"] == "You will not get any more emails of the verse a day."
   assert verse_a_day.get_subscription(user_id) is None
+
+
+def test_the_verses_can_come_from_part_of_the_bible(sent):
+  # Signing up with the New Testament; the whole Bible is the default.
+  user_id = register(verse_a_day=True, verse_time="07:00", timezone="UTC", verse_book_start=40, verse_book_end=66).json()["user"]["id"]
+  saved = client.get("/verse-subscription").json()["subscription"]
+  assert (saved["book_start"], saved["book_end"]) == (40, 66)
+  # One book (Psalms), given on My account; a range given backwards is turned round; a book that is not one is refused.
+  changed = client.put("/verse-subscription", json={"send_time": "07:00", "timezone": "UTC", "book_start": 19, "book_end": 19})
+  assert (changed.json()["subscription"]["book_start"], changed.json()["subscription"]["book_end"]) == (19, 19)
+  backwards = client.put("/verse-subscription", json={"send_time": "07:00", "timezone": "UTC", "book_start": 66, "book_end": 40})
+  assert (backwards.json()["subscription"]["book_start"], backwards.json()["subscription"]["book_end"]) == (40, 66)
+  assert client.put("/verse-subscription", json={"send_time": "07:00", "timezone": "UTC", "book_start": 0, "book_end": 70}).status_code == 422
+  # Leaving them out (an older page) means the whole Bible.
+  whole = client.put("/verse-subscription", json={"send_time": "07:00", "timezone": "UTC"}).json()["subscription"]
+  assert (whole["book_start"], whole["book_end"]) == (1, 66)
+  with connect() as connection:
+    pool = verse_a_day.verse_pool(connection, 19, 19)
+    assert pool and all(book == 19 for book, _, _ in pool)
+  # Only Psalms is sent, day after day.
+  confirm(user_id)
+  verse_a_day.save_subscription(user_id, "07:00", "UTC", now=at(1, 12), book_start=19, book_end=19)
+  for day in range(2, 6):
+    assert verse_a_day.send_due(at(day, 7, 1), pause=0, chooser=random.Random(day))["sent"] == 1
+  assert all(email["Subject"].startswith("Your verse for today: Psalm") for email in sent["emails"])

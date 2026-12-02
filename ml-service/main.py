@@ -1196,6 +1196,9 @@ class RegisterRequest(BaseModel):
   # A verse a day (verse_a_day.py): its time of day in the visitor's own time zone (an IANA name).
   verse_a_day: bool = False
   verse_time: str = "07:00"
+  # The books its verses come from (the whole Bible when not given).
+  verse_book_start: int | None = None
+  verse_book_end: int | None = None
   timezone: str = "UTC"
 
 
@@ -1249,6 +1252,7 @@ def account_register(body: RegisterRequest, request: Request, response: Response
     try:
       parse_time(body.verse_time)
       check_timezone(body.timezone)
+      verse_a_day.check_book_range(body.verse_book_start, body.verse_book_end)
     except SubscriptionProblem as problem:
       raise HTTPException(status_code=problem.status_code, detail=str(problem))
   try:
@@ -1269,7 +1273,9 @@ def account_register(body: RegisterRequest, request: Request, response: Response
   if created["sms_opt_in"] and created["email"]:
     background.add_task(sms.welcome_text, sms.texting_number(body.phone))
   if body.verse_a_day:
-    verse_a_day.save_subscription(created["id"], body.verse_time, body.timezone)
+    verse_a_day.save_subscription(
+      created["id"], body.verse_time, body.timezone, book_start=body.verse_book_start, book_end=body.verse_book_end,
+    )
   start_session(response, request, token)
   return {"user": user}
 
@@ -1337,6 +1343,9 @@ class VerseSubscriptionRequest(BaseModel):
   # The time of day, such as "07:00", in the visitor's own time zone (an IANA name such as America/Chicago).
   send_time: str
   timezone: str
+  # The books its verses come from, 1 to 66 (the whole Bible when not given).
+  book_start: int | None = None
+  book_end: int | None = None
 
 
 @app.get("/verse-subscription")
@@ -1351,7 +1360,9 @@ def verse_subscription_save(body: VerseSubscriptionRequest, request: Request):
   """Starts the verse a day, or changes its time."""
   user = require_user(request, "Please log in to change your account.")
   try:
-    return {"subscription": verse_a_day.save_subscription(user["id"], body.send_time, body.timezone)}
+    return {"subscription": verse_a_day.save_subscription(
+      user["id"], body.send_time, body.timezone, book_start=body.book_start, book_end=body.book_end,
+    )}
   except SubscriptionProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 

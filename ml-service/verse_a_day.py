@@ -26,7 +26,7 @@ import pii
 from search import connect
 import message_cards
 import sms
-from subscriptions import ATTEMPTS_PER_DAY, EMAILS_PER_RUN, PAUSE_BETWEEN_EMAILS, check_timezone, parse_time
+from subscriptions import ATTEMPTS_PER_DAY, EMAILS_PER_RUN, PAUSE_BETWEEN_EMAILS, SubscriptionProblem, check_timezone, parse_time
 
 logger = logging.getLogger("verse_a_day")
 
@@ -37,43 +37,65 @@ PREFERRED_TRANSLATION = "BSB"
 
 
 def _row_to_subscription(row) -> dict:
-  send_time, zone, last_sent_on = row
+  send_time, zone, last_sent_on, book_start, book_end = row
   return {
     "send_time": send_time.strftime("%H:%M"),
     "timezone": zone,
     "last_sent_on": last_sent_on.isoformat() if last_sent_on else None,
+    "book_start": book_start,
+    "book_end": book_end,
   }
+
+
+def check_book_range(book_start: int | None, book_end: int | None) -> tuple[int, int]:
+  """The books a member's verses come from (the owner's request, 2026-12-02): the whole Bible (1 to 66) when not
+  given; a range given backwards is turned round."""
+  start = 1 if book_start is None else book_start
+  end = 66 if book_end is None else book_end
+  if not (1 <= start <= 66 and 1 <= end <= 66):
+    raise SubscriptionProblem("Please choose where the verses come from from the list.")
+  return min(start, end), max(start, end)
 
 
 def get_subscription(user_id: int) -> dict | None:
   with connect() as connection:
     row = connection.execute(
-      "SELECT send_time, timezone, last_sent_on FROM verse_subscriptions WHERE user_id = %s", (user_id,)
+      "SELECT send_time, timezone, last_sent_on, book_start, book_end FROM verse_subscriptions WHERE user_id = %s", (user_id,)
     ).fetchone()
   return _row_to_subscription(row) if row else None
 
 
-def save_subscription(user_id: int, send_time_text: str, timezone_name: str, now: datetime | None = None) -> dict:
-  """Starts the verse a day, or changes its time. If today's time has already gone by, the first comes tomorrow.
-  It can be chosen before the address is confirmed (on the sign-up form); nothing is sent until it is."""
+def save_subscription(
+  user_id: int, send_time_text: str, timezone_name: str, now: datetime | None = None,
+  book_start: int | None = None, book_end: int | None = None,
+) -> dict:
+  """Starts the verse a day, or changes its time or where its verses come from (the whole Bible when no books are
+  given). If today's time has already gone by, the first comes tomorrow. It can be chosen before the address is
+  confirmed (on the sign-up form); nothing is sent until it is."""
   send_time = parse_time(send_time_text)
   zone = check_timezone(timezone_name)
+  book_start, book_end = check_book_range(book_start, book_end)
   local = (now or datetime.now(timezone.utc)).astimezone(zone)
   has_passed = local.time() >= send_time
   with connect() as connection:
     row = connection.execute(
       """
-      INSERT INTO verse_subscriptions (user_id, send_time, timezone, last_sent_on, unsubscribe_token)
-      VALUES (%s, %s, %s, %s, %s)
+      INSERT INTO verse_subscriptions (user_id, send_time, timezone, last_sent_on, unsubscribe_token, book_start, book_end)
+      VALUES (%s, %s, %s, %s, %s, %s, %s)
       ON CONFLICT (user_id) DO UPDATE SET
         send_time = EXCLUDED.send_time,
         timezone = EXCLUDED.timezone,
+        book_start = EXCLUDED.book_start,
+        book_end = EXCLUDED.book_end,
         last_sent_on = CASE WHEN %s THEN %s ELSE verse_subscriptions.last_sent_on END,
         attempts_on = NULL, attempts = 0,
         updated_at = now()
-      RETURNING send_time, timezone, last_sent_on
+      RETURNING send_time, timezone, last_sent_on, book_start, book_end
       """,
-      (user_id, send_time, timezone_name, local.date() if has_passed else None, secrets.token_urlsafe(24), has_passed, local.date()),
+      (
+        user_id, send_time, timezone_name, local.date() if has_passed else None, secrets.token_urlsafe(24),
+        book_start, book_end, has_passed, local.date(),
+      ),
     ).fetchone()
   return _row_to_subscription(row)
 
@@ -87,16 +109,29 @@ def delete_subscription(user_id: int) -> bool:
 # --- choosing the verse ------------------------------------------------------------------------------------
 
 
-def verse_pool(connection) -> list[tuple[int, int, int]]:
-  """The POOL_SIZE verses other verses point to most (single verses only, not ranges)."""
+def verse_pool(connection, book_start: int = 1, book_end: int = 66) -> list[tuple[int, int, int]]:
+  """The POOL_SIZE verses of the books book_start to book_end that other verses point to most (single verses only,
+  not ranges). For a short book that may be every verse anything points to; a range nothing points to (there are
+  no cross references loaded) gives every verse of those books in the Bible quoted."""
   rows = connection.execute(
     """
     SELECT to_book, to_chapter, to_verse FROM cross_references
-    WHERE to_end_book IS NULL OR (to_end_book = to_book AND to_end_chapter = to_chapter AND to_end_verse = to_verse)
+    WHERE (to_end_book IS NULL OR (to_end_book = to_book AND to_end_chapter = to_chapter AND to_end_verse = to_verse))
+      AND to_book BETWEEN %s AND %s
     GROUP BY to_book, to_chapter, to_verse ORDER BY sum(votes) DESC, to_book, to_chapter, to_verse LIMIT %s
     """,
-    (POOL_SIZE,),
+    (book_start, book_end, POOL_SIZE),
   ).fetchall()
+  if not rows:
+    translation = _translation(connection)
+    if translation is not None:
+      rows = connection.execute(
+        """
+        SELECT book_number, chapter, verse FROM verses
+        WHERE translation_id = %s AND book_number BETWEEN %s AND %s ORDER BY book_number, chapter, verse
+        """,
+        (translation[0], book_start, book_end),
+      ).fetchall()
   return [tuple(row) for row in rows]
 
 
@@ -183,15 +218,19 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS, c
       rows = connection.execute(
         """
         SELECT s.id, s.send_time, s.timezone, s.last_sent_on, s.last_verse, s.attempts_on, s.attempts,
-               s.unsubscribe_token, u.email, u.id, u.send_multimedia
+               s.unsubscribe_token, u.email, u.id, u.send_multimedia, s.book_start, s.book_end
         FROM verse_subscriptions s JOIN users u ON u.id = s.user_id
         WHERE (u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL) AND u.disabled_at IS NULL
         ORDER BY s.id
         """
       ).fetchall()
-      pool = verse_pool(connection) if rows else []
+    # One pool for each part of the Bible members chose, read when first needed.
+    pools: dict[tuple[int, int], list[tuple[int, int, int]]] = {}
     settings = None
-    for sub_id, send_time, zone_name, last_sent_on, last_verse, attempts_on, attempts, token, address, user_id, multimedia in rows:
+    for (
+      sub_id, send_time, zone_name, last_sent_on, last_verse, attempts_on, attempts, token, address, user_id, multimedia,
+      book_start, book_end,
+    ) in rows:
       address = pii.decrypt(address)
       if result["sent"] + result["failed"] >= EMAILS_PER_RUN:
         break
@@ -203,7 +242,9 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS, c
       if last_sent_on == today or local.time() < send_time or (attempts_on == today and attempts >= ATTEMPTS_PER_DAY):
         continue
       with connect() as connection:
-        verse = pick_verse(connection, pool, last_verse, chooser)
+        if (book_start, book_end) not in pools:
+          pools[(book_start, book_end)] = verse_pool(connection, book_start, book_end)
+        verse = pick_verse(connection, pools[(book_start, book_end)], last_verse, chooser)
         if verse is None:
           logger.error("No verse to send (no published Bible, or no cross references)")
           break

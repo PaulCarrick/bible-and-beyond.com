@@ -623,6 +623,8 @@ export function registerAccount(account: NewAccount) {
     send_multimedia: account.sendMultimedia,
     verse_a_day: account.verseADay,
     verse_time: account.verseTime,
+    verse_book_start: account.verseBookStart,
+    verse_book_end: account.verseBookEnd,
     timezone: account.timezone,
   })
 }
@@ -857,12 +859,17 @@ export async function fetchVerseSubscription(signal: AbortSignal): Promise<Verse
   return (await readJson<{ subscription: VerseSubscription | null }>(response)).subscription
 }
 
-export async function saveVerseSubscription(sendTime: string, timezone: string): Promise<VerseSubscription> {
+export async function saveVerseSubscription(
+  sendTime: string,
+  timezone: string,
+  bookStart: number,
+  bookEnd: number,
+): Promise<VerseSubscription> {
   const response = await fetch(`${mlServiceUrl}/verse-subscription`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ send_time: sendTime, timezone }),
+    body: JSON.stringify({ send_time: sendTime, timezone, book_start: bookStart, book_end: bookEnd }),
   })
   return (await readJson<{ subscription: VerseSubscription }>(response)).subscription
 }

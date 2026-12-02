@@ -976,9 +976,11 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         />
         <p>
           <strong>A verse a day.</strong> Tick <em>Send me a verse a day</em> when you set up your account, or later on{' '}
-          <em>My account</em>, and choose a time of day and your time zone. Each day at that time (within five minutes)
-          you get one Bible verse from the Berean Standard Bible, chosen at random from about 1,500 of the best-known
-          verses and never the same two days running, with a link to read it in context. It comes by email, by text
+          <em>My account</em>, and choose a time of day, your time zone and, under <em>Verses from</em>, where the
+          verses come from: the whole Bible (to start), a part of it (the New Testament, the Psalms and other poetry,
+          the Gospels and Acts ...) or one book. Each day at that time (within five minutes) you get one Bible verse
+          from the Berean Standard Bible, chosen at random from about 1,500 of the best-known verses of the part you
+          chose and never the same two days running, with a link to read it in context. It comes by email, by text
           or both, as you chose (see below). It starts once your email address (or, if you log in with your phone, your
           phone number) is confirmed. To stop it, untick the box on My
           account and press <em>Save</em>, or use the link at the foot of any of its emails.

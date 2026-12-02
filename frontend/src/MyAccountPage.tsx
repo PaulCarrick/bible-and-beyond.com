@@ -10,7 +10,7 @@ import TextMessageChoices from './TextMessageChoices'
 import { formatUsPhone, nextPhoneValue } from './phoneFormat'
 import { ownTimeZone } from './timeZones'
 import VerseADayChoice from './VerseADayChoice'
-import type { AccountUser } from './types'
+import type { AccountUser, Book } from './types'
 import type { View } from './views'
 
 interface MyAccountPageProps {
@@ -23,6 +23,8 @@ interface MyAccountPageProps {
   onNavigate: (view: View) => void
   // After the member closes their account: the site forgets them (this page then says it was closed).
   onAccountClosed: () => void
+  // For the verse a day's "Verses from" list.
+  books: Book[]
 }
 
 // My account (added 2026-11-15 with text messages, the owner's request): the logged-in member's address, their
@@ -32,7 +34,7 @@ interface MyAccountPageProps {
 // the password (ChangePasswordSection), and at the foot the
 // member can close their account (CloseAccountSection, 2026-11-17). The optional username (top of the form) and
 // two-step login (above Save) were added 2026-12-01 and are saved with Save.
-function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed }: MyAccountPageProps) {
+function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed, books }: MyAccountPageProps) {
   const [phone, setPhone] = useState(user?.phone ?? '')
   const [phoneIsCell, setPhoneIsCell] = useState(user?.phone_is_cell ?? false)
   const [sendViaEmail, setSendViaEmail] = useState(user?.send_via_email ?? true)
@@ -45,6 +47,8 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
   const [verseLoaded, setVerseLoaded] = useState<boolean | undefined>(undefined)
   const [verseADay, setVerseADay] = useState(false)
   const [verseTime, setVerseTime] = useState('07:00')
+  const [verseBookStart, setVerseBookStart] = useState(1)
+  const [verseBookEnd, setVerseBookEnd] = useState(66)
   const [timeZone, setTimeZone] = useState(ownTimeZone)
   const [isSaving, setIsSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -62,6 +66,8 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
         if (found) {
           setVerseTime(found.send_time)
           setTimeZone(found.timezone)
+          setVerseBookStart(found.book_start ?? 1)
+          setVerseBookEnd(found.book_end ?? 66)
         }
         setVerseLoaded(found !== null)
       })
@@ -131,7 +137,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       const choice = deliveryChoice(phone, phoneIsCell, sendViaEmail, sendViaSms, hasEmail)
       let saved = await savePhone(phone, hasPhone && (phoneIsCell || !hasEmail), choice.sendViaEmail, choice.sendViaSms, sendMultimedia)
       if (verseADay) {
-        await saveVerseSubscription(verseTime, timeZone)
+        await saveVerseSubscription(verseTime, timeZone, verseBookStart, verseBookEnd)
       } else if (verseLoaded) {
         await deleteVerseSubscription()
       }
@@ -228,6 +234,13 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
             isOn={verseADay}
             sendTime={verseTime}
             timeZone={timeZone}
+            books={books}
+            bookStart={verseBookStart}
+            bookEnd={verseBookEnd}
+            onBookRangeChange={(start, end) => {
+              setVerseBookStart(start)
+              setVerseBookEnd(end)
+            }}
             onIsOnChange={setVerseADay}
             onSendTimeChange={setVerseTime}
             onTimeZoneChange={setTimeZone}
