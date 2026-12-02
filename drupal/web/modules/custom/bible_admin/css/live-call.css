@@ -1,0 +1,28 @@
+/* Talk now in the Call box (CallPersonForm, js/live-call.js). */
+.bible-admin-live-call {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #d3d4d9;
+}
+.bible-admin-live-call-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.bible-admin-live-call-buttons .button {
+  margin: 0;
+}
+.bible-admin-live-call-buttons [hidden] {
+  display: none !important;
+}
+.bible-admin-live-call-status {
+  min-height: 1.5em;
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
+.bible-admin-live-call-status.is-problem {
+  color: #b51c1c;
+}
+.bible-admin-live-call audio {
+  display: none;
+}

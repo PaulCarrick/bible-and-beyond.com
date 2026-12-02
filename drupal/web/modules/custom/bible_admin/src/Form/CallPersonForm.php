@@ -18,6 +18,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * chose texts) and a computer voice reads what is typed here, after "This is a message from <you> at <site>";
  * they can press 1 to hear it again.
  *
+ * Talk now (added the same day): when a Telnyx Credential connection is set on Site settings, the box first offers
+ * a live call from this browser (js/live-call.js with Telnyx's WebRTC kit; the login comes from
+ * CallController::token). The computer-voice message stays below it.
+ *
  * One form for three routes: bible_admin.site_user_call (user_id), bible_admin.scheduled_task_call (schedule_id:
  * the person the task is scheduled for) and bible_admin.group_member_call (group_id, member_id). Each route checks
  * who may open it.
@@ -64,6 +68,57 @@ class CallPersonForm extends FormBase {
       return $form;
     }
 
+    // Talk now (2026-12-02): a live call from this browser, when the Credential connection is set (js/live-call.js).
+    if (!empty($target['can_talk'])) {
+      $label = isset($who['member']) ? 'member ' . $who['member'] . ' of group ' . $who['group'] : 'site account ' . $who['user'];
+      $form['live'] = [
+        '#type' => 'container',
+        '#attributes' => [
+          'class' => ['bible-admin-live-call'],
+          'data-live-call' => '',
+          'data-dial' => $target['dial'],
+          'data-who' => $label,
+        ],
+        'heading' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Talk to them yourself')],
+        'intro' => [
+          '#type' => 'html_tag',
+          '#tag' => 'p',
+          '#value' => $this->t('Rings @name at @number from the site\'s number, and you talk through this computer\'s microphone and speakers (a headset is best). Your browser asks once to use the microphone. Keep this box open during the call: closing it hangs up.', [
+            '@name' => $target['name'],
+            '@number' => $target['number'],
+          ]),
+        ],
+        'buttons' => [
+          '#type' => 'container',
+          '#attributes' => ['class' => ['bible-admin-live-call-buttons']],
+          'talk' => ['#type' => 'html_tag', '#tag' => 'button', '#value' => $this->t('Talk now'), '#attributes' => ['type' => 'button', 'class' => ['button', 'button--primary'], 'data-live-call-talk' => '']],
+          'mute' => ['#type' => 'html_tag', '#tag' => 'button', '#value' => $this->t('Mute'), '#attributes' => ['type' => 'button', 'class' => ['button'], 'data-live-call-mute' => '', 'hidden' => 'hidden']],
+          'hangup' => ['#type' => 'html_tag', '#tag' => 'button', '#value' => $this->t('Hang up'), '#attributes' => ['type' => 'button', 'class' => ['button', 'button--danger'], 'data-live-call-hangup' => '', 'hidden' => 'hidden']],
+        ],
+        'status' => ['#type' => 'html_tag', '#tag' => 'p', '#value' => '', '#attributes' => ['class' => ['bible-admin-live-call-status'], 'data-live-call-status' => '', 'role' => 'status', 'aria-live' => 'polite']],
+        'audio' => ['#type' => 'html_tag', '#tag' => 'audio', '#value' => '', '#attributes' => ['data-live-call-audio' => '', 'autoplay' => 'autoplay']],
+      ];
+      $form['#attached']['library'][] = 'bible_admin/live_call';
+      $form['#attached']['drupalSettings']['bibleAdminLiveCall'] = [
+        'tokenUrl' => Url::fromRoute('bible_admin.live_call_token')->toString(),
+        'csrfUrl' => Url::fromRoute('system.csrftoken')->toString(),
+      ];
+    }
+
+    if (empty($target['can_read'])) {
+      $form['actions'] = ['#type' => 'actions'];
+      $form['actions']['cancel'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Close'),
+        '#url' => $back,
+        '#attributes' => ['class' => ['button', 'dialog-cancel']],
+      ];
+      return $form;
+    }
+
+    if (!empty($target['can_talk'])) {
+      $form['read_heading'] = ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Or have the computer read a message')];
+    }
     $form['to'] = [
       '#type' => 'html_tag',
       '#tag' => 'p',
@@ -84,8 +139,8 @@ class CallPersonForm extends FormBase {
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = [
       '#type' => 'submit',
-      '#value' => $this->t('Call now'),
-      '#button_type' => 'primary',
+      '#value' => !empty($target['can_talk']) ? $this->t('Call and read it') : $this->t('Call now'),
+      '#button_type' => !empty($target['can_talk']) ? '' : 'primary',
     ];
     $form['actions']['cancel'] = [
       '#type' => 'link',

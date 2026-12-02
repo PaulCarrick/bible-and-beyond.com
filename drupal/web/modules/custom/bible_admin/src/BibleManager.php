@@ -1500,6 +1500,19 @@ class BibleManager {
     return $call;
   }
 
+  /**
+   * A login for a live call from the administrator's browser (Talk now): {token, caller_number}. Logged with who
+   * the Call box said it is for.
+   */
+  public function liveCallToken(string $who): array {
+    $answer = $this->run(['token'], 'manage_calls.py');
+    $this->logger->notice('@user started a live call to @who.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@who' => $who !== '' ? $who : 'someone',
+    ]);
+    return $answer;
+  }
+
   private function callArguments(array $who): array {
     return isset($who['member'])
       ? ['--group=' . (int) $who['group'], '--member=' . (int) $who['member']]

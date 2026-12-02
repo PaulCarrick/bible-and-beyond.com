@@ -18,6 +18,11 @@ Site users, Scheduled tasks and a group's members, where the administrator types
 scripts/manage_calls.py). A person is called at any phone on their account, whether or not they chose texts (the
 owner's rule: texts and calls are separate). scripts/place_test_call.py places a test call.
 
+Live calls (added the same day): the Call box also has Talk now, where the administrator talks to the person from
+the browser (Telnyx's WebRTC kit, js/vendor in the Drupal module). The browser logs in to Telnyx with a short-lived
+token (webrtc_token) made for a telephony credential the site keeps on the Credential connection named on the Site
+settings screen; the connection's user name and password never reach the browser.
+
 The voice number and application id are on the Drupal Site settings screen (service_settings.py), with the
 Telnyx API key and public key of the texts; with any of them missing, no call is placed. OUTGOING_CALLS=off in
 .env stops every call (for a test copy).
@@ -28,6 +33,8 @@ import json
 import logging
 import os
 import secrets
+import threading
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -302,9 +309,13 @@ def call_target(user_id: int | None = None, group_id: int | None = None, member_
       name, number, reason = _account_number(connection, user_id)
     else:
       raise CallNotPlaced("No one to call.")
-  if not reason and not is_configured():
+  if not reason and not is_configured() and not webrtc_is_configured():
     reason = "Voice calls are not set up on this site (Site settings, Telnyx voice calls)."
-  return {"name": name, "number": _formatted(number), "reason": reason, "user_id": user_id, "_number": number}
+  return {
+    "name": name, "number": _formatted(number), "reason": reason, "user_id": user_id, "_number": number,
+    # Which ways the call can be made: the computer voice reading words, or the administrator talking (WebRTC).
+    "can_read": is_configured(), "can_talk": webrtc_is_configured(),
+  }
 
 
 def _formatted(number: str | None) -> str:
@@ -318,3 +329,72 @@ def call_person(words: str, caller: str, sent_by: str, user_id: int | None = Non
     raise CallNotPlaced(f"{target['name']} cannot be called: {target['reason']}")
   call_id = place_call(target["_number"], words, purpose=f"admin:{sent_by}"[:100], user_id=target["user_id"], caller=caller)
   return {"call_id": call_id, "name": target["name"], "number": target["number"]}
+
+
+# --- live calls from the browser (WebRTC) -----------------------------------------------------------------
+
+TELNYX_CREDENTIALS = "https://api.telnyx.com/v2/telephony_credentials"
+_credential_lock = threading.Lock()
+
+
+def _credential_file() -> Path:
+  return Path(os.environ.get("WEBRTC_CREDENTIAL_FILE", Path(__file__).parent / "data" / "telnyx-webrtc.json"))
+
+
+def webrtc_is_configured() -> bool:
+  return (
+    bool(get_setting("telnyx_api_key") and get_setting("telnyx_voice_number") and get_setting("telnyx_webrtc_connection_id"))
+    and os.environ.get("OUTGOING_CALLS", "on") != "off"
+  )
+
+
+def _kept_credential(connection_id: str) -> str | None:
+  try:
+    kept = json.loads(_credential_file().read_text())
+  except (OSError, ValueError):
+    return None
+  return kept.get("credential_id") if kept.get("connection_id") == connection_id else None
+
+
+def _new_credential(connection_id: str) -> str:
+  try:
+    response = httpx.post(
+      TELNYX_CREDENTIALS, headers=_headers(),
+      json={"connection_id": connection_id, "name": "Site admin live calls"}, timeout=TIMEOUT_SECONDS,
+    )
+  except httpx.HTTPError as problem:
+    raise CallNotPlaced("Telnyx could not be reached.") from problem
+  if response.status_code >= 300:
+    logger.error("Telephony credential not made: Telnyx answered %s", response.status_code)
+    raise CallNotPlaced(f"Telnyx refused to make a login for live calls ({response.status_code}). Check the Credential connection id on Site settings.")
+  credential_id = response.json()["data"]["id"]
+  path = _credential_file()
+  path.parent.mkdir(parents=True, exist_ok=True)
+  descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+  with os.fdopen(descriptor, "w") as file:
+    json.dump({"connection_id": connection_id, "credential_id": credential_id}, file)
+  return credential_id
+
+
+def webrtc_token() -> dict:
+  """A short-lived login for the browser's WebRTC kit, and the number its calls show: {token, caller_number}.
+  The telephony credential is made once on the Credential connection and kept (data/telnyx-webrtc.json, mode
+  600); a new one is made when the connection changes or Telnyx no longer knows it."""
+  if not webrtc_is_configured():
+    raise CallNotPlaced("Live calls are not set up on this site (Site settings, Telnyx voice calls: the voice number and the Credential connection id).")
+  connection_id = get_setting("telnyx_webrtc_connection_id")
+  with _credential_lock:
+    credential_id = _kept_credential(connection_id) or _new_credential(connection_id)
+    for attempt in (1, 2):
+      try:
+        response = httpx.post(f"{TELNYX_CREDENTIALS}/{credential_id}/token", headers=_headers(), timeout=TIMEOUT_SECONDS)
+      except httpx.HTTPError as problem:
+        raise CallNotPlaced("Telnyx could not be reached.") from problem
+      if response.status_code == 404 and attempt == 1:
+        credential_id = _new_credential(connection_id)
+        continue
+      break
+  if response.status_code >= 300:
+    logger.error("Live call token refused: Telnyx answered %s", response.status_code)
+    raise CallNotPlaced(f"Telnyx refused the login for live calls ({response.status_code}).")
+  return {"token": response.text.strip(), "caller_number": get_setting("telnyx_voice_number")}

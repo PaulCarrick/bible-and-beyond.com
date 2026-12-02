@@ -41,6 +41,9 @@ SETTINGS = {
   # whose webhook is /api/voice/webhook. The API key and the public key are the texts' own.
   "telnyx_voice_number": ("TELNYX_VOICE_NUMBER", False, "phone", ""),
   "telnyx_voice_app_id": ("TELNYX_VOICE_APP_ID", False, "app_id", ""),
+  # Live calls from the admin's browser (voice.py, webrtc_token; 2026-12-02): the id of a Telnyx Credential
+  # connection (SIP Trunking) with the voice profile on it. The site makes its own telephony credential on it.
+  "telnyx_webrtc_connection_id": ("TELNYX_WEBRTC_CONNECTION_ID", False, "app_id", ""),
 }
 
 TEXT_LIMIT = 500
@@ -136,7 +139,7 @@ def _checked(name: str, value: str) -> str:
   if kind == "phone" and value and not re.match(r"^\+[1-9]\d{7,14}$", value):
     raise ServiceSettingsProblem("A Telnyx number must be in international form, such as +18885551234.")
   if kind == "app_id" and value and not re.match(r"^[A-Za-z0-9-]{1,100}$", value):
-    raise ServiceSettingsProblem("The Telnyx voice application id is letters, digits and hyphens, as the portal shows it.")
+    raise ServiceSettingsProblem("A Telnyx application or connection id is letters, digits and hyphens, as the portal shows it.")
   if kind == "score":
     try:
       score = float(value)

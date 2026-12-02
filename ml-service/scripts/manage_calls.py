@@ -7,6 +7,8 @@ arguments, so they never show in the server's process list. Drupal checks who ma
     manage_calls.py target (--user=ID | --group=ID --member=ID)   {name, number, reason}: who would be called
     manage_calls.py call (--user=ID | --group=ID --member=ID)     input {words, caller, sent_by}: places the call
     manage_calls.py status --call=ID                              how a call went
+    manage_calls.py token                                         {token, caller_number}: a login for a live call
+                                                                  from the administrator's browser (WebRTC)
 """
 
 import argparse
@@ -29,6 +31,7 @@ def parse_arguments(arguments=None):
     command.add_argument("--group", type=int)
     command.add_argument("--member", type=int)
   commands.add_parser("status").add_argument("--call", type=int, required=True)
+  commands.add_parser("token")
   return parser.parse_args(arguments)
 
 
@@ -41,11 +44,16 @@ def who(arguments) -> dict:
 
 
 def run(arguments) -> dict:
+  if arguments.command == "token":
+    return {"ok": True, **voice.webrtc_token()}
   if arguments.command == "status":
     return {"ok": True, "call": voice.call_result(arguments.call)}
   if arguments.command == "target":
     target = voice.call_target(**who(arguments))
-    return {"ok": True, "target": {key: target[key] for key in ("name", "number", "reason")}}
+    shown = {key: target[key] for key in ("name", "number", "reason", "can_read", "can_talk")}
+    # The number in the form the browser dials (+15551234567), for a live call.
+    shown["dial"] = target["_number"] or ""
+    return {"ok": True, "target": shown}
   details = json.loads(sys.stdin.read() or "{}")
   placed = voice.call_person(
     str(details.get("words", "")), str(details.get("caller", "")), str(details.get("sent_by", "")), **who(arguments),

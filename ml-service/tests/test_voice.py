@@ -168,7 +168,8 @@ def test_an_administrator_calls_a_site_account_at_any_phone_on_it_texts_or_not(t
     ann = pii_sql.insert_user(connection, email="ann@voice-test.example", password_hash="x", first_name="Ann", last_name="Lee", phone="(206) 555-0177")
     bob = pii_sql.insert_user(connection, email="bob@voice-test.example", password_hash="x", first_name="Bob")
     closed = pii_sql.insert_user(connection, email="cy@voice-test.example", password_hash="x", phone="(206) 555-0178", disabled_at=pii_sql.Raw("now()"))
-  assert voice.call_target(user_id=ann) | {"user_id": None, "_number": None} == {"name": "Ann Lee", "number": "+1 (206) 555-0177", "reason": "", "user_id": None, "_number": None}
+  target = voice.call_target(user_id=ann)
+  assert (target["name"], target["number"], target["reason"], target["_number"]) == ("Ann Lee", "+1 (206) 555-0177", "", "+12065550177")
   assert "no US or Canadian phone" in voice.call_target(user_id=bob)["reason"]
   assert "closed" in voice.call_target(user_id=closed)["reason"]
   placed = voice.call_person("Please call me back.", "Pastor Paul", "voice-test", user_id=ann)
@@ -187,3 +188,58 @@ def test_a_group_contact_is_called_at_their_phone_and_only_in_their_group():
   assert voice.call_target(group_id=group["id"], member_id=member["id"])["number"] == "+1 (206) 555-0179"
   with pytest.raises(voice.CallNotPlaced, match="not in the group"):
     voice.call_target(group_id=group["id"] + 100000, member_id=member["id"])
+
+
+def test_a_live_call_token_is_made_on_a_kept_credential(monkeypatch):
+  settings = dict(SETTINGS, telnyx_webrtc_connection_id="9990001")
+  monkeypatch.setattr(voice, "get_setting", lambda name: settings.get(name, ""))
+  requests = []
+
+  class TextResponse(FakeResponse):
+    text = " eyJhbGciOi.token.value \n"
+
+  def post(address, headers=None, json=None, timeout=None):
+    requests.append((address, json))
+    if address == voice.TELNYX_CREDENTIALS:
+      return FakeResponse(201, {"data": {"id": "cred-1"}})
+    return TextResponse(201)
+
+  monkeypatch.setattr(voice.httpx, "post", post)
+  assert voice.webrtc_token() == {"token": "eyJhbGciOi.token.value", "caller_number": "+12065550100"}
+  assert requests[0] == (voice.TELNYX_CREDENTIALS, {"connection_id": "9990001", "name": "Site admin live calls"})
+  assert requests[1][0] == f"{voice.TELNYX_CREDENTIALS}/cred-1/token"
+  # The credential is kept: the next token makes none.
+  voice.webrtc_token()
+  assert [address for address, _ in requests].count(voice.TELNYX_CREDENTIALS) == 1
+  # A new connection gets a new credential.
+  settings["telnyx_webrtc_connection_id"] = "9990002"
+  voice.webrtc_token()
+  assert [address for address, _ in requests].count(voice.TELNYX_CREDENTIALS) == 2
+
+
+def test_a_credential_telnyx_forgot_is_made_again(monkeypatch):
+  settings = dict(SETTINGS, telnyx_webrtc_connection_id="9990001")
+  monkeypatch.setattr(voice, "get_setting", lambda name: settings.get(name, ""))
+  made = []
+
+  class TextResponse(FakeResponse):
+    text = "token-2"
+
+  def post(address, headers=None, json=None, timeout=None):
+    if address == voice.TELNYX_CREDENTIALS:
+      made.append(1)
+      return FakeResponse(201, {"data": {"id": f"cred-{len(made)}"}})
+    return FakeResponse(404) if address.endswith("/cred-1/token") else TextResponse(201)
+
+  monkeypatch.setattr(voice.httpx, "post", post)
+  assert voice.webrtc_token()["token"] == "token-2"
+  assert len(made) == 2
+
+
+def test_live_calls_need_the_credential_connection(monkeypatch):
+  with pytest.raises(voice.CallNotPlaced, match="Live calls are not set up"):
+    voice.webrtc_token()
+  with connect() as connection:
+    ann = pii_sql.insert_user(connection, email="ann@voice-test.example", password_hash="x", phone="(206) 555-0177")
+  target = voice.call_target(user_id=ann)
+  assert target["can_read"] and not target["can_talk"]

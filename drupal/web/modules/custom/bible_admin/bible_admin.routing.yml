@@ -900,3 +900,14 @@ bible_admin.group_member_call:
     _permission: 'place voice calls'
     group_id: '\d+'
     member_id: '\d+'
+
+# A login for a live call from the browser (Talk now in the Call box; voice.webrtc_token). POST with the CSRF
+# header; answers {token, caller_number} as JSON.
+bible_admin.live_call_token:
+  path: '/admin/calls/live-token'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\CallController::token'
+  methods: [POST]
+  requirements:
+    _permission: 'place voice calls'
+    _csrf_request_header_token: 'TRUE'

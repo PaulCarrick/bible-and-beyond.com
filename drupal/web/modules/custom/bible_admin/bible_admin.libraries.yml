@@ -126,3 +126,22 @@ two_step:
     - core/drupal
     - core/drupalSettings
     - core/once
+
+# Telnyx's WebRTC kit (@telnyx/webrtc, MIT), kept here unchanged so the admin loads nothing from another site.
+telnyx_webrtc:
+  js:
+    js/vendor/telnyx-webrtc-2.28.3.js: { minified: true, preprocess: false }
+
+# Talk now in the Call box: a live call from the browser (CallPersonForm, CallController::token).
+live_call:
+  js:
+    js/live-call.js: {}
+  css:
+    component:
+      css/live-call.css: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/jquery
+    - core/once
+    - bible_admin/telnyx_webrtc

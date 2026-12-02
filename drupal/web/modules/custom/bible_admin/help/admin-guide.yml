@@ -335,6 +335,12 @@ sections:
       a computer voice says "This is a message from" your name "at" the site, then reads your words. They can press 1
       to hear it again (three times at most). If voicemail answers, the start may be lost under its greeting, so say who
       to contact near the end.</p>
+      <p><strong>Talk now</strong> (when a Credential connection is set on Site settings) is at the top of the same
+      box: it rings them from the site's number and you talk to them yourself through the computer's microphone and
+      speakers; a headset is best. Your browser asks once to use the microphone. <strong>Mute</strong> and
+      <strong>Hang up</strong> appear during the call, with how long it has lasted. Keep the box open: closing it hangs
+      up. If they have not saved the site's number in their contacts, their phone may answer first and ask who is
+      calling; just say who you are.</p>
       <p>A person is called at any US or Canadian phone on their account (their texting number, else the one they log in
       with, else the phone on the account), whether or not they chose texts. A group contact is called at the phone typed
       for them. Closed accounts are never called. Each call costs a little, and the site's daily spending limit in
@@ -600,7 +606,8 @@ sections:
       <p><strong>Keys of outside services</strong>: Google Gemini (the FAQ answers), API.Bible (the NIV, NASB and The
       Message), Google reCAPTCHA (the contact form), <strong>Telnyx</strong> (text messages: the key, the number texts
       come from and the public key), <strong>Telnyx voice calls</strong> (the number calls come from and the voice
-      application's id, from Programmable Voice in the Telnyx portal; see Voice calls) and the folder the song files
+      application's id, from Programmable Voice in the Telnyx portal; and, for Talk now, the id of a Credential
+      connection from SIP Trunking; see Voice calls) and the folder the song files
       are kept in. A saved key is never shown again:
       leave its box empty to keep it.</p>
       <figure><img data-guide="site-settings-10" alt="Telnyx: API key, number and public key"><figcaption><em>Telnyx</em>, for text messages.</figcaption></figure>
