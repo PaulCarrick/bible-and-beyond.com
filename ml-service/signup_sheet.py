@@ -296,6 +296,28 @@ def _day_heading(day: date) -> str:
   return f"{day.strftime('%A, %B')} {day.day}".upper()
 
 
+# The date heading must end before the Name column (found 2026-12-02: "WEDNESDAY, DECEMBER 2" ran into it).
+HEADING_ROOM = COLUMNS["name"] - 12 - MARGIN
+HEADING_SIZE = 12
+SMALLEST_HEADING_SIZE = 10
+
+
+def _fitted_heading(day: date, continued: bool) -> tuple[str, float]:
+  """The date heading and its type size: in full at 12 pt when it fits, else as small as 10 pt, else with the
+  weekday and then the month shortened ("WED, DECEMBER 30", "WED, DEC 30"); the shortest at whatever size fits."""
+  after = " (CONTINUED)" if continued else ""
+  forms = [
+    _day_heading(day),
+    f"{day.strftime('%a, %B')} {day.day}".upper(),
+    f"{day.strftime('%a, %b')} {day.day}".upper(),
+  ]
+  for text in forms:
+    size = min(HEADING_SIZE, HEADING_SIZE * HEADING_ROOM / stringWidth(text + after, "Helvetica-Bold", HEADING_SIZE))
+    if size >= SMALLEST_HEADING_SIZE:
+      return text + after, size
+  return forms[-1] + after, max(6.0, size)
+
+
 class _Sheet:
   def __init__(self, title: str, hide_contact: bool = False):
     self.buffer = BytesIO()
@@ -336,12 +358,12 @@ class _Sheet:
 
   def _part(self, day: date, rows: list[dict], blank: bool, continued: bool):
     c, y = self.canvas, self.y
-    heading = _day_heading(day) + (" (CONTINUED)" if continued else "")
+    heading, size = _fitted_heading(day, continued)
     c.setFillColor(black)
-    c.setFont("Helvetica-Bold", 12)
+    c.setFont("Helvetica-Bold", size)
     c.drawString(MARGIN, y, heading)
     c.setStrokeColor(black); c.setLineWidth(0.8)
-    c.line(MARGIN, y - 3, max(COLUMNS["name"] - 12, MARGIN + stringWidth(heading, "Helvetica-Bold", 12)), y - 3)
+    c.line(MARGIN, y - 3, max(COLUMNS["name"] - 12, MARGIN + stringWidth(heading, "Helvetica-Bold", size)), y - 3)
     c.setFont("Helvetica-Bold", 10)
     labels = {"name": "Name", "notes": "Notes", "email": "Email", "phone": "Phone (Text)"}
     for key in self.line_ends:
