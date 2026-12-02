@@ -14,6 +14,14 @@
 
   const STORAGE_KEY = 'bibleAdminAnswerCalls';
 
+  // localStorage.bibleAdminCallDebug = 'on' writes the call events to the browser's console (for finding problems).
+  function debug(...words) {
+    if (localStorage.getItem('bibleAdminCallDebug') === 'on') {
+      // eslint-disable-next-line no-console
+      console.log('[Answer calls]', ...words);
+    }
+  }
+
   async function post(settings, url, body) {
     const csrf = await fetch(settings.csrfUrl, { credentials: 'same-origin' }).then((response) => response.text());
     const response = await fetch(url, {
@@ -162,8 +170,12 @@
         return;
       }
       client = new TelnyxWebRTC.TelnyxRTC({ login_token: answer.token });
-      client.on('telnyx.ready', () => showSwitch('on', Drupal.t('📞 Answer calls: on')));
-      client.on('telnyx.error', () => {
+      client.on('telnyx.ready', () => {
+        debug('ready');
+        showSwitch('on', Drupal.t('📞 Answer calls: on'));
+      });
+      client.on('telnyx.error', (error) => {
+        debug('error', error);
         showSwitch('problem', Drupal.t('📞 Answer calls: connection lost, trying again…'));
         retry = setTimeout(listen, 15000);
       });
@@ -174,6 +186,7 @@
         }
       });
       client.on('telnyx.notification', (notification) => {
+        debug('notification', notification.type, notification.call && notification.call.state, notification.call && notification.call.direction);
         if (notification.type === 'callUpdate' && notification.call) {
           onUpdate(notification.call);
         }

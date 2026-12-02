@@ -69,6 +69,10 @@ CLOSING_STATE = "inbound-bye"
 RING_ADMINS_SECONDS = 25
 # Callers whose call an admin page answered (the caller's call id -> when), so its end plays no message.
 _answered_in_browser: dict[str, float] = {}
+# Calls being transferred to the admin pages: the call's session id -> the caller's call id. The leg to the admin
+# pages may come without its client_state, so its events are matched by session (found 2026-12-02).
+_transfers: dict[str, str] = {}
+WITH_ADMINS_STATE = "with-admins"
 
 
 class CallNotPlaced(Exception):
@@ -235,12 +239,26 @@ def handle_webhook(body: bytes) -> str:
     return "inbound message"
   if state == HOLD_STATE and kind == "call.speak.ended":
     address = _browser_address()
+    if payload.get("call_session_id"):
+      _transfers[payload["call_session_id"]] = call_control_id
     if address and _command(call_control_id, "transfer", {
-      "to": address, "timeout_secs": RING_ADMINS_SECONDS, "client_state": _state(TRANSFER_PREFIX + call_control_id),
+      "to": address, "timeout_secs": RING_ADMINS_SECONDS,
+      "client_state": _state(WITH_ADMINS_STATE), "target_leg_client_state": _state(TRANSFER_PREFIX + call_control_id),
     }):
       return "ringing the admin pages"
     _say(call_control_id, _unavailable(title), CLOSING_STATE)
     return "nobody to ring"
+  # The leg ringing the admin pages: by its own state, else by its session when it came without one.
+  session_caller = _transfers.get(payload.get("call_session_id") or "")
+  if not state.startswith(TRANSFER_PREFIX) and not state and session_caller and session_caller != call_control_id:
+    state = TRANSFER_PREFIX + session_caller
+  if state == WITH_ADMINS_STATE or (state.startswith(TRANSFER_PREFIX) and state[len(TRANSFER_PREFIX):] == call_control_id):
+    # The caller's own leg while (or after) the admin pages ring: only its end matters.
+    if kind == "call.hangup":
+      _answered_in_browser.pop(call_control_id, None)
+      _transfers.pop(payload.get("call_session_id") or "", None)
+      return "caller hung up"
+    return "ignored"
   if state.startswith(TRANSFER_PREFIX):
     caller_call = state[len(TRANSFER_PREFIX):]
     if kind == "call.answered":

@@ -253,9 +253,10 @@ def test_a_call_to_the_number_rings_the_admin_pages_and_falls_back_to_a_message(
   incoming = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:caller", "direction": "incoming"}}}).encode()
 
   def leg(kind, state, call="v3:caller"):
-    return json.dumps({"data": {"event_type": kind, "payload": {
-      "call_control_id": call, "client_state": base64.b64encode(state.encode()).decode(),
-    }}}).encode()
+    payload = {"call_control_id": call, "call_session_id": "session-1"}
+    if state:
+      payload["client_state"] = base64.b64encode(state.encode()).decode()
+    return json.dumps({"data": {"event_type": kind, "payload": payload}}).encode()
 
   assert signed_post(incoming).json() == {"done": "answering"}
   assert signed_post(leg("call.answered", voice.INBOUND_STATE)).json() == {"done": "holding"}
@@ -263,15 +264,18 @@ def test_a_call_to_the_number_rings_the_admin_pages_and_falls_back_to_a_message(
   assert signed_post(leg("call.speak.ended", voice.HOLD_STATE)).json() == {"done": "ringing the admin pages"}
   address, body = telnyx[-1]
   assert address.endswith("/v3:caller/actions/transfer") and body["to"] == "sip:gencredabc@sip.telnyx.com"
-  # Nobody answered: the caller hears that no one is available, then the call ends.
-  assert signed_post(leg("call.hangup", "transfer:v3:caller", call="v3:admin")).json() == {"done": "nobody answered"}
+  assert telnyx[-1][1]["target_leg_client_state"]
+  # Nobody answered (the leg to the admin pages came without a state, as Telnyx sends it): the caller hears that no
+  # one is available, then the call ends.
+  assert signed_post(leg("call.hangup", "", call="v3:admin")).json() == {"done": "nobody answered"}
   address, body = telnyx[-1]
   assert address.endswith("/v3:caller/actions/speak") and "No one is available" in body["payload"]
   assert signed_post(leg("call.speak.ended", voice.CLOSING_STATE)).json() == {"done": "hung up"}
-  # Answered in an admin page: its end plays nothing.
+  # Answered in an admin page: its end plays nothing, and the caller's own leg ending is only noted.
   signed_post(leg("call.answered", "transfer:v3:caller", call="v3:admin"))
   count = len(telnyx)
   assert signed_post(leg("call.hangup", "transfer:v3:caller", call="v3:admin")).json() == {"done": "ended"}
+  assert signed_post(leg("call.hangup", voice.WITH_ADMINS_STATE)).json() == {"done": "caller hung up"}
   assert len(telnyx) == count
 
 
