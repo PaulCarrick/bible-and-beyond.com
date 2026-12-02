@@ -52,3 +52,8 @@ place voice calls:
   title: 'Place voice calls'
   description: 'Use the Call action beside a person on Site users, Scheduled tasks and Groups: the site rings their phone and reads what you type. Each call costs a little (Telnyx); the other permissions of each page still decide whom one can see.'
   restrict access: true
+
+listen to voicemail:
+  title: 'Listen to voicemail'
+  description: 'See, play and delete the messages callers leave on the site''s voice number, and call them back (with Place voice calls).'
+  restrict access: true

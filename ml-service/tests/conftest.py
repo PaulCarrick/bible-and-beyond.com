@@ -9,6 +9,7 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   so the keys come from the environment the tests set, as before."""
   monkeypatch.setenv("SERVICE_SETTINGS_FILE", str(tmp_path / "service_settings.json"))
   monkeypatch.setenv("WEBRTC_CREDENTIAL_FILE", str(tmp_path / "telnyx-webrtc.json"))
+  monkeypatch.setenv("VOICEMAIL_FOLDER", str(tmp_path / "voicemail"))
 
 
 @pytest.fixture(autouse=True)

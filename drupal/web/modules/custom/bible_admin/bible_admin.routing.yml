@@ -921,3 +921,49 @@ bible_admin.incoming_call:
   requirements:
     _permission: 'place voice calls'
     _csrf_request_header_token: 'TRUE'
+
+# Voicemail (voicemail.py, VoicemailController; 2026-12-02): messages left on the site's voice number.
+bible_admin.voicemail:
+  path: '/admin/voicemail'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\VoicemailController::list'
+    _title: 'Voicemail'
+  requirements:
+    _permission: 'listen to voicemail'
+
+bible_admin.voicemail_audio:
+  path: '/admin/voicemail/{voicemail_id}/audio'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\VoicemailController::audio'
+  methods: [GET]
+  requirements:
+    _permission: 'listen to voicemail'
+    voicemail_id: '\d+'
+
+bible_admin.voicemail_heard:
+  path: '/admin/voicemail/{voicemail_id}/heard'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\VoicemailController::heard'
+  methods: [POST]
+  requirements:
+    _permission: 'listen to voicemail'
+    _csrf_request_header_token: 'TRUE'
+    voicemail_id: '\d+'
+
+bible_admin.voicemail_delete:
+  path: '/admin/voicemail/{voicemail_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteVoicemailForm'
+    _title: 'Delete a voicemail'
+  requirements:
+    _permission: 'listen to voicemail'
+    voicemail_id: '\d+'
+
+bible_admin.voicemail_call:
+  path: '/admin/voicemail/{voicemail_id}/call'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\CallPersonForm'
+    _title: 'Call back'
+  requirements:
+    _permission: 'listen to voicemail,place voice calls'
+    voicemail_id: '\d+'

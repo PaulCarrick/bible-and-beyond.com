@@ -209,3 +209,16 @@ function bible_admin_update_11008(): string {
   }
   return $changed ? 'Let ' . implode(' and ', $changed) . ' place voice calls.' : 'Nothing to do.';
 }
+
+/**
+ * Lets the Website administrator role listen to voicemail (the Voicemail page, 2026-12-02).
+ */
+function bible_admin_update_11009(): string {
+  $role = Role::load('website_administrator');
+  if (!$role || $role->hasPermission('listen to voicemail')) {
+    return 'Nothing to do.';
+  }
+  $role->grantPermission('listen to voicemail');
+  $role->save();
+  return 'Let the ' . $role->label() . ' role listen to voicemail.';
+}

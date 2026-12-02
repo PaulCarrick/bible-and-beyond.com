@@ -1501,7 +1501,7 @@ class BibleManager {
     $this->logger->notice('@user placed a voice call (@call) to @who.', [
       '@user' => $this->currentUser->getAccountName(),
       '@call' => $call['call_id'],
-      '@who' => isset($who['member']) ? 'member ' . (int) $who['member'] . ' of group ' . (int) $who['group'] : 'site account ' . (int) $who['user'],
+      '@who' => isset($who['voicemail']) ? 'the caller of voicemail ' . (int) $who['voicemail'] : (isset($who['member']) ? 'member ' . (int) $who['member'] . ' of group ' . (int) $who['group'] : 'site account ' . (int) $who['user']),
     ]);
     return $call;
   }
@@ -1537,7 +1537,32 @@ class BibleManager {
     return $name;
   }
 
+  /**
+   * The voicemail messages, newest first: {messages: [{id, number, name, seconds, received_at, heard_at,
+   * heard_by, file, file_exists}], new}.
+   */
+  public function listVoicemail(): array {
+    return $this->run(['list'], 'manage_voicemail.py');
+  }
+
+  public function getVoicemail(int $voicemailId): array {
+    return $this->run(['get', '--id=' . $voicemailId], 'manage_voicemail.py')['message'];
+  }
+
+  public function markVoicemailHeard(int $voicemailId): array {
+    return $this->run(['heard', '--id=' . $voicemailId, '--by=' . $this->currentUser->getDisplayName()], 'manage_voicemail.py')['message'];
+  }
+
+  public function deleteVoicemail(int $voicemailId): array {
+    $message = $this->run(['delete', '--id=' . $voicemailId], 'manage_voicemail.py')['message'];
+    $this->logger->notice('@user deleted voicemail @id.', ['@user' => $this->currentUser->getAccountName(), '@id' => $voicemailId]);
+    return $message;
+  }
+
   private function callArguments(array $who): array {
+    if (isset($who['voicemail'])) {
+      return ['--voicemail=' . (int) $who['voicemail']];
+    }
     return isset($who['member'])
       ? ['--group=' . (int) $who['group'], '--member=' . (int) $who['member']]
       : ['--user=' . (int) $who['user']];

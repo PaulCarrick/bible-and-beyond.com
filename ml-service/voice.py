@@ -10,8 +10,9 @@ How a call goes (Telnyx Call Control, API v2):
    gather: at most MAXIMUM_PLAYS readings). Any other key, or none, ends the call politely.
 3. When the call ends its result is kept on the row (answered, no answer, busy ...).
 
-Someone calling the voice number is answered with a short message saying the number only places calls, and the
-call is hung up.
+Someone calling the voice number hears "please hold" while the admin pages listening for calls ring (Answer calls);
+if none answers, or none is listening, they are asked to leave a message after the tone, which is kept as a
+voicemail (voicemail.py).
 
 Calls are placed from the Drupal admin only (the owner's request, 2026-12-02): a Call action beside a person on
 Site users, Scheduled tasks and a group's members, where the administrator types the words (call_target, call_person,
@@ -46,6 +47,7 @@ from search import connect
 from service_settings import get_setting
 from site_settings import get_public_settings
 from sms import texting_number
+import voicemail
 
 logger = logging.getLogger("voice")
 
@@ -73,8 +75,13 @@ _answered_in_browser: dict[str, float] = {}
 # Calls being transferred to the admin pages: the call's session id -> the caller's call id. The leg to the admin
 # pages may come without its client_state, so its events are matched by session (found 2026-12-02).
 _transfers: dict[str, str] = {}
-# The number of each caller while they hold (the caller's call id -> their number).
-_callers: dict[str, str] = {}
+# The number of each caller while their call lasts (the caller's call id -> (their number, when)), for the admin
+# pages and for a voicemail they leave.
+_callers: dict[str, tuple[str, float]] = {}
+# Voicemail (voicemail.py, 2026-12-02): the prompt, then the recording; callers who hung up while recording.
+VOICEMAIL_PROMPT_STATE = "voicemail-prompt"
+RECORDING_STATE = "recording"
+_hung_up: dict[str, float] = {}
 WITH_ADMINS_STATE = "with-admins"
 
 
@@ -232,7 +239,7 @@ def handle_webhook(body: bytes) -> str:
   # every admin page listening for calls (Answer calls, js/incoming-calls.js), else say the number only places calls.
   if kind == "call.initiated" and payload.get("direction") == "incoming":
     if payload.get("from"):
-      _callers[call_control_id] = str(payload["from"])[:20]
+      _callers[call_control_id] = (str(payload["from"])[:20], time.time())
     _command(call_control_id, "answer", {"client_state": _state(INBOUND_STATE)})
     return "answering"
   title = get_public_settings()["title"]
@@ -240,20 +247,20 @@ def handle_webhook(body: bytes) -> str:
     if _browser_address() is not None:
       _say(call_control_id, f"Thank you for calling {title}. Please hold while we connect you.", HOLD_STATE)
       return "holding"
-    _say(call_control_id, f"Thank you for calling. This number only places calls from {title}, and messages left here are not heard. Please use the contact page of our web site. Goodbye.", CLOSING_STATE)
-    return "inbound message"
+    _ask_for_message(call_control_id, f"Thank you for calling {title}. ")
+    return "voicemail"
   if state == HOLD_STATE and kind == "call.speak.ended":
     address = _browser_address()
     if payload.get("call_session_id"):
       _transfers[payload["call_session_id"]] = call_control_id
     # The admin pages see the site's number as the caller, so the caller's own number goes as the display name.
-    caller_number = re.sub(r"[^0-9+]", "", _callers.pop(call_control_id, ""))
+    caller_number = re.sub(r"[^0-9+]", "", _callers.get(call_control_id, ("", 0))[0])
     if address and _command(call_control_id, "transfer", {
       "to": address, "timeout_secs": RING_ADMINS_SECONDS, **({"from_display_name": caller_number} if caller_number else {}),
       "client_state": _state(WITH_ADMINS_STATE), "target_leg_client_state": _state(TRANSFER_PREFIX + call_control_id),
     }):
       return "ringing the admin pages"
-    _say(call_control_id, _unavailable(title), CLOSING_STATE)
+    _ask_for_message(call_control_id)
     return "nobody to ring"
   # The leg ringing the admin pages: by its own state, else by its session when it came without one.
   session_caller = _transfers.get(payload.get("call_session_id") or "")
@@ -274,16 +281,36 @@ def handle_webhook(body: bytes) -> str:
     if kind == "call.hangup":
       if _answered_in_browser.pop(caller_call, None) is not None:
         return "ended"
-      # Nobody answered (or no admin page was listening): the caller is still on the line.
-      _say(caller_call, _unavailable(title), CLOSING_STATE)
+      # Nobody answered (or no admin page was listening): the caller is still on the line and may leave a message.
+      _ask_for_message(caller_call)
       return "nobody answered"
     return "ignored"
-  if state in (INBOUND_STATE, CLOSING_STATE):
+  # Voicemail: after the prompt, record (with a tone); when the recording is saved, keep it, and thank a caller who
+  # is still on the line (the recording stopped at its length).
+  if state == VOICEMAIL_PROMPT_STATE and kind == "call.speak.ended":
+    _command(call_control_id, "record_start", {
+      "format": "mp3", "channels": "single", "play_beep": True,
+      "max_length": voicemail.MAXIMUM_SECONDS, "timeout_secs": 0, "client_state": _state(RECORDING_STATE),
+    })
+    return "recording"
+  if state == RECORDING_STATE:
+    if kind == "call.hangup":
+      _hung_up[call_control_id] = time.time()
+      return "caller hung up"
+    if kind == "call.recording.saved":
+      number = _callers.pop(call_control_id, ("", 0))[0]
+      kept = voicemail.save_recording(payload, number)
+      if _hung_up.pop(call_control_id, None) is None:
+        _say(call_control_id, "Thank you. Your message has been recorded. Goodbye.", CLOSING_STATE)
+      return "voicemail kept" if kept else "voicemail not kept"
+    return "ignored"
+  if state in (INBOUND_STATE, CLOSING_STATE, VOICEMAIL_PROMPT_STATE):
     if kind == "call.speak.ended":
       _command(call_control_id, "hangup")
       return "hung up"
     if kind == "call.hangup":
       _answered_in_browser.pop(call_control_id, None)
+      _callers.pop(call_control_id, None)
     return "ignored"
 
   token = state.removeprefix("bye:")
@@ -344,11 +371,19 @@ def _account_number(connection, user_id: int) -> tuple[str, str | None, str]:
   return name, None, "Their account has no US or Canadian phone number."
 
 
-def call_target(user_id: int | None = None, group_id: int | None = None, member_id: int | None = None) -> dict:
+def call_target(user_id: int | None = None, group_id: int | None = None, member_id: int | None = None, voicemail_id: int | None = None) -> dict:
   """Who a Call goes to: a site account, or a member of a group (an account, or a contact with a phone).
   {name, number (written +1 (555) 123-4567, or ""), reason (why they cannot be called, or "")}."""
   with connect() as connection:
-    if member_id is not None:
+    if voicemail_id is not None:
+      # Call back someone who left a voicemail: their number, and their name when it is on a site account.
+      try:
+        number = texting_number(voicemail.number_of(voicemail_id))
+      except voicemail.VoicemailProblem as problem:
+        raise CallNotPlaced(str(problem)) from problem
+      name = caller_name(number or "") or "the caller"
+      reason = "" if number else "Their number is not a US or Canadian number."
+    elif member_id is not None:
       row = connection.execute(
         "SELECT user_id, name, phone FROM group_members WHERE id = %s AND group_id = %s", (member_id, group_id)
       ).fetchone()
@@ -379,9 +414,10 @@ def _formatted(number: str | None) -> str:
   return f"+1 ({number[2:5]}) {number[5:8]}-{number[8:]}" if number else ""
 
 
-def call_person(words: str, caller: str, sent_by: str, user_id: int | None = None, group_id: int | None = None, member_id: int | None = None) -> dict:
-  """Places an administrator's call to a site account or a group member. Returns {call_id, name, number}."""
-  target = call_target(user_id=user_id, group_id=group_id, member_id=member_id)
+def call_person(words: str, caller: str, sent_by: str, user_id: int | None = None, group_id: int | None = None, member_id: int | None = None, voicemail_id: int | None = None) -> dict:
+  """Places an administrator's call to a site account, a group member or someone who left a voicemail. Returns
+  {call_id, name, number}."""
+  target = call_target(user_id=user_id, group_id=group_id, member_id=member_id, voicemail_id=voicemail_id)
   if target["reason"]:
     raise CallNotPlaced(f"{target['name']} cannot be called: {target['reason']}")
   call_id = place_call(target["_number"], words, purpose=f"admin:{sent_by}"[:100], user_id=target["user_id"], caller=caller)
@@ -490,10 +526,13 @@ def _say(call_control_id: str, words: str, state: str) -> bool:
   return _command(call_control_id, "speak", {"payload": words, "voice": VOICE, "language": LANGUAGE, "client_state": _state(state)})
 
 
-def _unavailable(title: str) -> str:
-  return (
-    f"Thank you for calling {title}. No one is available to take your call right now, and messages left here are "
-    "not heard. Please try again later, or use the contact page of our web site. Goodbye."
+def _ask_for_message(call_control_id: str, opening: str = "") -> bool:
+  """Asks the caller to leave a message; the recording starts when the words end (VOICEMAIL_PROMPT_STATE)."""
+  return _say(
+    call_control_id,
+    f"{opening}No one is available to take your call right now. Please leave a message with your name and number "
+    "after the tone. You have up to three minutes. Hang up when you are done.",
+    VOICEMAIL_PROMPT_STATE,
   )
 
 
@@ -501,9 +540,13 @@ def _browser_address() -> str | None:
   """The SIP address that rings every admin page listening for calls (they log in with the site's telephony
   credential), or None when live calls are not set up. Old answered calls are forgotten here too."""
   cutoff = time.time() - 6 * 3600
-  for caller_call, answered_at in list(_answered_in_browser.items()):
-    if answered_at < cutoff:
-      _answered_in_browser.pop(caller_call, None)
+  for remembered in (_answered_in_browser, _hung_up):
+    for caller_call, at in list(remembered.items()):
+      if at < cutoff:
+        remembered.pop(caller_call, None)
+  for caller_call, (_, at) in list(_callers.items()):
+    if at < cutoff:
+      _callers.pop(caller_call, None)
   if not webrtc_is_configured():
     return None
   try:

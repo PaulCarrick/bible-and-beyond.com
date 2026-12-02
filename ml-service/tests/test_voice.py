@@ -17,6 +17,8 @@ from main import app
 from search import connect
 import groups
 import pii_sql
+import voicemail
+from pathlib import Path
 
 client = TestClient(app)
 PRIVATE_KEY = Ed25519PrivateKey.generate()
@@ -55,6 +57,7 @@ def telnyx(monkeypatch):
     with connect() as connection:
       connection.execute("DELETE FROM voice_calls WHERE purpose = %s OR purpose LIKE 'admin:voice-test%%'", (PURPOSE,))
       connection.execute("DELETE FROM member_groups WHERE owner_uid = 990077")
+      connection.execute("DELETE FROM voicemails WHERE call_session_id = 'voice-test-session' OR call_session_id IS NULL AND duration_seconds IN (1, 41)")
       pii_sql.delete_users(connection, "%@voice-test.example")
 
   clear()
@@ -139,13 +142,64 @@ def test_an_unanswered_call_is_recorded_as_not_answered():
   assert voice.call_result(call_id)["status"] == "not answered"
 
 
-def test_someone_calling_the_number_is_answered_and_told_it_only_places_calls(telnyx):
-  body = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:in-1", "direction": "incoming"}}}).encode()
+def test_someone_calling_the_number_leaves_a_voicemail_when_no_admin_page_can_ring(telnyx, monkeypatch):
+  monkeypatch.setattr(voicemail, "get_setting", lambda name: SETTINGS.get(name, ""))
+  downloads = []
+
+  def get(address, headers=None, params=None, timeout=None, follow_redirects=None):
+    downloads.append(address)
+    if address == voicemail.TELNYX_RECORDINGS:
+      return FakeResponse(200, {"data": [{"id": "rec-1"}]})
+    response = FakeResponse(200)
+    response.content = b"ID3 fake mp3"
+    return response
+
+  deleted = []
+  monkeypatch.setattr(voicemail.httpx, "get", get)
+  monkeypatch.setattr(voicemail.httpx, "delete", lambda address, headers=None, timeout=None: deleted.append(address))
+  body = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:in-1", "direction": "incoming", "from": "+12065550177"}}}).encode()
   assert signed_post(body).json() == {"done": "answering"}
   assert telnyx[-1][0].endswith("/actions/answer")
-  assert signed_post(event("call.answered", voice.INBOUND_STATE)).json() == {"done": "inbound message"}
-  assert "only places calls" in telnyx[-1][1]["payload"]
-  assert signed_post(event("call.speak.ended", voice.INBOUND_STATE)).json() == {"done": "hung up"}
+  assert signed_post(event("call.answered", voice.INBOUND_STATE)).json() == {"done": "voicemail"}
+  assert "leave a message" in telnyx[-1][1]["payload"]
+  assert signed_post(event("call.speak.ended", voice.VOICEMAIL_PROMPT_STATE)).json() == {"done": "recording"}
+  address, recording = telnyx[-1]
+  assert address.endswith("/actions/record_start") and recording["play_beep"] and recording["format"] == "mp3"
+  saved = json.dumps({"data": {"event_type": "call.recording.saved", "payload": {
+    "call_control_id": "v3:call-1", "call_session_id": "voice-test-session",
+    "client_state": base64.b64encode(voice.RECORDING_STATE.encode()).decode(),
+    "recording_urls": {"mp3": "https://recordings.example/one.mp3"},
+    "recording_started_at": "2026-12-02T20:00:00Z", "recording_ended_at": "2026-12-02T20:00:41Z",
+  }}}).encode()
+  # The fake events all carry the call id v3:call-1: the caller's number was kept under v3:in-1, so give it here.
+  voice._callers["v3:call-1"] = ("+12065550177", time.time())
+  assert signed_post(saved).json() == {"done": "voicemail kept"}
+  assert "Your message has been recorded" in telnyx[-1][1]["payload"]
+  assert deleted == [f"{voicemail.TELNYX_RECORDINGS}/rec-1"]
+  listing = voicemail.list_messages()
+  message = next(item for item in listing["messages"] if item["seconds"] == 41)
+  assert message["number"] == "+1 (206) 555-0177" and message["heard_at"] is None and listing["new"] >= 1
+  assert Path(message["file"]).read_bytes() == b"ID3 fake mp3"
+  assert voicemail.mark_heard(message["id"], "pastor")["heard_by"] == "pastor"
+  target = voice.call_target(voicemail_id=message["id"])
+  assert target["number"] == "+1 (206) 555-0177" and target["reason"] == ""
+  voicemail.delete(message["id"])
+  assert not Path(message["file"]).exists()
+  with pytest.raises(voicemail.VoicemailProblem):
+    voicemail.get_message(message["id"])
+
+
+def test_a_caller_who_hangs_up_at_the_tone_leaves_nothing_and_is_not_thanked(telnyx, monkeypatch):
+  monkeypatch.setattr(voicemail, "get_setting", lambda name: "")
+  assert signed_post(event("call.hangup", voice.RECORDING_STATE)).json() == {"done": "caller hung up"}
+  count = len(telnyx)
+  saved = json.dumps({"data": {"event_type": "call.recording.saved", "payload": {
+    "call_control_id": "v3:call-1", "client_state": base64.b64encode(voice.RECORDING_STATE.encode()).decode(),
+    "recording_urls": {"mp3": "https://recordings.example/two.mp3"},
+    "recording_started_at": "2026-12-02T20:00:00Z", "recording_ended_at": "2026-12-02T20:00:01Z",
+  }}}).encode()
+  assert signed_post(saved).json() == {"done": "voicemail not kept"}
+  assert len(telnyx) == count
 
 
 def test_unsigned_webhooks_are_refused():
@@ -270,8 +324,8 @@ def test_a_call_to_the_number_rings_the_admin_pages_and_falls_back_to_a_message(
   # one is available, then the call ends.
   assert signed_post(leg("call.hangup", "", call="v3:admin")).json() == {"done": "nobody answered"}
   address, body = telnyx[-1]
-  assert address.endswith("/v3:caller/actions/speak") and "No one is available" in body["payload"]
-  assert signed_post(leg("call.speak.ended", voice.CLOSING_STATE)).json() == {"done": "hung up"}
+  assert address.endswith("/v3:caller/actions/speak") and "leave a message" in body["payload"]
+  assert signed_post(leg("call.speak.ended", voice.VOICEMAIL_PROMPT_STATE)).json() == {"done": "recording"}
   # Answered in an admin page: its end plays nothing, and the caller's own leg ending is only noted.
   signed_post(leg("call.answered", "transfer:v3:caller", call="v3:admin"))
   count = len(telnyx)

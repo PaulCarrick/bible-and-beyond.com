@@ -4,7 +4,7 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
 written for the administrator, and the exit status is not 0. The words go on standard input as JSON, never as
 arguments, so they never show in the server's process list. Drupal checks who may call whom before running it.
 
-    manage_calls.py target (--user=ID | --group=ID --member=ID)   {name, number, reason}: who would be called
+    manage_calls.py target (--user=ID | --group=ID --member=ID | --voicemail=ID)   {name, number, reason}: who would be called
     manage_calls.py call (--user=ID | --group=ID --member=ID)     input {words, caller, sent_by}: places the call
     manage_calls.py status --call=ID                              how a call went
     manage_calls.py token                                         {token, caller_number}: a login for a live call
@@ -32,6 +32,7 @@ def parse_arguments(arguments=None):
     command.add_argument("--user", type=int)
     command.add_argument("--group", type=int)
     command.add_argument("--member", type=int)
+    command.add_argument("--voicemail", type=int)
   commands.add_parser("status").add_argument("--call", type=int, required=True)
   commands.add_parser("token")
   commands.add_parser("caller").add_argument("--number", required=True)
@@ -39,6 +40,8 @@ def parse_arguments(arguments=None):
 
 
 def who(arguments) -> dict:
+  if arguments.voicemail is not None:
+    return {"voicemail_id": arguments.voicemail}
   if arguments.member is not None and arguments.group is not None:
     return {"group_id": arguments.group, "member_id": arguments.member}
   if arguments.user is not None:

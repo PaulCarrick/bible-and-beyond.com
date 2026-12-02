@@ -158,3 +158,15 @@ incoming_calls:
     - core/drupalSettings
     - core/once
     - bible_admin/telnyx_webrtc
+
+# The Voicemail page: playing a message marks it heard.
+voicemail:
+  js:
+    js/voicemail.js: {}
+  css:
+    component:
+      css/voicemail.css: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once

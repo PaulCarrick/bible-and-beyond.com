@@ -38,10 +38,10 @@ class CallPersonForm extends FormBase {
     return 'bible_admin_call_person';
   }
 
-  public function buildForm(array $form, FormStateInterface $form_state, string $user_id = '', string $schedule_id = '', string $group_id = '', string $member_id = ''): array {
+  public function buildForm(array $form, FormStateInterface $form_state, string $user_id = '', string $schedule_id = '', string $group_id = '', string $member_id = '', string $voicemail_id = ''): array {
     $form['#cache'] = ['max-age' => 0];
     try {
-      [$who, $back] = $this->whoAndBack($user_id, $schedule_id, $group_id, $member_id);
+      [$who, $back] = $this->whoAndBack($user_id, $schedule_id, $group_id, $member_id, $voicemail_id);
       $target = $this->manager->callTarget($who);
     }
     catch (BibleManagerException $exception) {
@@ -70,7 +70,7 @@ class CallPersonForm extends FormBase {
 
     // Talk now (2026-12-02): a live call from this browser, when the Credential connection is set (js/live-call.js).
     if (!empty($target['can_talk'])) {
-      $label = isset($who['member']) ? 'member ' . $who['member'] . ' of group ' . $who['group'] : 'site account ' . $who['user'];
+      $label = isset($who['voicemail']) ? 'the caller of voicemail ' . $who['voicemail'] : (isset($who['member']) ? 'member ' . $who['member'] . ' of group ' . $who['group'] : 'site account ' . $who['user']);
       $form['live'] = [
         '#type' => 'container',
         '#attributes' => [
@@ -154,7 +154,10 @@ class CallPersonForm extends FormBase {
   /**
    * The person to call and the page to go back to, from the route's parameters.
    */
-  private function whoAndBack(string $userId, string $scheduleId, string $groupId, string $memberId): array {
+  private function whoAndBack(string $userId, string $scheduleId, string $groupId, string $memberId, string $voicemailId = ''): array {
+    if ($voicemailId !== '') {
+      return [['voicemail' => (int) $voicemailId], Url::fromRoute('bible_admin.voicemail')];
+    }
     if ($memberId !== '') {
       return [['group' => (int) $groupId, 'member' => (int) $memberId], Url::fromRoute('bible_admin.group', ['group_id' => (int) $groupId])];
     }

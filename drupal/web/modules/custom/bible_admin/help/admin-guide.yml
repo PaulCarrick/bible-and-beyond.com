@@ -326,8 +326,8 @@ sections:
       <figure><img data-guide="external-sites" alt="External sites: Add a site, and a table of two sites, one with Open and Sign in buttons and the Kindle reader with Open, each with its site and notes"><figcaption>External sites: Open opens each in its own window.</figcaption></figure>
 
   - id: voice-calls
-    title: Voice calls
-    permissions: ['place voice calls']
+    title: Voice calls and voicemail
+    permissions: ['place voice calls', 'listen to voicemail']
     body: |
       <p><strong>Call</strong> is in the Operations of a person on <strong>Site users</strong>, <strong>Scheduled
       tasks</strong> and a group's <strong>Members</strong>, for anyone with a phone. It opens a box: type what to say
@@ -352,9 +352,14 @@ sections:
       answers within about 25 seconds, the caller hears that no one is available and is pointed to the contact page.
       Leaving the page during a call ends it, so the page asks first. Your browser may stay silent until you have
       clicked something on the page; the panel and the tab title show the call anyway.</p>
-      <p>When no one has Answer calls on, callers hear "please hold" and then that no one is available. Until Talk now is
-      set up, someone who rings the voice number hears that it only places calls and is asked to use the site's contact
-      page. The voice number and the Telnyx voice application are set under <em>Telnyx voice calls</em> on Site
+      <p><strong>Voicemail</strong>: when no one answers (or no one has Answer calls on), the caller is asked to leave a
+      message with their name and number after the tone, up to three minutes. The <strong>Voicemail</strong> page (in
+      the admin menu, for <em>Listen to voicemail</em>, which the Website administrator role has) lists the messages
+      newest first, with <strong>New</strong> on those not yet played and the caller's name when their number is on a
+      site account. Press play to listen; that marks it heard (and by whom). <strong>Call back</strong> opens the Call
+      box for their number, with Talk now and the computer-voice message. <strong>Delete</strong> removes the
+      recording for good. Recordings are kept only on the site's server (Telnyx's copy is deleted) and are in the
+      Backup's Files part. The voice number and the Telnyx voice application are set under <em>Telnyx voice calls</em> on Site
       settings.</p>
 
   - id: faq-questions

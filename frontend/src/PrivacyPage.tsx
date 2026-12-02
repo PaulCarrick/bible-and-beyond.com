@@ -44,6 +44,11 @@ const outsideServices: { service: string; whatIsSent: ReactNode; when: string }[
     when: 'Only if you ticked “Send via SMS”; never otherwise',
   },
   {
+    service: 'Telnyx (phone calls)',
+    whatIsSent: 'Your phone number, and the words of a message read to you by a computer voice; the sound of a call with one of our administrators; a voicemail you leave on our number',
+    when: 'When our administrators call you, or you call our number',
+  },
+  {
     service: 'Our email provider',
     whatIsSent: 'Your email address and the message',
     when: 'Contact messages, account emails, daily devotionals, the verse a day, the prayer list, replies you asked to be emailed, and verse cards someone sends you',
@@ -55,7 +60,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 1, 2026</p>
+      <p className="privacy-updated">Last updated: December 2, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -131,6 +136,11 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           if you tick <em>Remember this device</em>, a cookie that lets that browser skip the link for a year. We keep
           only a scrambled copy of each, and forget remembered browsers when you change your password or turn two-step
           login off.
+        </li>
+        <li>
+          <strong>If you call our phone number</strong> and no one answers, you can leave a voicemail. We keep the
+          recording and your number on our server until an administrator deletes it; Telnyx's copy is deleted as soon
+          as we have it. Only the site's administrators can listen to it. Calls are not recorded otherwise.
         </li>
       </ul>
 
