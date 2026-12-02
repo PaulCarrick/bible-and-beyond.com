@@ -910,16 +910,16 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         <Screenshot
           name="sign-up"
           width={1152}
-          height={1340}
-          alt="The Set up account form with a phone number, the cell number and text message boxes ticked, and Send me a verse a day ticked with a time and time zone"
+          height={1660}
+          alt="The Set up account form with a phone number, the cell number and text message boxes ticked, and Send me a verse a day ticked with a time, Verses from set to Psalms and a time zone"
           caption="Setting up an account, with texts and a verse a day chosen."
         />
         )}
         <Screenshot
           name="my-account"
           width={1152}
-          height={1240}
-          alt="My account: Your picture with Choose another picture and Remove the picture, the phone number, how messages are sent, and the verse a day"
+          height={1680}
+          alt="My account: Your picture with Choose another picture and Remove the picture, the phone number, how messages are sent, and the verse a day with where its verses come from"
           caption="Account settings: your picture, your phone, how messages are sent and your verse a day."
         />
       </section>
