@@ -911,3 +911,13 @@ bible_admin.live_call_token:
   requirements:
     _permission: 'place voice calls'
     _csrf_request_header_token: 'TRUE'
+
+# An incoming call ringing in an admin page (js/incoming-calls.js): the caller's name, and the answer logged.
+bible_admin.incoming_call:
+  path: '/admin/calls/incoming'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\CallController::incoming'
+  methods: [POST]
+  requirements:
+    _permission: 'place voice calls'
+    _csrf_request_header_token: 'TRUE'

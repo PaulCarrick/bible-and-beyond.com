@@ -243,3 +243,40 @@ def test_live_calls_need_the_credential_connection(monkeypatch):
     ann = pii_sql.insert_user(connection, email="ann@voice-test.example", password_hash="x", phone="(206) 555-0177")
   target = voice.call_target(user_id=ann)
   assert target["can_read"] and not target["can_talk"]
+
+
+def test_a_call_to_the_number_rings_the_admin_pages_and_falls_back_to_a_message(telnyx, monkeypatch, tmp_path):
+  settings = dict(SETTINGS, telnyx_webrtc_connection_id="9990001")
+  monkeypatch.setattr(voice, "get_setting", lambda name: settings.get(name, ""))
+  (tmp_path / "telnyx-webrtc.json").write_text(json.dumps({"connection_id": "9990001", "credential_id": "cred-1", "sip_username": "gencredabc"}))
+  monkeypatch.setenv("WEBRTC_CREDENTIAL_FILE", str(tmp_path / "telnyx-webrtc.json"))
+  incoming = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:caller", "direction": "incoming"}}}).encode()
+
+  def leg(kind, state, call="v3:caller"):
+    return json.dumps({"data": {"event_type": kind, "payload": {
+      "call_control_id": call, "client_state": base64.b64encode(state.encode()).decode(),
+    }}}).encode()
+
+  assert signed_post(incoming).json() == {"done": "answering"}
+  assert signed_post(leg("call.answered", voice.INBOUND_STATE)).json() == {"done": "holding"}
+  assert "Please hold" in telnyx[-1][1]["payload"]
+  assert signed_post(leg("call.speak.ended", voice.HOLD_STATE)).json() == {"done": "ringing the admin pages"}
+  address, body = telnyx[-1]
+  assert address.endswith("/v3:caller/actions/transfer") and body["to"] == "sip:gencredabc@sip.telnyx.com"
+  # Nobody answered: the caller hears that no one is available, then the call ends.
+  assert signed_post(leg("call.hangup", "transfer:v3:caller", call="v3:admin")).json() == {"done": "nobody answered"}
+  address, body = telnyx[-1]
+  assert address.endswith("/v3:caller/actions/speak") and "No one is available" in body["payload"]
+  assert signed_post(leg("call.speak.ended", voice.CLOSING_STATE)).json() == {"done": "hung up"}
+  # Answered in an admin page: its end plays nothing.
+  signed_post(leg("call.answered", "transfer:v3:caller", call="v3:admin"))
+  count = len(telnyx)
+  assert signed_post(leg("call.hangup", "transfer:v3:caller", call="v3:admin")).json() == {"done": "ended"}
+  assert len(telnyx) == count
+
+
+def test_an_incoming_caller_is_named_when_they_have_an_account():
+  with connect() as connection:
+    pii_sql.insert_user(connection, email="eve@voice-test.example", password_hash="x", first_name="Eve", last_name="Ray", phone="(206) 555-0188")
+  assert voice.caller_name("+12065550188") == "Eve Ray"
+  assert voice.caller_name("+12065550199") == ""

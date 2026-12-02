@@ -30,11 +30,30 @@ class CallController extends ControllerBase {
     // Who the call is to, as the Call box describes them ("site account 48", "member 3 of group 2"), for the log.
     $who = mb_substr(preg_replace('/[^\w .()-]/u', '', (string) ($values['who'] ?? '')), 0, 100);
     try {
-      $answer = $this->manager->liveCallToken($who);
+      // An admin page listening for calls (Answer calls) asks with "listen": not logged, as every page asks.
+      $answer = $this->manager->liveCallToken($who, empty($values['listen']));
       $response = new JsonResponse(['token' => $answer['token'], 'caller_number' => $answer['caller_number']]);
     }
     catch (BibleManagerException $exception) {
       $response = new JsonResponse(['error' => $exception->getMessage()], 400);
+    }
+    $response->headers->set('Cache-Control', 'no-store');
+    return $response;
+  }
+
+
+  /**
+   * POST {number, answered}: the name on the site account with that phone, for an incoming call ringing in an admin
+   * page (js/incoming-calls.js); with answered, the answer is logged.
+   */
+  public function incoming(Request $request): JsonResponse {
+    $values = json_decode((string) $request->getContent(), TRUE) ?: [];
+    $number = preg_replace('/[^0-9+]/', '', (string) ($values['number'] ?? ''));
+    try {
+      $response = new JsonResponse(['name' => $this->manager->incomingCaller($number, !empty($values['answered']))]);
+    }
+    catch (BibleManagerException $exception) {
+      $response = new JsonResponse(['name' => '']);
     }
     $response->headers->set('Cache-Control', 'no-store');
     return $response;

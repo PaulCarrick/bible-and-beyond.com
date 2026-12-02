@@ -347,6 +347,12 @@ class BibleManager {
   public function saveServiceSettings(array $values, array $remove): array {
     $input = json_encode(['values' => $values, 'remove' => array_values($remove)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     $result = $this->run(['set'], 'manage_service_settings.py', $input);
+    // Whether live calls are set up, so every admin page can offer Answer calls without asking the ML service
+    // (bible_admin_page_attachments, js/incoming-calls.js).
+    $settings = $result['settings'] ?? [];
+    \Drupal::state()->set('bible_admin.live_calls', !empty($settings['telnyx_api_key']['is_set'])
+      && !empty($settings['telnyx_voice_number']['is_set']) && !empty($settings['telnyx_webrtc_connection_id']['is_set']));
+    \Drupal\Core\Cache\Cache::invalidateTags(['bible_admin_live_calls']);
     // Only which keys changed is logged, never a key.
     $changedKeys = array_keys(array_filter($values, static fn ($value, $name) => in_array($name, ['gemini_api_key', 'api_bible_key', 'recaptcha_secret_key'], TRUE) && $value !== '', ARRAY_FILTER_USE_BOTH));
     $this->logger->notice('@user saved the service settings@keys@removed.', [
@@ -1504,13 +1510,31 @@ class BibleManager {
    * A login for a live call from the administrator's browser (Talk now): {token, caller_number}. Logged with who
    * the Call box said it is for.
    */
-  public function liveCallToken(string $who): array {
+  public function liveCallToken(string $who, bool $log = TRUE): array {
     $answer = $this->run(['token'], 'manage_calls.py');
+    if (!$log) {
+      return $answer;
+    }
     $this->logger->notice('@user started a live call to @who.', [
       '@user' => $this->currentUser->getAccountName(),
       '@who' => $who !== '' ? $who : 'someone',
     ]);
     return $answer;
+  }
+
+  /**
+   * The name on the site account with this phone, for "Incoming call from ..." in an admin page ("" if none).
+   * Logs "answered a call" when $answered, without the number.
+   */
+  public function incomingCaller(string $number, bool $answered): string {
+    $name = preg_match('/^\+?[0-9]{7,15}$/', $number) ? (string) ($this->run(['caller', '--number=' . $number], 'manage_calls.py')['name'] ?? '') : '';
+    if ($answered) {
+      $this->logger->notice('@user answered a call to the site\'s number from @who.', [
+        '@user' => $this->currentUser->getAccountName(),
+        '@who' => $name !== '' ? $name : 'a caller without a site account',
+      ]);
+    }
+    return $name;
   }
 
   private function callArguments(array $who): array {

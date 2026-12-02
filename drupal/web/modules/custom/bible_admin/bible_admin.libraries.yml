@@ -145,3 +145,16 @@ live_call:
     - core/jquery
     - core/once
     - bible_admin/telnyx_webrtc
+
+# Answer calls: every admin page of someone who may place calls can ring for calls to the site's number.
+incoming_calls:
+  js:
+    js/incoming-calls.js: {}
+  css:
+    component:
+      css/incoming-calls.css: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
+    - bible_admin/telnyx_webrtc

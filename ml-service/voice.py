@@ -34,6 +34,7 @@ import logging
 import os
 import secrets
 import threading
+import time
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
@@ -58,8 +59,16 @@ WORDS_LIMIT = 2000
 KEEP_DAYS = 30
 VOICE = "female"
 LANGUAGE = "en-US"
-# client_state of an inbound call (someone ringing the voice number).
+# client_state of an inbound call (someone ringing the voice number): answered, then holding while the admin
+# pages that listen for calls ring, the leg to them ("transfer:<the caller's call id>"), and the closing message.
 INBOUND_STATE = "inbound"
+HOLD_STATE = "hold"
+TRANSFER_PREFIX = "transfer:"
+CLOSING_STATE = "inbound-bye"
+# How long the admin pages ring before the caller hears that no one is available.
+RING_ADMINS_SECONDS = 25
+# Callers whose call an admin page answered (the caller's call id -> when), so its end plays no message.
+_answered_in_browser: dict[str, float] = {}
 
 
 class CallNotPlaced(Exception):
@@ -212,21 +221,44 @@ def handle_webhook(body: bytes) -> str:
   if not call_control_id:
     return "ignored"
 
-  # Someone ringing the voice number: answer, say what the number is, hang up.
+  # Someone ringing the voice number (2026-12-02): answer; when admin pages can take calls, ask them to hold and ring
+  # every admin page listening for calls (Answer calls, js/incoming-calls.js), else say the number only places calls.
   if kind == "call.initiated" and payload.get("direction") == "incoming":
     _command(call_control_id, "answer", {"client_state": _state(INBOUND_STATE)})
     return "answering"
-  if state == INBOUND_STATE:
+  title = get_public_settings()["title"]
+  if state == INBOUND_STATE and kind == "call.answered":
+    if _browser_address() is not None:
+      _say(call_control_id, f"Thank you for calling {title}. Please hold while we connect you.", HOLD_STATE)
+      return "holding"
+    _say(call_control_id, f"Thank you for calling. This number only places calls from {title}, and messages left here are not heard. Please use the contact page of our web site. Goodbye.", CLOSING_STATE)
+    return "inbound message"
+  if state == HOLD_STATE and kind == "call.speak.ended":
+    address = _browser_address()
+    if address and _command(call_control_id, "transfer", {
+      "to": address, "timeout_secs": RING_ADMINS_SECONDS, "client_state": _state(TRANSFER_PREFIX + call_control_id),
+    }):
+      return "ringing the admin pages"
+    _say(call_control_id, _unavailable(title), CLOSING_STATE)
+    return "nobody to ring"
+  if state.startswith(TRANSFER_PREFIX):
+    caller_call = state[len(TRANSFER_PREFIX):]
     if kind == "call.answered":
-      title = get_public_settings()["title"]
-      _command(call_control_id, "speak", {
-        "payload": f"Thank you for calling. This number only places calls from {title}, and messages left here are not heard. Please use the contact page of our web site. Goodbye.",
-        "voice": VOICE, "language": LANGUAGE, "client_state": _state(INBOUND_STATE),
-      })
-      return "inbound message"
+      _answered_in_browser[caller_call] = time.time()
+      return "answered in a browser"
+    if kind == "call.hangup":
+      if _answered_in_browser.pop(caller_call, None) is not None:
+        return "ended"
+      # Nobody answered (or no admin page was listening): the caller is still on the line.
+      _say(caller_call, _unavailable(title), CLOSING_STATE)
+      return "nobody answered"
+    return "ignored"
+  if state in (INBOUND_STATE, CLOSING_STATE):
     if kind == "call.speak.ended":
       _command(call_control_id, "hangup")
       return "hung up"
+    if kind == "call.hangup":
+      _answered_in_browser.pop(call_control_id, None)
     return "ignored"
 
   token = state.removeprefix("bye:")
@@ -367,13 +399,39 @@ def _new_credential(connection_id: str) -> str:
   if response.status_code >= 300:
     logger.error("Telephony credential not made: Telnyx answered %s", response.status_code)
     raise CallNotPlaced(f"Telnyx refused to make a login for live calls ({response.status_code}). Check the Credential connection id on Site settings.")
-  credential_id = response.json()["data"]["id"]
+  data = response.json()["data"]
+  _keep_credential(connection_id, data["id"], data.get("sip_username") or "")
+  return data["id"]
+
+
+def _keep_credential(connection_id: str, credential_id: str, sip_user_name: str) -> None:
   path = _credential_file()
   path.parent.mkdir(parents=True, exist_ok=True)
   descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
   with os.fdopen(descriptor, "w") as file:
-    json.dump({"connection_id": connection_id, "credential_id": credential_id}, file)
-  return credential_id
+    json.dump({"connection_id": connection_id, "credential_id": credential_id, "sip_username": sip_user_name}, file)
+
+
+def _sip_user_name(connection_id: str) -> str:
+  """The SIP user name of the site's telephony credential (made if needed; asked of Telnyx when not kept)."""
+  credential_id = _kept_credential(connection_id) or _new_credential(connection_id)
+  try:
+    kept = json.loads(_credential_file().read_text())
+  except (OSError, ValueError):
+    kept = {}
+  if kept.get("sip_username"):
+    return kept["sip_username"]
+  try:
+    response = httpx.get(f"{TELNYX_CREDENTIALS}/{credential_id}", headers=_headers(), timeout=TIMEOUT_SECONDS)
+  except httpx.HTTPError as problem:
+    raise CallNotPlaced("Telnyx could not be reached.") from problem
+  if response.status_code >= 300:
+    raise CallNotPlaced(f"Telnyx did not give the credential's SIP user name ({response.status_code}).")
+  user_name = response.json()["data"].get("sip_username") or ""
+  if not user_name:
+    raise CallNotPlaced("Telnyx's credential has no SIP user name.")
+  _keep_credential(connection_id, credential_id, user_name)
+  return user_name
 
 
 def webrtc_token() -> dict:
@@ -398,3 +456,53 @@ def webrtc_token() -> dict:
     logger.error("Live call token refused: Telnyx answered %s", response.status_code)
     raise CallNotPlaced(f"Telnyx refused the login for live calls ({response.status_code}).")
   return {"token": response.text.strip(), "caller_number": get_setting("telnyx_voice_number")}
+
+
+# --- calls to the voice number, answered in the admin pages ----------------------------------------------
+
+
+def _say(call_control_id: str, words: str, state: str) -> bool:
+  return _command(call_control_id, "speak", {"payload": words, "voice": VOICE, "language": LANGUAGE, "client_state": _state(state)})
+
+
+def _unavailable(title: str) -> str:
+  return (
+    f"Thank you for calling {title}. No one is available to take your call right now, and messages left here are "
+    "not heard. Please try again later, or use the contact page of our web site. Goodbye."
+  )
+
+
+def _browser_address() -> str | None:
+  """The SIP address that rings every admin page listening for calls (they log in with the site's telephony
+  credential), or None when live calls are not set up. Old answered calls are forgotten here too."""
+  cutoff = time.time() - 6 * 3600
+  for caller_call, answered_at in list(_answered_in_browser.items()):
+    if answered_at < cutoff:
+      _answered_in_browser.pop(caller_call, None)
+  if not webrtc_is_configured():
+    return None
+  try:
+    with _credential_lock:
+      user_name = _sip_user_name(get_setting("telnyx_webrtc_connection_id"))
+  except CallNotPlaced as problem:
+    logger.error("Incoming call not sent to the admin pages: %s", problem)
+    return None
+  return f"sip:{user_name}@sip.telnyx.com"
+
+
+def caller_name(number: str) -> str:
+  """The name on an open site account with this phone, for the admin page's "Incoming call from ..."; "" if none."""
+  number = texting_number(number or "")
+  if not number:
+    return ""
+  lookup = pii.phone_lookup(number)
+  with connect() as connection:
+    row = connection.execute(
+      """
+      SELECT first_name, last_name FROM users
+      WHERE disabled_at IS NULL AND (sms_number_lookup = %s OR login_phone_lookup = %s OR phone_lookup = %s)
+      ORDER BY id LIMIT 1
+      """,
+      (lookup, lookup, lookup),
+    ).fetchone()
+  return " ".join(part for part in (row or ()) if part)

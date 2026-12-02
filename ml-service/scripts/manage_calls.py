@@ -9,6 +9,8 @@ arguments, so they never show in the server's process list. Drupal checks who ma
     manage_calls.py status --call=ID                              how a call went
     manage_calls.py token                                         {token, caller_number}: a login for a live call
                                                                   from the administrator's browser (WebRTC)
+    manage_calls.py caller --number=+15551234567                 {name}: the site account with that phone, for an
+                                                                  incoming call ringing in an admin page
 """
 
 import argparse
@@ -32,6 +34,7 @@ def parse_arguments(arguments=None):
     command.add_argument("--member", type=int)
   commands.add_parser("status").add_argument("--call", type=int, required=True)
   commands.add_parser("token")
+  commands.add_parser("caller").add_argument("--number", required=True)
   return parser.parse_args(arguments)
 
 
@@ -44,6 +47,8 @@ def who(arguments) -> dict:
 
 
 def run(arguments) -> dict:
+  if arguments.command == "caller":
+    return {"ok": True, "name": voice.caller_name(arguments.number)}
   if arguments.command == "token":
     return {"ok": True, **voice.webrtc_token()}
   if arguments.command == "status":

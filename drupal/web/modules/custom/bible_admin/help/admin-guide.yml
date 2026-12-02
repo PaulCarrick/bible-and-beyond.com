@@ -345,7 +345,15 @@ sections:
       with, else the phone on the account), whether or not they chose texts. A group contact is called at the phone typed
       for them. Closed accounts are never called. Each call costs a little, and the site's daily spending limit in
       Telnyx stops calls past it. Call only people who expect calls from the church.</p>
-      <p>Someone who rings the voice number back hears that it only places calls and is asked to use the site's contact
+      <p><strong>Answer calls</strong> (bottom right of every admin page, once Talk now is set up): click it to turn it
+      on in this browser. While it is on and an admin page is open, someone who rings the site's number hears "please
+      hold" and your page rings, with their name when they have a site account; press <strong>Answer</strong> to talk
+      or <strong>Decline</strong>. Everyone with it on rings at once, and the first to answer takes the call. If no one
+      answers within about 25 seconds, the caller hears that no one is available and is pointed to the contact page.
+      Leaving the page during a call ends it, so the page asks first. Your browser may stay silent until you have
+      clicked something on the page; the panel and the tab title show the call anyway.</p>
+      <p>When no one has Answer calls on, callers hear "please hold" and then that no one is available. Until Talk now is
+      set up, someone who rings the voice number hears that it only places calls and is asked to use the site's contact
       page. The voice number and the Telnyx voice application are set under <em>Telnyx voice calls</em> on Site
       settings.</p>
 

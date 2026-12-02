@@ -102,3 +102,30 @@ function bible_admin_user_form_phone_submit(array &$form, \Drupal\Core\Form\Form
   $typed = trim((string) $form_state->getValue('bible_admin_login_phone'));
   \Drupal\bible_admin\TwoStepLogin::setPhone((int) $account->id(), $typed === '' ? '' : (string) \Drupal\bible_admin\TwoStepLogin::normalizePhone($typed));
 }
+
+
+/**
+ * Implements hook_page_attachments().
+ *
+ * Answer calls (2026-12-02): on admin pages of someone who may place voice calls, once live calls are set up on
+ * Site settings, a small switch at the foot of the page; when it is on, calls to the site's number ring here
+ * (js/incoming-calls.js).
+ */
+function bible_admin_page_attachments(array &$attachments): void {
+  $route = \Drupal::routeMatch()->getRouteObject();
+  $account = \Drupal::currentUser();
+  if (!$route || !$route->getOption('_admin_route') || !$account->hasPermission('place voice calls')) {
+    return;
+  }
+  $attachments['#cache']['contexts'][] = 'user.permissions';
+  $attachments['#cache']['tags'][] = 'bible_admin_live_calls';
+  if (!\Drupal::state()->get('bible_admin.live_calls', FALSE)) {
+    return;
+  }
+  $attachments['#attached']['library'][] = 'bible_admin/incoming_calls';
+  $attachments['#attached']['drupalSettings']['bibleAdminIncoming'] = [
+    'tokenUrl' => \Drupal\Core\Url::fromRoute('bible_admin.live_call_token')->toString(),
+    'incomingUrl' => \Drupal\Core\Url::fromRoute('bible_admin.incoming_call')->toString(),
+    'csrfUrl' => \Drupal\Core\Url::fromRoute('system.csrftoken')->toString(),
+  ];
+}
