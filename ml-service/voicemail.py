@@ -6,14 +6,24 @@ VOICEMAIL_FOLDER; never in a database; in the backup's Files part), and Telnyx's
 The Drupal "Voicemail" page lists the messages (newest first, with the caller's name when the number is on a site
 account), plays them (Drupal reads the file itself), marks them heard, deletes them, and offers Call back
 (scripts/manage_voicemail.py; voice.call_target(voicemail_id=...)).
+
+Emails (added the same day at the owner's request): the people chosen at the top of the Voicemail page (Drupal
+configuration bible_admin.voicemail, notify_uids) each get an email for every new message: who called, how long,
+when, and a link to the page; never the recording. Their current names and addresses are read from Drupal through
+drush when a message arrives (notify, in its own thread so Telnyx's webhook is answered at once).
 """
 
+import json
 import logging
 import os
 import re
 import secrets
+import shlex
+import subprocess
+import threading
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -87,6 +97,7 @@ def save_recording(payload: dict, caller_number: str) -> int | None:
     ).fetchone()[0]
   _delete_from_telnyx(payload.get("call_session_id"))
   logger.info("Voicemail %s kept (%s seconds).", voicemail_id, seconds)
+  threading.Thread(target=notify, args=(voicemail_id,), daemon=True).start()
   return voicemail_id
 
 
@@ -185,3 +196,78 @@ def number_of(voicemail_id: int) -> str:
   if row is None:
     raise VoicemailProblem("That message no longer exists.")
   return pii.decrypt(row[0]) or ""
+
+
+# --- emails about new messages -------------------------------------------------------------------------
+
+RECIPIENTS_PHP = r"""
+$config = \Drupal::config('bible_admin.voicemail');
+$answer = [
+  'url' => (string) $config->get('page_url'),
+  'timezone' => (string) (\Drupal::config('system.date')->get('timezone.default') ?: 'UTC'),
+  'recipients' => [],
+];
+$uids = array_map('intval', (array) $config->get('notify_uids'));
+foreach ($uids ? \Drupal\user\Entity\User::loadMultiple($uids) : [] as $account) {
+  if ($account->isActive() && $account->getEmail() && $account->hasPermission('listen to voicemail')) {
+    $answer['recipients'][] = ['name' => $account->getDisplayName(), 'email' => $account->getEmail()];
+  }
+}
+echo json_encode($answer);
+"""
+
+
+def recipients() -> dict:
+  """{url, timezone, recipients: [{name, email}]}: who the Voicemail page says to email, read from Drupal now."""
+  import contact
+
+  drush = shlex.split(os.environ.get("DRUSH_COMMAND", "")) or [str(contact.DRUPAL_DIRECTORY / "vendor" / "bin" / "drush")]
+  completed = subprocess.run(
+    [*drush, "php:eval", RECIPIENTS_PHP], cwd=contact.DRUPAL_DIRECTORY, capture_output=True, text=True, timeout=60,
+  )
+  if completed.returncode != 0:
+    raise VoicemailProblem("drush could not read who to email about voicemail")
+  return json.loads(completed.stdout.strip().splitlines()[-1])
+
+
+def notice(message: dict, url: str, timezone: str) -> tuple[str, str]:
+  """The subject and text of the email about one message."""
+  caller = f"{message['name']} ({message['number']})" if message["name"] else message["number"]
+  length = f"{message['seconds'] // 60}:{message['seconds'] % 60:02d}"
+  try:
+    zone = ZoneInfo(timezone or "UTC")
+  except Exception:
+    zone = ZoneInfo("UTC")
+  when = datetime.fromisoformat(message["received_at"]).astimezone(zone).strftime("%a %b %-d, %Y %-I:%M %p")
+  subject = f"New voicemail from {caller} ({length})"
+  text = (
+    "Someone left a voicemail on the site's phone number.\n\n"
+    f"From: {caller}\nLength: {length}\nReceived: {when}\n\n"
+    + (f"Listen to it, and call them back, on the Voicemail page:\n{url}\n\n" if url else "Listen to it on the Voicemail page of the admin site.\n\n")
+    + "You get this email because you were chosen at the top of the Voicemail page. Anyone who may listen to\n"
+    "voicemail can change who gets these emails there.\n"
+  )
+  return subject, text
+
+
+def notify(voicemail_id: int) -> int:
+  """Emails each chosen person about a new message. Returns how many emails went. A failure is logged (never an
+  address) and never touches the message."""
+  import contact
+
+  try:
+    chosen = recipients()
+    message = get_message(voicemail_id)
+  except (VoicemailProblem, OSError, subprocess.TimeoutExpired, ValueError, IndexError) as problem:
+    logger.error("Voicemail %s: no emails sent (%s).", voicemail_id, type(problem).__name__)
+    return 0
+  subject, text = notice(message, chosen.get("url", ""), chosen.get("timezone", "UTC"))
+  sent = 0
+  for person in chosen.get("recipients", []):
+    try:
+      contact.send_plain_message(person["email"], subject, text)
+      sent += 1
+    except Exception as problem:
+      logger.error("Voicemail %s: an email was not sent (%s).", voicemail_id, type(problem).__name__)
+  logger.info("Voicemail %s: %s emails sent.", voicemail_id, sent)
+  return sent

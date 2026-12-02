@@ -28,6 +28,8 @@ SETTINGS = {
   "telnyx_voice_number": "+12065550100", "telnyx_voice_app_id": "1234567890",
 }
 PURPOSE = "voice-test"
+# The real sender: the fixture replaces voicemail.notify so a kept test message sends nothing.
+REAL_NOTIFY = voicemail.notify
 
 
 class FakeResponse:
@@ -52,6 +54,9 @@ def telnyx(monkeypatch):
   monkeypatch.setattr(voice, "get_setting", lambda name: SETTINGS.get(name, ""))
   monkeypatch.setattr(sms, "get_setting", lambda name: SETTINGS.get(name, ""))
   monkeypatch.setattr(voice.httpx, "post", post)
+  # No real drush or email from a kept voicemail.
+  notified = []
+  monkeypatch.setattr(voicemail, "notify", lambda voicemail_id: notified.append(voicemail_id) or 0)
 
   def clear():
     with connect() as connection:
@@ -339,3 +344,37 @@ def test_an_incoming_caller_is_named_when_they_have_an_account():
     pii_sql.insert_user(connection, email="eve@voice-test.example", password_hash="x", first_name="Eve", last_name="Ray", phone="(206) 555-0188")
   assert voice.caller_name("+12065550188") == "Eve Ray"
   assert voice.caller_name("+12065550199") == ""
+
+
+def test_the_chosen_people_are_emailed_about_a_new_voicemail(monkeypatch):
+  import contact
+
+  with connect() as connection:
+    pii_sql.insert_user(connection, email="flo@voice-test.example", password_hash="x", first_name="Flo", last_name="Day", phone="(206) 555-0166")
+    voicemail_id = connection.execute(
+      "INSERT INTO voicemails (from_number, from_lookup, file_name, duration_seconds, call_session_id, received_at) "
+      "VALUES (%s, %s, 'x.mp3', 75, 'voice-test-session', '2026-12-02T22:13:00Z') RETURNING id",
+      (voice.pii.encrypt("+12065550166"), voice.pii.phone_lookup("+12065550166")),
+    ).fetchone()[0]
+  monkeypatch.setattr(voicemail, "recipients", lambda: {
+    "url": "https://cms.example/admin/voicemail", "timezone": "America/Los_Angeles",
+    "recipients": [{"name": "Pastor", "email": "pastor@voice-test.example"}, {"name": "Deacon", "email": "deacon@voice-test.example"}],
+  })
+  sent = []
+  monkeypatch.setattr(contact, "send_plain_message", lambda address, subject, text: sent.append((address, subject, text)))
+  assert REAL_NOTIFY(voicemail_id) == 2
+  assert [address for address, _, _ in sent] == ["pastor@voice-test.example", "deacon@voice-test.example"]
+  _, subject, text = sent[0]
+  assert subject == "New voicemail from Flo Day (+1 (206) 555-0166) (1:15)"
+  assert "Received: Wed Dec 2, 2026 2:13 PM" in text and "https://cms.example/admin/voicemail" in text
+  # Nobody chosen: nothing is sent; drush failing: nothing is sent and nothing breaks.
+  monkeypatch.setattr(voicemail, "recipients", lambda: {"url": "", "timezone": "UTC", "recipients": []})
+  assert REAL_NOTIFY(voicemail_id) == 0
+
+  def broken():
+    raise voicemail.VoicemailProblem("drush could not read who to email about voicemail")
+
+  monkeypatch.setattr(voicemail, "recipients", broken)
+  assert REAL_NOTIFY(voicemail_id) == 0
+  with connect() as connection:
+    connection.execute("DELETE FROM voicemails WHERE id = %s", (voicemail_id,))

@@ -29,3 +29,17 @@ bible_admin.mail:
     subject:
       type: string
       label: 'Contact email subject'
+
+bible_admin.voicemail:
+  type: config_object
+  label: 'Voicemail emails'
+  mapping:
+    notify_uids:
+      type: sequence
+      label: 'Drupal users emailed about each new voicemail'
+      sequence:
+        type: integer
+        label: 'User id'
+    page_url:
+      type: string
+      label: 'The address of the Voicemail page, put in the emails'

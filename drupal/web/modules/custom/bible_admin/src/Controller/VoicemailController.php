@@ -42,6 +42,8 @@ class VoicemailController extends ControllerBase {
       '#tag' => 'p',
       '#value' => $this->t('When someone calls the site\'s number and no admin page answers (or none has Answer calls on), they can leave a message of up to three minutes. Playing a message marks it heard.'),
     ];
+    // Who is emailed about each new message (VoicemailRecipientsForm; 2026-12-02).
+    $build['recipients'] = $this->formBuilder()->getForm('\Drupal\bible_admin\Form\VoicemailRecipientsForm');
     $build['count'] = [
       '#type' => 'html_tag',
       '#tag' => 'p',

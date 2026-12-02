@@ -358,7 +358,9 @@ sections:
       newest first, with <strong>New</strong> on those not yet played and the caller's name when their number is on a
       site account. Press play to listen; that marks it heard (and by whom). <strong>Call back</strong> opens the Call
       box for their number, with Talk now and the computer-voice message. <strong>Delete</strong> removes the
-      recording for good. Recordings are kept only on the site's server (Telnyx's copy is deleted) and are in the
+      recording for good. <strong>Email about new messages</strong>, at the top of the page, chooses who gets an email
+      for each new message (hold Cmd or Ctrl to choose several), then <strong>Save</strong>; the email says who called,
+      how long and when, with a link to the page, never the recording. Recordings are kept only on the site's server (Telnyx's copy is deleted) and are in the
       Backup's Files part. The voice number and the Telnyx voice application are set under <em>Telnyx voice calls</em> on Site
       settings.</p>
 
