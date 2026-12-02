@@ -84,6 +84,11 @@ class SiteUserListController extends ControllerBase {
         ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.site_user_delete', ['user_id' => $user['id']])],
       ];
       $name = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
+      // Call (a voice call, 2026-12-02), before Delete, for an open account with a phone.
+      if (($user['phone'] ?? '') !== '' && empty($user['closed'])
+        && ($call = $this->callLink(Url::fromRoute('bible_admin.site_user_call', ['user_id' => $user['id']]), $name ?: (string) $user['email']))) {
+        array_splice($links, 1, 0, [$call]);
+      }
       $rows[] = [
         // The username, when the member has one, after the name (2026-12-01).
         ['data' => ['#plain_text' => $name . (($user['username'] ?? '') !== '' ? ($name !== '' ? ' ' : '') . '(' . $user['username'] . ')' : '')]],
@@ -129,7 +134,23 @@ class SiteUserListController extends ControllerBase {
       '#empty' => $query === '' ? $this->t('There are no accounts yet.') : $this->t('No account matches.'),
     ];
     $build['pager'] = ['#type' => 'pager'];
+    $build['#attached']['library'][] = 'core/drupal.dialog.ajax';
     return $build;
+  }
+
+  /**
+   * The Call action (CallPersonForm), opened in a dialog; NULL when the person has no phone or the user may not call.
+   */
+  private function callLink(Url $url, string $name): ?array {
+    if (!$url->access()) {
+      return NULL;
+    }
+    $url->setOption('attributes', [
+      'class' => ['use-ajax'],
+      'data-dialog-type' => 'modal',
+      'data-dialog-options' => json_encode(['width' => 600, 'title' => (string) $this->t('Call @name', ['@name' => $name])]),
+    ]);
+    return ['title' => $this->t('Call'), 'url' => $url];
   }
 
   private function formatDate(string $iso): string {

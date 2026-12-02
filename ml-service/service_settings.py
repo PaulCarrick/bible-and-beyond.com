@@ -36,6 +36,11 @@ SETTINGS = {
   "telnyx_api_key": ("TELNYX_API_KEY", True, "text", ""),
   "telnyx_from_number": ("TELNYX_FROM_NUMBER", False, "phone", ""),
   "telnyx_public_key": ("TELNYX_PUBLIC_KEY", False, "text", ""),
+  # Voice calls through Telnyx (voice.py, added 2026-12-02): the number calls come from (a local number, so it
+  # needs no texting approval) and the id of the Call Control application ("Programmable Voice" in the portal)
+  # whose webhook is /api/voice/webhook. The API key and the public key are the texts' own.
+  "telnyx_voice_number": ("TELNYX_VOICE_NUMBER", False, "phone", ""),
+  "telnyx_voice_app_id": ("TELNYX_VOICE_APP_ID", False, "app_id", ""),
 }
 
 TEXT_LIMIT = 500
@@ -129,7 +134,9 @@ def _checked(name: str, value: str) -> str:
     if not folder.is_dir() or not os.access(folder, os.W_OK | os.X_OK):
       raise ServiceSettingsProblem(f"The music folder {value} cannot be written to by the site.")
   if kind == "phone" and value and not re.match(r"^\+[1-9]\d{7,14}$", value):
-    raise ServiceSettingsProblem("The Telnyx number must be in international form, such as +18885551234.")
+    raise ServiceSettingsProblem("A Telnyx number must be in international form, such as +18885551234.")
+  if kind == "app_id" and value and not re.match(r"^[A-Za-z0-9-]{1,100}$", value):
+    raise ServiceSettingsProblem("The Telnyx voice application id is letters, digits and hyphens, as the portal shows it.")
   if kind == "score":
     try:
       score = float(value)

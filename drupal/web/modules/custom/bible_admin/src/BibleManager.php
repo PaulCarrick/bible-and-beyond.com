@@ -1473,6 +1473,39 @@ class BibleManager {
   /**
    * One scheduled task. Throws if this user may not see its task.
    */
+  /**
+   * Who a voice call would reach (voice.py): {name, number, reason}. $who is ['user' => id] or ['group' => id,
+   * 'member' => id]; the route has already checked the caller may see that person.
+   */
+  public function callTarget(array $who): array {
+    return $this->run(['target', ...$this->callArguments($who)], 'manage_calls.py')['target'];
+  }
+
+  /**
+   * Places a voice call that reads $words to that person, introduced with the caller's name. Logged without the
+   * words or the number.
+   */
+  public function callPerson(array $who, string $words): array {
+    $input = $this->groupInput([
+      'words' => $words,
+      'caller' => $this->currentUser->getDisplayName(),
+      'sent_by' => $this->currentUser->getAccountName(),
+    ]);
+    $call = $this->run(['call', ...$this->callArguments($who)], 'manage_calls.py', $input)['call'];
+    $this->logger->notice('@user placed a voice call (@call) to @who.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@call' => $call['call_id'],
+      '@who' => isset($who['member']) ? 'member ' . (int) $who['member'] . ' of group ' . (int) $who['group'] : 'site account ' . (int) $who['user'],
+    ]);
+    return $call;
+  }
+
+  private function callArguments(array $who): array {
+    return isset($who['member'])
+      ? ['--group=' . (int) $who['group'], '--member=' . (int) $who['member']]
+      : ['--user=' . (int) $who['user']];
+  }
+
   public function getScheduledTask(int $scheduleId): array {
     $schedule = $this->run(['get-schedule', '--schedule=' . $scheduleId], 'manage_tasks.py')['schedule'];
     if (!$this->mayManageSignatureOrTask($schedule)) {

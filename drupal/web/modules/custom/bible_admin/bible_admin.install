@@ -193,3 +193,19 @@ function bible_admin_update_11007(): string {
   $role->save();
   return 'Let the ' . $role->label() . ' role use the external sites.';
 }
+
+/**
+ * Lets the Website administrator and Group leader roles place voice calls (the Call action, 2026-12-02).
+ */
+function bible_admin_update_11008(): string {
+  $changed = [];
+  foreach (['website_administrator', 'group_leader'] as $id) {
+    $role = Role::load($id);
+    if ($role && !$role->hasPermission('place voice calls')) {
+      $role->grantPermission('place voice calls');
+      $role->save();
+      $changed[] = $role->label();
+    }
+  }
+  return $changed ? 'Let ' . implode(' and ', $changed) . ' place voice calls.' : 'Nothing to do.';
+}

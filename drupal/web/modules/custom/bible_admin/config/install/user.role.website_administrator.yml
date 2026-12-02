@@ -24,6 +24,7 @@ permissions:
   - 'administer site users'
   - 'keep signatures and tasks'
   - 'lead groups'
+  - 'place voice calls'
   - 'use text format faq_note'
   - 'use text format group_email'
   - 'use external sites'

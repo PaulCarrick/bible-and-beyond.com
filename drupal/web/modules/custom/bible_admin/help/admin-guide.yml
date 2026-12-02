@@ -325,6 +325,24 @@ sections:
       shown.</p>
       <figure><img data-guide="external-sites" alt="External sites: Add a site, and a table of two sites, one with Open and Sign in buttons and the Kindle reader with Open, each with its site and notes"><figcaption>External sites: Open opens each in its own window.</figcaption></figure>
 
+  - id: voice-calls
+    title: Voice calls
+    permissions: ['place voice calls']
+    body: |
+      <p><strong>Call</strong> is in the Operations of a person on <strong>Site users</strong>, <strong>Scheduled
+      tasks</strong> and a group's <strong>Members</strong>, for anyone with a phone. It opens a box: type what to say
+      and press <strong>Call now</strong>. The site rings their phone from the site's voice number, and when they answer
+      a computer voice says "This is a message from" your name "at" the site, then reads your words. They can press 1
+      to hear it again (three times at most). If voicemail answers, the start may be lost under its greeting, so say who
+      to contact near the end.</p>
+      <p>A person is called at any US or Canadian phone on their account (their texting number, else the one they log in
+      with, else the phone on the account), whether or not they chose texts. A group contact is called at the phone typed
+      for them. Closed accounts are never called. Each call costs a little, and the site's daily spending limit in
+      Telnyx stops calls past it. Call only people who expect calls from the church.</p>
+      <p>Someone who rings the voice number back hears that it only places calls and is asked to use the site's contact
+      page. The voice number and the Telnyx voice application are set under <em>Telnyx voice calls</em> on Site
+      settings.</p>
+
   - id: faq-questions
     title: FAQ questions
     permissions: ['administer faq notes']
@@ -581,7 +599,9 @@ sections:
       <figure><img data-guide="site-settings-6" alt="Email server: host, port, user name, password, authentication, domain, From and To addresses and subject"><figcaption><em>Email server</em> (made-up values).</figcaption></figure>
       <p><strong>Keys of outside services</strong>: Google Gemini (the FAQ answers), API.Bible (the NIV, NASB and The
       Message), Google reCAPTCHA (the contact form), <strong>Telnyx</strong> (text messages: the key, the number texts
-      come from and the public key) and the folder the song files are kept in. A saved key is never shown again:
+      come from and the public key), <strong>Telnyx voice calls</strong> (the number calls come from and the voice
+      application's id, from Programmable Voice in the Telnyx portal; see Voice calls) and the folder the song files
+      are kept in. A saved key is never shown again:
       leave its box empty to keep it.</p>
       <figure><img data-guide="site-settings-10" alt="Telnyx: API key, number and public key"><figcaption><em>Telnyx</em>, for text messages.</figcaption></figure>
 

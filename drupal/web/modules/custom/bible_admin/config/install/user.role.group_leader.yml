@@ -17,5 +17,6 @@ permissions:
   - 'access navigation'
   - 'keep signatures and tasks'
   - 'lead groups'
+  - 'place voice calls'
   - 'use text format group_email'
   - 'view the administration theme'

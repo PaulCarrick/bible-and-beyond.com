@@ -1,0 +1,189 @@
+"""Tests for voice calls (voice.py). Telnyx is faked: nothing is dialled. They use the real voice_calls table and
+remove their own rows after."""
+
+import base64
+import json
+import time
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from fastapi.testclient import TestClient
+
+import service_settings
+import sms
+import voice
+from main import app
+from search import connect
+import groups
+import pii_sql
+
+client = TestClient(app)
+PRIVATE_KEY = Ed25519PrivateKey.generate()
+PUBLIC_KEY = base64.b64encode(PRIVATE_KEY.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
+SETTINGS = {
+  "telnyx_api_key": "KEY", "telnyx_public_key": PUBLIC_KEY,
+  "telnyx_voice_number": "+12065550100", "telnyx_voice_app_id": "1234567890",
+}
+PURPOSE = "voice-test"
+
+
+class FakeResponse:
+  def __init__(self, status_code=200, body=None):
+    self.status_code = status_code
+    self._body = body or {}
+
+  def json(self):
+    return self._body
+
+
+@pytest.fixture(autouse=True)
+def telnyx(monkeypatch):
+  requests = []
+
+  def post(address, headers=None, json=None, timeout=None):
+    requests.append((address, json))
+    if address == voice.TELNYX_CALLS:
+      return FakeResponse(200, {"data": {"call_control_id": "v3:call-1"}})
+    return FakeResponse(200)
+
+  monkeypatch.setattr(voice, "get_setting", lambda name: SETTINGS.get(name, ""))
+  monkeypatch.setattr(sms, "get_setting", lambda name: SETTINGS.get(name, ""))
+  monkeypatch.setattr(voice.httpx, "post", post)
+
+  def clear():
+    with connect() as connection:
+      connection.execute("DELETE FROM voice_calls WHERE purpose = %s OR purpose LIKE 'admin:voice-test%%'", (PURPOSE,))
+      connection.execute("DELETE FROM member_groups WHERE owner_uid = 990077")
+      pii_sql.delete_users(connection, "%@voice-test.example")
+
+  clear()
+  yield requests
+  clear()
+
+
+def token_of(call_id):
+  with connect() as connection:
+    return connection.execute("SELECT token FROM voice_calls WHERE id = %s", (call_id,)).fetchone()[0]
+
+
+def event(kind, state, **payload):
+  return json.dumps({"data": {"event_type": kind, "payload": {
+    "call_control_id": "v3:call-1", "client_state": base64.b64encode(state.encode()).decode(), **payload,
+  }}}).encode()
+
+
+def signed_post(body):
+  timestamp = str(int(time.time()))
+  signature = base64.b64encode(PRIVATE_KEY.sign(f"{timestamp}|".encode() + body)).decode()
+  return client.post("/voice/webhook", content=body, headers={
+    "telnyx-signature-ed25519": signature, "telnyx-timestamp": timestamp, "content-type": "application/json",
+  })
+
+
+def test_a_call_is_placed_from_the_voice_number_through_the_application(telnyx):
+  call_id = voice.place_call("(206) 555-0123", "Your task is on Sunday.", purpose=PURPOSE)
+  address, body = telnyx[0]
+  assert address == voice.TELNYX_CALLS
+  assert body["to"] == "+12065550123"
+  assert body["from"] == "+12065550100"
+  assert body["connection_id"] == "1234567890"
+  assert base64.b64decode(body["client_state"]).decode() == token_of(call_id)
+  with connect() as connection:
+    stored = connection.execute("SELECT to_number, status FROM voice_calls WHERE id = %s", (call_id,)).fetchone()
+  assert stored[0].startswith("pii1:")
+  assert stored[1] == "ringing"
+
+
+def test_calls_are_refused_when_not_set_up_or_to_another_country(monkeypatch):
+  with pytest.raises(voice.CallNotPlaced):
+    voice.place_call("+44 20 7946 0000", "Hello", purpose=PURPOSE)
+  with pytest.raises(voice.CallNotPlaced):
+    voice.place_call("(206) 555-0123", "   ", purpose=PURPOSE)
+  monkeypatch.setenv("OUTGOING_CALLS", "off")
+  with pytest.raises(voice.CallNotPlaced):
+    voice.place_call("(206) 555-0123", "Hello", purpose=PURPOSE)
+
+
+def test_a_refused_call_is_recorded(monkeypatch):
+  monkeypatch.setattr(voice.httpx, "post", lambda *arguments, **keywords: FakeResponse(422, {"errors": [{"detail": "No outbound profile"}]}))
+  with pytest.raises(voice.CallNotPlaced, match="No outbound profile"):
+    voice.place_call("(206) 555-0123", "Hello", purpose=PURPOSE)
+  with connect() as connection:
+    status, result = connection.execute("SELECT status, result FROM voice_calls WHERE purpose = %s", (PURPOSE,)).fetchone()
+  assert status == "failed" and "No outbound profile" in result
+
+
+def test_the_words_are_read_when_answered_and_again_on_1_then_the_call_ends(telnyx):
+  call_id = voice.place_call("(206) 555-0123", "Your task is on Sunday.", purpose=PURPOSE)
+  token = token_of(call_id)
+  assert signed_post(event("call.answered", token)).json() == {"done": "reading"}
+  address, body = telnyx[-1]
+  assert address.endswith("/actions/gather_using_speak")
+  assert body["payload"].startswith("This is a message from ") and "Your task is on Sunday." in body["payload"] and "press 1" in body["payload"]
+  assert signed_post(event("call.gather.ended", token, digits="1")).json() == {"done": "reading again"}
+  # The third reading is the last: it says goodbye instead of offering another.
+  signed_post(event("call.gather.ended", token, digits="1"))
+  address, body = telnyx[-1]
+  assert address.endswith("/actions/speak") and body["payload"].endswith("Goodbye.")
+  assert signed_post(event("call.speak.ended", "bye:" + token)).json() == {"done": "hung up"}
+  assert telnyx[-1][0].endswith("/actions/hangup")
+  signed_post(event("call.hangup", "bye:" + token, hangup_cause="normal_clearing"))
+  result = voice.call_result(call_id)
+  assert result["status"] == "done" and result["plays"] == 3 and "normal_clearing" in result["result"]
+
+
+def test_an_unanswered_call_is_recorded_as_not_answered():
+  call_id = voice.place_call("(206) 555-0123", "Hello", purpose=PURPOSE)
+  signed_post(event("call.hangup", token_of(call_id), hangup_cause="timeout"))
+  assert voice.call_result(call_id)["status"] == "not answered"
+
+
+def test_someone_calling_the_number_is_answered_and_told_it_only_places_calls(telnyx):
+  body = json.dumps({"data": {"event_type": "call.initiated", "payload": {"call_control_id": "v3:in-1", "direction": "incoming"}}}).encode()
+  assert signed_post(body).json() == {"done": "answering"}
+  assert telnyx[-1][0].endswith("/actions/answer")
+  assert signed_post(event("call.answered", voice.INBOUND_STATE)).json() == {"done": "inbound message"}
+  assert "only places calls" in telnyx[-1][1]["payload"]
+  assert signed_post(event("call.speak.ended", voice.INBOUND_STATE)).json() == {"done": "hung up"}
+
+
+def test_unsigned_webhooks_are_refused():
+  response = client.post("/voice/webhook", content=event("call.answered", "x"), headers={"content-type": "application/json"})
+  assert response.status_code == 401
+
+
+def test_the_voice_settings_are_checked():
+  service_settings.save({"telnyx_voice_number": "+12065550100", "telnyx_voice_app_id": "2847-abc"}, [])
+  assert service_settings.get_setting("telnyx_voice_app_id") == "2847-abc"
+  with pytest.raises(service_settings.ServiceSettingsProblem):
+    service_settings.save({"telnyx_voice_number": "206 555 0100"}, [])
+  with pytest.raises(service_settings.ServiceSettingsProblem):
+    service_settings.save({"telnyx_voice_app_id": "id with spaces"}, [])
+
+
+def test_an_administrator_calls_a_site_account_at_any_phone_on_it_texts_or_not(telnyx):
+  with connect() as connection:
+    # No texts chosen: the plain phone on the account is called (the owner's rule: calls are separate from texts).
+    ann = pii_sql.insert_user(connection, email="ann@voice-test.example", password_hash="x", first_name="Ann", last_name="Lee", phone="(206) 555-0177")
+    bob = pii_sql.insert_user(connection, email="bob@voice-test.example", password_hash="x", first_name="Bob")
+    closed = pii_sql.insert_user(connection, email="cy@voice-test.example", password_hash="x", phone="(206) 555-0178", disabled_at=pii_sql.Raw("now()"))
+  assert voice.call_target(user_id=ann) | {"user_id": None, "_number": None} == {"name": "Ann Lee", "number": "+1 (206) 555-0177", "reason": "", "user_id": None, "_number": None}
+  assert "no US or Canadian phone" in voice.call_target(user_id=bob)["reason"]
+  assert "closed" in voice.call_target(user_id=closed)["reason"]
+  placed = voice.call_person("Please call me back.", "Pastor Paul", "voice-test", user_id=ann)
+  assert placed["name"] == "Ann Lee"
+  assert telnyx[-1][1]["to"] == "+12065550177"
+  with connect() as connection:
+    words = connection.execute("SELECT words FROM voice_calls WHERE id = %s", (placed["call_id"],)).fetchone()[0]
+  assert words.startswith("This is a message from Pastor Paul at ") and words.endswith("Please call me back.")
+  with pytest.raises(voice.CallNotPlaced, match="cannot be called"):
+    voice.call_person("Hello", "Pastor Paul", "voice-test", user_id=bob)
+
+
+def test_a_group_contact_is_called_at_their_phone_and_only_in_their_group():
+  group = groups.save_group(None, {"name": "Voice test group"}, 990077, "Leader", "leader@voice-test.example")
+  member = groups.add_member(group["id"], {"email": "dee@voice-test.example", "name": "Dee", "phone": "206 555 0179"})
+  assert voice.call_target(group_id=group["id"], member_id=member["id"])["number"] == "+1 (206) 555-0179"
+  with pytest.raises(voice.CallNotPlaced, match="not in the group"):
+    voice.call_target(group_id=group["id"] + 100000, member_id=member["id"])

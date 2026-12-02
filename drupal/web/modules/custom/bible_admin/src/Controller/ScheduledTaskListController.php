@@ -46,6 +46,7 @@ class ScheduledTaskListController extends ControllerBase {
     $past = array_reverse(array_values(array_filter($schedules, fn ($schedule) => $schedule['past'])));
 
     $build['#attached']['library'][] = 'bible_admin/sortable_table';
+    $build['#attached']['library'][] = 'core/drupal.dialog.ajax';
     $build['coming'] = $this->table($coming, $showOwner, $this->t('Nothing is scheduled from today on.'), 'ascending');
     if ($past) {
       $build['past'] = [
@@ -192,6 +193,21 @@ class ScheduledTaskListController extends ControllerBase {
   /**
    * A day such as "Sunday, December 6, 2026" (a date with no time, so no time zone change).
    */
+  /**
+   * The Call action (CallPersonForm), opened in a dialog; NULL when the person has no phone or the user may not call.
+   */
+  private function callLink(Url $url, string $name): ?array {
+    if (!$url->access()) {
+      return NULL;
+    }
+    $url->setOption('attributes', [
+      'class' => ['use-ajax'],
+      'data-dialog-type' => 'modal',
+      'data-dialog-options' => json_encode(['width' => 600, 'title' => (string) $this->t('Call @name', ['@name' => $name])]),
+    ]);
+    return ['title' => $this->t('Call'), 'url' => $url];
+  }
+
   private function longDay(string $day): string {
     $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $day, new \DateTimeZone('UTC'));
     return $date === FALSE ? $day : $date->format('l, F j, Y');
@@ -209,6 +225,11 @@ class ScheduledTaskListController extends ControllerBase {
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.scheduled_task_edit', ['schedule_id' => $schedule['id']])],
         ['title' => $this->t('Remove'), 'url' => Url::fromRoute('bible_admin.scheduled_task_remove', ['schedule_id' => $schedule['id']])],
       ];
+      // Call the person it is scheduled for (a voice call, 2026-12-02), before Remove, when they have a phone.
+      if (($schedule['phone'] ?? '') !== ''
+        && ($call = $this->callLink(Url::fromRoute('bible_admin.scheduled_task_call', ['schedule_id' => $schedule['id']]), (string) $schedule['user_label']))) {
+        array_splice($links, 1, 0, [$call]);
+      }
       $row = [
         ['data' => ['#plain_text' => $this->formatDay($schedule['on_date'])], 'data-sort-value' => $schedule['on_date']],
         ['data' => ['#plain_text' => $schedule['task_name']]],

@@ -868,3 +868,35 @@ bible_admin.two_step_confirm:
     token: '[A-Za-z0-9_-]+'
   options:
     no_cache: TRUE
+
+# A voice call to one person (voice.py, CallPersonForm; 2026-12-02): the Call action on Site users, Scheduled tasks
+# and a group's members. Each needs "place voice calls" and the access of the page it comes from.
+bible_admin.site_user_call:
+  path: '/admin/site-users/{user_id}/call'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\CallPersonForm'
+    _title: 'Call'
+  requirements:
+    _permission: 'administer site users,place voice calls'
+    user_id: '\d+'
+
+bible_admin.scheduled_task_call:
+  path: '/admin/scheduled-tasks/{schedule_id}/call'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\CallPersonForm'
+    _title: 'Call'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\SignatureTaskAccess::schedule'
+    _permission: 'place voice calls'
+    schedule_id: '\d+'
+
+bible_admin.group_member_call:
+  path: '/admin/groups/{group_id}/members/{member_id}/call'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\CallPersonForm'
+    _title: 'Call'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    _permission: 'place voice calls'
+    group_id: '\d+'
+    member_id: '\d+'

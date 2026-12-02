@@ -53,7 +53,7 @@ class SiteSettingsForm extends FormBase {
   /**
    * The other service options, shown and saved as they are.
    */
-  private const SERVICE_OPTIONS = ['gemini_models', 'api_bible_endpoint', 'api_bible_monthly_limit', 'recaptcha_site_key', 'recaptcha_minimum_score', 'music_folder', 'telnyx_from_number', 'telnyx_public_key'];
+  private const SERVICE_OPTIONS = ['gemini_models', 'api_bible_endpoint', 'api_bible_monthly_limit', 'recaptcha_site_key', 'recaptcha_minimum_score', 'music_folder', 'telnyx_from_number', 'telnyx_public_key', 'telnyx_voice_number', 'telnyx_voice_app_id'];
 
   public function __construct(
     protected BibleManager $manager,
@@ -403,6 +403,10 @@ class SiteSettingsForm extends FormBase {
         'title' => $this->t('Telnyx (text messages to members who asked for them)'),
         'fields' => ['telnyx_api_key', 'telnyx_from_number', 'telnyx_public_key'],
       ],
+      'telnyx_voice' => [
+        'title' => $this->t('Telnyx voice calls (uses the API key and public key above)'),
+        'fields' => ['telnyx_voice_number', 'telnyx_voice_app_id'],
+      ],
       'music' => [
         'title' => $this->t('Christian music (where the song files are kept)'),
         'fields' => ['music_folder'],
@@ -421,6 +425,8 @@ class SiteSettingsForm extends FormBase {
       'telnyx_api_key' => $this->t('Telnyx API key'),
       'telnyx_from_number' => $this->t('Telnyx number'),
       'telnyx_public_key' => $this->t('Telnyx public key'),
+      'telnyx_voice_number' => $this->t('Voice number'),
+      'telnyx_voice_app_id' => $this->t('Voice application id'),
     ];
     $descriptions = [
       'gemini_models' => $this->t('Tried in order, separated by commas; the next is tried when one is busy. Leave empty for the default (gemini-3.6-flash, gemini-flash-latest).'),
@@ -430,6 +436,8 @@ class SiteSettingsForm extends FormBase {
       'recaptcha_minimum_score' => $this->t('From 0 to 1. Messages scoring lower are refused as robots; 0.5 is usual.'),
       'telnyx_from_number' => $this->t('The number texts are sent from, in international form, such as +18885551234 (a verified toll-free number in your Telnyx account). Leave empty to send no texts.'),
       'telnyx_public_key' => $this->t('From the Telnyx portal (Keys & Credentials, Public Key). It checks that STOP and HELP replies really come from Telnyx; set the messaging profile\'s webhook to https://bible-and-beyond.com/api/sms/webhook.'),
+      'telnyx_voice_number' => $this->t('The number calls are made from, in international form, such as +12065550100 (a number in your Telnyx account assigned to the voice application below). Leave empty to make no calls.'),
+      'telnyx_voice_app_id' => $this->t('From the Telnyx portal (Voice suite, Programmable Voice): the application\'s id. Its webhook must be https://freestudy.bible/api/voice/webhook, and its Outbound settings must name an Outbound Voice Profile.'),
       'music_folder' => $this->t('A full path on the server, such as /mnt/music. The MP3, WAV and MP4 files uploaded on the Christian music page are kept here. To move them (for example to a bigger volume), copy the files to the new folder first, then change this; the files are not moved for you. The folder is made if it does not exist.'),
     ];
 

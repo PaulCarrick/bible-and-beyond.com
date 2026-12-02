@@ -326,6 +326,11 @@ class GroupController extends ControllerBase {
       if (!empty($member['schedules_stopped']) || !empty($member['stopped_schedules'])) {
         $links[] = ['title' => $this->t('Start scheduled emails again'), 'url' => Url::fromRoute('bible_admin.group_member_restart_schedules', $id + ['member_id' => $member['id']])];
       }
+      // Call (a voice call, 2026-12-02) for a member with a phone whose account is not closed.
+      if ($member['phone'] !== '' && empty($member['closed'])
+        && ($call = $this->callLink(Url::fromRoute('bible_admin.group_member_call', $id + ['member_id' => $member['id']]), $member['name'] ?: $member['email']))) {
+        $links[] = $call;
+      }
       $links[] = ['title' => $this->t('Remove'), 'url' => Url::fromRoute('bible_admin.group_member_remove', $id + ['member_id' => $member['id']])];
       // The name of a member with a site account links to their entry on Site users, for those who may open
       // it (administer site users; a Group leader may not, and sees the name only). Contacts have no entry.
@@ -406,6 +411,22 @@ class GroupController extends ControllerBase {
     ];
     $build['back'] = $back;
     return $build;
+  }
+
+
+  /**
+   * The Call action (CallPersonForm), opened in a dialog; NULL when the person has no phone or the user may not call.
+   */
+  private function callLink(Url $url, string $name): ?array {
+    if (!$url->access()) {
+      return NULL;
+    }
+    $url->setOption('attributes', [
+      'class' => ['use-ajax'],
+      'data-dialog-type' => 'modal',
+      'data-dialog-options' => json_encode(['width' => 600, 'title' => (string) $this->t('Call @name', ['@name' => $name])]),
+    ]);
+    return ['title' => $this->t('Call'), 'url' => $url];
   }
 
 }

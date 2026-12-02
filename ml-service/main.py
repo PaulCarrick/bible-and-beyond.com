@@ -42,6 +42,7 @@ import day_cards
 import message_cards
 import saved_lists
 import sms
+import voice
 import verse_a_day
 from api_bible import API_BIBLES, ApiBibleError, list_copyrights, search_api_bible
 from bible_reader import get_chapter as get_bible_chapter
@@ -157,7 +158,7 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # "Login required" (Site settings): while it is on, only these work for a visitor who is not logged in: the
 # sign-in and account pages, what the page frame needs (the title, the icons), the links in our emails and
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
-OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/message-request"}
+OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request"}
 OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
@@ -1383,6 +1384,16 @@ async def sms_webhook(request: Request):
     raise HTTPException(status_code=401, detail="Not signed by Telnyx.")
   # The database work is ordinary blocking code: run it off the event loop.
   return {"done": await run_in_threadpool(sms.handle_webhook, body)}
+
+
+@app.post("/voice/webhook")
+async def voice_webhook(request: Request):
+  """Telnyx calls this with each event of a voice call (voice.py): answered, a key pressed, ended. Only webhooks
+  signed by Telnyx (the texts' public key) are acted on."""
+  body = await request.body()
+  if not sms.verify_signature(body, request.headers.get("telnyx-signature-ed25519", ""), request.headers.get("telnyx-timestamp", "")):
+    raise HTTPException(status_code=401, detail="Not signed by Telnyx.")
+  return {"done": await run_in_threadpool(voice.handle_webhook, body)}
 
 
 # Two-step login (two_step.py): the waiting browser's cookie, and the cookie of a browser it remembers.
