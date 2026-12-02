@@ -60,7 +60,8 @@ MAXIMUM_PLAYS = 3
 # Longest words a call reads; longer ones are cut.
 WORDS_LIMIT = 2000
 KEEP_DAYS = 30
-VOICE = "female"
+# Telnyx speaks with Amazon Polly's neural Salli voice (the owner's choice, 2026-12-02; was Telnyx's basic "female").
+VOICE = "AWS.Polly.Salli-Neural"
 LANGUAGE = "en-US"
 # client_state of an inbound call (someone ringing the voice number): answered, then holding while the admin
 # pages that listen for calls ring, the leg to them ("transfer:<the caller's call id>"), and the closing message.
