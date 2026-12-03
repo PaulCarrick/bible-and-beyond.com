@@ -408,6 +408,9 @@ export interface SiteSettings {
   welcome_html?: string
   // When true only the sign-in pages work until a visitor logs in (the API refuses the rest).
   login_required?: boolean
+  // The YouVersion (Bible.com) Platform App Key from the Site settings screen, for YouVersion's web SDK
+  // (youversion/YouVersionArea.tsx); null when none is set. Not secret: the SDK sends it from the browser.
+  youversion_app_key?: string | null
 }
 
 // A visitor who has set up an account and is logged in.

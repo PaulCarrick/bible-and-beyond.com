@@ -44,6 +44,9 @@ SETTINGS = {
   # Live calls from the admin's browser (voice.py, webrtc_token; 2026-12-02): the id of a Telnyx Credential
   # connection (SIP Trunking) with the voice profile on it. The site makes its own telephony credential on it.
   "telnyx_webrtc_connection_id": ("TELNYX_WEBRTC_CONNECTION_ID", False, "app_id", ""),
+  # YouVersion (Bible.com) Platform (youversion.py, set up 2026-12-03): the App Key from platform.youversion.com.
+  # Not secret: YouVersion's web SDK sends it from the visitor's browser (it is in GET /site-settings).
+  "youversion_app_key": ("YOUVERSION_APP_KEY", False, "text", ""),
 }
 
 TEXT_LIMIT = 500

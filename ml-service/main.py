@@ -44,6 +44,7 @@ import saved_lists
 import sms
 import voice
 import new_account_emails
+import service_settings
 import verse_a_day
 from api_bible import API_BIBLES, ApiBibleError, list_copyrights, search_api_bible
 from bible_reader import get_chapter as get_bible_chapter
@@ -1074,7 +1075,11 @@ def devotional_unit(
 def site_settings():
   """The site title and copyright line that the pages show, and the address of each icon an administrator
   replaced (header_icon, tab_icon; null for the site's own). Nothing private is ever in this answer."""
-  return {**get_public_settings(), **site_icons.public_paths()}
+  # The YouVersion App Key is meant to be used in the browser by YouVersion's web SDK (frontend/src/youversion).
+  return {
+    **get_public_settings(), **site_icons.public_paths(),
+    "youversion_app_key": service_settings.get_setting("youversion_app_key") or None,
+  }
 
 
 @app.get("/library-image/{name}")

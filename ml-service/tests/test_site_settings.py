@@ -114,13 +114,13 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
   public = {"title": "Shown", "copyright": "Mine", "welcome_html": DEFAULTS["welcome_text"], "login_required": False}
   assert get_public_settings() == public
   # The API adds only the addresses of the uploaded icons (none here).
-  assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None}
+  assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None}
 
 
 def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
   assert client.get("/site-settings").json() == {
     "title": "Bible and Beyond", "copyright": CURRENT_COPYRIGHT, "welcome_html": DEFAULTS["welcome_text"],
-    "login_required": False, "header_icon": None, "tab_icon": None,
+    "login_required": False, "header_icon": None, "tab_icon": None, "youversion_app_key": None,
   }
 
 
