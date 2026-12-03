@@ -80,3 +80,16 @@ def test_a_query_that_cannot_be_searched_is_refused(fake_searches):
   assert client.get("/search-everything", params={"query": "   "}).status_code == 422
   assert client.get("/search-everything", params={"query": "grace", "kind": "song"}).status_code == 422
   assert client.get("/search-everything", params={"query": "grace", "per_page": 26}).status_code == 422
+
+
+def test_the_feelings_of_how_are_you_are_searched_with_ai_by_anyone(monkeypatch):
+  import main
+
+  asked = []
+  monkeypatch.setattr(main, "search_everything_with_ai", lambda user_id, query, kind, page, per_page: asked.append((user_id, query)) or {"query": query, "ai": True, "groups": []})
+  client.cookies.clear()
+  assert client.get("/search-everything", params={"query": " Sad ", "match_mode": "ai"}).status_code == 200
+  assert client.get("/search-everything", params={"query": "hopeful", "match_mode": "ai", "kind": "bible"}).status_code == 200
+  assert asked == [(site_search.FEELINGS_ACCOUNT, "Sad"), (site_search.FEELINGS_ACCOUNT, "hopeful")]
+  # Any other words still need an account allowed AI searches.
+  assert client.get("/search-everything", params={"query": "sad and lonely", "match_mode": "ai"}).status_code == 401

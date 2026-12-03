@@ -23,6 +23,12 @@
     "description": "One search over the Bible, classic commentaries, devotionals, Christian books, music, maps and the Bible FAQ.",
     "summary": "One search box over the Bible, the commentaries, the devotionals, the other books, the Christian media, the maps and the FAQ, with the best matches of each listed together."
   },
+  "howAreYou": {
+    "path": "/how-are-you",
+    "title": "How are you?",
+    "description": "Choose how you feel (happy, grateful, hopeful, sad, fearful and more) and find Bible verses, devotionals, books and songs for it.",
+    "summary": "Choose how you feel from a short list, and the whole site is searched with AI for Bible verses, commentaries, devotionals, books and songs that speak to that feeling."
+  },
   "verseOfTheDay": {
     "path": "/verse-of-the-day",
     "title": "Verse of the day",

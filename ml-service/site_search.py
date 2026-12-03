@@ -107,6 +107,17 @@ def search_group_with_ai(kind, user_id, query, page, per_page):
   return {"kind": kind, "total": found["total"], "page": page, "per_page": per_page, "results": found["results"]}
 
 
+# The feelings of the How are you? page (2026-12-03, the owner's request): a fixed list, searched with AI for
+# anyone (no account or open_ai_queries needed). Each answer is kept (ai_cache, 30 days), so these ten cost at most a
+# few AI calls a month, counted together under account 0.
+FEELINGS = ("Happy", "Joyful", "Grateful", "Serene", "Hopeful", "Awe", "Sad", "Depressed", "Fearful", "Angry")
+FEELINGS_ACCOUNT = 0
+
+
+def is_feeling(query: str) -> bool:
+  return query.strip().lower() in {feeling.lower() for feeling in FEELINGS}
+
+
 def search_everything_with_ai(user_id, query, kind=None, page=1, per_page=5):
   """The groups found by meaning, in the order of KINDS (or the one group asked for). Raises
   ai_search.AiSearchProblem or passage_embeddings.PassageSearchProblem for a search that cannot be made."""

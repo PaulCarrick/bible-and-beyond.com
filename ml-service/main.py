@@ -55,6 +55,7 @@ from devotionals import get_contents as get_devotional_contents
 from devotionals import get_unit as get_devotional_unit
 from devotionals import list_books as list_other_books
 from devotionals import search_books
+import site_search
 from site_search import search_everything, search_everything_with_ai
 from devotionals import list_devotionals
 from commentaries import (
@@ -604,9 +605,10 @@ def search_everything_on_the_site(
   per_page: int = Query(default=5, ge=1, le=25),
 ):
   if match_mode == "ai":
-    user = ai_search_account(request)
+    # The How are you? page's feelings are searched with AI for anyone (site_search.FEELINGS).
+    user_id = site_search.FEELINGS_ACCOUNT if site_search.is_feeling(query) else ai_search_account(request)["id"]
     try:
-      return search_everything_with_ai(user["id"], query, kind, page, per_page)
+      return search_everything_with_ai(user_id, query.strip(), kind, page, per_page)
     except (AiSearchProblem, PassageSearchProblem) as problem:
       raise HTTPException(status_code=problem.status_code, detail=str(problem)) from problem
   try:

@@ -27,6 +27,9 @@ interface WelcomeSearchProps {
   onOpenFaq: (question: string) => void
   // Show a map on the maps page.
   onOpenMap: (mapId: string) => void
+  // The How are you? page (2026-12-03): a list of feelings instead of the search box; choosing one searches
+  // everything with AI for that word (the server allows these words to anyone, site_search.FEELINGS).
+  feelings?: string[]
 }
 
 const perGroup = 5
@@ -52,7 +55,7 @@ function countLabel(kind: SiteSearchKind, total: number) {
 // The search form under the welcome cards: one search over the Bible (one Bible, so a verse is listed once), the
 // commentaries, the devotionals and the other books. The hits come in groups, a few of each with "Show more",
 // and each opens its reader at that place. It stays mounted, so the hits are still there after going Back.
-function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpenMap }: WelcomeSearchProps) {
+function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpenMap, feelings }: WelcomeSearchProps) {
   const queryId = useId()
   const [query, setQuery] = useState('')
   // Results ticked for a list (My lists), from any group, kept through Show more and other searches.
@@ -76,7 +79,10 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const wanted = { query: query.trim(), matchMode: effectiveMatchMode }
+    await runSearch({ query: query.trim(), matchMode: effectiveMatchMode })
+  }
+
+  async function runSearch(wanted: { query: string; matchMode: MatchMode }) {
     if (wanted.query === '') {
       return
     }
@@ -258,6 +264,41 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
       hidden={isHidden}
       aria-labelledby={`${queryId}-heading`}
     >
+      {feelings ? (
+        <>
+          <h1 id={`${queryId}-heading`}>How are you?</h1>
+          <p>
+            Choose how you feel, and the whole site is searched with AI for it: Bible verses, commentaries,
+            devotionals, books and songs that speak to that feeling.
+          </p>
+          <div className="book-search-form">
+            <label htmlFor={queryId}>I feel </label>
+            <select
+              id={queryId}
+              value={query}
+              disabled={isSearching}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                void runSearch({ query: event.target.value, matchMode: 'ai' })
+              }}
+            >
+              <option value="" disabled>
+                Choose one…
+              </option>
+              {feelings.map((feeling) => (
+                <option key={feeling} value={feeling}>
+                  {feeling}
+                </option>
+              ))}
+            </select>
+            <p className="option-note">
+              An AI (Google&rsquo;s Gemini) suggests the Bible verses, and the rest are the passages nearest in meaning,
+              closest first. It can be wrong, so read each one in its place.
+            </p>
+          </div>
+        </>
+      ) : (
+        <>
       {isPage ? <h1 id={`${queryId}-heading`}>Search everything</h1> : <h2 id={`${queryId}-heading`}>Search everything</h2>}
       <p>Search the Bible, the commentaries, the devotionals, the other books, the Christian media, the maps and the FAQ at once.</p>
       <form className="book-search-form" onSubmit={handleSubmit}>
@@ -303,6 +344,8 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
           </p>
         )}
       </form>
+        </>
+      )}
 
       {errorMessage && <p className="error">{errorMessage}</p>}
       {isSearching && <p>Searching…</p>}

@@ -74,6 +74,9 @@ import type { AccountUser, Destination, Note } from './types'
 import type { View } from './views'
 import './App.css'
 
+// The How are you? page's feelings (the owner's list, 2026-12-03); keep in step with site_search.FEELINGS.
+const feelings = ['Happy', 'Joyful', 'Grateful', 'Serene', 'Hopeful', 'Awe', 'Sad', 'Depressed', 'Fearful', 'Angry']
+
 // What the pages show until the administrator's settings arrive, and if they cannot be had.
 // The pages a visitor who is not logged in may open while "Login required" is on. Not Set up account: then only an
 // administrator sets up accounts (Site users), and the API refuses sign-ups.
@@ -400,6 +403,7 @@ function App() {
       entries: [
         { view: 'welcome', label: 'Welcome' },
         { view: 'searchAll', label: 'Search everything' },
+        { view: 'howAreYou', label: 'How are you?' },
       ],
     },
     {
@@ -588,6 +592,25 @@ function App() {
               <WelcomeSearch
                 isHidden={activeView !== 'welcome' && activeView !== 'searchAll'}
                 isPage={activeView === 'searchAll'}
+                onOpen={(found, view) => {
+                  setDestination(found)
+                  navigate(view)
+                }}
+                onOpenSong={(songId) => {
+                  setMusicFocus({ id: songId, key: Date.now() })
+                  navigate('music')
+                }}
+                onOpenMap={openMap}
+                onOpenFaq={(question) => {
+                  setFaqRequest({ question, id: Date.now() })
+                  navigate('faq')
+                }}
+              />
+              {/* How are you? (2026-12-03): the same search, with a list of feelings searched with AI. */}
+              <WelcomeSearch
+                isHidden={activeView !== 'howAreYou'}
+                isPage
+                feelings={feelings}
                 onOpen={(found, view) => {
                   setDestination(found)
                   navigate(view)
