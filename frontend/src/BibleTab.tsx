@@ -5,6 +5,7 @@ import ContextWindow from './ContextWindow'
 import ReadAloudBar from './ReadAloudBar'
 import { highlightLinked } from './highlight'
 import VerseMenu from './VerseMenu'
+import YouVersionNotice from './YouVersionNotice'
 import type { VerseMenuItem } from './VerseMenu'
 import type { BibleChapter, BibleContents, BibleVerse, ContextKind, Destination, ReaderTranslation, Translation } from './types'
 import { useBackToTop } from './useBackToTop'
@@ -202,7 +203,9 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
 
   // Start with the BSB (else the first Bible) the first time the tab is shown.
   useEffect(() => {
-    if (!isHidden && !hasStarted.current && readable.length > 0) {
+    // A link that names a place (the effect above) starts the reader itself, once its Bible is known: starting on
+    // the BSB meanwhile could finish last and win (found 2026-12-03 with a link to a YouVersion Bible).
+    if (!isHidden && !hasStarted.current && readable.length > 0 && destination?.kind !== 'bible') {
       hasStarted.current = true
       const first = readable.find((translation) => translation.code === 'BSB') ?? readable[0]
       go(first.code, { book: 1, chapter: 1, verse: null })
@@ -416,9 +419,13 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
   }
 
   const currentView = windows.currentView
+  // A YouVersion Bible with a copyright notice shows it in a bar at the foot of the screen while it is read.
+  const hasNoticeBar =
+    !isHidden && !windowIsOpen && chapters.length > 0 && isYouVersion(chapters[0].translation.code) &&
+    !/^(public domain\.?)?$/i.test((chapters[0].copyright ?? '').trim())
 
   return (
-    <div className="browse-tab" hidden={isHidden}>
+    <div className={hasNoticeBar ? 'browse-tab has-notice-bar' : 'browse-tab'} hidden={isHidden}>
       <div className="browse-controls" hidden={windowIsOpen}>
         <label className="inline-label">
           Bible
@@ -501,7 +508,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
       {chapters.length > 0 && !windowIsOpen && (
         <p className="reader-hint">
           {isYouVersionBible
-            ? 'Right-click a verse, or click its number, for Other Translations, Related Verses, Original Words, Commentaries and Notes. A raised letter is a footnote: click it to read it. This Bible comes from YouVersion, two chapters at a time.'
+            ? 'Right-click a verse, or click its number, for Other Translations, Related Verses, Original Words, Commentaries and Notes. A raised letter is a footnote: click it to read it. This Bible comes from YouVersion, two chapters at a time; its copyright notice is at the foot of the screen.'
             : 'Right-click a verse, or click its number, for Show in Context, Other Translations, Related Verses and more.'}
           {canReadAloud() && !isYouVersionBible && ' Press ▶ Listen beside a chapter’s name, or choose Listen from here on a verse, to hear it read aloud.'}
         </p>
@@ -601,21 +608,6 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
                   {verse.segments && renderOpenNotes(chapter, verse)}
                 </div>
               ))}
-              {chapter.copyright !== undefined && (
-                // Shown with every chapter (and a link to the publisher where youversion_reader.PUBLISHER_LINKS has one).
-                <p className="youversion-notice">
-                  {chapter.copyright}
-                  {chapter.publisher_link && (
-                    <>
-                      {' '}
-                      <a href={chapter.publisher_link.url} target="_blank" rel="noopener noreferrer">
-                        {chapter.publisher_link.text}
-                      </a>
-                    </>
-                  )}
-                  <span className="youversion-source"> Bible text through the YouVersion Platform.</span>
-                </p>
-              )}
             </section>
           ))}
 
@@ -678,6 +670,15 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
       />
 
       <BackToTopButton isVisible={isScrolledDown && !windowIsOpen && chapters.length > 0} onClick={scrollToTop} />
+
+      {hasNoticeBar && (
+        // The YouVersion Bible's copyright notice, fixed to the foot of the screen (YouVersionNotice.tsx).
+        <YouVersionNotice
+          key={chapters[0].translation.code}
+          copyright={chapters[0].copyright ?? ''}
+          publisherLink={chapters[0].publisher_link}
+        />
+      )}
 
       {windowIsOpen && currentView && (
         <ContextWindow

@@ -1495,21 +1495,105 @@ div.welcome-lead > p {
   margin: 0.15em 0;
 }
 
-.youversion-notice {
-  margin: 1.2em 0 0.5em;
-  font-size: 0.85em;
-  color: #6b7280;
-  white-space: pre-line;
+/* The copyright notice bar (YouVersionNotice.tsx): one line fixed to the foot of the screen, opening upward. */
+.youversion-notice-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 0.5rem;
+  transform: translateX(-50%);
+  z-index: 24;
+  box-sizing: border-box;
+  width: min(48rem, calc(100vw - 1rem));
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border, #c9d3df);
+  border-radius: 8px;
+  background: var(--bg, #fff);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
+  font-size: 0.78rem;
+  color: #4b5563;
+}
+
+.youversion-notice-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.youversion-notice-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.6rem;
+  border: 0;
+  padding: 0.15rem 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.youversion-notice-first {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.youversion-notice-more {
+  flex: none;
+  color: #1a6ebd;
+}
+
+.youversion-notice-full {
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0.35rem 0 0.4rem;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+
+.youversion-notice-full p {
+  margin: 0 0 0.15rem;
 }
 
 .youversion-source {
-  white-space: normal;
+  color: #6b7280;
+}
+
+/* The reader's choosers never run past a phone's screen (the YouVersion Bibles have long names: "New International
+   Version (Anglicized) 2011 (NIVUK11)" made the page 493px wide on a 375px phone). */
+.browse-controls select {
+  max-width: calc(100vw - 6rem);
+}
+
+/* Beside the sidebar (230px wide above 800px), centred over the text rather than the whole window. */
+@media (min-width: 801px) {
+  .youversion-notice-bar {
+    left: calc(50% + 115px);
+    width: min(48rem, calc(100vw - 230px - 1.5rem));
+  }
+}
+
+/* Room for the bar: the last lines are not hidden under it, and Back to top sits above it. */
+.browse-tab.has-notice-bar .browse-reading {
+  padding-bottom: 2.75rem;
+}
+
+.browse-tab.has-notice-bar .back-to-top {
+  bottom: 3.4rem;
 }
 
 @media (prefers-color-scheme: dark) {
   .bible-heading-note,
-  .youversion-notice {
+  .youversion-notice-bar,
+  .youversion-source {
     color: #9ca3af;
+  }
+
+  .youversion-notice-more {
+    color: #6cb4ff;
   }
 
   .footnotes {

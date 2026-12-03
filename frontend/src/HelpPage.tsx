@@ -276,7 +276,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           NASB and the Amplified Bible) come from the YouVersion Platform, the people behind the Bible App. They are shown
           two chapters at a time: as you scroll on, the next chapter is added and the one you have scrolled past is taken
           off the page (scroll back and it returns). Their footnotes are raised letters: click one to read it under its
-          verse. Each chapter ends with that Bible&rsquo;s copyright notice. Their verse menu has Other Translations,
+          verse. That Bible&rsquo;s copyright notice is in a line at the foot of the screen: click it to read the whole notice. Their verse menu has Other Translations,
           Related Verses, Original Words, Commentaries and Notes, and they are not read aloud.
           {licensed.length > 0
             ? ` The ${joinList(licensed)} searched through API.Bible can be searched but are not read here a chapter at a time.`
