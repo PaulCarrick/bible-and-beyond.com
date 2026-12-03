@@ -219,6 +219,13 @@ sections:
       <em>Scheduled</em> list as "Message to … only", where <em>Remove</em> stops it before its time; to change it,
       remove it and write it again. <strong>Signature</strong> adds one of your signatures (from the Signatures page)
       after your message, sent now or at its Send at time; it starts as "No signature".</p>
+      <p><strong>Notes on a member</strong> (in each member's Operations, and in the Call box of a member): your own
+      notes on that person in this group, for example while you talk to them on the phone. Type a note and click
+      <em>Save note</em> (or press Ctrl+Enter, Cmd+Enter on a Mac): it is added at the top with the date, time and
+      your name, and the box stays open, so a call goes on undisturbed. <em>Delete</em> takes a note away. Notes
+      belong to the person <em>in this group</em>: the same person in another group has that group's notes. Only
+      the group's leader and those who administer groups see them; the member never does. Removing someone from the
+      group deletes their notes there.</p>
       <figure><img data-guide="group-member-email" alt="Email Ruth Example: To Ruth Example only, by email, the subject, the message in the editor, the Signature Formal, Send at now, and Send and Cancel"><figcaption>Writing to one member: the box opens over the group's page.</figcaption></figure>
       <figure><img data-guide="group-member-contact" alt="Add a member with Someone without an account chosen: email, name and phone"><figcaption>Adding someone without an account.</figcaption></figure>
       <h3>Sending</h3>
@@ -232,6 +239,12 @@ sections:
       copy under it). Each member's stop links carry their own code, so the copy shows MEMBER-STOP-CODE there
       instead; those links stop nothing. Emails sent before November 18, 2026 have no copy, so their rows have no
       View.</p>
+      <p><strong>Send a notice</strong> leaves a message on the site for every member with a site account (it is not
+      emailed or texted): like <em>Message user</em> on Site users, choose a level (Notification green, Warning
+      yellow, Important red), write it in the editor and click <em>Save</em>. Each sees it in a banner at the top of
+      the Welcome page the next time they open the site while logged in, and on their My messages page. Members
+      without an account, closed accounts and those who stopped the group's messages do not get it; the page says
+      how many. The Sent table lists it as a Notice, with how many it was left for.</p>
       <ul>
         <li><strong>Send a message</strong>: a subject and your words, written in the editor (headings, bold,
         italic, underline, strikethrough, a font, size, text colour and highlight, links, lists and quotations), which

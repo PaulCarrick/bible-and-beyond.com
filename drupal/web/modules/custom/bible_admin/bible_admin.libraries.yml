@@ -182,3 +182,15 @@ list_filter:
   dependencies:
     - core/drupal
     - core/once
+
+# The notes box on a group member (MemberNotes.php): Save note and Delete without leaving the box.
+member_notes:
+  js:
+    js/member-notes.js: {}
+  css:
+    component:
+      css/member-notes.css: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once

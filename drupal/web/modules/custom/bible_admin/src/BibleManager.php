@@ -1005,6 +1005,61 @@ class BibleManager {
   }
 
   /**
+   * A notice to every member of a group with a site account (2026-12-03): left as a member message (the banner on the
+   * Welcome page, like Message user), at a level. Returns {sent, contacts, skipped}.
+   */
+  public function sendGroupNotice(int $groupId, array $message, string $level = 'notification'): array {
+    $group = $this->getGroup($groupId);
+    $details = array_intersect_key($message, ['html' => TRUE, 'text' => TRUE]) + ['level' => $level, 'sent_by' => $this->currentUser->getDisplayName()];
+    $answer = $this->run(['send-notice', '--group=' . $groupId], 'manage_groups.py', json_encode($details));
+    $this->logger->notice('@user sent a notice to the group “@name” (@id): left for @sent accounts.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+      '@sent' => $answer['sent'],
+    ]);
+    return $answer;
+  }
+
+  /**
+   * The notes on one member of a group (per person per group), newest first: id, text, written_by, created_at.
+   */
+  public function groupMemberNotes(int $groupId, int $memberId): array {
+    $this->getGroup($groupId);
+    return $this->run(['notes', '--group=' . $groupId, '--member=' . $memberId], 'manage_groups.py')['notes'];
+  }
+
+  /**
+   * Adds a dated note on one member of a group. Returns the note.
+   */
+  public function addGroupMemberNote(int $groupId, int $memberId, string $text): array {
+    $group = $this->getGroup($groupId);
+    $note = $this->run(['add-note', '--group=' . $groupId, '--member=' . $memberId], 'manage_groups.py', json_encode(['text' => $text, 'written_by' => $this->currentUser->getDisplayName()]))['note'];
+    $this->logger->notice('@user added a note on member @member of the group “@name” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@member' => $memberId,
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+    ]);
+    return $note;
+  }
+
+  /**
+   * Deletes one note on a member of a group.
+   */
+  public function deleteGroupMemberNote(int $groupId, int $memberId, int $noteId): array {
+    $group = $this->getGroup($groupId);
+    $note = $this->run(['delete-note', '--group=' . $groupId, '--member=' . $memberId, '--note=' . $noteId], 'manage_groups.py')['note'];
+    $this->logger->notice('@user deleted a note on member @member of the group “@name” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@member' => $memberId,
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+    ]);
+    return $note;
+  }
+
+  /**
    * The ids of the groups a site account is in (the Add to groups page).
    */
   public function siteUserGroupIds(int $userId): array {

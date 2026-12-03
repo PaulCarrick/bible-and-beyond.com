@@ -586,3 +586,51 @@ def test_a_contact_becomes_the_account_once_its_address_is_confirmed():
   groups.add_member(choir["id"], {"email": f"ruth@{DOMAIN}", "name": "Ruth"})
   ruth = site_users.create_user(f"ruth@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, first_name="Ruth")
   assert groups.account_groups(ruth["id"])["in"] == ["Choir"]
+
+
+def test_a_notice_goes_to_the_members_with_accounts_as_a_site_message():
+  import member_messages
+
+  group = new_group()
+  ruth = account("ruth")
+  ben = account("ben")
+  groups.add_accounts(group["id"], [ruth["id"], ben["id"]])
+  groups.add_member(group["id"], {"email": f"carol@{DOMAIN}", "name": "Carol Contact"})
+  with connect() as connection:
+    connection.execute("UPDATE group_members SET stopped_at = now() WHERE user_id = %s", (ben["id"],))
+  with pytest.raises(GroupProblem):
+    groups.send_notice(group["id"], {"html": "<p>Hi</p>"}, "loud", "dave")
+  counts = groups.send_notice(group["id"], {"html": "<p>Meeting <strong>moved</strong> to Tuesday.</p><script>x</script>"}, "warning", "dave")
+  assert counts == {"sent": 1, "contacts": 1, "skipped": 1}
+  [message] = member_messages.all_messages(ruth["id"])
+  assert message["level"] == "warning" and "<strong>moved</strong>" in message["html"] and "script" not in message["html"]
+  assert message["sent_by"] == "dave (Deacon group)"
+  assert member_messages.all_messages(ben["id"]) == []
+  [sent] = groups.list_sent(group["id"])
+  assert (sent["kind"], sent["subject"], sent["emailed"], sent["skipped"]) == ("notice", "Meeting moved to Tuesday.", 1, 2)
+
+
+def test_notes_on_a_member_are_kept_per_group_newest_first(outbox):
+  first = new_group("First")
+  second = new_group("Second")
+  ruth = account("ruth")
+  [in_first] = groups.add_accounts(first["id"], [ruth["id"]])
+  [in_second] = groups.add_accounts(second["id"], [ruth["id"]])
+  with pytest.raises(GroupProblem):
+    groups.add_member_note(first["id"], in_first["id"], "   ", "dave")
+  with pytest.raises(GroupProblem):
+    groups.add_member_note(second["id"], in_first["id"], "Wrong group", "dave")
+  groups.add_member_note(first["id"], in_first["id"], "Called: doing well.", "dave")
+  later = groups.add_member_note(first["id"], in_first["id"], "Asked for prayer\nfor her mother.", "dave")
+  assert [note["text"] for note in groups.list_member_notes(first["id"], in_first["id"])] == ["Asked for prayer\nfor her mother.", "Called: doing well."]
+  assert groups.list_member_notes(second["id"], in_second["id"]) == []
+  groups.delete_member_note(first["id"], in_first["id"], later["id"])
+  assert len(groups.list_member_notes(first["id"], in_first["id"])) == 1
+  answer = subprocess.run(
+    [sys.executable, str(TOOL), "add-note", f"--group={first['id']}", f"--member={in_first['id']}"],
+    input=json.dumps({"text": "From the tool", "written_by": "dave"}), capture_output=True, text=True, check=True,
+  )
+  assert json.loads(answer.stdout)["note"]["text"] == "From the tool"
+  groups.remove_member(first["id"], in_first["id"])
+  with connect() as connection:
+    assert connection.execute("SELECT count(*) FROM group_member_notes WHERE member_id = %s", (in_first["id"],)).fetchone()[0] == 0

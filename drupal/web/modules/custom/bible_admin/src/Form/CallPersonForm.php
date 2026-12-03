@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\MemberNotes;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -103,6 +104,17 @@ class CallPersonForm extends FormBase {
         'tokenUrl' => Url::fromRoute('bible_admin.live_call_token')->toString(),
         'csrfUrl' => Url::fromRoute('system.csrftoken')->toString(),
       ];
+    }
+
+    // Notes on a group member (2026-12-03, the owner's request: to write notes while talking). Saved without leaving
+    // the box (js/member-notes.js), so a live call goes on.
+    if (isset($who['member'])) {
+      try {
+        $form['notes'] = MemberNotes::element((int) $who['group'], (int) $who['member'], $target['name'], $this->manager->groupMemberNotes((int) $who['group'], (int) $who['member']));
+      }
+      catch (BibleManagerException $exception) {
+        $form['notes'] = ['#type' => 'html_tag', '#tag' => 'p', '#value' => $exception->getMessage()];
+      }
     }
 
     if (empty($target['can_read'])) {

@@ -298,6 +298,18 @@ class GroupController extends ControllerBase {
         'message' => $button((string) $this->t('Send a message'), 'bible_admin.group_send', $id + ['kind' => 'message'], TRUE),
         'verse' => $button((string) $this->t('Send a verse card'), 'bible_admin.group_send', $id + ['kind' => 'verse']),
         'picture' => $button((string) $this->t('Send a picture message'), 'bible_admin.group_send', $id + ['kind' => 'picture']),
+        // A notice (2026-12-03): the banner on the site's Welcome page for each member with an account (GroupNoticeForm).
+        'notice' => [
+          '#type' => 'link',
+          '#title' => $this->t('Send a notice'),
+          '#url' => Url::fromRoute('bible_admin.group_notice', $id),
+          '#attributes' => [
+            'class' => ['button', 'button--small', 'use-ajax'],
+            'data-dialog-type' => 'modal',
+            'data-dialog-options' => json_encode(['width' => 700, 'title' => (string) $this->t('Send a notice to @group', ['@group' => $group['name']])]),
+            'title' => (string) $this->t('A message on the site (the banner on its Welcome page) for each member with a site account'),
+          ],
+        ],
       ],
       'schedule_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Scheduled')],
       'schedule_actions' => [
@@ -331,6 +343,12 @@ class GroupController extends ControllerBase {
         && ($call = $this->callLink(Url::fromRoute('bible_admin.group_member_call', $id + ['member_id' => $member['id']]), $member['name'] ?: $member['email']))) {
         $links[] = $call;
       }
+      // Notes on this member in this group (2026-12-03), in a box over the page.
+      $links[] = ['title' => $this->t('Notes'), 'url' => Url::fromRoute('bible_admin.group_member_notes', $id + ['member_id' => $member['id']], ['attributes' => [
+        'class' => ['use-ajax'],
+        'data-dialog-type' => 'modal',
+        'data-dialog-options' => json_encode(['width' => 650, 'title' => (string) $this->t('Notes on @name', ['@name' => $member['name'] ?: $member['email']])]),
+      ]])];
       $links[] = ['title' => $this->t('Remove'), 'url' => Url::fromRoute('bible_admin.group_member_remove', $id + ['member_id' => $member['id']])];
       // The name of a member with a site account links to their entry on Site users, for those who may open
       // it (administer site users; a Group leader may not, and sees the name only). Contacts have no entry.
@@ -380,13 +398,17 @@ class GroupController extends ControllerBase {
       $kind = match ($message['kind']) {
         'verse' => $this->t('Verse card'),
         'picture' => $this->t('Picture message'),
+        'notice' => $this->t('Notice'),
         default => $this->t('Message'),
       };
       $sent[] = [
         str_replace('T', ' ', substr($message['sent_at'], 0, 16)),
         (string) $kind,
         $message['subject'],
-        (string) $this->t('@emailed emailed, @texted texted@more', [
+        $message['kind'] === 'notice' ? (string) $this->t('@count on the site@more', [
+          '@count' => $message['emailed'],
+          '@more' => $message['skipped'] ? ', ' . $message['skipped'] . ' without' : '',
+        ]) : (string) $this->t('@emailed emailed, @texted texted@more', [
           '@emailed' => $message['emailed'],
           '@texted' => $message['texted'],
           '@more' => ($message['skipped'] ? ', ' . $message['skipped'] . ' skipped' : '') . ($message['failed'] ? ', ' . $message['failed'] . ' failed' : ''),

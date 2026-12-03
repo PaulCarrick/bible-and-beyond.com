@@ -54,10 +54,13 @@ def parse_arguments(arguments=None):
   save.add_argument("--group", type=int)
   save.add_argument("--owner", type=int, required=True)
   save.add_argument("--set-owner", action="store_true")
-  for name in ("update-member", "remove-member", "email-member", "restart-schedules"):
+  notice = commands.add_parser("send-notice")
+  notice.add_argument("--group", type=int, required=True)
+  for name in ("update-member", "remove-member", "email-member", "restart-schedules", "notes", "add-note", "delete-note"):
     member = commands.add_parser(name)
     member.add_argument("--group", type=int, required=True)
     member.add_argument("--member", type=int, required=True)
+    member.add_argument("--note", type=int)
   for name in ("get-schedule", "update-schedule", "remove-schedule", "test-schedule"):
     schedule = commands.add_parser(name)
     schedule.add_argument("--group", type=int, required=True)
@@ -135,6 +138,20 @@ def run(arguments) -> dict:
       signature=groups.signature_words(signature_id), card=groups._saved_card(details),
     )
     return {"ok": True, "member": member}
+  if command == "send-notice":
+    details = read_input()
+    message = {"html": details["html"]} if details.get("html") is not None else {"text": str(details.get("text", ""))}
+    return {"ok": True, **groups.send_notice(arguments.group, message, str(details.get("level", "notification")), str(details.get("sent_by", "")))}
+  # Notes on one member of this group (per person per group), newest first.
+  if command == "notes":
+    return {"ok": True, "notes": groups.list_member_notes(arguments.group, arguments.member)}
+  if command == "add-note":
+    details = read_input()
+    return {"ok": True, "note": groups.add_member_note(arguments.group, arguments.member, str(details.get("text", "")), str(details.get("written_by", "")))}
+  if command == "delete-note":
+    if not arguments.note:
+      raise GroupProblem("Which note?")
+    return {"ok": True, "note": groups.delete_member_note(arguments.group, arguments.member, arguments.note)}
   if command == "restart-schedules":
     return {"ok": True, "member": groups.restart_schedules(arguments.group, arguments.member)}
   if command == "candidates":

@@ -1,0 +1,46 @@
+/* The notes box on a group member (MemberNotes.php). */
+.bible-admin-member-notes {
+  margin: 1rem 0;
+}
+.bible-admin-member-notes textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.bible-admin-member-notes-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0 1rem;
+}
+.bible-admin-member-notes-status.is-problem {
+  color: #b3261e;
+}
+.bible-admin-member-notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.bible-admin-member-notes-list li {
+  border-top: 1px solid #d3d4d9;
+  padding: 0.5rem 0;
+}
+.bible-admin-member-note-meta {
+  font-size: 0.875rem;
+}
+.bible-admin-member-note-meta button.link {
+  margin-left: 0.75rem;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #b3261e;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: inherit;
+}
+.bible-admin-member-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 0.25rem;
+}

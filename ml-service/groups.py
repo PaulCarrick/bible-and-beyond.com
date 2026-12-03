@@ -1147,3 +1147,108 @@ def get_copy(group_id: int, message_id: int) -> dict:
     "leader_copy": row[12], "subject": row[13], "text": row[14], "html": row[15],
     "stop_code_placeholder": STOP_CODE_PLACEHOLDER,
   }
+
+
+# Notices and notes (added 2026-12-03 at the owner's request: "send notices to all users in a group" and "add a note
+# for a specific user that persists ... while we are talking" on a call).
+
+NOTE_LIMIT = 5_000
+MAX_NOTES_PER_MEMBER = 2_000
+
+
+def send_notice(group_id: int, message, level: str, sent_by: str) -> dict:
+  """A notice to the group: a member message (member_messages, the banner at the top of the Welcome page) for each
+  member with an open site account who has not stopped the group's messages. Contacts have no account, so they get
+  nothing (counted). Nothing is emailed or texted. Recorded in the Sent table as kind 'notice', its subject the
+  start of the words and emailed the number of accounts it was left for. Returns {sent, contacts, skipped}."""
+  import member_messages
+
+  group = get_group(group_id)
+  if level not in member_messages.LEVELS:
+    raise GroupProblem("Please choose Notification, Warning or Important.")
+  try:
+    import formatted_text
+
+    cleaned = formatted_text.clean(message, "notice", required=True)
+  except Exception as problem:
+    raise GroupProblem(str(problem)) from problem
+  with connect() as connection:
+    rows = connection.execute(
+      """
+      SELECT m.user_id, m.stopped_at IS NOT NULL, u.disabled_at IS NOT NULL
+      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %s
+      """,
+      (group_id,),
+    ).fetchall()
+  user_ids = [row[0] for row in rows if row[0] is not None and not row[1] and not row[2]]
+  contacts = sum(1 for row in rows if row[0] is None)
+  skipped = len(rows) - contacts - len(user_ids)
+  sender = f"{' '.join((sent_by or '').split())} ({group['name']})"
+  sent = 0
+  for user_id in user_ids:
+    try:
+      member_messages.send(user_id, {"html": cleaned["html"]}, sender, level)
+      sent += 1
+    except member_messages.MessageProblem as problem:
+      logger.warning("Group %s notice not left for account %s: %s", group_id, user_id, problem)
+      skipped += 1
+  subject = " ".join(cleaned["text"].split())
+  subject = subject if len(subject) <= 80 else subject[:79].rstrip() + "…"
+  with connect() as connection:
+    connection.execute(
+      "INSERT INTO group_messages (group_id, kind, subject, text, sent_by, emailed, skipped) VALUES (%s, 'notice', %s, %s, %s, %s, %s)",
+      (group_id, subject, cleaned["text"], sent_by, sent, skipped + contacts),
+    )
+  return {"sent": sent, "contacts": contacts, "skipped": skipped}
+
+
+def _note_member(connection, group_id: int, member_id: int) -> None:
+  if connection.execute("SELECT 1 FROM group_members WHERE id = %s AND group_id = %s", (member_id, group_id)).fetchone() is None:
+    raise GroupProblem("That member is not in the group (they may have been removed).")
+
+
+def _describe_note(row) -> dict:
+  return {"id": row[0], "text": row[1], "written_by": row[2], "created_at": row[3].isoformat()}
+
+
+def list_member_notes(group_id: int, member_id: int) -> list[dict]:
+  """The leader's notes on one member of this group, newest first (notes are per person per group)."""
+  with connect() as connection:
+    _note_member(connection, group_id, member_id)
+    rows = connection.execute(
+      "SELECT id, text, written_by, created_at FROM group_member_notes WHERE member_id = %s ORDER BY created_at DESC, id DESC",
+      (member_id,),
+    ).fetchall()
+  return [_describe_note(row) for row in rows]
+
+
+def add_member_note(group_id: int, member_id: int, text: str, written_by: str) -> dict:
+  """Adds a dated note on one member of this group (plain text, its lines kept). Returns the note."""
+  text = CONTROL_CHARACTERS.sub("", str(text or "").replace("\r\n", "\n")).strip()
+  if not text:
+    raise GroupProblem("Please write the note.")
+  if len(text) > NOTE_LIMIT:
+    raise GroupProblem(f"A note can be at most {NOTE_LIMIT:,} characters.")
+  with connect() as connection:
+    _note_member(connection, group_id, member_id)
+    count = connection.execute("SELECT count(*) FROM group_member_notes WHERE member_id = %s", (member_id,)).fetchone()[0]
+    if count >= MAX_NOTES_PER_MEMBER:
+      raise GroupProblem(f"This member already has {MAX_NOTES_PER_MEMBER:,} notes.")
+    row = connection.execute(
+      "INSERT INTO group_member_notes (member_id, text, written_by) VALUES (%s, %s, %s) RETURNING id, text, written_by, created_at",
+      (member_id, text, " ".join((written_by or "").split())[:200]),
+    ).fetchone()
+  return _describe_note(row)
+
+
+def delete_member_note(group_id: int, member_id: int, note_id: int) -> dict:
+  """Deletes one note (a mistake typed on a call)."""
+  with connect() as connection:
+    _note_member(connection, group_id, member_id)
+    row = connection.execute(
+      "DELETE FROM group_member_notes WHERE id = %s AND member_id = %s RETURNING id, text, written_by, created_at",
+      (note_id, member_id),
+    ).fetchone()
+  if row is None:
+    raise GroupProblem("That note is gone already.")
+  return _describe_note(row)

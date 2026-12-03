@@ -985,3 +985,48 @@ bible_admin.voicemail_call:
   requirements:
     _permission: 'listen to voicemail,place voice calls'
     voicemail_id: '\d+'
+
+# A notice to every member of a group with a site account (2026-12-03; GroupNoticeForm, a dialog).
+bible_admin.group_notice:
+  path: '/admin/groups/{group_id}/notice'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\GroupNoticeForm'
+    _title: 'Send a notice'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+
+# Notes on one member of a group (2026-12-03): the Notes box, and adding or deleting a note from it or the Call box
+# (js/member-notes.js; POST with the CSRF header, JSON answers).
+bible_admin.group_member_notes:
+  path: '/admin/groups/{group_id}/members/{member_id}/notes'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\GroupMemberNotesController::view'
+    _title: 'Notes'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    member_id: '\d+'
+
+bible_admin.group_member_note_add:
+  path: '/admin/groups/{group_id}/members/{member_id}/notes/add'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\GroupMemberNotesController::add'
+  methods: [POST]
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    _csrf_request_header_token: 'TRUE'
+    group_id: '\d+'
+    member_id: '\d+'
+
+bible_admin.group_member_note_delete:
+  path: '/admin/groups/{group_id}/members/{member_id}/notes/{note_id}/delete'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\GroupMemberNotesController::delete'
+  methods: [POST]
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    _csrf_request_header_token: 'TRUE'
+    group_id: '\d+'
+    member_id: '\d+'
+    note_id: '\d+'
