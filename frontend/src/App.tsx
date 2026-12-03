@@ -1,3 +1,4 @@
+import { useFullScreenGuard } from './fullScreen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -102,6 +103,8 @@ function readEmailLink(): { kind: 'verify' | 'reset' | 'unsubscribe' | 'messageR
 }
 
 function App() {
+  // Never leave the site locked behind an invisible full-screen layer (fullScreen.ts).
+  useFullScreenGuard()
   const [emailLink] = useState(readEmailLink)
   // An address such as /?read=BSB&book=62&chapter=4&verse=1 (the FAQ's verse links, opened in a new tab).
   const [verseLink] = useState(() => readVerseAddress(window.location.search))

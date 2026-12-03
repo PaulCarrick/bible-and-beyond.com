@@ -1,3 +1,4 @@
+import { leaveFullScreenWithin } from './fullScreen'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { deletePlaylist, exportLists, fetchPlaylists, formattedHtmlForPage, musicFileAddress, musicWordsAddress, savePlaylist, sharedPlaylistAddress, sharePlaylist } from './api'
@@ -150,30 +151,10 @@ function MusicPage({ songs, isHidden, focus, playRequest }: MusicPageProps) {
     player?.play().catch(() => setMessage('Press play on the song to go on with the playlist.'))
   }
 
-  // Leaves full screen when the player in it belongs to a song section about to close. Without this, a video
-  // that ends while full screen (a playlist going on to its next song) stays the browser's full-screen element
-  // inside the closed section: nothing shows, but its invisible full-screen layer covers the page and takes every
-  // click, so the next song's player cannot be used until the page is left (found 2026-12-03).
-  function leaveFullScreenWithin(section: HTMLElement) {
-    const fullScreen = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
-    const element = document.fullscreenElement ?? fullScreen.webkitFullscreenElement ?? null
-    if (element && section.contains(element)) {
-      if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => undefined)
-      } else {
-        fullScreen.webkitExitFullscreen?.()
-      }
-    }
-    // Safari on iPhone and iPad shows a video full screen in its own player instead.
-    section.querySelectorAll('video').forEach((video) => {
-      const player = video as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean; webkitExitFullscreen?: () => void }
-      if (player.webkitDisplayingFullscreen) {
-        player.webkitExitFullscreen?.()
-      }
-    })
-  }
-
-  function handleEnded(songId: string) {
+  // A song of a playlist ended: close it and start the next. A video that ended full screen is taken out of full
+  // screen first, and only then is its section closed (fullScreen.ts: closing it while still full screen left an
+  // invisible full-screen layer over the whole site).
+  async function handleEnded(songId: string) {
     const list = playingReference.current
     if (!list || list.songIds[list.index] !== songId) {
       return
@@ -181,7 +162,11 @@ function MusicPage({ songs, isHidden, focus, playRequest }: MusicPageProps) {
     const nextIndex = list.index + 1
     const previous = document.getElementById(`song-${songId}`)
     if (previous instanceof HTMLDetailsElement) {
-      leaveFullScreenWithin(previous)
+      await leaveFullScreenWithin(previous)
+      if (playingReference.current !== list) {
+        // Something else was started meanwhile.
+        return
+      }
       previous.open = false
     }
     if (nextIndex >= list.songIds.length) {
@@ -723,7 +708,7 @@ function MusicPage({ songs, isHidden, focus, playRequest }: MusicPageProps) {
               className={playingSong?.id === song.id ? 'music-song playing' : 'music-song'}
               onToggle={(event) => {
                 if (!event.currentTarget.open) {
-                  leaveFullScreenWithin(event.currentTarget)
+                  void leaveFullScreenWithin(event.currentTarget)
                   event.currentTarget.querySelectorAll<HTMLMediaElement>('audio, video').forEach((player) => player.pause())
                   // Spotify's player cannot be paused from here: loading it again stops it.
                   event.currentTarget.querySelectorAll<HTMLIFrameElement>('iframe.music-spotify').forEach((player) => {
