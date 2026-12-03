@@ -270,8 +270,16 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           choosers at the top follow along. Changing the Bible keeps your place, so you can compare a passage in another
           translation. To get back to the top, use <em>Back to top</em> (at the right of the choosers, or the blue
           button that appears as you scroll) or press the Home key.
+        </p>
+        <p>
+          The Bibles listed <em>From YouVersion</em> in the Bible chooser (when the site has them, such as the NIV, the
+          NASB and the Amplified Bible) come from the YouVersion Platform, the people behind the Bible App. They are shown
+          two chapters at a time: as you scroll on, the next chapter is added and the one you have scrolled past is taken
+          off the page (scroll back and it returns). Their footnotes are raised letters: click one to read it under its
+          verse. Each chapter ends with that Bible&rsquo;s copyright notice. Their verse menu has Other Translations,
+          Related Verses, Original Words, Commentaries and Notes, and they are not read aloud.
           {licensed.length > 0
-            ? ` The ${joinList(licensed)} can be searched but not read a chapter at a time, because their text is licensed.`
+            ? ` The ${joinList(licensed)} searched through API.Bible can be searched but are not read here a chapter at a time.`
             : ''}
         </p>
         <Screenshot
@@ -295,8 +303,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         </p>
         <p>
           The voice is your device&rsquo;s own, so it sounds different on each computer or phone, and nothing is sent
-          anywhere. The licensed Bibles (NIV, NASB and The Message) are not read in the reader, so they cannot be read
-          aloud.
+          anywhere. The Bibles from YouVersion are not read aloud.
         </p>
         <Screenshot
           name="read-aloud"

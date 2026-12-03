@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchBibleChapter, fetchBibleContents } from './api'
+import { fetchBibleChapter, fetchBibleContents, fetchYouVersionBibles } from './api'
 import BackToTopButton from './BackToTop'
 import ContextWindow from './ContextWindow'
 import ReadAloudBar from './ReadAloudBar'
 import { highlightLinked } from './highlight'
 import VerseMenu from './VerseMenu'
 import type { VerseMenuItem } from './VerseMenu'
-import type { BibleChapter, BibleContents, BibleVerse, ContextKind, Destination, Translation } from './types'
+import type { BibleChapter, BibleContents, BibleVerse, ContextKind, Destination, ReaderTranslation, Translation } from './types'
 import { useBackToTop } from './useBackToTop'
 import { chapterKey, useChapterStrip } from './useChapterStrip'
 import { useReaderWindows } from './useReaderWindows'
@@ -37,6 +37,17 @@ const verseMenuItems: VerseMenuItem[] = [
   { kind: 'note', label: 'Notes' },
 ]
 
+// A YouVersion Bible (youversion_reader.py) is not stored here, so the windows that show a passage of it (Show in
+// Context, Full Chapter) are not offered; the others look the verse up in a Bible of this site. Nor is it read
+// aloud (the owner's rule for these Bibles).
+const youVersionMenuItems: VerseMenuItem[] = verseMenuItems.filter((item) => item.kind !== 'context' && item.kind !== 'chapter')
+// At most two chapters of a YouVersion Bible on the page at a time (the owner's rule, 2026-12-03).
+const youVersionChapters = 2
+
+function isYouVersion(code: string) {
+  return code.toUpperCase().startsWith('YV-')
+}
+
 // Read aloud from a verse, when the browser can (useReadAloud.ts).
 const listenItem: VerseMenuItem = { kind: 'listen', label: 'Listen from here' }
 
@@ -65,6 +76,12 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
   // A Strong's number a link asked for: its lexicon entry opens over the verse once the verse is on screen.
   const pendingStrongCode = useRef<string | null>(null)
   const hasStarted = useRef(false)
+  // The YouVersion Bibles licensed to the site's app (empty without an App Key), asked for once.
+  const [youVersionBibles, setYouVersionBibles] = useState<ReaderTranslation[]>([])
+  const [areYouVersionBiblesLoaded, setAreYouVersionBiblesLoaded] = useState(false)
+  // The footnotes the reader has opened ("verse id:index").
+  const [openNotes, setOpenNotes] = useState<Set<string>>(new Set())
+  const isYouVersionBible = isYouVersion(translationCode)
 
   const {
     chapters,
@@ -76,8 +93,9 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     registerChapter,
     topSentinel,
     bottomSentinel,
-  } = useChapterStrip<BibleChapter>((book, chapter, signal) =>
-    fetchBibleChapter(translationRef.current, book, chapter, signal),
+  } = useChapterStrip<BibleChapter>(
+    (book, chapter, signal) => fetchBibleChapter(translationRef.current, book, chapter, signal),
+    isYouVersionBible ? youVersionChapters : undefined,
   )
   const windows = useReaderWindows(session)
   // Read aloud (useReadAloud.ts): the verse being read is highlighted and kept in view, and the reading goes on
@@ -109,8 +127,31 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     }
   }, [isHidden, stopReading])
   const windowIsOpen = windows.isOpen
-  // Only Bibles stored on this site can be read a chapter at a time.
-  const readable = translations.filter((translation) => translation.source === 'local')
+  // The Bibles stored on this site, then those read through YouVersion.
+  const localBibles: ReaderTranslation[] = translations
+    .filter((translation) => translation.source === 'local')
+    .map((translation) => ({ code: translation.code, name: translation.name, language: 'en' }))
+  const readable = [...localBibles, ...youVersionBibles]
+  // A Bible of this site, for the windows of a YouVersion Bible's verse (they need text stored here).
+  const lookUpBible = (localBibles.find((translation) => translation.code === 'BSB') ?? localBibles[0])?.code ?? 'BSB'
+
+  useEffect(() => {
+    if (isHidden || areYouVersionBiblesLoaded) {
+      return
+    }
+    const request = new AbortController()
+    fetchYouVersionBibles(request.signal)
+      .then((bibles) => {
+        setYouVersionBibles(bibles)
+        setAreYouVersionBiblesLoaded(true)
+      })
+      .catch(() => {
+        if (!request.signal.aborted) {
+          setAreYouVersionBiblesLoaded(true)
+        }
+      })
+    return () => request.abort()
+  }, [isHidden, areYouVersionBiblesLoaded])
 
   // Go to a place in a Bible. The same place is used when the Bible changes, so the same passage can
   // be compared in another Bible; a Bible without it starts at its nearest.
@@ -143,7 +184,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
   // A link to a verse (from a note): open the reader there, in the Bible the note was written in when it
   // can be read here, else the BSB. This comes before the start below, so the tab does not start twice.
   useEffect(() => {
-    if (destination?.kind !== 'bible' || readable.length === 0) {
+    if (destination?.kind !== 'bible' || readable.length === 0 || (isYouVersion(destination.translation ?? '') && !areYouVersionBiblesLoaded)) {
       return
     }
     hasStarted.current = true
@@ -157,7 +198,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     go(code, { book: destination.book, chapter: destination.chapter, verse: destination.verse })
     // Only a new destination (or the Bibles arriving) matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destination, translations])
+  }, [destination, translations, areYouVersionBiblesLoaded])
 
   // Start with the BSB (else the first Bible) the first time the tab is shown.
   useEffect(() => {
@@ -221,7 +262,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     windows.open(
       kind,
       {
-        translation: chapter.translation.code,
+        translation: isYouVersion(chapter.translation.code) ? lookUpBible : chapter.translation.code,
         book_number: chapter.book_number,
         chapter: chapter.chapter,
         verse: verse.verse,
@@ -312,6 +353,68 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     go(translationCode, { book: shownBook, chapter: shownChapter, verse: Number.isNaN(verse) || verse < 1 ? null : verse })
   }
 
+  // A YouVersion verse: its words, with each footnote as a raised letter that opens it below the verse.
+  function renderSegments(chapter: BibleChapter, verse: BibleVerse) {
+    let letter = 0
+    return (verse.segments ?? []).map((segment, index) => {
+      if ('text' in segment) {
+        return (
+          <span key={index} className="youversion-words">
+            {segment.text}
+          </span>
+        )
+      }
+      const key = `${verseId(chapter, verse)}:${index}`
+      const mark = String.fromCharCode(97 + (letter++ % 26))
+      return (
+        <button
+          key={index}
+          type="button"
+          className="footnote-button"
+          aria-expanded={openNotes.has(key)}
+          title="Footnote"
+          onClick={() =>
+            setOpenNotes((shown) => {
+              const next = new Set(shown)
+              if (next.has(key)) {
+                next.delete(key)
+              } else {
+                next.add(key)
+              }
+              return next
+            })
+          }
+        >
+          <sup>{mark}</sup>
+          <span className="visually-hidden"> Footnote {mark}</span>
+        </button>
+      )
+    })
+  }
+
+  function renderOpenNotes(chapter: BibleChapter, verse: BibleVerse) {
+    let letter = 0
+    const shown = (verse.segments ?? []).flatMap((segment, index) => {
+      if (!('note' in segment)) {
+        return []
+      }
+      const mark = String.fromCharCode(97 + (letter++ % 26))
+      return openNotes.has(`${verseId(chapter, verse)}:${index}`) ? [{ mark, note: segment.note }] : []
+    })
+    if (shown.length === 0) {
+      return null
+    }
+    return (
+      <div className="footnotes">
+        {shown.map(({ mark, note }) => (
+          <p key={mark} className="footnote">
+            <sup>{mark}</sup> {note}
+          </p>
+        ))}
+      </div>
+    )
+  }
+
   const currentView = windows.currentView
 
   return (
@@ -325,11 +428,21 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
             disabled={translationCode === ''}
             onChange={(event) => go(event.target.value, { book: shownBook, chapter: shownChapter, verse: verseToKeep })}
           >
-            {readable.map((translation) => (
+            {localBibles.map((translation) => (
               <option key={translation.code} value={translation.code}>
                 {translation.name} ({translation.code})
               </option>
             ))}
+            {youVersionBibles.length > 0 && (
+              <optgroup label="From YouVersion">
+                {youVersionBibles.map((translation) => (
+                  <option key={translation.code} value={translation.code}>
+                    {translation.name}
+                    {translation.abbreviation ? ` (${translation.abbreviation})` : ''}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         <label className="inline-label">
@@ -387,8 +500,10 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
       {(errorMessage || stripErrorMessage) && <p className="error">{errorMessage || stripErrorMessage}</p>}
       {chapters.length > 0 && !windowIsOpen && (
         <p className="reader-hint">
-          Right-click a verse, or click its number, for Show in Context, Other Translations, Related Verses and more.
-          {canReadAloud() && ' Press ▶ Listen beside a chapter’s name, or choose Listen from here on a verse, to hear it read aloud.'}
+          {isYouVersionBible
+            ? 'Right-click a verse, or click its number, for Other Translations, Related Verses, Original Words, Commentaries and Notes. A raised letter is a footnote: click it to read it. This Bible comes from YouVersion, two chapters at a time.'
+            : 'Right-click a verse, or click its number, for Show in Context, Other Translations, Related Verses and more.'}
+          {canReadAloud() && !isYouVersionBible && ' Press ▶ Listen beside a chapter’s name, or choose Listen from here on a verse, to hear it read aloud.'}
         </p>
       )}
       {chapters.length === 0 && !errorMessage && !stripErrorMessage && <p>Loading…</p>}
@@ -415,7 +530,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
                   {chapter.book_name} {chapter.chapter}
                 </h2>
                 <span className="browse-commentary-name">{chapter.translation.name}</span>
-                {canReadAloud() && (
+                {canReadAloud() && !isYouVersion(chapter.translation.code) && (
                   <button
                     type="button"
                     className="secondary-button small-button read-aloud-start"
@@ -445,6 +560,18 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
                   }
                   onContextMenu={(event) => handleContextMenu(event, chapter, verse)}
                 >
+                  {verse.headings?.map((heading, index) =>
+                    heading.text || heading.notes.length > 0 ? (
+                      <div key={index} className={heading.kind === 'title' ? 'bible-title' : 'bible-heading'}>
+                        {heading.text}
+                        {heading.notes.map((note, noteIndex) => (
+                          <span key={noteIndex} className="bible-heading-note">
+                            {heading.text ? ' ' : ''}({note})
+                          </span>
+                        ))}
+                      </div>
+                    ) : null,
+                  )}
                   <p className="bible-verse-text" lang={chapter.translation.language}>
                     <button
                       type="button"
@@ -457,20 +584,38 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
                         setMenu({ chapter, verse, x: box.left, y: box.bottom })
                       }}
                     >
-                      <sup className="verse-number">{verse.verse}</sup>
+                      <sup className="verse-number">{verse.label ?? verse.verse}</sup>
                       <span className="visually-hidden">
                         {' '}
                         Options for {chapter.book_name} {chapter.chapter}:{verse.verse}
                       </span>
                     </button>
-                    {verse.links
-                      ? highlightLinked(verse.text, [], false, verse.links, (code, element) =>
-                          openStrongNumber(chapter, verse, code, element),
-                        )
-                      : verse.text}
+                    {verse.segments
+                      ? renderSegments(chapter, verse)
+                      : verse.links
+                        ? highlightLinked(verse.text, [], false, verse.links, (code, element) =>
+                            openStrongNumber(chapter, verse, code, element),
+                          )
+                        : verse.text}
                   </p>
+                  {verse.segments && renderOpenNotes(chapter, verse)}
                 </div>
               ))}
+              {chapter.copyright !== undefined && (
+                // Shown with every chapter (and a link to the publisher where youversion_reader.PUBLISHER_LINKS has one).
+                <p className="youversion-notice">
+                  {chapter.copyright}
+                  {chapter.publisher_link && (
+                    <>
+                      {' '}
+                      <a href={chapter.publisher_link.url} target="_blank" rel="noopener noreferrer">
+                        {chapter.publisher_link.text}
+                      </a>
+                    </>
+                  )}
+                  <span className="youversion-source"> Bible text through the YouVersion Platform.</span>
+                </p>
+              )}
             </section>
           ))}
 
@@ -495,9 +640,15 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
           x={menu.x}
           y={menu.y}
           heading={`${menu.chapter.book_name} ${menu.chapter.chapter}:${menu.verse.verse}`}
-          items={canReadAloud() ? [listenItem, ...verseMenuItems] : verseMenuItems}
+          items={
+            isYouVersion(menu.chapter.translation.code)
+              ? youVersionMenuItems
+              : canReadAloud()
+                ? [listenItem, ...verseMenuItems]
+                : verseMenuItems
+          }
           verse={{
-            translation: menu.chapter.translation.code,
+            translation: isYouVersion(menu.chapter.translation.code) ? lookUpBible : menu.chapter.translation.code,
             book: menu.chapter.book_number,
             chapter: menu.chapter.chapter,
             verse: menu.verse.verse,

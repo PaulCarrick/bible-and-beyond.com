@@ -14,9 +14,10 @@ export interface StripChapter {
 }
 
 // Far-off chapters are dropped so a long read does not pile up thousands of elements.
-const maximumLoadedChapters = 9
+const defaultMaximumChapters = 9
 // Start loading the next chapter this long before it would scroll into view.
-const loadAheadMargin = '1200px 0px'
+const loadAheadPixels = 1200
+const loadAheadMargin = `${loadAheadPixels}px 0px`
 // After a jump to the top, chapters are not added above until the reader has scrolled this far down.
 const releaseTopDistance = 800
 
@@ -33,8 +34,14 @@ export function chapterKey(book: number, chapter: number) {
 //
 // load fetches one chapter. Put the element returned by topSentinel and bottomSentinel at the
 // ends of the list, and give each chapter's element the ref from registerChapter(book, chapter).
+//
+// maximumChapters (9 when not given) is how many chapters are kept on the page. Below the usual number (2 for a
+// YouVersion Bible, the owner's rule), chapters are
+// only added in the direction the reader is scrolling, so two short chapters that both fit the screen cannot make
+// the reader load and drop them back and forth.
 export function useChapterStrip<Chapter extends StripChapter>(
   load: (book: number, chapter: number, signal: AbortSignal) => Promise<Chapter>,
+  maximumChapters = defaultMaximumChapters,
 ) {
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [isStarting, setIsStarting] = useState(false)
@@ -44,6 +51,8 @@ export function useChapterStrip<Chapter extends StripChapter>(
   const [visibleChapter, setVisibleChapter] = useState<{ book: number; chapter: number } | null>(null)
   const [topElement, setTopElement] = useState<HTMLElement | null>(null)
   const [bottomElement, setBottomElement] = useState<HTMLElement | null>(null)
+  const topEdge = useRef<HTMLElement | null>(null)
+  const bottomEdge = useRef<HTMLElement | null>(null)
 
   const loadRef = useRef(load)
   const chaptersRef = useRef<Chapter[]>([])
@@ -54,10 +63,25 @@ export function useChapterStrip<Chapter extends StripChapter>(
   const extendRef = useRef<(direction: 'previous' | 'next') => void>(() => {})
   // Set by a jump to the top. Adding chapters above would carry the reader away from the top again.
   const isHoldingTop = useRef(false)
+  const maximumRef = useRef(maximumChapters)
+  // Which way the reader last scrolled (for a limited strip): null until they scroll.
+  const scrollDirection = useRef<'up' | 'down' | null>(null)
+  // Where the page was last seen, and where this hook itself moved it to (holding the reader's place is not the
+  // reader scrolling, so it must not change scrollDirection).
+  const lastScrollY = useRef(0)
+  const movedTo = useRef<number | null>(null)
+  // When the reader last did something that scrolls (wheel, touch, a key, a press on the scrollbar). A scroll
+  // with none of that just before it is the page moving by itself (a new chapter chosen, a verse brought into
+  // view), which must not count as the reader going up or down.
+  const lastInputAt = useRef(0)
+  const isPressing = useRef(false)
 
   useEffect(() => {
     loadRef.current = load
     chaptersRef.current = chapters
+    maximumRef.current = maximumChapters
+    topEdge.current = topElement
+    bottomEdge.current = bottomElement
   })
 
   // The first chapter on screen, and where its top edge is, so it can be put back after a change.
@@ -79,6 +103,8 @@ export function useChapterStrip<Chapter extends StripChapter>(
     const rectangle = elements.current.get(anchor.current.key)?.getBoundingClientRect()
     if (rectangle) {
       window.scrollBy(0, rectangle.top - anchor.current.top)
+      movedTo.current = window.scrollY
+      lastScrollY.current = window.scrollY
     }
     anchor.current = null
   }, [chapters])
@@ -97,6 +123,7 @@ export function useChapterStrip<Chapter extends StripChapter>(
         return false
       }
       anchor.current = null
+      scrollDirection.current = null
       setChapters([first])
       setVisibleChapter({ book, chapter })
       setIsStarting(false)
@@ -123,6 +150,22 @@ export function useChapterStrip<Chapter extends StripChapter>(
     if (neighbour === null || (direction === 'previous' && isHoldingTop.current)) {
       return
     }
+    // A limited strip adds chapters only the way the reader is going (the second one also before they scroll),
+    // and once it is full only when the chapter it would drop has gone right off the screen.
+    const isLimited = maximumRef.current < defaultMaximumChapters
+    if (isLimited) {
+      const isFilling = list.length < maximumRef.current
+      const goingUp = scrollDirection.current === 'up'
+      if (direction === 'previous' ? !goingUp : goingUp) {
+        return
+      }
+      const dropped = direction === 'previous' ? list[list.length - 1] : list[0]
+      const box = elements.current.get(chapterKey(dropped.book_number, dropped.chapter))?.getBoundingClientRect()
+      const isOffScreen = box ? (direction === 'previous' ? box.top > window.innerHeight : box.bottom < 0) : true
+      if (!isFilling && !isOffScreen) {
+        return
+      }
+    }
     isBusy.current = true
     setExtending(direction)
     try {
@@ -134,10 +177,9 @@ export function useChapterStrip<Chapter extends StripChapter>(
         return
       }
       captureAnchor()
+      const most = maximumRef.current
       setChapters((shown) =>
-        direction === 'previous'
-          ? [loaded, ...shown].slice(0, maximumLoadedChapters)
-          : [...shown, loaded].slice(-maximumLoadedChapters),
+        direction === 'previous' ? [loaded, ...shown].slice(0, most) : [...shown, loaded].slice(-most),
       )
     } catch (error) {
       if (!request.signal.aborted) {
@@ -153,8 +195,9 @@ export function useChapterStrip<Chapter extends StripChapter>(
     extendRef.current = extend
   })
 
-  // Watch the two ends of the list. The watch is set up again after every change, so an end that is
-  // still near after a chapter was added loads the next one.
+  // Watch the two ends of the list. The watch is set up again after every change (and when the reader turns
+  // round in a limited strip), so an end that is still near after a chapter was added loads the next one.
+  const [turns, setTurns] = useState(0)
   useEffect(() => {
     if (topElement === null && bottomElement === null) {
       return
@@ -176,7 +219,7 @@ export function useChapterStrip<Chapter extends StripChapter>(
       observer.observe(bottomElement)
     }
     return () => observer.disconnect()
-  }, [topElement, bottomElement, chapters])
+  }, [topElement, bottomElement, chapters, turns])
 
   // Which chapter is at the top of the screen, for the book and chapter choosers to follow.
   useEffect(() => {
@@ -195,17 +238,64 @@ export function useChapterStrip<Chapter extends StripChapter>(
         }
       }
     }
+    lastScrollY.current = window.scrollY
+    function noteInput() {
+      lastInputAt.current = performance.now()
+    }
+    function press() {
+      isPressing.current = true
+      noteInput()
+    }
+    function release() {
+      isPressing.current = false
+    }
     function handleScroll() {
       if (window.scrollY > releaseTopDistance) {
         isHoldingTop.current = false
+      }
+      const now = window.scrollY
+      const byReader = isPressing.current || performance.now() - lastInputAt.current < 600
+      if ((movedTo.current !== null && Math.abs(now - movedTo.current) < 2) || !byReader) {
+        // The page moved by itself, not because the reader scrolled.
+        movedTo.current = null
+        lastScrollY.current = now
+      } else if (now !== lastScrollY.current) {
+        movedTo.current = null
+        const direction = now < lastScrollY.current ? 'up' : 'down'
+        lastScrollY.current = now
+        if (direction !== scrollDirection.current) {
+          scrollDirection.current = direction
+          // An end that is already near is looked at again now that the reader goes its way.
+          if (maximumRef.current < defaultMaximumChapters) {
+            setTurns((count) => count + 1)
+          }
+        }
+        if (maximumRef.current < defaultMaximumChapters) {
+          // The ends may have been near all along (the watch only reports changes): look at them as the reader goes.
+          const edge = direction === 'up' ? topEdge.current : bottomEdge.current
+          const box = edge?.getBoundingClientRect()
+          if (box && box.top < window.innerHeight + loadAheadPixels && box.bottom > -loadAheadPixels) {
+            extendRef.current(direction === 'up' ? 'previous' : 'next')
+          }
+        }
       }
       if (frame === 0) {
         frame = window.requestAnimationFrame(update)
       }
     }
     window.addEventListener('scroll', handleScroll, { passive: true })
+    window.addEventListener('wheel', noteInput, { passive: true })
+    window.addEventListener('touchmove', noteInput, { passive: true })
+    window.addEventListener('keydown', noteInput)
+    window.addEventListener('pointerdown', press)
+    window.addEventListener('pointerup', release)
     return () => {
       window.removeEventListener('scroll', handleScroll)
+      window.removeEventListener('wheel', noteInput)
+      window.removeEventListener('touchmove', noteInput)
+      window.removeEventListener('keydown', noteInput)
+      window.removeEventListener('pointerdown', press)
+      window.removeEventListener('pointerup', release)
       window.cancelAnimationFrame(frame)
     }
   }, [])

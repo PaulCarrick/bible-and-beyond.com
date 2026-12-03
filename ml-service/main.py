@@ -45,6 +45,7 @@ import sms
 import voice
 import new_account_emails
 import service_settings
+import youversion_reader
 import verse_a_day
 from api_bible import API_BIBLES, ApiBibleError, list_copyrights, search_api_bible
 from bible_reader import get_chapter as get_bible_chapter
@@ -633,11 +634,24 @@ def commentary_chapter(
   return result
 
 
+@app.get("/youversion-bibles")
+def youversion_bibles():
+  """The YouVersion Bibles the reader offers (youversion_reader.reader_bibles): those licensed to this site's app
+  that the site does not hold itself. Empty without an App Key."""
+  return {"bibles": youversion_reader.reader_bibles()}
+
+
 @app.get("/bible-contents")
 def bible_contents(translation: str = Query(min_length=1, max_length=20)):
   code = translation.upper()
   if code in API_BIBLES:
     raise HTTPException(status_code=422, detail=f"{code} cannot be read a chapter at a time.")
+  if youversion_reader.is_youversion_code(code):
+    # A Bible read through the YouVersion Platform (youversion_reader.py).
+    try:
+      return youversion_reader.get_contents(code)
+    except youversion_reader.ReaderProblem as problem:
+      raise HTTPException(status_code=503, detail=str(problem))
   result = get_bible_contents(code)
   if result is None:
     raise HTTPException(status_code=404, detail="That Bible was not found.")
@@ -653,6 +667,14 @@ def bible_chapter(
   code = translation.upper()
   if code in API_BIBLES:
     raise HTTPException(status_code=422, detail=f"{code} cannot be read a chapter at a time.")
+  if youversion_reader.is_youversion_code(code):
+    try:
+      result = youversion_reader.get_chapter(code, book, chapter)
+    except youversion_reader.ReaderProblem as problem:
+      raise HTTPException(status_code=503, detail=str(problem))
+    if result is None:
+      raise HTTPException(status_code=404, detail="That chapter was not found.")
+    return result
   result = get_bible_chapter(code, book, chapter)
   if result is None:
     raise HTTPException(status_code=404, detail="That chapter was not found.")

@@ -323,8 +323,18 @@ export interface CommentaryChapter {
 }
 
 // Reading a Bible a chapter at a time: what a Bible has, and one chapter of it.
+// A Bible read through the YouVersion Platform (youversion_reader.py): code "YV-<YouVersion id>", at most two
+// chapters on screen at a time (the owner's rule), never stored in the browser.
+export interface ReaderTranslation {
+  code: string
+  name: string
+  language: string
+  abbreviation?: string
+  source?: 'youversion'
+}
+
 export interface BibleContents {
-  translation: { code: string; name: string; language: string }
+  translation: ReaderTranslation
   books: { number: number; name: string; chapters: number[] }[]
 }
 
@@ -333,16 +343,24 @@ export interface BibleVerse {
   text: string
   // Only for a Bible that has them (the BSB): [start, end, "H7225"] over text.
   links?: [number, number, string][]
+  // YouVersion Bibles only: the verse's number as printed ("3-4" for verses joined), its words and footnotes in
+  // order (the footnotes must be shown with the text), and the headings and titles before it.
+  label?: string
+  segments?: ({ text: string } | { note: string })[]
+  headings?: { text: string; kind: 'heading' | 'title'; notes: string[] }[]
 }
 
 export interface BibleChapter {
-  translation: { code: string; name: string; language: string }
+  translation: ReaderTranslation
   book_number: number
   book_name: string
   chapter: number
   verses: BibleVerse[]
   previous: ChapterNeighbour | null
   next: ChapterNeighbour | null
+  // YouVersion Bibles: the notice to show with the text, and a link to the publisher for some.
+  copyright?: string
+  publisher_link?: { text: string; url: string } | null
 }
 
 // Devotionals: books of daily readings or chapters, in the public domain.

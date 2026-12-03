@@ -1,6 +1,7 @@
 import type {
   BibleChapter,
   BibleContents,
+  ReaderTranslation,
   CommentaryChapter,
   DevotionalContents,
   DevotionalSubscription,
@@ -260,6 +261,12 @@ export async function fetchCommentaryChapter(
 export async function fetchBibleContents(translation: string, signal: AbortSignal): Promise<BibleContents> {
   const queryString = new URLSearchParams({ translation })
   return readJson(await fetch(`${mlServiceUrl}/bible-contents?${queryString}`, { signal }))
+}
+
+// The YouVersion Bibles the reader offers (licensed to the site's app, not held here); empty without an App Key.
+export async function fetchYouVersionBibles(signal: AbortSignal): Promise<ReaderTranslation[]> {
+  const answer = await readJson<{ bibles: ReaderTranslation[] }>(await fetch(`${mlServiceUrl}/youversion-bibles`, { signal }))
+  return answer.bibles
 }
 
 export async function fetchBibleChapter(

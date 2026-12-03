@@ -1447,6 +1447,81 @@ div.welcome-lead > p {
   line-height: 1.7;
 }
 
+/* A YouVersion Bible (youversion_reader.py): poetry keeps its lines, headings and Psalm titles sit above their
+   verse, a footnote is a raised letter that opens it under the verse, and the publisher's notice ends each
+   chapter. */
+.youversion-words {
+  white-space: pre-line;
+}
+
+.bible-heading {
+  margin: 1em 0 0.25em;
+  font-weight: 700;
+}
+
+.bible-title {
+  margin: 0.5em 0 0.25em;
+  font-style: italic;
+}
+
+.bible-heading-note {
+  font-weight: 400;
+  font-size: 0.85em;
+  color: #6b7280;
+}
+
+.footnote-button {
+  border: 0;
+  background: none;
+  padding: 0 0.1em;
+  color: #1a6ebd;
+  cursor: pointer;
+  font: inherit;
+}
+
+.footnote-button[aria-expanded='true'] {
+  font-weight: 700;
+}
+
+.footnotes {
+  margin: 0.2em 0 0.6em 1.5em;
+  padding-left: 0.6em;
+  border-left: 2px solid #d1d5db;
+  font-size: 0.9em;
+  color: #4b5563;
+}
+
+.footnote {
+  margin: 0.15em 0;
+}
+
+.youversion-notice {
+  margin: 1.2em 0 0.5em;
+  font-size: 0.85em;
+  color: #6b7280;
+  white-space: pre-line;
+}
+
+.youversion-source {
+  white-space: normal;
+}
+
+@media (prefers-color-scheme: dark) {
+  .bible-heading-note,
+  .youversion-notice {
+    color: #9ca3af;
+  }
+
+  .footnotes {
+    border-left-color: #4b5563;
+    color: #d1d5db;
+  }
+
+  .footnote-button {
+    color: #6cb4ff;
+  }
+}
+
 /* Read aloud (useReadAloud.ts, ReadAloudBar.tsx): the verse being read. */
 .bible-verse.is-reading {
   margin-left: -0.75rem;
