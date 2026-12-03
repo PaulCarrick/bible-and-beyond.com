@@ -200,6 +200,9 @@ function App() {
   // The feeling chosen in the sidebar's How are you? list (2026-12-03), with a new id each time so the same one
   // chosen again searches again.
   const [feeling, setFeeling] = useState<{ word: string; id: number } | null>(null)
+  // Whether that list is showing: only once How are you? is clicked in the sidebar (a second click hides it), not
+  // when the page is reached any other way (a reload, a link, Back).
+  const [areFeelingsOpen, setAreFeelingsOpen] = useState(false)
 
   useEffect(() => {
     Promise.all([fetchTranslations(), fetchBooks(), fetchCommentarySources()])
@@ -397,6 +400,7 @@ function App() {
     // How are you? keeps the menu open on a phone: its list of feelings is in the menu, under the entry.
     if (view !== 'howAreYou') {
       setIsMenuOpen(false)
+      setAreFeelingsOpen(false)
     }
     window.scrollTo(0, 0)
   }
@@ -413,7 +417,7 @@ function App() {
         {
           view: 'howAreYou',
           label: 'How are you?',
-          under: (
+          under: areFeelingsOpen && (
             <label className="side-nav-feelings">
               <span className="visually-hidden">I feel</span>
               <select
@@ -569,7 +573,18 @@ function App() {
         />
 
         <div className={isLockedOut ? 'site-body site-body-without-nav' : 'site-body'}>
-          {!isLockedOut && <SideNav groups={navGroups} activeView={activeView} isOpen={isMenuOpen} onNavigate={navigate} />}
+          {!isLockedOut && <SideNav
+              groups={navGroups}
+              activeView={activeView}
+              isOpen={isMenuOpen}
+              onNavigate={(view) => {
+                // How are you? opens its list of feelings under it; clicked again while open, it hides it.
+                if (view === 'howAreYou') {
+                  setAreFeelingsOpen((open) => (activeView === 'howAreYou' ? !open : true))
+                }
+                navigate(view)
+              }}
+            />}
 
           {/* The page content and the footer share the column to the right of the sidebar. */}
           <div className="site-column">

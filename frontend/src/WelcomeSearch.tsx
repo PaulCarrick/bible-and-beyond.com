@@ -279,12 +279,12 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
           {feeling ? (
             <p>
               You feel <strong>{feeling.word.toLowerCase()}</strong>. Here are Bible verses, commentaries, devotionals,
-              books and songs for it, found with AI. Choose another feeling in the menu under <em>How are you?</em>.
+              books and songs for it, found with AI. Choose another feeling from the list under <em>How are you?</em> in the menu.
             </p>
           ) : (
             <p>
-              Choose how you feel in the list in the menu, under <em>How are you?</em>, and the whole site is searched
-              with AI for it: Bible verses, commentaries, devotionals, books and songs that speak to that feeling.
+              Click <em>How are you?</em> in the menu and choose how you feel from the list that opens under it, and the
+              whole site is searched with AI for it: Bible verses, commentaries, devotionals, books and songs that speak to that feeling.
             </p>
           )}
           <p className="option-note">
