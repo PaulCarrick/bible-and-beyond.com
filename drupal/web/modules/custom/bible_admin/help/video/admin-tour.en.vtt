@@ -9,193 +9,233 @@ This tour shows the administration pages that run the site.
 You see only the pages your role allows.
 
 3
-00:00:11.030 --> 00:00:15.135
+00:00:11.033 --> 00:00:15.138
 Everything is in the menu on the left, in alphabetical order.
 
 4
-00:00:20.137 --> 00:00:25.587
+00:00:20.392 --> 00:00:25.842
 The Admin guide explains every page, with pictures, and this video is there too.
 
 5
-00:00:28.700 --> 00:00:34.161
+00:00:28.960 --> 00:00:34.421
 The pages of Drupal itself, such as Appearance and Structure, are rarely needed.
 
 6
-00:00:34.663 --> 00:00:48.194
+00:00:34.922 --> 00:00:48.453
 Logging in here takes two steps: after your password, a link is sent to your email address, or by text to the cell number on your account page. Open it on any device, and press, Yes, log me in.
 
 7
-00:00:50.961 --> 00:00:56.064
+00:00:51.230 --> 00:00:56.333
 Bibles lists the translations on the site, with how many verses each has.
 
 8
-00:00:56.601 --> 00:01:01.493
+00:00:56.867 --> 00:01:01.759
 Upload a Bible as a text file, check the preview, and confirm.
 
 9
-00:01:02.689 --> 00:01:08.905
+00:01:03.026 --> 00:01:09.242
 A new Bible stays hidden until you publish it, and Hide takes one off the site without deleting it.
 
 10
-00:01:11.663 --> 00:01:16.275
+00:01:12.029 --> 00:01:16.641
 Commentaries, Devotionals, and Other books all work the same way.
 
 11
-00:01:16.805 --> 00:01:23.891
+00:01:17.161 --> 00:01:24.247
 Upload a PDF, a Word document, or an ebook, and its headings, lists, and pictures are kept.
 
 12
-00:01:25.162 --> 00:01:31.620
+00:01:25.655 --> 00:01:32.113
 Edit changes the name, the author, the credit line, and the keywords, without uploading it again.
 
 13
-00:01:36.677 --> 00:01:43.531
+00:01:37.154 --> 00:01:44.008
 At the foot of the page, Kindle books link to books in Amazon's Kindle reader, each with a picture of its cover.
 
 14
-00:01:46.295 --> 00:01:52.210
+00:01:48.462 --> 00:01:54.377
 Christian music holds the songs and talks: an MP3 or MP4 each, with its words.
 
 15
-00:01:52.740 --> 00:02:00.850
+00:01:54.918 --> 00:02:03.028
 Drop several files on the box at the top to upload them all at once. To use a picture you copied, press Paste a picture.
 
 16
-00:02:01.384 --> 00:02:06.207
+00:02:03.568 --> 00:02:08.391
 A song or album on Spotify can be added too, from its share link.
 
 17
-00:02:06.724 --> 00:02:11.192
+00:02:08.928 --> 00:02:13.396
 Maps work the same way, each with the Bible verses it goes with.
 
 18
-00:02:17.707 --> 00:02:25.465
+00:02:20.344 --> 00:02:28.102
 Verse a day pictures are the backgrounds of every verse card. Click the pencil to rename one, or a picture to see it larger.
 
 19
-00:02:28.495 --> 00:02:32.273
-Site users are the accounts of the people who use the site.
+00:02:32.111 --> 00:02:39.187
+Long lists, such as the music, have a box above them that keeps only the rows with your words, as you type.
 
 20
-00:02:32.802 --> 00:02:36.576
-Click Name or Email at the top of a column to sort the list.
+00:02:41.962 --> 00:02:45.740
+Site users are the accounts of the people who use the site.
 
 21
-00:02:37.525 --> 00:02:46.713
-Edit an account to confirm its address, or to let it write in Conversations, mark the maps, share lists, or be emailed every new post.
+00:02:46.272 --> 00:02:50.046
+Click Name or Email at the top of a column to sort the list.
 
 22
-00:02:47.221 --> 00:02:52.111
-Tick, Texts on, only when the member has agreed to get text messages.
+00:02:52.848 --> 00:03:02.036
+Edit an account to confirm its address, or to let it write in Conversations, mark the maps, share lists, or be emailed every new post.
 
 23
-00:02:52.628 --> 00:03:01.492
-A member may have a username to log in with, and may turn on two-step login. If they lose their phone, untick Two-step login here.
+00:03:02.557 --> 00:03:07.447
+Tick, Texts on, only when the member has agreed to get text messages.
 
 24
-00:03:04.297 --> 00:03:12.039
-Conversations and Prayer Wall lists every post, with its real author, even when a request was posted anonymously.
+00:03:07.951 --> 00:03:16.815
+A member may have a username to log in with, and may turn on two-step login. If they lose their phone, untick Two-step login here.
 
 25
-00:03:12.572 --> 00:03:17.976
-Read and delete shows a post with its replies, so you can remove what should not be there.
+00:03:17.324 --> 00:03:24.934
+Message user, in an account's menu, leaves a message on the site for that member, at the top of their welcome page.
 
 26
-00:03:20.731 --> 00:03:26.319
-Groups are for the people you look after, such as a care group, a class, or the greeters.
+00:03:26.281 --> 00:03:30.976
+Untick Login to stop someone logging in, without closing their account.
 
 27
-00:03:27.869 --> 00:03:31.853
-Add members from the site's accounts, or people without one.
+00:03:32.406 --> 00:03:40.395
+At the top of the page, choose who is emailed whenever an account is added. The email has a link to add the new member to a group.
 
 28
-00:03:32.359 --> 00:03:46.041
-Send a message, a verse card, or a picture message. Each member gets it the way they chose, by email or by text, and replies come to you. You can add a signature, and one of your own verse cards from My cards.
+00:04:02.398 --> 00:04:10.140
+Conversations and Prayer Wall lists every post, with its real author, even when a request was posted anonymously.
 
 29
-00:03:47.373 --> 00:03:51.069
-Or schedule an email, such as every Tuesday morning.
+00:04:10.680 --> 00:04:16.084
+Read and delete shows a post with its replies, so you can remove what should not be there.
 
 30
-00:03:54.837 --> 00:03:58.205
-Click a member's address to write to that person alone.
+00:04:18.899 --> 00:04:24.487
+Groups are for the people you look after, such as a care group, a class, or the greeters.
 
 31
-00:04:05.340 --> 00:04:08.570
-And the Sent table keeps a copy of every email.
+00:04:26.039 --> 00:04:30.023
+Add members from the site's accounts, or people without one.
 
 32
-00:04:12.830 --> 00:04:18.316
-Tasks are jobs that come round again, such as communion on the first Sunday of the month.
+00:04:30.529 --> 00:04:44.211
+Send a message, a verse card, or a picture message. Each member gets it the way they chose, by email or by text, and replies come to you. You can add a signature, and one of your own verse cards from My cards.
 
 33
-00:04:18.821 --> 00:04:32.677
-Each belongs to a group, says how many people it needs, and can send two reminders, a week and a day before, by email or by text. Tick Send the sign-up sheet, and that reminder's email carries the day's sign-up sheet.
+00:04:45.679 --> 00:04:49.375
+Or schedule an email, such as every Tuesday morning.
 
 34
-00:04:33.182 --> 00:04:40.791
-Schedule tasks fills a whole day at once: choose the date, press plus beside a task, and choose the person.
+00:04:53.101 --> 00:04:56.469
+Click a member's address to write to that person alone.
 
 35
-00:04:43.415 --> 00:04:50.812
-Tick Confirmed once the person has agreed. Members of a group can also ask for a task themselves, on the site.
+00:05:03.583 --> 00:05:06.813
+And the Sent table keeps a copy of every email.
 
 36
-00:04:51.319 --> 00:04:58.319
-Message a day writes to everyone scheduled on one date, with attachments, and the day's sign-up sheet if you like.
+00:05:10.154 --> 00:05:14.559
+Send a notice leaves a message on the site for every member with an account.
 
 37
-00:05:03.363 --> 00:05:09.325
-The Scheduled Task Report lists who is doing what, day by day, for one group or all.
+00:05:18.567 --> 00:05:26.084
+Notes, in a member's menu, keeps your own dated notes on that person in this group, and Member notes lists them all.
 
 38
-00:05:09.990 --> 00:05:16.474
-And Sign-up sheet makes a PDF to print, with a block for each date, filled in with who is scheduled.
+00:05:34.697 --> 00:05:38.075
+Call, in a member's menu, rings their phone.
 
 39
-00:05:16.976 --> 00:05:21.145
-Tick Hide emails and phones for a sheet to put out where others will see it.
+00:05:38.588 --> 00:05:44.266
+Press Talk now to talk to them through your computer, and write notes in the same box while you talk.
 
 40
-00:05:23.928 --> 00:05:29.654
-FAQ questions sets the questions on the FAQ page, in order under their headings.
+00:05:44.789 --> 00:05:48.102
+Or type a message, and the computer reads it to them.
 
 41
-00:05:30.164 --> 00:05:35.161
-About this site tells the A.I. who your readers are, so its answers fit them.
+00:05:48.965 --> 00:05:57.641
+When someone calls the site's number and nobody answers, they can leave a voicemail. The Voicemail page plays it, and Call back rings them.
 
 42
-00:05:35.670 --> 00:05:39.274
-FAQ notes adds your own words under an answer.
+00:06:00.398 --> 00:06:05.884
+Tasks are jobs that come round again, such as communion on the first Sunday of the month.
 
 43
-00:05:42.028 --> 00:05:47.129
-Site settings has the site's title, its welcome words, and its icons.
+00:06:06.403 --> 00:06:20.259
+Each belongs to a group, says how many people it needs, and can send two reminders, a week and a day before, by email or by text. Tick Send the sign-up sheet, and that reminder's email carries the day's sign-up sheet.
 
 44
-00:05:47.668 --> 00:05:51.690
-Login required keeps the whole site for logged-in members.
+00:06:20.769 --> 00:06:28.378
+Schedule tasks fills a whole day at once: choose the date, press plus beside a task, and choose the person.
 
 45
-00:05:52.226 --> 00:05:58.928
-Check posts with A.I. asks Google Gemini to check each post and reply before it is saved.
+00:06:31.094 --> 00:06:38.491
+Tick Confirmed once the person has agreed. Members of a group can also ask for a task themselves, on the site.
 
 46
-00:05:59.434 --> 00:06:04.210
-Further down are the email server, and the keys of the outside services.
+00:06:39.019 --> 00:06:46.019
+Message a day writes to everyone scheduled on one date, with attachments, and the day's sign-up sheet if you like.
 
 47
-00:06:12.528 --> 00:06:18.651
-Backup and restore saves the whole site in three zip files, in a folder on your own computer.
+00:06:51.026 --> 00:06:56.988
+The Scheduled Task Report lists who is doing what, day by day, for one group or all.
 
 48
-00:06:19.165 --> 00:06:24.152
-To restore, choose the zips of one backup, and type RESTORE to confirm.
+00:06:57.739 --> 00:07:04.223
+And Sign-up sheet makes a PDF to print, with a block for each date, filled in with who is scheduled.
 
 49
-00:06:26.910 --> 00:06:30.675
-The Admin guide has all of this in writing, with pictures.
+00:07:04.755 --> 00:07:08.924
+Tick Hide emails and phones for a sheet to put out where others will see it.
 
 50
-00:06:31.175 --> 00:06:32.847
+00:07:11.696 --> 00:07:17.422
+FAQ questions sets the questions on the FAQ page, in order under their headings.
+
+51
+00:07:17.952 --> 00:07:22.949
+About this site tells the A.I. who your readers are, so its answers fit them.
+
+52
+00:07:23.459 --> 00:07:27.063
+FAQ notes adds your own words under an answer.
+
+53
+00:07:29.835 --> 00:07:34.936
+Site settings has the site's title, its welcome words, and its icons.
+
+54
+00:07:37.650 --> 00:07:41.672
+Login required keeps the whole site for logged-in members.
+
+55
+00:07:42.173 --> 00:07:48.875
+Check posts with A.I. asks Google Gemini to check each post and reply before it is saved.
+
+56
+00:07:49.405 --> 00:07:54.181
+Further down are the email server, and the keys of the outside services.
+
+57
+00:08:02.460 --> 00:08:08.583
+Backup and restore saves the whole site in three zip files, in a folder on your own computer.
+
+58
+00:08:09.086 --> 00:08:14.073
+To restore, choose the zips of one backup, and type RESTORE to confirm.
+
+59
+00:08:16.843 --> 00:08:20.608
+The Admin guide has all of this in writing, with pictures.
+
+60
+00:08:21.108 --> 00:08:22.780
 Thank you for watching.
