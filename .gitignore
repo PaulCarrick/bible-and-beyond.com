@@ -62,6 +62,13 @@ ml-service/data/library-pages/
 ml-service/data/maps/
 ml-service/data/verse-images/
 ml-service/data/message-cards/
+# Private runtime files of the ML service (never commit): the Backup and restore page's work folder and status, the
+# Telnyx telephony credential the site makes for live calls, voicemail recordings, and the PII keys a container makes
+# for itself (pii.py make-keys-file).
+ml-service/data/backup/
+ml-service/data/telnyx-webrtc.json
+ml-service/data/voicemail/
+ml-service/data/pii-keys.json
 
 # The production snapshot for the containers (personal data: accounts, notes, the email password; never commit)
 docker/snapshot/
