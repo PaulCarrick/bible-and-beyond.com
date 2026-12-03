@@ -43,9 +43,15 @@ def test_an_account_added_on_site_users_is_emailed_to_each_chosen_person(sent):
   assert new_account_emails.notify(user["id"], "Paul") == 2
   assert [address for address, _, _ in sent] == [f"pastor@{DOMAIN}", f"deacon@{DOMAIN}"]
   _, subject, text = sent[0]
-  assert subject == f"New account: Ruth Moab (ruth@{DOMAIN})"
+  assert subject == "New account: Ruth Moab"
   assert text.startswith("A new account was added on ") and "added on the site." not in text
-  assert f"Email: ruth@{DOMAIN}" in text and "Phone: +1 (555) 201-4567" in text
+  # Never the address or phone; a username when there is one.
+  assert "ruth@" not in subject + text and "201" not in text and "Username" not in text
+  from site_users import update_user
+
+  update_user(user["id"], username="RuthM")
+  new_account_emails.notify(user["id"], "Paul")
+  assert sent[-1][1] == "New account: Ruth Moab (RuthM)" and "Username: RuthM" in sent[-1][2]
   assert "How: Added by Paul on the Site users page" in text
   assert f"https://cms.example/admin/site-users/{user['id']}/edit" in text
 
@@ -56,7 +62,7 @@ def test_a_visitors_own_sign_up_is_emailed(sent):
   })
   assert answer.status_code == 200, answer.text
   assert len(sent) == 2
-  assert sent[0][1] == f"New account: Naomi (naomi@{DOMAIN})"
+  assert sent[0][1] == "New account: Naomi" and "naomi@" not in sent[0][2]
   assert "How: Set up by the visitor on the site" in sent[0][2]
 
 

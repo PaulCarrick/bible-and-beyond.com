@@ -57,7 +57,7 @@ class NewAccountRecipientsForm extends FormBase {
       '#multiple' => TRUE,
       '#size' => max(3, min(10, count($options))),
       '#default_value' => $chosen,
-      '#description' => $this->t('Hold Cmd (on a Mac) or Ctrl and click to choose more than one, or to take someone off. Only people who may manage site users are listed. The email gives the new account\'s name, email address and phone, whether the visitor set it up or an administrator added it, and a link to it here.'),
+      '#description' => $this->t('Hold Cmd (on a Mac) or Ctrl and click to choose more than one, or to take someone off. Only people who may manage site users are listed. The email gives the new account\'s name (and username, if it has one), whether the visitor set it up or an administrator added it, and a link to it here; never its email address or phone.'),
     ];
     $form['box']['actions'] = ['#type' => 'actions'];
     $form['box']['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'];

@@ -56,8 +56,9 @@ def notice(user: dict, added_by: str, url: str, timezone: str) -> tuple[str, str
   users, or "" for a visitor's own sign-up."""
   import site_settings
 
+  # Never the member's email address or phone (the owner's rule, 2026-12-03): only the name and any username.
   name = f"{user['first_name']} {user['last_name']}".strip() or "No name given"
-  login = user["email"] or user["phone"]
+  username = user.get("username") or ""
   try:
     zone = ZoneInfo(timezone or "UTC")
   except Exception:
@@ -66,10 +67,8 @@ def notice(user: dict, added_by: str, url: str, timezone: str) -> tuple[str, str
   how = f"Added by {added_by} on the Site users page" if added_by else "Set up by the visitor on the site"
   title = site_settings.get_settings()["site_title"] or "the site"
   lines = [f"A new account was added on {title}.", "", f"Name: {name}"]
-  if user["email"]:
-    lines.append(f"Email: {user['email']}")
-  if user["phone"]:
-    lines.append(f"Phone: {user['phone']}")
+  if username:
+    lines.append(f"Username: {username}")
   lines += [f"How: {how}", f"When: {when}", ""]
   if url:
     lines += ["See or change it on the Site users page:", f"{url.rstrip('/')}/{user['id']}/edit", ""]
@@ -77,7 +76,7 @@ def notice(user: dict, added_by: str, url: str, timezone: str) -> tuple[str, str
     "You get this email because you were chosen at the top of the Site users page. Anyone who may manage site",
     "users can change who gets these emails there.",
   ]
-  return f"New account: {name} ({login})", "\n".join(lines) + "\n"
+  return f"New account: {name}" + (f" ({username})" if username else ""), "\n".join(lines) + "\n"
 
 
 def is_off() -> bool:
