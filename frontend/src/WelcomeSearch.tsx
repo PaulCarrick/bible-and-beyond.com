@@ -37,7 +37,7 @@ const perGroup = 5
 type MatchMode = 'all' | 'any' | 'phrase' | 'ai' | 'archive'
 
 const groupTitles: Record<SiteSearchKind, string> = {
-  bible: 'The Bible',
+  bible: 'Bible verses',
   commentary: 'Commentaries',
   devotional: 'Devotionals',
   book: 'Other books',
@@ -64,6 +64,9 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
   const [matchMode, setMatchMode] = useState<MatchMode>('all')
   const [searched, setSearched] = useState<{ query: string; matchMode: MatchMode } | null>(null)
   const [groups, setGroups] = useState<SiteSearchGroup[]>([])
+  // The groups shown open (2026-12-03, the owner's request): each is a section that opens and closes, and a new
+  // search opens only the Bible verses.
+  const [openKinds, setOpenKinds] = useState<Set<SiteSearchKind>>(new Set(['bible']))
   const [isSearching, setIsSearching] = useState(false)
   const [loadingMore, setLoadingMore] = useState<SiteSearchKind | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
@@ -104,6 +107,9 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
       const found = await searchEverything({ ...wanted, page: 1, perPage: perGroup }, request.signal)
       if (!request.signal.aborted) {
         setGroups(found.groups)
+        // The Bible verses open; with none (the AI could not suggest them), the first section, so something shows.
+        const first = found.groups.some((group) => group.kind === 'bible') ? 'bible' : found.groups[0]?.kind
+        setOpenKinds(new Set(first ? [first] : []))
         setBibleUnavailable(found.bible_unavailable === true)
         setSearched(wanted)
       }
@@ -377,13 +383,38 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
           }}
         />
       )}
-      {groups.map((group) => (
+      {groups.map((group) => {
+        const isOpen = openKinds.has(group.kind)
+        const sectionId = `${queryId}-${group.kind}`
+        return (
         <div key={group.kind} className={`welcome-search-group${isSearching ? ' is-loading' : ''}`}>
           <h3>
-            {groupTitles[group.kind]}
-            {group.kind === 'bible' && group.translation ? ` (${group.translation})` : ''}
-            <span className="welcome-search-count"> · {countLabel(group.kind, group.total)}</span>
+            <button
+              type="button"
+              className="welcome-search-heading"
+              aria-expanded={isOpen}
+              aria-controls={sectionId}
+              onClick={() =>
+                setOpenKinds((open) => {
+                  const next = new Set(open)
+                  if (next.has(group.kind)) {
+                    next.delete(group.kind)
+                  } else {
+                    next.add(group.kind)
+                  }
+                  return next
+                })
+              }
+            >
+              <span className="welcome-search-arrow" aria-hidden="true">
+                ▶
+              </span>
+              {groupTitles[group.kind]}
+              {group.kind === 'bible' && group.translation ? ` (${group.translation})` : ''}
+              <span className="welcome-search-count"> · {countLabel(group.kind, group.total)}</span>
+            </button>
           </h3>
+          <div id={sectionId} hidden={!isOpen}>
           <ul className="result-list book-results">
             {group.results.map((result, index) => {
               const hit = renderHit(group, result)
@@ -402,8 +433,10 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
               {loadingMore === group.kind ? 'Loading…' : `Show more ${hitWords[group.kind]}s`}
             </button>
           )}
+          </div>
         </div>
-      ))}
+        )
+      })}
       <ListSaveBox picks={listPicks} />
     </section>
   )

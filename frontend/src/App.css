@@ -2436,6 +2436,42 @@ div.welcome-lead > p {
   font-size: 18px;
 }
 
+/* Each group of hits is a section that opens and closes (2026-12-03): its heading is the button. */
+.welcome-search-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.welcome-search-heading:hover .welcome-search-arrow,
+.welcome-search-heading:focus-visible .welcome-search-arrow {
+  color: #1a6ebd;
+}
+
+.welcome-search-arrow {
+  display: inline-block;
+  width: 12px;
+  font-size: 11px;
+  transition: transform 0.15s;
+}
+
+.welcome-search-heading[aria-expanded='true'] .welcome-search-arrow {
+  transform: rotate(90deg);
+}
+
+.welcome-search-count {
+  white-space: pre;
+}
+
 .welcome-search-count {
   color: var(--text);
   font-size: 14px;
