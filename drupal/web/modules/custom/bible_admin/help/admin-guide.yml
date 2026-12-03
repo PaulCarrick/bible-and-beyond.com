@@ -209,6 +209,7 @@ sections:
       <em>Add them to a group</em> link; it is also <em>Add to groups</em> in each account's Operations on Site
       users. It lists your groups (all of them for those who administer groups), says which they are in already,
       and adds them to the ones you tick.</p>
+      <figure><img data-guide="add-to-groups" alt="Add to groups: the account's name, the groups it is already in, and checkboxes of the other groups"><figcaption>Add to groups: tick the groups to add them to.</figcaption></figure>
       <p>In the members list, the <strong>name</strong> of someone with an account opens their entry on Site users
       (only for those who may use Site users; a Group leader sees the name only). Click a member's <strong>email
       address</strong> to write to that person alone: a box opens with a <strong>Subject</strong> (it starts as "A
@@ -232,6 +233,8 @@ sections:
       group deletes their notes there. <strong>Member notes</strong> (a button beside Add a member on the group's page)
       lists the notes on all of this group's members on one page, person by person, each note with when and who
       wrote it.</p>
+      <figure><img data-guide="member-notes" alt="Notes on Ruth Example: a box for a new note, Save note, and two earlier notes with their date, time and author"><figcaption>The Notes box: each note is added at the top with the date and your name.</figcaption></figure>
+      <figure><img data-guide="group-member-notes" alt="Member notes of a group: each member with notes, and their notes with when and who wrote them"><figcaption>Member notes: every note on the group's members on one page.</figcaption></figure>
       <p><strong>Closed accounts</strong> are left out of the members list, the counts, sends and notices, the
       scheduled tasks lists, Message a day, the sign-up sheet and Member notes; they still show on Site users.
       Nothing is deleted: reopening the account on Site users brings them back everywhere.</p>
@@ -254,6 +257,7 @@ sections:
       the Welcome page the next time they open the site while logged in, and on their My messages page. Members
       without an account, closed accounts and those who stopped the group's messages do not get it; the page says
       how many. The Sent table lists it as a Notice, with how many it was left for.</p>
+      <figure><img data-guide="group-notice" alt="Send a notice: who it goes to, the level (Warning chosen), the notice in the editor, Save and Cancel"><figcaption>Send a notice: a message on the site for every member with an account.</figcaption></figure>
       <ul>
         <li><strong>Send a message</strong>: a subject and your words, written in the editor (headings, bold,
         italic, underline, strikethrough, a font, size, text colour and highlight, links, lists and quotations), which
@@ -372,6 +376,7 @@ sections:
       <strong>Hang up</strong> appear during the call, with how long it has lasted. Keep the box open: closing it hangs
       up. If they have not saved the site's number in their contacts, their phone may answer first and ask who is
       calling; just say who you are.</p>
+      <figure><img data-guide="call-box" alt="Call Ruth Example: Talk now, the notes on her in this group, and a message for the computer to read"><figcaption>The Call box of a group member: talk yourself, write notes while you talk, or have the computer read a message.</figcaption></figure>
       <p>A person is called at any US or Canadian phone on their account (their texting number, else the one they log in
       with, else the phone on the account), whether or not they chose texts. A group contact is called at the phone typed
       for them. Closed accounts are never called. Each call costs a little, and the site's daily spending limit in
@@ -394,6 +399,7 @@ sections:
       how long and when, with a link to the page, never the recording. Recordings are kept only on the site's server (Telnyx's copy is deleted) and are in the
       Backup's Files part. The voice number and the Telnyx voice application are set under <em>Telnyx voice calls</em> on Site
       settings.</p>
+      <figure><img data-guide="voicemail" alt="Voicemail: who is emailed about new messages, and a message from Ruth Example with its length, a player, Call back and Delete"><figcaption>The Voicemail page.</figcaption></figure>
 
   - id: faq-questions
     title: FAQ questions
@@ -629,6 +635,7 @@ sections:
       the next time they open it while logged in; it is then counted as read and not shown in the banner again, but
       it stays on their <em>My messages</em> page (the banner's <em>Show all</em>, or their account menu). Nothing is
       emailed or texted.</p>
+      <figure><img data-guide="site-user-message" alt="Message user: the level (Important chosen), the message in the editor, Save and Cancel"><figcaption>Message user: the member sees it at the top of the Welcome page.</figcaption></figure>
       <p><strong>Emails about new accounts.</strong> At the top of the page, <em>Email about new accounts</em>
       chooses who is emailed each time an account is added, whether a visitor set it up or an administrator added it
       here: hold Cmd (on a Mac) or Ctrl and click to choose more than one, then <strong>Save</strong>. Only people who
