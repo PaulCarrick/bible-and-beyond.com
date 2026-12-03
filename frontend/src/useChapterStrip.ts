@@ -290,15 +290,38 @@ export function useChapterStrip<Chapter extends StripChapter>(
         noteInput()
       }
     }
+    // Page Up, Page Down and End scroll the page wherever the focus is (a chooser keeps it after a choice:
+    // found 2026-12-03, Page Down then scrolled but never loaded), except while typing in a box. The arrows and
+    // the space bar only when no chooser or button has the focus: there they change the choice or press it.
     function handleKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null
-      if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) {
+      const tag = target?.tagName ?? ''
+      const isTyping = tag === 'TEXTAREA' || target?.isContentEditable === true || (tag === 'INPUT' && (target as HTMLInputElement).type !== 'checkbox' && (target as HTMLInputElement).type !== 'radio')
+      const isControl = tag === 'SELECT' || tag === 'BUTTON' || tag === 'A' || tag === 'INPUT'
+      if (isTyping) {
         return
       }
-      if (['ArrowDown', 'PageDown', 'End'].includes(event.key) || (event.key === ' ' && !event.shiftKey)) {
-        push('down')
-      } else if (['ArrowUp', 'PageUp'].includes(event.key) || (event.key === ' ' && event.shiftKey)) {
-        push('up')
+      const pageKey = event.key === 'PageDown' || event.key === 'End' ? 'down' : event.key === 'PageUp' ? 'up' : null
+      const lineKey = isControl
+        ? null
+        : event.key === 'ArrowDown' || (event.key === ' ' && !event.shiftKey)
+          ? 'down'
+          : event.key === 'ArrowUp' || (event.key === ' ' && event.shiftKey)
+            ? 'up'
+            : null
+      const direction = pageKey ?? lineKey
+      if (pageKey && isControl && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        // With a chooser or button focused the browser does not reliably scroll the page for these keys (it often
+        // stopped right after a chapter was swapped), so the page is scrolled here.
+        event.preventDefault()
+        if (event.key === 'End') {
+          window.scrollTo({ top: document.documentElement.scrollHeight })
+        } else {
+          window.scrollBy({ top: (pageKey === 'down' ? 1 : -1) * Math.max(100, window.innerHeight - 80) })
+        }
+      }
+      if (direction) {
+        push(direction)
       } else {
         noteInput()
       }
