@@ -95,6 +95,12 @@ sections:
       it an id, a name, the author and where it came from, and for a devotional whether it is <em>daily</em> or <em>by
       chapter</em>. The next page shows a <strong>preview</strong>; confirm to import it. It stays hidden until you
       publish it. Only upload text that is in the public domain or that you have permission to publish.</p>
+      <p><strong>Audio books</strong> (Other books and Commentaries): the Upload form has <em>Audio book
+      (optional)</em>, an MP3 or WAV read aloud from the text, kept with it when you confirm the import. On the site the
+      book's or commentary's card then has <em>Play audio book</em> and a player beside its <em>Read</em> button. On
+      its <strong>Edit</strong> page you can add one later, replace it, or tick <em>Remove the audio book when I
+      save</em>. The list marks each one that has an audio book (🎧). A large file takes a while to send: a spinner
+      shows how much has gone, so keep the page open.</p>
       <figure><img data-guide="library-upload" alt="Upload a devotional: the file format explained, the PDF, Word and ebook notes, and the file field"><figcaption>Upload a devotional. The two boxes at the top explain the file formats.</figcaption></figure>
       <figure><img data-guide="library-edit" alt="Edit the details of a book: name, author, source, credit and keywords"><figcaption>Edit the details, without uploading the text again.</figcaption></figure>
 
@@ -661,6 +667,9 @@ sections:
       <em>Copyright</em> line at the foot, the <em>Welcome paragraph</em> (the opening words of the Welcome page,
       in the editor, so it can have links and formatting), <em>Login required</em>, <em>Check posts with AI</em>, and the <em>Header emblem</em> and <em>Browser-tab icon</em>: upload a
       picture to replace one, or <em>Go back to the site's own icon</em>.</p>
+      <p><strong>Disclaimers</strong>: three boxes, for the Commentaries, Other books and Christian media (songs)
+      pages. Write one in the editor and it is shown at the foot of those pages (reading and searching them); leave a
+      box empty and nothing is shown there.</p>
       <p><strong>Login required</strong> (off unless ticked): visitors who are not logged in see only the log-in and
       password pages, and nothing else on the site works for them. The <em>Set up account</em> links are gone and
       visitors cannot set up their own accounts: add people on <em>Site users</em> (Add site user). The log-in page

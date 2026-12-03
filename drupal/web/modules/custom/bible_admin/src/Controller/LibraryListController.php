@@ -100,6 +100,13 @@ class LibraryListController extends ControllerBase {
       $name = $collection === 'books'
         ? ['data' => ['#markup' => $this->t('@name<br><small>Link: /books?book=@id</small>', ['@name' => $item['name'], '@id' => $item['id']])]]
         : ['data' => ['#plain_text' => $item['name']]];
+      // An audio book (2026-12-03): marked under the name.
+      if (!empty($item['has_audio'])) {
+        $name = ['data' => ['#markup' => $this->t('@name<br><small>@link🎧 Has an audio book</small>', [
+          '@name' => $item['name'],
+          '@link' => $collection === 'books' ? 'Link: /books?book=' . $item['id'] . ' · ' : '',
+        ])]];
+      }
       $rows[] = [
         $name,
         ['data' => ['#plain_text' => $item['detail']]],

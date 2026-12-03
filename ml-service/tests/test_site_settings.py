@@ -111,7 +111,8 @@ def test_a_stored_value_that_is_not_allowed_falls_back_to_the_default():
 def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else():
   save_settings({"site_title": "Shown", "copyright_text": "Mine", "context_verses_before": 9})
 
-  public = {"title": "Shown", "copyright": "Mine", "welcome_html": DEFAULTS["welcome_text"], "login_required": False}
+  public = {"title": "Shown", "copyright": "Mine", "welcome_html": DEFAULTS["welcome_text"], "login_required": False,
+            "disclaimers": {"commentaries": "", "books": "", "music": ""}}
   assert get_public_settings() == public
   # The API adds only the addresses of the uploaded icons (none here).
   assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None}
@@ -120,7 +121,8 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
 def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
   assert client.get("/site-settings").json() == {
     "title": "Bible and Beyond", "copyright": CURRENT_COPYRIGHT, "welcome_html": DEFAULTS["welcome_text"],
-    "login_required": False, "header_icon": None, "tab_icon": None, "youversion_app_key": None,
+    "login_required": False, "disclaimers": {"commentaries": "", "books": "", "music": ""},
+    "header_icon": None, "tab_icon": None, "youversion_app_key": None,
   }
 
 
@@ -237,3 +239,16 @@ def test_the_log_in_page_gets_the_administrators_address_only_while_login_is_req
 
   assert client.get("/account/request-address").json() == {"email": "admin@settings-test.example"}
   main._request_address["read_at"] = None
+
+
+def test_the_disclaimers_are_cleaned_and_empty_ones_are_nothing():
+  save_settings({
+    "commentaries_disclaimer": {"html": "<p>These notes are <strong>old</strong>.</p><script>alert(1)</script>"},
+    "books_disclaimer": {"html": "<p><br></p>"},
+    "music_disclaimer": {"html": "<p>Used with permission.</p>"},
+  })
+  disclaimers = get_public_settings()["disclaimers"]
+  assert disclaimers == {"commentaries": "<p>These notes are <strong>old</strong>.</p>", "books": "", "music": "<p>Used with permission.</p>"}
+  # The tool takes them as HTML from the editor; "" takes one away.
+  answer = subprocess.run([sys.executable, str(SCRIPT), "set", "--music-disclaimer-html="], capture_output=True, text=True, check=True)
+  assert json.loads(answer.stdout)["settings"]["music_disclaimer"] == ""

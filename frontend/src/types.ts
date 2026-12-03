@@ -277,6 +277,8 @@ export interface CommentarySource extends CommentaryOrigin {
   id: string
   name: string
   short_name: string
+  // Its audio book's address on the API (/audio-book/commentary/<id>?v=N), or null; only in the list.
+  audio?: string | null
 }
 
 // Browsing a commentary: what it has notes on, and one chapter of it.
@@ -386,6 +388,8 @@ export interface DevotionalInfo {
   translator: string | null
   // Its own credit line, shown instead of "... is in the public domain"; null for the old public-domain texts.
   credit: string | null
+  // An Other book's audio book on the API (/audio-book/book/<id>?v=N), or null (2026-12-03).
+  audio?: string | null
 }
 
 export interface DevotionalContents {
@@ -439,6 +443,9 @@ export interface SiteSettings {
   // The YouVersion (Bible.com) Platform App Key from the Site settings screen, for YouVersion's web SDK
   // (youversion/YouVersionArea.tsx); null when none is set. Not secret: the SDK sends it from the browser.
   youversion_app_key?: string | null
+  // Disclaimers set on the Site settings screen (cleaned HTML, "" for none), shown at the foot of the commentaries',
+  // Other books' and media pages (2026-12-03).
+  disclaimers?: { commentaries: string; books: string; music: string }
 }
 
 // A visitor who has set up an account and is logged in.

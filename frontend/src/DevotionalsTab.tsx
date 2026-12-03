@@ -225,7 +225,7 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
             ? 'Choose a book, a part and a chapter, and press Read. In the reader you can scroll on from chapter to chapter and come back to this list.'
             : 'Choose a devotional and a day or chapter, and press Read (a daily devotional starts at today). In the reader you can scroll on, have a devotional emailed to you each day, and come back to this list.'
         }
-        items={devotionals.map((entry) => ({ id: entry.id, name: entry.name, detail: entry.author }))}
+        items={devotionals.map((entry) => ({ id: entry.id, name: entry.name, detail: entry.author, audio: entry.audio }))}
         isHidden={isHidden || !showList}
         loadChoices={loadDevotionalChoices}
         onRead={readFromList}

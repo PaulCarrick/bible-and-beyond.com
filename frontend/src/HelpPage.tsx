@@ -520,7 +520,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             from chapter to chapter, choose a verse to go to its note, or switch to another commentary at the same place
             to compare them. Each note has <em>Show in Context</em> and <em>Other Commentaries</em> links, and every
             Scripture reference in a note is a link to that verse. <em>All commentaries</em>, at the start of the
-            choosers, takes you back to the list.
+            choosers, takes you back to the list. A commentary with an audio book has <em>Play audio book</em> and a
+            player beside its <em>Read</em> button.
           </p>
           <Screenshot
             name="read-commentaries"
@@ -596,7 +597,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <PageLink onNavigate={onNavigate} view="books">Read other books</PageLink> lists classic Christian books to read a chapter at a time,
           from Augustine and Aquinas to Bunyan, Wesley, Edwards, Chesterton and Tozer. Choose a part and a chapter and
           press <em>Read</em>. The reader works like the devotionals: scroll on through the chapters, follow the
-          Scripture references, and use <em>Notes</em> on any chapter. <em>All books</em> returns to the list.
+          Scripture references, and use <em>Notes</em> on any chapter. <em>All books</em> returns to the list. A book
+          with an audio book has <em>Play audio book</em> and a player beside its <em>Read</em> button: press play to
+          listen, and drag along the bar to skip ahead or back.
         </p>
         <p>
           Under the list of devotionals or of other books there may be books <em>On Kindle</em>. These are not kept on

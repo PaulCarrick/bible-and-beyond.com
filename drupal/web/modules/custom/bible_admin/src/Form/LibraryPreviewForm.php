@@ -93,6 +93,13 @@ class LibraryPreviewForm extends FormBase {
         $rows[] = [$this->t('Scanned pages read by text recognition'), $this->t('@count (check their text)', ['@count' => number_format((int) $summary['ocr_pages'])])];
       }
     }
+    // The audio book chosen with it (2026-12-03).
+    if (!empty($upload['audio'])) {
+      $rows[] = [$this->t('Audio book'), ['data' => ['#plain_text' => (string) $this->t('@name (@size MB), kept with it and played on the site beside Read', [
+        '@name' => $upload['meta']['audio_name'] ?? basename($upload['audio']),
+        '@size' => number_format(((int) ($upload['meta']['audio_size'] ?? 0)) / 1048576, 1),
+      ])]]];
+    }
     if ($existing) {
       $rows[] = [$this->t('Now in the site'), $this->t('@count entries, which this replaces', ['@count' => number_format((int) $existing['count'])])];
     }
@@ -142,7 +149,7 @@ class LibraryPreviewForm extends FormBase {
     $collection = (string) $form_state->get('collection');
     $upload = $this->loadOwnUpload($collection, $token);
     try {
-      $result = $this->manager->importLibrary($upload['path'], $upload['meta']['parameters']);
+      $result = $this->manager->importLibrary($upload['path'], $upload['meta']['parameters'], $upload['audio'] ?? NULL, (string) ($upload['meta']['audio_name'] ?? ''));
       $this->messenger()->addStatus($result['is_published']
         ? $this->t('Imported @name (@count entries). It is published.', ['@name' => $result['name'], '@count' => number_format((int) $result['count'])])
         : $this->t('Imported @name (@count entries). It is hidden until you publish it.', ['@name' => $result['name'], '@count' => number_format((int) $result['count'])]));

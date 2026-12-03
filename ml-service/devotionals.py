@@ -1589,12 +1589,16 @@ def save_devotional(devotional_id, details, parsed, publish_if_new, position=Non
 
 # --- looking up -----------------------------------------------------------------------------------------------
 
-DESCRIBE_COLUMNS = "id, name, author, kind, source_name, source_url, translator, credit"
+DESCRIBE_COLUMNS = "id, name, author, kind, source_name, source_url, translator, credit, audio_file_name, audio_version, collection"
 
 
 def describe(row):
   keys = ("id", "name", "author", "kind", "source_name", "source_url", "translator", "credit")
-  return dict(zip(keys, row))
+  described = dict(zip(keys, row))
+  # An Other book's audio book (audio_books.py), played beside its Read button; None without one.
+  audio_name, audio_version, collection = row[8], row[9], row[10]
+  described["audio"] = f"/audio-book/book/{row[0]}?v={audio_version}" if audio_name and collection == "books" else None
+  return described
 
 
 # A statement linked to the verse it comes from, written in a text as {{the words|Luke 1:35}}: the page shows

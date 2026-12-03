@@ -2533,6 +2533,25 @@ div.welcome-lead > p {
   max-width: min(100%, 26rem);
 }
 
+/* An audio book beside Read (2026-12-03): its words, then the player. */
+.library-audio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.library-audio-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.library-audio audio {
+  height: 36px;
+  max-width: 100%;
+}
+
 .library-item-choosers .inline-label {
   display: flex;
   min-width: 0;
@@ -4776,4 +4795,23 @@ div.welcome-lead > p {
 .side-nav-feelings select {
   width: 100%;
   max-width: 14rem;
+}
+
+/* A disclaimer at the foot of the commentaries', Other books' and media pages (Site settings; 2026-12-03). */
+.page-disclaimer {
+  max-width: 62rem;
+  margin: 2.5rem 0 0;
+  padding: 0.9rem 1.1rem;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.page-disclaimer p {
+  margin: 0 0 0.6rem;
+}
+
+.page-disclaimer p:last-child {
+  margin-bottom: 0;
 }

@@ -220,7 +220,12 @@ CREATE TABLE IF NOT EXISTS commentaries (
     is_published BOOLEAN NOT NULL DEFAULT true,
     -- Where the text came from, for the credit (migration 016).
     source_name TEXT NOT NULL DEFAULT 'Free Use Bible API',
-    source_url TEXT NOT NULL DEFAULT 'https://bible.helloao.org'
+    source_url TEXT NOT NULL DEFAULT 'https://bible.helloao.org',
+    -- An audio book of the commentary: its file in the audio books folder (audio_books.py; migration 091).
+    audio_file_name TEXT,
+    audio_media_type TEXT,
+    audio_file_size BIGINT,
+    audio_version INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS commentary_entries (
@@ -273,7 +278,12 @@ CREATE TABLE IF NOT EXISTS devotionals (
     -- Its own credit line when the text is not an old public-domain edition; NULL for most (migration 022).
     credit TEXT,
     -- Words the searches also find it by, typed on the Drupal forms; empty for none (migration 032).
-    keywords TEXT NOT NULL DEFAULT ''
+    keywords TEXT NOT NULL DEFAULT '',
+    -- An audio book of an Other book: its file in the audio books folder (audio_books.py; migration 091).
+    audio_file_name TEXT,
+    audio_media_type TEXT,
+    audio_file_size BIGINT,
+    audio_version INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS devotional_sections (

@@ -99,7 +99,8 @@ def list_items(kind: str) -> list[dict]:
     rows = connection.execute(
       f"""
       SELECT t.id, t.name, t.{name_column}, t.source_name, t.is_published,
-             (SELECT count(*) FROM {definition['entries']} e WHERE e.{definition['key']} = t.id)
+             (SELECT count(*) FROM {definition['entries']} e WHERE e.{definition['key']} = t.id),
+             t.audio_file_name IS NOT NULL
       FROM {definition['table']} t
       {where}
       ORDER BY t.position
@@ -111,8 +112,10 @@ def list_items(kind: str) -> list[dict]:
       "id": item_id, "name": name, "detail": detail, "source_name": source_name, "is_published": is_published,
       "count": count, "loaded": True, "refreshable": item_id in definition["known"],
       "refresh": _read_status(kind, item_id),
+      # Whether it has an audio book (audio_books.py; Other books and commentaries).
+      "has_audio": has_audio,
     }
-    for item_id, name, detail, source_name, is_published, count in rows
+    for item_id, name, detail, source_name, is_published, count, has_audio in rows
   ]
   loaded = {item["id"] for item in items}
   for item_id, known in definition["known"].items():
@@ -240,6 +243,11 @@ def delete(kind: str, item_id: str) -> dict:
         "DELETE FROM devotional_subscriptions WHERE devotional_id = %s", (item_id,)
       ).rowcount
     connection.execute(f"DELETE FROM {definition['table']} WHERE id = %s", (item_id,))
+  # Its audio book's file (audio_books.py).
+  if kind in ("book", "commentary"):
+    import audio_books
+
+    audio_books.delete_files(kind, item_id)
   return {"id": item_id, "deleted_count": count, "deleted_subscriptions": subscriptions}
 
 

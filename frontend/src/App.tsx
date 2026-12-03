@@ -406,6 +406,13 @@ function App() {
     window.scrollTo(0, 0)
   }
 
+  // The disclaimer for the page shown (Site settings; cleaned on the server), or "" for none.
+  const disclaimerPage: 'commentaries' | 'books' | 'music' | null =
+    activeView === 'browse' || activeView === 'commentary' ? 'commentaries'
+      : activeView === 'books' || activeView === 'searchBooks' ? 'books'
+        : activeView === 'music' || activeView === 'searchMusic' ? 'music' : null
+  const disclaimer = disclaimerPage ? (siteSettings.disclaimers?.[disclaimerPage] ?? '') : ''
+
   const kindleDevotionals = kindleBooks.filter((book) => book.collection === 'devotionals')
   const kindleOtherBooks = kindleBooks.filter((book) => book.collection === 'books')
 
@@ -854,6 +861,8 @@ function App() {
                   <MapSearchPage isHidden={activeView !== 'searchMaps'} onOpen={openMap} />
                 </>
               )}
+              {/* The disclaimer of the commentaries', Other books' or media pages, when one is set (2026-12-03). */}
+              {disclaimer && <div className="page-disclaimer" dangerouslySetInnerHTML={{ __html: disclaimer }} />}
             </main>
             )}
 

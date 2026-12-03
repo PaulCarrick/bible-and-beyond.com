@@ -10,6 +10,7 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   monkeypatch.setenv("SERVICE_SETTINGS_FILE", str(tmp_path / "service_settings.json"))
   monkeypatch.setenv("WEBRTC_CREDENTIAL_FILE", str(tmp_path / "telnyx-webrtc.json"))
   monkeypatch.setenv("VOICEMAIL_FOLDER", str(tmp_path / "voicemail"))
+  monkeypatch.setenv("AUDIO_BOOKS_FOLDER", str(tmp_path / "audio-books"))
   # No emails about new accounts (test_new_account_emails turns them on with the senders faked).
   monkeypatch.setenv("NEW_ACCOUNT_EMAILS", "off")
   # No embeddings made in the background after an upload (embed_later.py).

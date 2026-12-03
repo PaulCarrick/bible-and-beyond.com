@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { audioBookAddress } from './api'
 
 // Where an item can be opened: its groups (books, months or parts) and their units (chapters or days).
 export interface LibraryChoices {
@@ -16,6 +17,8 @@ export interface LibraryListItem {
   name: string
   // The author, or another line under the name; may be empty.
   detail: string
+  // Its audio book's address, played beside Read as "Play audio book" (Other books and commentaries; 2026-12-03).
+  audio?: string | null
 }
 
 interface LibraryListProps {
@@ -132,6 +135,22 @@ function LibraryItem({ item, isHidden, loadChoices, onRead }: LibraryItemProps) 
         >
           Read
         </button>
+        {item.audio && (
+          <div className="library-audio">
+            <span className="library-audio-label" aria-hidden="true">
+              Play audio book
+            </span>
+            {/* No download (like the songs); preload none, so nothing is fetched until it is played. */}
+            <audio
+              controls
+              preload="none"
+              controlsList="nodownload"
+              src={audioBookAddress(item.audio)}
+              aria-label={`Play the audio book of ${item.name}`}
+              onContextMenu={(event) => event.preventDefault()}
+            />
+          </div>
+        )}
       </div>
     </li>
   )

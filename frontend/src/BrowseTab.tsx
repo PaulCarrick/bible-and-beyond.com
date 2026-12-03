@@ -228,7 +228,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
       <LibraryList
         heading="Read the commentaries"
         intro="Choose a commentary, a book and a chapter, and press Read. In the reader you can scroll on from chapter to chapter, change commentary at the same place, and come back to this list."
-        items={commentaries.map((entry) => ({ id: entry.id, name: entry.name, detail: '' }))}
+        items={commentaries.map((entry) => ({ id: entry.id, name: entry.name, detail: '', audio: entry.audio }))}
         isHidden={isHidden || !showList}
         loadChoices={loadCommentaryChoices}
         onRead={readFromList}

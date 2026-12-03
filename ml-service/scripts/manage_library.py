@@ -32,6 +32,7 @@ from library_admin import (  # noqa: E402
 )
 from library_upload import UploadProblem, import_file, preview  # noqa: E402
 import embed_later  # noqa: E402
+import audio_books  # noqa: E402
 
 
 def parse_arguments():
@@ -42,6 +43,15 @@ def parse_arguments():
     command.add_argument("--kind", required=True, choices=["commentary", "devotional", "book"])
     if name != "list":
       command.add_argument("--id", required=True)
+  # 2026-12-03: an audio book (MP3 or WAV) for an Other book or a commentary (audio_books.py).
+  audio = commands.add_parser("set-audio")
+  audio.add_argument("--kind", required=True, choices=["commentary", "book"])
+  audio.add_argument("--id", required=True)
+  audio.add_argument("--file", required=True)
+  audio.add_argument("--name", required=True)
+  remove = commands.add_parser("remove-audio")
+  remove.add_argument("--kind", required=True, choices=["commentary", "book"])
+  remove.add_argument("--id", required=True)
   credit = commands.add_parser("set-credit")
   credit.add_argument("--kind", required=True, choices=["devotional", "book"])
   credit.add_argument("--id", required=True)
@@ -69,6 +79,9 @@ def parse_arguments():
     command.add_argument("--whole", action="store_true")
     # A PDF's pages kept as pictures and shown by the reader; its text is still read for search.
     command.add_argument("--original-pages", action="store_true")
+    # An audio book to keep with it (import only; books and commentaries): the file and its original name.
+    command.add_argument("--audio", default="")
+    command.add_argument("--audio-name", default="")
   return parser.parse_args()
 
 
@@ -91,7 +104,18 @@ def run(arguments) -> dict:
   if command == "delete":
     return {"ok": True, **delete(kind, arguments.id)}
   if command == "get":
-    return {"ok": True, "item": get_details(kind, arguments.id)}
+    item = get_details(kind, arguments.id)
+    if kind in ("book", "commentary"):
+      item["audio"] = audio_books.details(kind, arguments.id)
+    return {"ok": True, "item": item}
+  if command == "set-audio":
+    path = Path(arguments.file)
+    if not path.is_file():
+      raise UploadProblem("The uploaded audio book was not found.")
+    return {"ok": True, "audio": audio_books.set_audio(kind, arguments.id, path, arguments.name)}
+  if command == "remove-audio":
+    audio_books.remove_audio(kind, arguments.id)
+    return {"ok": True}
   if command == "update":
     # The details are in the label of each piece the AI search embeds, so it is embedded again (embed_later.py).
     # The details come as JSON on the standard input (the Drupal form sends them so).
@@ -113,7 +137,14 @@ def run(arguments) -> dict:
     raise UploadProblem("The uploaded file was not found.")
   if command == "preview":
     return {"ok": True, **preview(kind, path, details(arguments))}
+  # An audio book chosen with the text is checked first, so a wrong file stops the import before anything changes.
+  if arguments.audio and kind not in ("book", "commentary"):
+    raise UploadProblem("Only Other books and commentaries can have an audio book.")
+  if arguments.audio:
+    audio_books.check_audio(Path(arguments.audio), arguments.audio_name or Path(arguments.audio).name)
   imported = import_file(kind, path, details(arguments))
+  if arguments.audio:
+    imported["audio"] = audio_books.set_audio(kind, imported["id"], Path(arguments.audio), arguments.audio_name or Path(arguments.audio).name)
   # The AI search's embeddings of the new text, made in the background (embed_later.py).
   embed_later.start(kind, imported["id"])
   return {"ok": True, **imported}
@@ -127,7 +158,7 @@ def main():
     return
   try:
     result = run(arguments)
-  except (LibraryProblem, UploadProblem) as problem:
+  except (LibraryProblem, UploadProblem, audio_books.AudioBookProblem) as problem:
     print(json.dumps({"ok": False, "error": str(problem)}))
     sys.exit(1)
   except Exception as error:  # Never leak a stack trace to the web page; keep it in the log.

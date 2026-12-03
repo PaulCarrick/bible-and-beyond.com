@@ -44,6 +44,9 @@ def parse_arguments():
     change.add_argument("--welcome-text", type=str)
     change.add_argument("--login-required", choices=["yes", "no"])
     change.add_argument("--check-posts", choices=["yes", "no"])
+    # The disclaimers at the foot of the commentaries', Other books' and media pages (HTML from the editor; "" for none).
+    for page in ("commentaries", "books", "music"):
+        change.add_argument(f"--{page}-disclaimer-html", type=str)
     return parser.parse_args()
 
 
@@ -74,6 +77,9 @@ def run(arguments):
         ),
         "login_required": None if arguments.login_required is None else arguments.login_required == "yes",
         "check_posts": None if arguments.check_posts is None else arguments.check_posts == "yes",
+        "commentaries_disclaimer": None if arguments.commentaries_disclaimer_html is None else {"html": arguments.commentaries_disclaimer_html},
+        "books_disclaimer": None if arguments.books_disclaimer_html is None else {"html": arguments.books_disclaimer_html},
+        "music_disclaimer": None if arguments.music_disclaimer_html is None else {"html": arguments.music_disclaimer_html},
     }
     changes = {key: value for key, value in chosen.items() if value is not None}
     if not changes:

@@ -28,6 +28,7 @@ choose Database (the first two) and Files (the third):
             files/head-shots/...             members' head shots (head_shots.py), if any
             files/saved-cards/...            members' saved verse cards (saved_cards.py), if any
             files/voicemail/...              voicemail messages (voicemail.py), if any
+            files/audio-books/...            audio books of the Other books and commentaries (audio_books.py), if any
             files/library-images/...         the pictures of PDF and Word uploads (document_import.py)
             files/library-pages/...          the pages of PDFs kept with "Preserve original pages"
             files/maps/...                   the maps as uploaded and the copies the site shows (maps.py)
@@ -76,6 +77,7 @@ import verse_images
 import head_shots
 import saved_cards
 import voicemail
+import audio_books
 import kindle_books
 import site_icons
 from search import connect
@@ -106,6 +108,7 @@ KINDLE_COVERS = "files/kindle-covers/"
 HEAD_SHOTS = "files/head-shots/"
 SAVED_CARDS = "files/saved-cards/"
 VOICEMAIL = "files/voicemail/"
+AUDIO_BOOKS = "files/audio-books/"
 LIBRARY_IMAGES = "files/library-images/"
 LIBRARY_PAGES = "files/library-pages/"
 MAPS = "files/maps/"
@@ -454,6 +457,7 @@ def _build_files_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, rep
   counts["Head shots"] = _add_folder(archive, head_shots.folder(), HEAD_SHOTS)
   counts["Saved cards"] = _add_folder(archive, saved_cards.folder(), SAVED_CARDS)
   counts["Voicemail messages"] = _add_folder(archive, voicemail.folder(), VOICEMAIL)
+  counts["Audio books"] = _add_folder(archive, audio_books.folder(), AUDIO_BOOKS)
   counts["Pictures of uploaded documents"] = _add_folder(archive, document_import.images_folder(), LIBRARY_IMAGES)
   counts["Original pages of PDFs"] = _add_folder(archive, document_import.pages_folder(), LIBRARY_PAGES)
   counts["Map files"] = _add_folder(archive, maps.maps_folder(), MAPS)
@@ -643,6 +647,8 @@ def _restore_parts(sources: dict, scratch: Path, report):
     _extract_folder(archive, SAVED_CARDS, saved_cards.folder())
     # Voicemail messages, named as their rows in the database part say (older backups have none).
     _extract_folder(archive, VOICEMAIL, voicemail.folder())
+    # Audio books, named as their rows in the database part say (older backups have none).
+    _extract_folder(archive, AUDIO_BOOKS, audio_books.folder())
     # Pictures are named by their contents, so those of the backup are added to any already here.
     _extract_folder(archive, LIBRARY_IMAGES, document_import.images_folder())
     # Likewise the kept pages (each PDF's folder is named by its contents).

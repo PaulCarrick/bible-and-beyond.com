@@ -39,6 +39,8 @@ class BibleManager {
    * The kinds of upload file kept, by extension: text (.txt, .tsv), PDF and Word.
    */
   private const UPLOAD_EXTENSIONS = ['txt', 'tsv', 'pdf', 'docx', 'epub'];
+  // An audio book of an Other book or a commentary (audio_books.py).
+  public const AUDIO_EXTENSIONS = ['mp3', 'wav'];
 
   private const UPLOAD_FOLDER = 'bible-uploads';
 
@@ -145,6 +147,17 @@ class BibleManager {
         ? '--welcome-html=' . $values['welcome_text']['html']
         : '--welcome-text=' . ($values['welcome_text']['text'] ?? '');
       $changed[] = 'welcome_text';
+    }
+    // The disclaimers (2026-12-03): HTML from the editor, or the plain box's words as a paragraph; '' for none.
+    foreach (['commentaries', 'books', 'music'] as $page) {
+      $key = $page . '_disclaimer';
+      if (isset($values[$key]) && is_array($values[$key])) {
+        $html = array_key_exists('html', $values[$key])
+          ? (string) $values[$key]['html']
+          : (trim((string) ($values[$key]['text'] ?? '')) === '' ? '' : '<p>' . nl2br(htmlspecialchars(trim((string) $values[$key]['text']))) . '</p>');
+        $arguments[] = '--' . $page . '-disclaimer-html=' . $html;
+        $changed[] = $key;
+      }
     }
     $result = $this->run($arguments, 'manage_settings.py');
     $this->logger->notice('@user changed the site settings: @changed.', [
@@ -288,8 +301,14 @@ class BibleManager {
   /**
    * Imports an uploaded commentary or devotional file. A new one stays hidden until published.
    */
-  public function importLibrary(string $path, array $parameters): array {
-    $result = $this->run(['import', ...$this->libraryArguments($path, $parameters)], 'manage_library.py');
+  public function importLibrary(string $path, array $parameters, ?string $audioPath = NULL, string $audioName = ''): array {
+    $arguments = ['import', ...$this->libraryArguments($path, $parameters)];
+    // An audio book chosen with it (books and commentaries), kept once the text is imported.
+    if ($audioPath !== NULL) {
+      $arguments[] = '--audio=' . $audioPath;
+      $arguments[] = '--audio-name=' . ($audioName !== '' ? $audioName : basename($audioPath));
+    }
+    $result = $this->run($arguments, 'manage_library.py');
     $this->logger->notice('@user imported the @kind @id (@count entries).', [
       '@user' => $this->currentUser->getAccountName(),
       '@kind' => $parameters['kind'],
@@ -297,6 +316,38 @@ class BibleManager {
       '@count' => $result['count'],
     ]);
     return $result;
+  }
+
+  /**
+   * Keeps an MP3 or WAV as the audio book of an Other book or a commentary (its Edit page), replacing any it had.
+   * The file waits in the private upload folder only while the tool copies it.
+   */
+  public function setLibraryAudio(string $kind, string $itemId, UploadedFile $file): array {
+    $extension = strtolower($file->getClientOriginalExtension());
+    if (!in_array($extension, self::AUDIO_EXTENSIONS, TRUE)) {
+      throw new BibleManagerException('The audio book must be an MP3 (.mp3) or a WAV (.wav).');
+    }
+    $directory = $this->uploadRoot() . '/' . bin2hex(random_bytes(16));
+    if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
+      throw new BibleManagerException('The upload could not be saved.');
+    }
+    try {
+      $file->move($directory, 'audio.' . $extension);
+      $audio = $this->run(['set-audio', '--kind=' . $kind, '--id=' . $itemId, '--file=' . $directory . '/audio.' . $extension, '--name=' . $file->getClientOriginalName()], 'manage_library.py', NULL, self::DOCUMENT_TIMEOUT_SECONDS)['audio'];
+    }
+    finally {
+      $this->fileSystem->deleteRecursive($directory);
+    }
+    $this->logger->notice('@user added an audio book to the @kind @id.', ['@user' => $this->currentUser->getAccountName(), '@kind' => $kind, '@id' => $itemId]);
+    return $audio;
+  }
+
+  /**
+   * Takes away the audio book of an Other book or a commentary.
+   */
+  public function removeLibraryAudio(string $kind, string $itemId): void {
+    $this->run(['remove-audio', '--kind=' . $kind, '--id=' . $itemId], 'manage_library.py');
+    $this->logger->notice('@user removed the audio book of the @kind @id.', ['@user' => $this->currentUser->getAccountName(), '@kind' => $kind, '@id' => $itemId]);
   }
 
   /**
@@ -2076,7 +2127,7 @@ class BibleManager {
    * @return string
    *   A random token that names the upload.
    */
-  public function storeUpload(UploadedFile $file, array $parameters): string {
+  public function storeUpload(UploadedFile $file, array $parameters, ?UploadedFile $audio = NULL): string {
     $token = bin2hex(random_bytes(16));
     $directory = $this->uploadRoot() . '/' . $token;
     if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
@@ -2085,11 +2136,24 @@ class BibleManager {
     // The tool tells a PDF or Word document from text by the extension, so it is kept.
     $extension = strtolower($file->getClientOriginalExtension());
     $file->move($directory, 'upload.' . (in_array($extension, self::UPLOAD_EXTENSIONS, TRUE) ? $extension : 'txt'));
-    $this->writeJson($directory . '/meta.json', [
+    $meta = [
       'uid' => (int) $this->currentUser->id(),
       'created' => time(),
       'parameters' => $parameters,
-    ]);
+    ];
+    // An audio book chosen with an Other book or a commentary (2026-12-03): it waits here with the text until the
+    // import is confirmed, as audio.mp3 or audio.wav.
+    if ($audio !== NULL) {
+      $audioExtension = strtolower($audio->getClientOriginalExtension());
+      if (!in_array($audioExtension, self::AUDIO_EXTENSIONS, TRUE)) {
+        $this->fileSystem->deleteRecursive($directory);
+        throw new BibleManagerException('The audio book must be an MP3 (.mp3) or a WAV (.wav).');
+      }
+      $meta['audio_name'] = $audio->getClientOriginalName();
+      $meta['audio_size'] = (int) $audio->getSize();
+      $audio->move($directory, 'audio.' . $audioExtension);
+    }
+    $this->writeJson($directory . '/meta.json', $meta);
     return $token;
   }
 
@@ -2118,10 +2182,18 @@ class BibleManager {
     $preview = is_file($directory . '/preview.json')
       ? json_decode((string) file_get_contents($directory . '/preview.json'), TRUE)
       : NULL;
+    $audio = NULL;
+    foreach (self::AUDIO_EXTENSIONS as $extension) {
+      if (is_file($directory . '/audio.' . $extension)) {
+        $audio = $directory . '/audio.' . $extension;
+      }
+    }
     return [
       'path' => $path,
       'meta' => $meta,
       'preview' => is_array($preview) ? $preview : NULL,
+      // The audio book waiting with it, if one was chosen.
+      'audio' => $audio,
     ];
   }
 

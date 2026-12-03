@@ -369,6 +369,11 @@ export async function fetchMusic(): Promise<MusicSong[]> {
 }
 
 // Where the player gets a song's file (the server sends it in parts, so the player can skip about).
+// The address of an audio book of an Other book or a commentary (2026-12-03), from the path the lists give.
+export function audioBookAddress(path: string): string {
+  return `${mlServiceUrl}${path}`
+}
+
 export function musicFileAddress(song: MusicSong): string {
   return `${mlServiceUrl}/music/${encodeURIComponent(song.id)}/file?v=${song.version}`
 }

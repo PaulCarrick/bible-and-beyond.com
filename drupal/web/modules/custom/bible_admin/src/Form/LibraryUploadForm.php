@@ -12,6 +12,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
  * Step 1 of uploading a commentary or devotional: choose the file and describe it. The next page previews it.
@@ -34,6 +35,9 @@ class LibraryUploadForm extends FormBase {
 
   public function buildForm(array $form, FormStateInterface $form_state, string $collection = 'commentaries'): array {
     $form_state->set('collection', $collection);
+    // A spinner and the percent sent while the files go up (an audio book can be large; js/upload-progress.js).
+    $form['#attributes']['class'][] = 'bible-admin-upload-progress-form';
+    $form['#attached']['library'][] = 'bible_admin/upload_progress';
     $isCommentary = $collection === 'commentaries';
     $isBook = $collection === 'books';
     $one = match ($collection) {
@@ -106,6 +110,19 @@ I believe in Jesus Christ, his only Son, our Lord ...</pre>{% endif %}<p>{{ link
       ]),
       '#attributes' => ['accept' => '.txt,.tsv,.pdf,.docx,.epub'],
     ];
+    // An audio book of an Other book or a commentary (2026-12-03): kept with it, and played on the site beside its
+    // Read button as "Play audio book".
+    if ($isCommentary || $isBook) {
+      $form['audio_file'] = [
+        '#type' => 'file',
+        '#title' => $this->t('Audio book (optional)'),
+        '#description' => $this->t('An MP3 (.mp3) or WAV (.wav) of up to @size MB, read aloud from this @one. The site shows "Play audio book" with a player beside its Read button. It can also be added, replaced or removed later on its Edit page.', [
+          '@size' => (int) (BibleManager::MAX_MUSIC_BYTES / 1048576),
+          '@one' => $one,
+        ]),
+        '#attributes' => ['accept' => '.mp3,.wav,audio/mpeg,audio/wav'],
+      ];
+    }
     if (!$isCommentary) {
       $form['whole'] = [
         '#type' => 'checkbox',
@@ -266,7 +283,7 @@ I believe in Jesus Christ, his only Son, our Lord ...</pre>{% endif %}<p>{{ link
     $parameters['id'] = strtolower($parameters['id']);
     $token = NULL;
     try {
-      $token = $this->manager->storeUpload($this->uploadedFile(), $parameters);
+      $token = $this->manager->storeUpload($this->uploadedFile(), $parameters, $this->uploadedFile('audio_file'));
       $upload = $this->manager->loadUpload($token);
       $this->manager->savePreview($token, $this->manager->previewLibrary($upload['path'], $parameters));
     }
@@ -278,12 +295,17 @@ I believe in Jesus Christ, his only Son, our Lord ...</pre>{% endif %}<p>{{ link
       $form_state->setRebuild();
       return;
     }
+    // Sent by js/upload-progress.js: it goes to the preview itself.
+    if ($this->getRequest()->headers->get('X-Bible-Admin-Upload') === '1') {
+      $form_state->setResponse(new JsonResponse(['redirect' => Url::fromRoute('bible_admin.library_preview', ['collection' => $collection, 'token' => $token])->toString()]));
+      return;
+    }
     $form_state->setRedirect('bible_admin.library_preview', ['collection' => $collection, 'token' => $token]);
   }
 
-  private function uploadedFile(): ?UploadedFile {
+  private function uploadedFile(string $field = 'upload_file'): ?UploadedFile {
     $files = $this->getRequest()->files->get('files');
-    $file = is_array($files) ? ($files['upload_file'] ?? NULL) : NULL;
+    $file = is_array($files) ? ($files[$field] ?? NULL) : NULL;
     return $file instanceof UploadedFile ? $file : NULL;
   }
 

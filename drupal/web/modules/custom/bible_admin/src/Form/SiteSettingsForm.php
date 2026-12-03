@@ -30,6 +30,14 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 class SiteSettingsForm extends FormBase {
 
+  // The disclaimers and their boxes' titles (site_settings.DISCLAIMERS).
+  private const DISCLAIMERS = [
+    'commentaries_disclaimer' => 'Commentaries disclaimer',
+    'books_disclaimer' => 'Other books disclaimer',
+    'music_disclaimer' => 'Christian media (songs) disclaimer',
+  ];
+
+
   private const NUMBER_FIELDS = [
     'context_verses_before' => 'Verses before',
     'context_verses_after' => 'Verses after',
@@ -154,6 +162,17 @@ class SiteSettingsForm extends FormBase {
         '#default_value' => (bool) ($settings['check_posts'] ?? FALSE),
       ];
       $this->buildIcons($form);
+      // Disclaimers at the foot of the commentaries', Other books' and media pages (2026-12-03): shown only when
+      // filled in; in the editor, so they can have links and formatting.
+      $form['disclaimers'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Disclaimers'),
+        '#description' => $this->t('Each is shown at the foot of its pages on the site (reading and searching them) when it has words; leave one empty to show nothing there.'),
+        '#open' => TRUE,
+      ];
+      foreach (self::DISCLAIMERS as $key => $label) {
+        $form['disclaimers'][$key] = GroupEditor::field((string) $this->t($label), (string) ($settings[$key] ?? ''), 4, FALSE);
+      }
     }
 
     if ($this->canEditSearch()) {
@@ -653,6 +672,9 @@ class SiteSettingsForm extends FormBase {
       $values['welcome_text'] = GroupEditor::value($form_state->getValue('welcome_text'));
       $values['login_required'] = $form_state->getValue('login_required') ? 'yes' : 'no';
       $values['check_posts'] = $form_state->getValue('check_posts') ? 'yes' : 'no';
+      foreach (array_keys(self::DISCLAIMERS) as $key) {
+        $values[$key] = GroupEditor::value($form_state->getValue($key));
+      }
     }
 
     try {

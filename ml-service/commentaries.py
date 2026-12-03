@@ -825,9 +825,11 @@ def list_commentaries():
   """The published commentaries, in their order, with where each one's text came from."""
   with connect() as connection:
     return [
-      {"id": commentary_id, "name": name, "short_name": short_name, "source_name": source_name, "source_url": source_url, "license_url": license_url}
-      for commentary_id, name, short_name, source_name, source_url, license_url in connection.execute(
-        "SELECT id, name, short_name, source_name, source_url, license_url FROM commentaries WHERE is_published ORDER BY position"
+      {"id": commentary_id, "name": name, "short_name": short_name, "source_name": source_name, "source_url": source_url, "license_url": license_url,
+       # Its audio book (audio_books.py), played beside its Read button; None without one.
+       "audio": f"/audio-book/commentary/{commentary_id}?v={audio_version}" if audio_name else None}
+      for commentary_id, name, short_name, source_name, source_url, license_url, audio_name, audio_version in connection.execute(
+        "SELECT id, name, short_name, source_name, source_url, license_url, audio_file_name, audio_version FROM commentaries WHERE is_published ORDER BY position"
       ).fetchall()
     ]
 

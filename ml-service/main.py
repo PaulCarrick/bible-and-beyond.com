@@ -56,6 +56,7 @@ from devotionals import get_unit as get_devotional_unit
 from devotionals import list_books as list_other_books
 from devotionals import search_books
 import site_search
+import audio_books
 from site_search import search_everything, search_everything_with_ai
 from devotionals import list_devotionals
 from commentaries import (
@@ -694,6 +695,17 @@ def other_books():
   """The published Other books (read a chapter at a time). Their chapters come from /devotional-contents and
   /devotional-unit, like a devotional's."""
   return list_other_books()
+
+
+@app.get("/audio-book/{kind}/{item_id}")
+def audio_book(kind: str, item_id: str):
+  """A published Other book's or commentary's audio book (MP3 or WAV; audio_books.py). The player asks for parts of
+  it (Range requests), so it can seek. Cached a month: the address carries ?v= with its version."""
+  found = audio_books.audio_file(kind, item_id)
+  if found is None:
+    raise HTTPException(status_code=404, detail="That audio book was not found.")
+  path, media_type = found
+  return FileResponse(path, media_type=media_type, headers={"Cache-Control": "public, max-age=2592000"})
 
 
 @app.get("/music")

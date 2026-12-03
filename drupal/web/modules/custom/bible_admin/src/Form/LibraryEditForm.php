@@ -11,6 +11,8 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
  * Changes the details of a commentary, devotional or Other book: its name, its short name or author, its
@@ -127,6 +129,37 @@ class LibraryEditForm extends FormBase {
         '#maxlength' => 500,
       ];
     }
+    // The audio book of an Other book or a commentary (2026-12-03), played on the site beside its Read button.
+    if (in_array($about['kind'], ['book', 'commentary'], TRUE)) {
+      $form_state->set('has_audio', !empty($item['audio']));
+      $form['#attributes']['class'][] = 'bible-admin-upload-progress-form';
+      $form['#attached']['library'][] = 'bible_admin/upload_progress';
+      $form['audio'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Audio book'),
+        '#open' => TRUE,
+        'now' => [
+          '#type' => 'html_tag',
+          '#tag' => 'p',
+          '#value' => !empty($item['audio'])
+            ? $this->t('It has one: @type, @size MB. The site shows "Play audio book" beside its Read button.', [
+              '@type' => $item['audio']['media_type'] === 'audio/wav' ? 'WAV' : 'MP3',
+              '@size' => number_format(((int) $item['audio']['size']) / 1048576, 1),
+            ])
+            : $this->t('None yet. Choose an MP3 or WAV to add one: the site then shows "Play audio book" beside its Read button.'),
+        ],
+        'audio_file' => [
+          '#type' => 'file',
+          '#title' => !empty($item['audio']) ? $this->t('Replace it with') : $this->t('Add an audio book'),
+          '#description' => $this->t('An MP3 (.mp3) or WAV (.wav) of up to @size MB. It is saved when you press Save.', ['@size' => (int) (BibleManager::MAX_MUSIC_BYTES / 1048576)]),
+          '#attributes' => ['accept' => '.mp3,.wav,audio/mpeg,audio/wav'],
+        ],
+        'remove_audio' => !empty($item['audio']) ? [
+          '#type' => 'checkbox',
+          '#title' => $this->t('Remove the audio book when I save'),
+        ] : [],
+      ];
+    }
     $form['actions'] = [
       '#type' => 'actions',
       'submit' => ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'],
@@ -152,6 +185,15 @@ class LibraryEditForm extends FormBase {
     }
     try {
       $item = $this->manager->updateLibraryItem($about['kind'], $form_state->get('item_id'), $details);
+      // The audio book: a new file replaces it; the box takes it away.
+      $files = $this->getRequest()->files->get('files');
+      $audio = is_array($files) ? ($files['audio_file'] ?? NULL) : NULL;
+      if ($audio instanceof UploadedFile) {
+        $this->manager->setLibraryAudio($about['kind'], $form_state->get('item_id'), $audio);
+      }
+      elseif ($form_state->get('has_audio') && $form_state->getValue('remove_audio')) {
+        $this->manager->removeLibraryAudio($about['kind'], $form_state->get('item_id'));
+      }
     }
     catch (BibleManagerException $exception) {
       // Stay on the form, with what was typed, so it can be corrected.
@@ -160,6 +202,11 @@ class LibraryEditForm extends FormBase {
       return;
     }
     $this->messenger()->addStatus($this->t('Saved the details of “@name”.', ['@name' => $item['name']]));
+    // Sent by js/upload-progress.js: it goes to the list itself.
+    if ($this->getRequest()->headers->get('X-Bible-Admin-Upload') === '1') {
+      $form_state->setResponse(new JsonResponse(['redirect' => Url::fromRoute('bible_admin.library', ['collection' => $collection])->toString()]));
+      return;
+    }
     $form_state->setRedirect('bible_admin.library', ['collection' => $collection]);
   }
 

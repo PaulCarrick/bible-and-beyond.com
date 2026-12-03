@@ -42,6 +42,10 @@ WELCOME_TEXT_LIMIT = 3_000
 # Each yes-or-no setting.
 BOOLEANS = {"login_required", "check_posts"}
 
+# Disclaimers shown at the foot of the commentaries', the Other books' and the media pages when filled in (2026-12-03):
+# cleaned HTML from the admin's editor, empty for none. The public settings give them by page.
+DISCLAIMERS = {"commentaries_disclaimer": "commentaries", "books_disclaimer": "books", "music_disclaimer": "music"}
+
 WELCOME_TEXT = (
   "Bible and Beyond is a free, non-commercial site for reading and studying the Bible. It brings together "
   "public-domain Bibles, the Hebrew and Greek behind the English, cross references, classic commentaries and "
@@ -62,6 +66,9 @@ DEFAULTS = {
   "faq_about": "",
   # When on, Gemini checks each new or changed Conversations and Prayer Wall post and reply (post_moderation.py).
   "check_posts": False,
+  "commentaries_disclaimer": "",
+  "books_disclaimer": "",
+  "music_disclaimer": "",
 }
 
 # A line of plain text: no line breaks or other control characters.
@@ -81,6 +88,8 @@ def is_valid(key, value):
     return isinstance(value, bool)
   if key == "welcome_text":
     return isinstance(value, str) and 0 < len(value.strip()) <= WELCOME_HTML_LIMIT
+  if key in DISCLAIMERS:
+    return isinstance(value, str) and len(value) <= WELCOME_HTML_LIMIT
   if key in TEXT_LIMITS:
     smallest, largest = TEXT_LIMITS[key]
     return (
@@ -118,11 +127,31 @@ def get_public_settings():
     "copyright": settings["copyright_text"],
     "welcome_html": settings["welcome_text"],
     "login_required": settings["login_required"],
+    # The disclaimers at the foot of those pages ("" for none).
+    "disclaimers": {page: settings[key] for key, page in DISCLAIMERS.items()},
   }
 
 
 def is_login_required():
   return get_settings()["login_required"]
+
+
+def clean_disclaimer(value, key):
+  """A disclaimer as cleaned HTML ("" when it has no words), from {"html"}, {"text"} or a plain string."""
+  from contact import ContactProblem, FormattedCleaner, check_rich_text
+  from formatted_text import text_to_html
+
+  if isinstance(value, str):
+    value = {"text": value}
+  if not isinstance(value, dict):
+    raise SettingsProblem(f"The {label_of(key)} could not be read.")
+  html = value["html"] if isinstance(value.get("html"), str) else text_to_html(str(value.get("text") or ""))
+  if not re.sub(r"<[^>]*>|&nbsp;|\s", "", html):
+    return ""
+  try:
+    return check_rich_text(html, WELCOME_HTML_LIMIT, WELCOME_TEXT_LIMIT, label_of(key), FormattedCleaner)["html"]
+  except ContactProblem as problem:
+    raise SettingsProblem(str(problem)) from problem
 
 
 def clean_welcome(value):
@@ -154,6 +183,9 @@ def save_settings(values):
   cleaned = {key: value.strip() if isinstance(value, str) else value for key, value in values.items()}
   if "welcome_text" in cleaned:
     cleaned["welcome_text"] = clean_welcome(cleaned["welcome_text"])
+  for key in DISCLAIMERS:
+    if key in cleaned:
+      cleaned[key] = clean_disclaimer(cleaned[key], key)
   for key, value in cleaned.items():
     if is_valid(key, value):
       continue
