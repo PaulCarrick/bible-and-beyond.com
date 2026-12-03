@@ -493,6 +493,10 @@ def verify_email(token: str) -> None:
   with connect() as connection:
     user_id = _use_token(connection, token, "verify")
     connection.execute("UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = %s", (user_id,))
+    # A group's contact with this address becomes this account (groups.claim_contacts; 2026-12-03).
+    import groups
+
+    groups.claim_contacts(connection, user_id)
 
 
 def start_password_reset(email: str) -> tuple[str, str, str] | None:
@@ -540,6 +544,10 @@ def reset_password(token: str, password: str, confirmation: str) -> None:
     connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
     connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user_id,))
     connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
+    # Following the emailed link confirmed the address: a group's contact with it becomes this account.
+    import groups
+
+    groups.claim_contacts(connection, user_id)
 
 
 def change_password(

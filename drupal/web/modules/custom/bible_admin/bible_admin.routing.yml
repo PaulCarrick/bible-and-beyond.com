@@ -79,6 +79,15 @@ bible_admin.site_user_edit:
     _permission: 'administer site users'
     user_id: '\d+'
 
+bible_admin.site_user_groups:
+  path: '/admin/site-users/{user_id}/groups'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteUserGroupsForm'
+    _title: 'Add to groups'
+  requirements:
+    _permission: 'lead groups+administer groups'
+    user_id: '\d+'
+
 bible_admin.site_user_delete:
   path: '/admin/site-users/{user_id}/delete'
   defaults:

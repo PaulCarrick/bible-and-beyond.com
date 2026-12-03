@@ -547,3 +547,42 @@ def test_the_sent_by_line_can_be_left_out(outbox):
   }, "dave")
   assert schedule["show_sent_by"] is False
   assert group_schedules._details_for(group_schedules._get(schedule["id"], group["id"]))["show_sent_by"] is False
+
+
+def test_a_contact_becomes_the_account_once_its_address_is_confirmed():
+  import site_users
+
+  care = new_group("Care")
+  choir = new_group("Choir")
+  contact = groups.add_member(care["id"], {"email": f"Lydia@{DOMAIN}", "name": "Lydia (contact)", "phone": "555 111 2222"})
+  groups.add_member(choir["id"], {"email": f"lydia@{DOMAIN}", "name": "Lydia"})
+  # Signing up is not enough: the address must be confirmed first (else anyone could take someone's place).
+  user = account("lydia", verified=False)
+  assert not contact["is_account"] and groups.account_groups(user["id"]) == {"in": [], "waiting": ["Care", "Choir"]}
+  assert all(not member["is_account"] for member in groups.get_group(care["id"])["members"])
+  # Following the emailed link confirms it: the contact in each group becomes the account, in the same place.
+  with connect() as connection:
+    connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user["id"],))
+    token = accounts._issue_token(connection, user["id"], "verify", accounts.timedelta(hours=1))
+  accounts.verify_email(token)
+  member = groups.get_group(care["id"])["members"][0]
+  assert member["id"] == contact["id"] and member["is_account"] and member["user_id"] == user["id"]
+  assert member["name"] == "Lydia Member" and member["phone"] == ""
+  assert groups.account_groups(user["id"]) == {"in": ["Care", "Choir"], "waiting": []}
+  assert groups.user_group_ids(user["id"]) == sorted([care["id"], choir["id"]])
+  # An account already in a group: the contact with its address there is removed, not doubled.
+  # (Add a member refuses that pair, so the contact is put in as it would be from before the account had this address.)
+  later = site_users.create_user(f"mark@{DOMAIN}", PASSWORD, email_verified=False, open_ai_queries=False, first_name="Mark")
+  groups.add_accounts(care["id"], [later["id"]])
+  with connect() as connection:
+    connection.execute(
+      "INSERT INTO group_members (group_id, name, email, email_lookup, phone, stop_token) VALUES (%s, 'Mark', %s, %s, %s, 'mark-stop-test')",
+      (care["id"], groups.pii.encrypt(f"mark@{DOMAIN}"), groups.pii.email_lookup(f"mark@{DOMAIN}"), groups.pii.encrypt("")),
+    )
+  site_users.update_user(later["id"], email_verified=True)
+  marks = [each for each in groups.get_group(care["id"])["members"] if "Mark" in each["name"]]
+  assert len(marks) == 1 and marks[0]["is_account"]
+  # An administrator adding an account with a confirmed address: it takes the contact's place at once.
+  groups.add_member(choir["id"], {"email": f"ruth@{DOMAIN}", "name": "Ruth"})
+  ruth = site_users.create_user(f"ruth@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, first_name="Ruth")
+  assert groups.account_groups(ruth["id"])["in"] == ["Choir"]

@@ -46,6 +46,8 @@ def parse_arguments(arguments=None):
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   commands = parser.add_subparsers(dest="command", required=True)
   commands.add_parser("list").add_argument("--owner", type=int)
+  # The groups a site account is in (the Add to groups page; 2026-12-03).
+  commands.add_parser("user-groups").add_argument("--user", type=int, required=True)
   for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts"):
     commands.add_parser(name).add_argument("--group", type=int, required=True)
   save = commands.add_parser("save")
@@ -94,6 +96,8 @@ def run(arguments) -> dict:
   command = arguments.command
   if command == "list":
     return {"ok": True, "groups": groups.list_groups(arguments.owner)}
+  if command == "user-groups":
+    return {"ok": True, "group_ids": groups.user_group_ids(arguments.user)}
   if command == "get":
     group = groups.get_group(arguments.group)
     group["sent"] = groups.list_sent(arguments.group)

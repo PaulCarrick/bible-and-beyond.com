@@ -991,6 +991,13 @@ class BibleManager {
   }
 
   /**
+   * The ids of the groups a site account is in (the Add to groups page).
+   */
+  public function siteUserGroupIds(int $userId): array {
+    return array_map('intval', $this->run(['user-groups', '--user=' . $userId], 'manage_groups.py')['group_ids']);
+  }
+
+  /**
    * The site's accounts not in the group yet (id, name, email, confirmed), for the Add a member list.
    */
   public function listGroupCandidates(int $groupId): array {

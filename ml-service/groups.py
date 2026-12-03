@@ -334,6 +334,68 @@ def add_accounts(group_id: int, user_ids: list) -> list[dict]:
   return [member for member in list_members(group_id) if member["id"] in added]
 
 
+def claim_contacts(connection, user_id: int) -> list[str]:
+  """Turns the contacts with this account's email address into the account itself, in every group, once the
+  address is confirmed (added 2026-12-03 at the owner's request: an administrator puts someone in a group as a
+  contact before they sign up, and signing up and confirming the address does the rest; members never choose a
+  group). The contact keeps its place, its stop choices and its stop links; from then on the account's own name,
+  address and way of getting messages are used. A contact in a group the account is in already is removed. Run
+  wherever an address becomes confirmed (accounts.verify_email, reset_password, Site users). Returns the names of
+  the groups joined."""
+  account = connection.execute(
+    "SELECT email_lookup FROM users WHERE id = %s AND email_verified_at IS NOT NULL AND email_lookup IS NOT NULL",
+    (user_id,),
+  ).fetchone()
+  if account is None:
+    return []
+  contacts = connection.execute(
+    """
+    SELECT m.id, m.group_id, g.name FROM group_members m JOIN member_groups g ON g.id = m.group_id
+    WHERE m.user_id IS NULL AND m.email_lookup = %s ORDER BY lower(g.name)
+    """,
+    (account[0],),
+  ).fetchall()
+  joined = []
+  for member_id, group_id, group_name in contacts:
+    already = connection.execute(
+      "SELECT 1 FROM group_members WHERE group_id = %s AND user_id = %s", (group_id, user_id)
+    ).fetchone()
+    if already:
+      connection.execute("DELETE FROM group_members WHERE id = %s", (member_id,))
+      continue
+    connection.execute(
+      "UPDATE group_members SET user_id = %s, email = NULL, email_lookup = NULL, phone = %s WHERE id = %s",
+      (user_id, pii.encrypt(""), member_id),
+    )
+    joined.append(group_name)
+    logger.info("Account %s took the place of its contact in group %s.", user_id, group_id)
+  return joined
+
+
+def account_groups(user_id: int) -> dict:
+  """For the email about a new account (new_account_emails): {"in": the groups it is in, "waiting": the groups
+  where a contact has its address but it is not confirmed yet}, names only."""
+  with connect() as connection:
+    member_of = connection.execute(
+      """SELECT g.name FROM group_members m JOIN member_groups g ON g.id = m.group_id
+      WHERE m.user_id = %s ORDER BY lower(g.name)""",
+      (user_id,),
+    ).fetchall()
+    waiting = connection.execute(
+      """SELECT g.name FROM users u JOIN group_members m ON m.email_lookup = u.email_lookup AND m.user_id IS NULL
+      JOIN member_groups g ON g.id = m.group_id WHERE u.id = %s AND u.email_lookup IS NOT NULL ORDER BY lower(g.name)""",
+      (user_id,),
+    ).fetchall()
+  return {"in": [row[0] for row in member_of], "waiting": [row[0] for row in waiting]}
+
+
+def user_group_ids(user_id: int) -> list[int]:
+  """The groups an account is in (the Add to groups page)."""
+  with connect() as connection:
+    rows = connection.execute("SELECT group_id FROM group_members WHERE user_id = %s", (user_id,)).fetchall()
+  return sorted(row[0] for row in rows)
+
+
 def update_member(group_id: int, member_id: int, details: dict) -> dict:
   """Changes a contact's name, address and phone. An account member's details are their own (My account)."""
   with connect() as connection:

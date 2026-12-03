@@ -54,6 +54,8 @@ def test_an_account_added_on_site_users_is_emailed_to_each_chosen_person(sent):
   assert sent[-1][1] == "New account: Ruth Moab (RuthM)" and "Username: RuthM" in sent[-1][2]
   assert "How: Added by Paul on the Site users page" in text
   assert f"https://cms.example/admin/site-users/{user['id']}/edit" in text
+  # The link that adds them to groups, and the groups they are in or will join (none here).
+  assert f"https://cms.example/admin/site-users/{user['id']}/groups" in text and "In the groups" not in text
 
 
 def test_a_visitors_own_sign_up_is_emailed(sent):
@@ -63,6 +65,24 @@ def test_a_visitors_own_sign_up_is_emailed(sent):
   assert answer.status_code == 200, answer.text
   assert len(sent) == 2
   assert sent[0][1] == "New account: Naomi" and "naomi@" not in sent[0][2]
+
+
+def test_the_email_names_the_groups_a_contact_with_its_address_is_in(sent):
+  import groups
+
+  group = groups.save_group(None, {"name": "Welcome team"}, 990101, "Leader", "leader@example.org")
+  try:
+    groups.add_member(group["id"], {"email": f"joan@{DOMAIN}", "name": "Joan"})
+    waiting = create_user(f"joan@{DOMAIN}", PASSWORD, email_verified=False, open_ai_queries=False, first_name="Joan")
+    new_account_emails.notify(waiting["id"])
+    assert "Joins once their email address is confirmed: Welcome team" in sent[-1][2]
+    groups.add_member(group["id"], {"email": f"amos@{DOMAIN}", "name": "Amos"})
+    joined = create_user(f"amos@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, first_name="Amos")
+    new_account_emails.notify(joined["id"], "Paul")
+    assert "In the groups: Welcome team" in sent[-1][2]
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM member_groups WHERE id = %s", (group["id"],))
   assert "How: Set up by the visitor on the site" in sent[0][2]
 
 

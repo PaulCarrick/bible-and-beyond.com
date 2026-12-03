@@ -51,11 +51,12 @@ def recipients() -> dict:
   return json.loads(completed.stdout.strip().splitlines()[-1])
 
 
-def notice(user: dict, added_by: str, url: str, timezone: str) -> tuple[str, str]:
+def notice(user: dict, added_by: str, url: str, timezone: str, groups: dict | None = None) -> tuple[str, str]:
   """The subject and text of the email about one new account. added_by: the Drupal user who added it on Site
   users, or "" for a visitor's own sign-up."""
   import site_settings
 
+  groups = groups or {}
   # Never the member's email address or phone (the owner's rule, 2026-12-03): only the name and any username.
   name = f"{user['first_name']} {user['last_name']}".strip() or "No name given"
   username = user.get("username") or ""
@@ -69,9 +70,20 @@ def notice(user: dict, added_by: str, url: str, timezone: str) -> tuple[str, str
   lines = [f"A new account was added on {title}.", "", f"Name: {name}"]
   if username:
     lines.append(f"Username: {username}")
-  lines += [f"How: {how}", f"When: {when}", ""]
+  lines += [f"How: {how}", f"When: {when}"]
+  # Groups (2026-12-03): the ones it is in (a contact with its confirmed address became it, groups.claim_contacts),
+  # and the ones it joins once its address is confirmed.
+  if groups.get("in"):
+    lines.append("In the groups: " + ", ".join(groups["in"]))
+  if groups.get("waiting"):
+    lines.append("Joins once their email address is confirmed: " + ", ".join(groups["waiting"]))
+  lines.append("")
   if url:
-    lines += ["See or change it on the Site users page:", f"{url.rstrip('/')}/{user['id']}/edit", ""]
+    base = url.rstrip("/")
+    lines += [
+      "Add them to a group:", f"{base}/{user['id']}/groups", "",
+      "See or change the account on the Site users page:", f"{base}/{user['id']}/edit", "",
+    ]
   lines += [
     "You get this email because you were chosen at the top of the Site users page. Anyone who may manage site",
     "users can change who gets these emails there.",
@@ -99,7 +111,14 @@ def notify(user_id: int, added_by: str = "") -> int:
     return 0
   if not chosen.get("recipients"):
     return 0
-  subject, text = notice(user, added_by, chosen.get("url", ""), chosen.get("timezone", "UTC"))
+  import groups
+
+  try:
+    in_groups = groups.account_groups(user_id)
+  except Exception as problem:
+    logger.error("New account %s: its groups could not be read (%s).", user_id, type(problem).__name__)
+    in_groups = {}
+  subject, text = notice(user, added_by, chosen.get("url", ""), chosen.get("timezone", "UTC"), in_groups)
   sent = 0
   for person in chosen["recipients"]:
     try:

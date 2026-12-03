@@ -85,6 +85,11 @@ class SiteUserListController extends ControllerBase {
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $user['id']])],
         ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.site_user_delete', ['user_id' => $user['id']])],
       ];
+      // Add to groups (2026-12-03), after Edit, for those who lead groups.
+      $groupsUrl = Url::fromRoute('bible_admin.site_user_groups', ['user_id' => $user['id']]);
+      if (empty($user['closed']) && $groupsUrl->access()) {
+        array_splice($links, 1, 0, [['title' => $this->t('Add to groups'), 'url' => $groupsUrl]]);
+      }
       $name = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
       // Call (a voice call, 2026-12-02), before Delete, for an open account with a phone.
       if (($user['phone'] ?? '') !== '' && empty($user['closed'])

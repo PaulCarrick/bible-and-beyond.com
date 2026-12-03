@@ -222,6 +222,10 @@ def create_user(
         connection.execute("UPDATE users SET login = false WHERE id = %s", (user_id,))
       if username:
         connection.execute("UPDATE users SET username = %s WHERE id = %s", (username, user_id))
+      # Added with a confirmed address: a group's contact with it becomes this account (2026-12-03).
+      import groups
+
+      groups.claim_contacts(connection, user_id)
       if get_conversation_posts:
         _turn_on_conversation_posts(connection, user_id)
       if text_number:
@@ -417,6 +421,11 @@ def update_user(
           connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
           connection.execute("DELETE FROM account_tokens WHERE user_id = %s AND purpose = 'reset'", (user_id,))
           connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
+        if email_verified or new_email != (current["email"] or None):
+          # The address is (now) confirmed: a group's contact with it becomes this account (2026-12-03).
+          import groups
+
+          groups.claim_contacts(connection, user_id)
         if two_step is False:
           connection.execute("DELETE FROM trusted_devices WHERE user_id = %s", (user_id,))
           connection.execute("DELETE FROM two_step_logins WHERE user_id = %s", (user_id,))
