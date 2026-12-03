@@ -172,6 +172,14 @@ class SiteUserForm extends FormBase {
       '#default_value' => $user['see_private_prayers'] ?? FALSE,
       '#description' => $this->t('For the site\'s own administrators: when this visitor gets the weekly prayer list email, it also holds the week\'s private Prayer Wall requests. Off unless turned on here.'),
     ];
+    // Login (added 2026-12-03): only administrators see it; the member never does. Unticked, the account cannot
+    // log in (it is logged out everywhere), but still gets its emails and texts.
+    $form['login'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Login'),
+      '#default_value' => $user === NULL || !empty($user['login']),
+      '#description' => $this->t('Untick to stop this account logging in: it is logged out everywhere, and it cannot log in or get a password reset link until this is ticked again. Its emails and texts still go and everything in it is kept. The member never sees this setting.'),
+    ];
     // An account its owner closed on My account (added 2026-11-17): untick to reopen it.
     if ($user !== NULL) {
       $form['closed'] = [
@@ -283,11 +291,11 @@ class SiteUserForm extends FormBase {
     }
     try {
       if ($userId === NULL) {
-        $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts);
+        $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (bool) $form_state->getValue('login'));
         $this->messenger()->addStatus($this->t('Added the account @email.', ['@email' => $user['email'] ?: $user['phone']]));
       }
       else {
-        $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'));
+        $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'), (bool) $form_state->getValue('login'));
         $this->messenger()->addStatus($password === ''
           ? $this->t('Saved @email.', ['@email' => $user['email'] ?: $user['phone']])
           : $this->t('Saved @email with the new password; it has been logged out everywhere.', ['@email' => $user['email'] ?: $user['phone']]));

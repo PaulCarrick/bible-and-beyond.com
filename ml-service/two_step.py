@@ -228,7 +228,7 @@ def status(wait_token: str | None) -> tuple[dict, str, str | None] | None:
       return None
     connection.execute("DELETE FROM two_step_logins WHERE id = %s", (login_id,))
     found = connection.execute(
-      f"SELECT {_USER_COLUMNS} FROM users WHERE id = %s AND disabled_at IS NULL", (user_id,)
+      f"SELECT {_USER_COLUMNS} FROM users WHERE id = %s AND disabled_at IS NULL AND login", (user_id,)
     ).fetchone()
     if found is None:
       raise AccountProblem(_EXPIRED, 410)

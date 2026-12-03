@@ -382,7 +382,7 @@ def log_in(email: str, password: str, device_token: str | None = None) -> tuple[
   waiting = None
   with connect() as connection:
     row = connection.execute(
-      f"SELECT users.password_hash, users.disabled_at IS NOT NULL, {_USER_COLUMNS} FROM users WHERE {column} = %s",
+      f"SELECT users.password_hash, users.disabled_at IS NOT NULL, users.login, {_USER_COLUMNS} FROM users WHERE {column} = %s",
       (value,),
     ).fetchone()
     if row is None:
@@ -393,7 +393,10 @@ def log_in(email: str, password: str, device_token: str | None = None) -> tuple[
     if row[1]:
       # Closed by its owner (close_account): said only to someone who has its password.
       raise AccountProblem("This account was closed. To reopen it, please ask us through the Contact page.", 403)
-    user = _describe_user(row[2:])
+    if not row[2]:
+      # Login turned off by an administrator (Site users): said only to someone who has its password.
+      raise AccountProblem("This account cannot log in. Please ask the site's administrators.", 403)
+    user = _describe_user(row[3:])
     if user["two_step"] and not two_step.is_trusted(connection, user["id"], device_token):
       # Raised after the block, so the waiting login is saved.
       waiting = two_step.start(connection, user["id"])
@@ -426,6 +429,7 @@ def user_for_token(token: str | None) -> dict | None:
       SELECT {_USER_COLUMNS}
       FROM user_sessions JOIN users ON users.id = user_sessions.user_id
       WHERE user_sessions.token_hash = %s AND user_sessions.expires_at > now() AND users.disabled_at IS NULL
+        AND users.login
       """,
       (_hash_token(token),),
     ).fetchone()
@@ -497,7 +501,7 @@ def start_password_reset(email: str) -> tuple[str, str, str] | None:
   column, value = found
   with connect() as connection:
     row = connection.execute(
-      f"SELECT id, email, login_phone FROM users WHERE {column} = %s AND disabled_at IS NULL", (value,)
+      f"SELECT id, email, login_phone FROM users WHERE {column} = %s AND disabled_at IS NULL AND login", (value,)
     ).fetchone()
     if row is not None:
       row = (row[0], pii.decrypt(row[1]), pii.decrypt(row[2]))

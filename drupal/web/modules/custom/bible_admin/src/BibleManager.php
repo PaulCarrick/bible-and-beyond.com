@@ -460,7 +460,7 @@ class BibleManager {
    * @param array $profile
    *   first_name, last_name and phone (each may be '').
    */
-  public function createSiteUser(string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, bool $phoneVerified = FALSE, bool $shareLists = FALSE, bool $getConversationPosts = FALSE, bool $texts = FALSE): array {
+  public function createSiteUser(string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, bool $phoneVerified = FALSE, bool $shareLists = FALSE, bool $getConversationPosts = FALSE, bool $texts = FALSE, bool $login = TRUE): array {
     // An empty $email: the account logs in with its phone (profile phone), confirmed when $phoneVerified.
     $arguments = ['create', '--email=' . $email, ...$this->profileArguments($profile), '--password-on-input'];
     if ($phoneVerified) {
@@ -490,6 +490,9 @@ class BibleManager {
     if ($texts) {
       $arguments[] = '--texts';
     }
+    if (!$login) {
+      $arguments[] = '--login=no';
+    }
     $user = $this->run($arguments, 'manage_users.py', $password . "\n")['user'];
     $this->logger->notice('@user added the site account @email.', [
       '@user' => $this->currentUser->getAccountName(),
@@ -504,8 +507,8 @@ class BibleManager {
    * @param array $profile
    *   first_name, last_name and phone; an empty one clears it.
    */
-  public function updateSiteUser(int $userId, string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, ?bool $closed = NULL, ?bool $phoneVerified = NULL, ?bool $shareLists = NULL, ?bool $getConversationPosts = NULL, ?bool $texts = NULL, ?int $drupalUid = NULL, ?bool $twoStep = NULL): array {
-    $before = $closed === NULL && $texts === NULL && $twoStep === NULL ? NULL : $this->getSiteUser($userId);
+  public function updateSiteUser(int $userId, string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, ?bool $closed = NULL, ?bool $phoneVerified = NULL, ?bool $shareLists = NULL, ?bool $getConversationPosts = NULL, ?bool $texts = NULL, ?int $drupalUid = NULL, ?bool $twoStep = NULL, ?bool $login = NULL): array {
+    $before = $closed === NULL && $texts === NULL && $twoStep === NULL && $login === NULL ? NULL : $this->getSiteUser($userId);
     $arguments = [
       'update',
       '--id=' . $userId,
@@ -519,6 +522,10 @@ class BibleManager {
     ];
     if ($closed !== NULL) {
       $arguments[] = '--closed=' . ($closed ? 'yes' : 'no');
+    }
+    if ($login !== NULL) {
+      // Whether the account may log in (only administrators see it).
+      $arguments[] = '--login=' . ($login ? 'yes' : 'no');
     }
     if ($phoneVerified !== NULL) {
       $arguments[] = '--phone-verified=' . ($phoneVerified ? 'yes' : 'no');
@@ -566,6 +573,13 @@ class BibleManager {
       $this->logger->notice('@user @change the site account @email.', [
         '@user' => $this->currentUser->getAccountName(),
         '@change' => !empty($user['closed']) ? 'closed' : 'reopened',
+        '@email' => $user['email'] ?: $user['phone'],
+      ]);
+    }
+    if ($before !== NULL && $login !== NULL && !empty($before['login']) !== !empty($user['login'])) {
+      $this->logger->notice('@user @change for the site account @email.', [
+        '@user' => $this->currentUser->getAccountName(),
+        '@change' => !empty($user['login']) ? 'allowed login' : 'stopped login',
         '@email' => $user['email'] ?: $user['phone'],
       ]);
     }

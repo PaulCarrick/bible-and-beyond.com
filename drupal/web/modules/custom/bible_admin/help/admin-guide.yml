@@ -589,6 +589,10 @@ sections:
       group messages; in a group it shows "Nothing: they closed their account"). The list shows "(closed)" after its
       address. To reopen it, edit it and untick <em>Account closed</em>; to remove it with everything in it, use
       <strong>Delete</strong>. Ticking <em>Account closed</em> yourself closes an account without any email.</p>
+      <p><strong>Login.</strong> Ticked for every account. Untick it to stop someone logging in without closing
+      their account: they are logged out everywhere, cannot log in or get a password reset link, and are told
+      "This account cannot log in" (only after typing the right password). Their emails, texts and everything they
+      have are unchanged. The list shows "(cannot log in)" after the address. Members never see this setting.</p>
 
   - id: site-settings
     title: Site settings

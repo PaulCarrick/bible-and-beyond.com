@@ -235,6 +235,46 @@ def test_an_administrator_can_reopen_or_close_an_account():
     assert connection.execute("SELECT count(*) FROM user_sessions WHERE user_id = %s", (user["id"],)).fetchone()[0] == 0
 
 
+def test_an_administrator_can_stop_an_account_logging_in():
+  from accounts import AccountProblem, open_session, start_password_reset, user_for_token
+
+  user = create_user(f"login@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False)
+  assert user["login"] is True
+  _, token = log_in(f"login@{DOMAIN}", PASSWORD)
+  assert user_for_token(token)["id"] == user["id"]
+  # Unticking Login: logged out everywhere, refused at login (only with the right password), no reset link.
+  assert update_user(user["id"], login=False)["login"] is False
+  assert user_for_token(token) is None
+  with pytest.raises(AccountProblem, match="cannot log in"):
+    log_in(f"login@{DOMAIN}", PASSWORD)
+  with pytest.raises(AccountProblem, match="not right"):
+    log_in(f"login@{DOMAIN}", "a wrong password here")
+  assert start_password_reset(f"login@{DOMAIN}") is None
+  # A session made some other way is not honoured either.
+  with connect() as connection:
+    other = open_session(connection, user["id"])
+  assert user_for_token(other) is None
+  # Other edits leave it alone; ticking it again lets the account log in.
+  assert update_user(user["id"], first_name="Ruth")["login"] is False
+  assert update_user(user["id"], login=True)["login"] is True
+  assert log_in(f"login@{DOMAIN}", PASSWORD)[0]["id"] == user["id"]
+  # It can be set when the account is added, and the member's own account answer never carries it.
+  stopped = create_user(f"login2@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, login=False)
+  assert stopped["login"] is False
+  assert "login" not in log_in(f"login@{DOMAIN}", PASSWORD)[0]
+
+
+def test_the_tool_sets_the_login_flag():
+  def run(*arguments):
+    done = subprocess.run([sys.executable, str(SCRIPT), *arguments], input=PASSWORD + "\n", capture_output=True, text=True, check=True)
+    return json.loads(done.stdout)
+
+  created = run("create", f"--email=tool-login@{DOMAIN}", "--login=no", "--password-on-input")
+  assert created["user"]["login"] is False
+  changed = run("update", f"--id={created['user']['id']}", "--login=yes")
+  assert changed["user"]["login"] is True
+
+
 def test_an_account_can_have_a_phone_instead_of_an_email():
   try:
     user = create_user("", PASSWORD, email_verified=False, open_ai_queries=False, phone="555 234 7777", first_name="Phone", phone_verified=True)

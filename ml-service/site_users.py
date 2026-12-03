@@ -33,7 +33,7 @@ _COLUMNS = """
   users.use_maps, (SELECT count(*) FROM map_marks WHERE map_marks.user_id = users.id), users.disabled_at,
   users.phone_verified_at IS NOT NULL, users.login_phone, users.share_lists,
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
-  users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, '')
+  users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login
 """
 
 
@@ -84,6 +84,8 @@ def _describe(row) -> dict:
     "two_step": row[24],
     # The username the member may log in with (accounts.set_username), "" when none.
     "username": row[25],
+    # Login (2026-12-03): False when an administrator stopped this account logging in; never shown to the member.
+    "login": row[26],
   }
 
 
@@ -176,6 +178,7 @@ def create_user(
   share_lists: bool = False,
   get_conversation_posts: bool = False,
   texts: bool = False,
+  login: bool = True,
 ) -> dict:
   """Adds an account with an email address, or with a cell phone number only (no email: it logs in with the number;
   phone_verified says whether it is confirmed, as email_verified does for an address). texts: the person agreed to
@@ -210,6 +213,8 @@ def create_user(
       ).fetchone()[0]
       if share_lists:
         connection.execute("UPDATE users SET share_lists = true WHERE id = %s", (user_id,))
+      if not login:
+        connection.execute("UPDATE users SET login = false WHERE id = %s", (user_id,))
       if get_conversation_posts:
         _turn_on_conversation_posts(connection, user_id)
       if text_number:
@@ -268,8 +273,10 @@ def update_user(
   drupal_uid: int | None = None,
   two_step: bool | None = None,
   username: str | None = None,
+  login: bool | None = None,
 ) -> dict:
-  """Changes what is given and leaves the rest. two_step: two-step login on or off (off forgets the browsers it
+  """Changes what is given and leaves the rest. login: False stops the account logging in (it is logged out
+  everywhere and any emailed link is cancelled; emails and texts still go), True lets it log in again. two_step: two-step login on or off (off forgets the browsers it
   remembered; on needs a way to send the link). drupal_uid: the Drupal administrator account this site account
   belongs to (0 unlinks it; another site account linked to that Drupal account is unlinked). A new password logs the account out everywhere. An empty
   name or phone ("") clears it. closed: False reopens an account its owner closed (it can log in again and get
@@ -372,6 +379,9 @@ def update_user(
   if closed is not None and closed != current["closed"]:
     changes.append("disabled_at = CASE WHEN %s THEN now() END")
     values.append(closed)
+  if login is not None and login != current["login"]:
+    changes.append("login = %s")
+    values.append(login)
   if username is not None:
     try:
       new_username = check_username(username)
@@ -390,7 +400,7 @@ def update_user(
           # One site account for each Drupal account.
           connection.execute("UPDATE users SET drupal_uid = NULL WHERE drupal_uid = %s AND id <> %s", (drupal_uid, user_id))
         connection.execute(f"UPDATE users SET {', '.join(changes)} WHERE id = %s", (*values, user_id))
-        if closed:
+        if closed or login is False:
           connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
           connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user_id,))
         if password:
