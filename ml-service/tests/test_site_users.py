@@ -391,3 +391,16 @@ def test_the_list_sorts_by_name_or_email():
   assert names("email", "desc") == [f"d-sort@{DOMAIN}", f"c-sort@{DOMAIN}", f"b-sort@{DOMAIN}", f"a-sort@{DOMAIN}"]
   assert names("newest")[0] == f"d-sort@{DOMAIN}"  # the default still newest first
   assert names("nonsense")[0] == f"d-sort@{DOMAIN}"
+
+
+def test_a_username_can_be_given_when_an_account_is_added():
+  user = create_user(f"named@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, username=" NamedOne ")
+  assert user["username"] == "NamedOne"
+  assert log_in("namedone", PASSWORD)[0]["id"] == user["id"]
+  # Taken in any case, or not allowed: refused and nothing added.
+  with pytest.raises(UserProblem, match="taken"):
+    create_user(f"other@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, username="NAMEDONE")
+  with pytest.raises(UserProblem, match="3 to 30"):
+    create_user(f"other@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, username="12345")
+  assert list_users(f"other@{DOMAIN}")["users"] == []
+  assert create_user(f"plain@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False)["username"] == ""

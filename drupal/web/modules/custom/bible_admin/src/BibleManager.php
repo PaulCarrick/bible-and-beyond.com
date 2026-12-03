@@ -464,6 +464,10 @@ class BibleManager {
     // An empty $email: the account logs in with its phone (profile phone), confirmed when $phoneVerified.
     // The administrators chosen on Site users are told about the new account (new_account_emails.py); by name only.
     $arguments = ['create', '--email=' . $email, ...$this->profileArguments($profile), '--password-on-input', '--added-by=' . $this->currentUser->getDisplayName()];
+    if (($profile['username'] ?? '') !== '') {
+      // The username they may log in with (optional; the ML service checks it and that it is free).
+      $arguments[] = '--username=' . $profile['username'];
+    }
     if ($phoneVerified) {
       $arguments[] = '--phone-verified';
     }

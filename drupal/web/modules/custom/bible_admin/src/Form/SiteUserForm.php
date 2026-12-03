@@ -90,16 +90,15 @@ class SiteUserForm extends FormBase {
       '#maxlength' => self::NAME_MAXIMUM,
       '#description' => $this->t('Visitors give their names when they set up an account; accounts set up before the names were asked for have none. Here they may be left empty.'),
     ];
-    // The optional username the member may log in with (added 2026-12-01; they choose it on My account).
-    if ($user !== NULL) {
-      $form['username'] = [
-        '#type' => 'textfield',
-        '#title' => $this->t('Username'),
-        '#default_value' => $user['username'] ?? '',
-        '#maxlength' => 30,
-        '#description' => $this->t('Optional: the member may log in with it instead of their email address or phone number (members choose their own on My account). 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter. Empty for none.'),
-      ];
-    }
+    // The optional username the member may log in with (added 2026-12-01; they choose it on My account or, since
+    // 2026-12-03, when signing up; on Add too since then).
+    $form['username'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Username'),
+      '#default_value' => $user['username'] ?? '',
+      '#maxlength' => 30,
+      '#description' => $this->t('Optional: the member may log in with it instead of their email address or phone number (members can choose their own when signing up or on My account). 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter. Empty for none.'),
+    ];
     $form['phone'] = [
       '#type' => 'tel',
       '#title' => $this->t('Phone'),
@@ -286,9 +285,7 @@ class SiteUserForm extends FormBase {
       'last_name' => trim((string) $form_state->getValue('last_name')),
       'phone' => trim((string) $form_state->getValue('phone')),
     ];
-    if ($userId !== NULL) {
-      $profile['username'] = trim((string) $form_state->getValue('username'));
-    }
+    $profile['username'] = trim((string) $form_state->getValue('username'));
     try {
       if ($userId === NULL) {
         $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (bool) $form_state->getValue('login'));

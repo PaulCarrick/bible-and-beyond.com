@@ -561,8 +561,9 @@ sections:
         theirs.</li>
         <li>The search box finds accounts by address, name, username, or the digits of their phone. (Addresses and
         phone numbers are stored encrypted since December 2026; the list still searches and sorts them as before.)</li>
-        <li><em>Username</em> (on Edit): optional; the member may log in with it instead of their email address or
-        phone number. Members choose their own on My account; each must be different. The list shows it in
+        <li><em>Username</em> (on Add and Edit): optional; the member may log in with it instead of their email
+        address or phone number. Members can choose their own when signing up or on My account; each must be
+        different. The list shows it in
         brackets after the name, and the search finds it.</li>
         <li><em>Two-step login</em>: members turn it on themselves on My account (a link by email or text after their
         password). Untick it if they can no longer get the link, for example after losing their phone.</li>

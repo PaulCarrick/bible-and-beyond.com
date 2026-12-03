@@ -179,6 +179,7 @@ def create_user(
   get_conversation_posts: bool = False,
   texts: bool = False,
   login: bool = True,
+  username: str = "",
 ) -> dict:
   """Adds an account with an email address, or with a cell phone number only (no email: it logs in with the number;
   phone_verified says whether it is confirmed, as email_verified does for an address). texts: the person agreed to
@@ -187,6 +188,10 @@ def create_user(
   first_name, last_name, phone = _checked_profile(first_name, last_name, phone)
   login_phone = None if email else _login_number(phone)
   text_number = _texting_number(phone) if texts else None
+  try:
+    username = check_username(username)
+  except AccountProblem as problem:
+    raise UserProblem(str(problem)) from problem
   _checked_password(password)
   password_hash = hash_password(password)
   try:
@@ -215,6 +220,8 @@ def create_user(
         connection.execute("UPDATE users SET share_lists = true WHERE id = %s", (user_id,))
       if not login:
         connection.execute("UPDATE users SET login = false WHERE id = %s", (user_id,))
+      if username:
+        connection.execute("UPDATE users SET username = %s WHERE id = %s", (username, user_id))
       if get_conversation_posts:
         _turn_on_conversation_posts(connection, user_id)
       if text_number:
@@ -224,6 +231,8 @@ def create_user(
           (pii.encrypt(text_number), pii.phone_lookup(text_number), user_id),
         )
   except psycopg.errors.UniqueViolation as error:
+    if error.diag.constraint_name == "users_username_unique":
+      raise UserProblem("That username is taken. Please choose another.") from error
     what = "email address" if email else "phone number"
     raise UserProblem(f"An account with that {what} already exists.") from error
   if text_number:

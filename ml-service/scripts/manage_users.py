@@ -68,6 +68,7 @@ def parse_arguments():
   notify.add_argument("--id", type=int, required=True)
   notify.add_argument("--by", default="")
   create.add_argument("--added-by", default="")
+  create.add_argument("--username", default="")
   update = commands.add_parser("update")
   update.add_argument("--id", type=int, required=True)
   update.add_argument("--email")
@@ -127,6 +128,7 @@ def run(arguments) -> dict:
       get_conversation_posts=arguments.get_conversation_posts,
       texts=arguments.texts,
       login=arguments.login,
+      username=arguments.username,
     )
     import new_account_emails
 
