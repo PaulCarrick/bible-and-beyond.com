@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react'
+import { fetchUnreadMessages } from './api'
+import type { MemberMessage } from './types'
+
+interface MessagesBannerProps {
+  userId: number
+  onShowAll: () => void
+}
+
+// The banner at the top of the site with a logged-in member's unread messages from the administrators (added
+// 2026-12-03 at the owner's request; member_messages.py). They are asked for once per account and page load; the
+// server marks them read as it hands them over, so each is shown once. All unread ones are shown together, newest
+// first, each coloured by its level (notification green, warning yellow, important red). Show all opens My messages;
+// × closes the banner.
+function MessagesBanner({ userId, onShowAll }: MessagesBannerProps) {
+  const [messages, setMessages] = useState<MemberMessage[]>([])
+  const [isClosed, setIsClosed] = useState(false)
+  // Asked once per account: in development React runs effects twice, and a second ask would get nothing (the first
+  // marked them read) and must not clear what was shown.
+  const askedFor = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (askedFor.current === userId) {
+      return
+    }
+    askedFor.current = userId
+    fetchUnreadMessages()
+      .then((unread) => {
+        if (unread.length > 0) {
+          setMessages(unread)
+          setIsClosed(false)
+        }
+      })
+      .catch(() => undefined)
+  }, [userId])
+
+  if (isClosed || messages.length === 0) {
+    return null
+  }
+  return (
+    <section className="messages-banner" aria-label={messages.length === 1 ? 'A message for you' : 'Messages for you'}>
+      {messages.map((message) => (
+        <div key={message.id} className={`member-message member-message-${message.level}`}>
+          <div className="member-message-text" dangerouslySetInnerHTML={{ __html: message.html }} />
+          <p className="member-message-meta">
+            {message.sent_by ? `From ${message.sent_by}, ` : ''}
+            {new Date(message.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </p>
+        </div>
+      ))}
+      <div className="messages-banner-actions">
+        <button
+          type="button"
+          className="secondary-button small-button"
+          onClick={() => {
+            // My messages lists them all, so the banner closes as it opens.
+            setIsClosed(true)
+            onShowAll()
+          }}
+        >
+          Show all
+        </button>
+        <button type="button" className="secondary-button small-button" aria-label="Close the messages" onClick={() => setIsClosed(true)}>
+          ×
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export default MessagesBanner

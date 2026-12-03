@@ -4642,3 +4642,121 @@ div.welcome-lead > p {
   margin-bottom: 0.4rem;
   padding: 0;
 }
+
+/* Messages from the administrators (MessagesBanner.tsx, MyMessagesPage.tsx; 2026-12-03): each coloured by its level,
+   notification green, warning yellow, important red. The banner sits at the top of the page's content. */
+/* It floats over the top of the screen until closed: a page that scrolls itself as it opens (the Bible reader goes
+   to its chapter) would otherwise carry it out of sight. Centred over the text beside the sidebar on wide screens,
+   below the pinned header on phones. */
+.messages-banner {
+  position: fixed;
+  z-index: 40;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(44rem, calc(100vw - 1rem));
+  max-height: 70vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--border, #c9d3df);
+  border-radius: 10px;
+  background: var(--bg, #fff);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+@media (min-width: 801px) {
+  .messages-banner {
+    left: calc(50% + 115px);
+    width: min(44rem, calc(100vw - 230px - 1.5rem));
+  }
+}
+
+@media (max-width: 800px) {
+  .messages-banner {
+    top: 4.25rem;
+  }
+}
+
+.member-message {
+  box-sizing: border-box;
+  padding: 0.7rem 1rem;
+  border: 1px solid;
+  border-left-width: 5px;
+  border-radius: 8px;
+}
+
+.member-message-notification {
+  border-color: #16a34a;
+  background: #ecfdf3;
+  color: #14532d;
+}
+
+.member-message-warning {
+  border-color: #d4a106;
+  background: #fef9e7;
+  color: #5b4508;
+}
+
+.member-message-important {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+
+.member-message-text > :first-child {
+  margin-top: 0;
+}
+
+.member-message-text > :last-child {
+  margin-bottom: 0;
+}
+
+.member-message-text p {
+  margin: 0 0 0.5em;
+}
+
+.member-message-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.member-message-level {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.messages-banner-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.my-messages .member-message {
+  margin-bottom: 0.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .member-message-notification {
+    background: #0f2a1b;
+    color: #bbf7d0;
+  }
+
+  .member-message-warning {
+    background: #2e2608;
+    color: #fde68a;
+  }
+
+  .member-message-important {
+    background: #2f1111;
+    color: #fecaca;
+  }
+}

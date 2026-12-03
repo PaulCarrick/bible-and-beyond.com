@@ -333,6 +333,16 @@ export interface ReaderTranslation {
   source?: 'youversion'
 }
 
+// A message from the site's administrators to the logged-in member (member_messages.py): cleaned HTML.
+export interface MemberMessage {
+  id: number
+  html: string
+  sent_by: string
+  created_at: string
+  read_at: string | null
+  level: 'notification' | 'warning' | 'important'
+}
+
 export interface BibleContents {
   translation: ReaderTranslation
   books: { number: number; name: string; chapters: number[] }[]

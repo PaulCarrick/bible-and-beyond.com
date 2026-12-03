@@ -85,6 +85,17 @@ class SiteUserListController extends ControllerBase {
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $user['id']])],
         ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.site_user_delete', ['user_id' => $user['id']])],
       ];
+      // Message user (2026-12-03): a message shown to the member in a banner on the site, in a dialog.
+      if (empty($user['closed'])) {
+        $messageUrl = Url::fromRoute('bible_admin.site_user_message', ['user_id' => $user['id']]);
+        $messageUrl->setOption('attributes', [
+          'class' => ['use-ajax'],
+          'data-dialog-type' => 'modal',
+          'data-dialog-options' => json_encode(['width' => 700, 'title' => (string) $this->t('Message user')]),
+        ]);
+        // Just before Delete (the last entry).
+        array_splice($links, count($links) - 1, 0, [['title' => $this->t('Message user'), 'url' => $messageUrl]]);
+      }
       // Add to groups (2026-12-03), after Edit, for those who lead groups.
       $groupsUrl = Url::fromRoute('bible_admin.site_user_groups', ['user_id' => $user['id']]);
       if (empty($user['closed']) && $groupsUrl->access()) {

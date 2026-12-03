@@ -52,6 +52,8 @@ import SmsTermsPage from './SmsTermsPage'
 import PostingPolicyPage from './PostingPolicyPage'
 import MyAccountPage from './MyAccountPage'
 import ConfirmPhoneBox from './ConfirmPhoneBox'
+import MessagesBanner from './MessagesBanner'
+import MyMessagesPage from './MyMessagesPage'
 import DevotionalsTab from './DevotionalsTab'
 import SearchTab from './SearchTab'
 import SideNav from './SideNav'
@@ -512,6 +514,7 @@ function App() {
           onShowLists={() => navigate('lists')}
           onShowCards={() => navigate('cards')}
           onShowTasks={() => navigate('tasks')}
+          onShowMessages={() => navigate('messages')}
           onShowAccount={() => navigate('account')}
           onLogIn={() => navigate('login')}
           onLogOut={() => {
@@ -560,6 +563,8 @@ function App() {
               </main>
             ) : (
             <main className="site-main" id="content">
+              {/* The administrators' messages to this member, once each, at the top of whatever page opens. */}
+              {user && <MessagesBanner key={user.id} userId={user.id} onShowAll={() => navigate('messages')} />}
               {loadErrorMessage && <p className="error">{loadErrorMessage}</p>}
 
               {activeView === 'welcome' && (
@@ -627,6 +632,7 @@ function App() {
                     navigate('music')
                   }}
                 />}
+              {activeView === 'messages' && <MyMessagesPage key={`messages-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} />}
               {activeView === 'cards' && <MyCardsPage key={`cards-${user?.id ?? 'logged-out'}`} translations={translations} onNavigate={navigate} />}
               {activeView === 'lists' && <MyListsPage key={`lists-${user?.id ?? 'logged-out'}`} onOpenEntry={openListEntry} onNavigate={navigate} />}

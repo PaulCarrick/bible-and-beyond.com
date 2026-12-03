@@ -1,6 +1,7 @@
 import type {
   BibleChapter,
   BibleContents,
+  MemberMessage,
   ReaderTranslation,
   CommentaryChapter,
   DevotionalContents,
@@ -261,6 +262,16 @@ export async function fetchCommentaryChapter(
 export async function fetchBibleContents(translation: string, signal: AbortSignal): Promise<BibleContents> {
   const queryString = new URLSearchParams({ translation })
   return readJson(await fetch(`${mlServiceUrl}/bible-contents?${queryString}`, { signal }))
+}
+
+// The logged-in member's unread messages (marked read by the server as it answers: the banner shows them once), and
+// all of them for My messages (member_messages.py).
+export async function fetchUnreadMessages(): Promise<MemberMessage[]> {
+  return (await readJson<{ messages: MemberMessage[] }>(await fetch(`${mlServiceUrl}/messages/unread`, { credentials: 'include', cache: 'no-store' }))).messages
+}
+
+export async function fetchMessages(): Promise<MemberMessage[]> {
+  return (await readJson<{ messages: MemberMessage[] }>(await fetch(`${mlServiceUrl}/messages`, { credentials: 'include', cache: 'no-store' }))).messages
 }
 
 // The YouVersion Bibles the reader offers (licensed to the site's app, not held here); empty without an App Key.

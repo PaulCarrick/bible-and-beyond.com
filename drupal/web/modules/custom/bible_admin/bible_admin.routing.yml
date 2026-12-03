@@ -79,6 +79,15 @@ bible_admin.site_user_edit:
     _permission: 'administer site users'
     user_id: '\d+'
 
+bible_admin.site_user_message:
+  path: '/admin/site-users/{user_id}/message'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteUserMessageForm'
+    _title: 'Message user'
+  requirements:
+    _permission: 'administer site users'
+    user_id: '\d+'
+
 bible_admin.site_user_groups:
   path: '/admin/site-users/{user_id}/groups'
   defaults:

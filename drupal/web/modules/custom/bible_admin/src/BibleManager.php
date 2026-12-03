@@ -991,6 +991,20 @@ class BibleManager {
   }
 
   /**
+   * Keeps a message for one member of the main site (Message user on Site users; member_messages.py): shown in a
+   * banner the next time they open the site logged in. $message is GroupEditor::value(). Returns the account.
+   */
+  public function messageSiteUser(int $userId, array $message, string $level = 'notification'): array {
+    $user = $this->getSiteUser($userId);
+    $this->run(['send', '--user=' . $userId, '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message));
+    $this->logger->notice('@user sent a message to the site account @email.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@email' => $user['email'] ?: $user['phone'],
+    ]);
+    return $user;
+  }
+
+  /**
    * The ids of the groups a site account is in (the Add to groups page).
    */
   public function siteUserGroupIds(int $userId): array {

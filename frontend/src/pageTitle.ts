@@ -12,4 +12,5 @@ export function pageTitleFor(view: View): string {
 // Members' own pages, which are not in the sitemap (so not in pageInfo.json, which makes a page file for each).
 const privatePageTitles: Partial<Record<View, string>> = {
   tasks: 'My schedule',
+  messages: 'My messages',
 }

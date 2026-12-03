@@ -599,6 +599,12 @@ sections:
       group messages; in a group it shows "Nothing: they closed their account"). The list shows "(closed)" after its
       address. To reopen it, edit it and untick <em>Account closed</em>; to remove it with everything in it, use
       <strong>Delete</strong>. Ticking <em>Account closed</em> yourself closes an account without any email.</p>
+      <p><strong>Message user.</strong> In an account's Operations, <em>Message user</em> opens a box: choose the
+      level (Notification green, Warning yellow, Important red), write the message in the editor, and press
+      <strong>Save</strong> (<em>Cancel</em> sends nothing). The member sees it in a banner at the top of the site the
+      next time they open a page while logged in; it is then counted as read and not shown in the banner again, but
+      it stays on their <em>My messages</em> page (the banner's <em>Show all</em>, or their account menu). Nothing is
+      emailed or texted.</p>
       <p><strong>Emails about new accounts.</strong> At the top of the page, <em>Email about new accounts</em>
       chooses who is emailed each time an account is added, whether a visitor set it up or an administrator added it
       here: hold Cmd (on a Mac) or Ctrl and click to choose more than one, then <strong>Save</strong>. Only people who

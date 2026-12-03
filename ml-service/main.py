@@ -43,6 +43,7 @@ import message_cards
 import saved_lists
 import sms
 import voice
+import member_messages
 import new_account_emails
 import service_settings
 import youversion_reader
@@ -964,6 +965,21 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
     }
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.get("/messages/unread")
+def unread_messages(request: Request):
+  """The logged-in member's unread messages from the administrators (member_messages.py), newest first, marked read
+  as they are handed over: the banner shows them once."""
+  user = require_user(request, "Please log in to see your messages.")
+  return {"messages": member_messages.take_unread(user["id"])}
+
+
+@app.get("/messages")
+def my_messages(request: Request):
+  """Every message the logged-in member was sent (My messages)."""
+  user = require_user(request, "Please log in to see your messages.")
+  return {"messages": member_messages.all_messages(user["id"])}
 
 
 @app.get("/scheduled-tasks/mine")

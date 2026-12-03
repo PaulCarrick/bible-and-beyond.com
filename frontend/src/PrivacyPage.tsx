@@ -60,7 +60,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 2, 2026</p>
+      <p className="privacy-updated">Last updated: December 3, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -115,6 +115,11 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           <strong>Your notes, playlists, lists, cards and daily-email choices.</strong> Notes, playlists, the lists of
           search results you save and the verse cards you make (My cards) are private to you. If you also have an
           administrator account, a card of yours can be added to the group messages you send from it.
+        </li>
+        <li>
+          <strong>Messages to you.</strong> When the site&rsquo;s administrators send you a message, it is kept with your
+          account, with who sent it and when you first saw it; you see them in the banner and on My messages. They are
+          not emailed or texted.
         </li>
         <li>
           <strong>Tasks you are scheduled for.</strong> If the site&rsquo;s administrators schedule you for a task on a

@@ -13,6 +13,8 @@ interface AccountMenuProps {
   onShowLists: () => void
   onShowCards: () => void
   onShowTasks: () => void
+  // My messages (MyMessagesPage.tsx): the administrators' messages to this member.
+  onShowMessages: () => void
   onLogIn: () => void
   onSetUpAccount: () => void
   onLogOut: () => void
@@ -43,7 +45,7 @@ function displayName(user: AccountUser): string {
 // member's head shot, or the outline of a head and shoulders. Hovering over it with a mouse, or clicking it, opens a
 // menu: Account settings, My notes, My lists, My cards, My schedule (only for a member of a group) and Log out, or Log in and Set up account for a visitor. Escape, a click
 // elsewhere or choosing an entry closes it.
-function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShowLists, onShowCards, onShowTasks, onLogIn, onSetUpAccount, onLogOut }: AccountMenuProps) {
+function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShowLists, onShowCards, onShowTasks, onShowMessages, onLogIn, onSetUpAccount, onLogOut }: AccountMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   // The picture address that would not load (then the outline shows instead).
   const [failedPicture, setFailedPicture] = useState<string | null>(null)
@@ -146,6 +148,9 @@ function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShow
               <>
                 <li>
                   <button type="button" onClick={choose(onShowAccount)}>Account settings</button>
+                </li>
+                <li>
+                  <button type="button" onClick={choose(onShowMessages)}>My messages</button>
                 </li>
                 <li>
                   <button type="button" onClick={choose(onShowNotes)}>My notes</button>
