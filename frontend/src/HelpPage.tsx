@@ -172,7 +172,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           still free that day (only tasks that belong to one of your groups are offered): tick the ones you would like, add a note to your group leader in the box that opens under each if you want, and press <em>Save</em> (each shows as not confirmed until
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way. On the left is the{' '}
-          <strong>menu</strong>: Welcome, Search everything and How are you? at the top, then groups for the Bible, the commentaries,
+          <strong>menu</strong>: How are you?, Welcome and Search everything at the top, then groups for the Bible, the commentaries,
           the devotionals, the other books, Christian media, maps, questions (the FAQ), today (Verse of the day and
           Devotional of the day), members (Conversations, the Prayer Wall and Public lists) and about (this Help page,
           the tutorial video, Contact, Privacy, the text message terms and the posting policy). When the site&rsquo;s
@@ -256,8 +256,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           caption="Search everything for “love”: the Bible verses first, then the commentary notes, each with a link to read it."
         />
         <p>
-          <PageLink onNavigate={onNavigate} view="howAreYou">How are you?</PageLink> (in the menu, under Search
-          everything): click it and a list of feelings opens under it in the menu (happy, joyful, grateful, serene,
+          <PageLink onNavigate={onNavigate} view="howAreYou">How are you?</PageLink> (at the top of the
+          menu): click it and a list of feelings opens under it in the menu (happy, joyful, grateful, serene,
           hopeful, awe, sad, depressed, fearful, angry and frustrated). Choose one and the whole site is searched for it with AI, for anyone, with no account needed: an AI
           suggests Bible verses for that feeling, and the commentaries, devotionals, other books and songs nearest to it
           in meaning are listed as in Search everything.

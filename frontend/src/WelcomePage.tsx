@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import type { MapInfo, MusicSong } from './api'
-import ConversationsWelcomeCard from './ConversationsWelcomeCard'
 import type { CommentarySource, DevotionalInfo, Translation } from './types'
 import type { View } from './views'
 
@@ -196,9 +195,6 @@ function WelcomePage({ siteTitle, welcomeHtml, translations, commentaries, devot
         </button>{' '}
         page, where an AI answers common questions from the Bible.
       </p>
-
-      {/* Anyone may read Conversations; only members an administrator allowed may write. */}
-      <ConversationsWelcomeCard onNavigate={onNavigate} />
     </div>
   )
 }

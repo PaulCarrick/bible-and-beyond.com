@@ -63,6 +63,7 @@ import SiteTooltip from './SiteTooltip'
 import SiteHeader from './SiteHeader'
 import WelcomePage from './WelcomePage'
 import WelcomeSearch from './WelcomeSearch'
+import ConversationsWelcomeCard from './ConversationsWelcomeCard'
 import { readVerseAddress } from './verseAddress'
 import type { VerseInBible } from './verseAddress'
 import { addressFor, readPageHistoryState, viewForAddress } from './pageAddress'
@@ -412,8 +413,6 @@ function App() {
   const navGroups: NavGroup[] = [
     {
       entries: [
-        { view: 'welcome', label: 'Welcome' },
-        { view: 'searchAll', label: 'Search everything' },
         {
           view: 'howAreYou',
           label: 'How are you?',
@@ -440,6 +439,8 @@ function App() {
             </label>
           ),
         },
+        { view: 'welcome', label: 'Welcome' },
+        { view: 'searchAll', label: 'Search everything' },
       ],
     },
     {
@@ -653,6 +654,13 @@ function App() {
                   navigate('faq')
                 }}
               />
+              {/* Under the search on the Welcome page (the owner's order, 2026-12-03): anyone may read Conversations;
+                  only members an administrator allowed may write. */}
+              {activeView === 'welcome' && (
+                <div className="welcome">
+                  <ConversationsWelcomeCard onNavigate={navigate} />
+                </div>
+              )}
               {/* How are you? (2026-12-03): the same search, with a list of feelings searched with AI. */}
               <WelcomeSearch
                 isHidden={activeView !== 'howAreYou'}
