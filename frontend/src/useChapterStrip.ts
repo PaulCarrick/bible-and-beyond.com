@@ -60,7 +60,7 @@ export function useChapterStrip<Chapter extends StripChapter>(
   const isBusy = useRef(false)
   const elements = useRef(new Map<string, HTMLElement>())
   const anchor = useRef<{ key: string; top: number } | null>(null)
-  const extendRef = useRef<(direction: 'previous' | 'next') => void>(() => {})
+  const extendRef = useRef<(direction: 'previous' | 'next', pushed?: boolean) => void>(() => {})
   // Set by a jump to the top. Adding chapters above would carry the reader away from the top again.
   const isHoldingTop = useRef(false)
   const maximumRef = useRef(maximumChapters)
@@ -139,7 +139,14 @@ export function useChapterStrip<Chapter extends StripChapter>(
     }
   }, [])
 
-  async function extend(direction: 'previous' | 'next') {
+  // Whether the reader can see the very end of the strip in that direction (its edge is on the screen).
+  function isAtEnd(direction: 'previous' | 'next') {
+    const box = (direction === 'previous' ? topEdge.current : bottomEdge.current)?.getBoundingClientRect()
+    return box ? (direction === 'previous' ? box.bottom > 0 : box.top < window.innerHeight) : false
+  }
+
+  // pushed: the reader asked for it by pushing on at the very end (push, below).
+  async function extend(direction: 'previous' | 'next', pushed = false) {
     const list = chaptersRef.current
     const request = controller.current
     if (isBusy.current || list.length === 0 || request === null) {
@@ -151,7 +158,9 @@ export function useChapterStrip<Chapter extends StripChapter>(
       return
     }
     // A limited strip adds chapters only the way the reader is going (the second one also before they scroll),
-    // and once it is full only when the chapter it would drop has gone right off the screen.
+    // and once it is full only when the chapter it would drop has gone right off the screen, or the reader is at
+    // the very end and still pushing on (two short chapters can fit the screen together, so neither can scroll off:
+    // found 2026-12-03, stuck at Psalm 3 on a tall screen).
     const isLimited = maximumRef.current < defaultMaximumChapters
     if (isLimited) {
       const isFilling = list.length < maximumRef.current
@@ -162,7 +171,7 @@ export function useChapterStrip<Chapter extends StripChapter>(
       const dropped = direction === 'previous' ? list[list.length - 1] : list[0]
       const box = elements.current.get(chapterKey(dropped.book_number, dropped.chapter))?.getBoundingClientRect()
       const isOffScreen = box ? (direction === 'previous' ? box.top > window.innerHeight : box.bottom < 0) : true
-      if (!isFilling && !isOffScreen) {
+      if (!isFilling && !isOffScreen && !(pushed && isAtEnd(direction))) {
         return
       }
     }
@@ -242,6 +251,58 @@ export function useChapterStrip<Chapter extends StripChapter>(
     function noteInput() {
       lastInputAt.current = performance.now()
     }
+    // The reader pushes on (wheel, swipe or key) even when the page cannot scroll any further: a limited strip
+    // then moves on to the next (or previous) chapter. Once a chapter has been added this way, the next push waits
+    // a moment, so a flick of a trackpad does not race through several short chapters.
+    let lastPushAt = 0
+    let touchStartY: number | null = null
+    function push(direction: 'up' | 'down') {
+      noteInput()
+      if (maximumRef.current >= defaultMaximumChapters) {
+        return
+      }
+      if (direction !== scrollDirection.current) {
+        scrollDirection.current = direction
+      }
+      const way = direction === 'up' ? 'previous' : 'next'
+      if (isAtEnd(way) && performance.now() - lastPushAt > 700) {
+        lastPushAt = performance.now()
+        extendRef.current(way, true)
+      }
+    }
+    function handleWheel(event: WheelEvent) {
+      if (event.deltaY !== 0) {
+        push(event.deltaY > 0 ? 'down' : 'up')
+      } else {
+        noteInput()
+      }
+    }
+    function handleTouchStart(event: TouchEvent) {
+      touchStartY = event.touches[0]?.clientY ?? null
+    }
+    function handleTouchMove(event: TouchEvent) {
+      const y = event.touches[0]?.clientY
+      if (touchStartY !== null && y !== undefined && Math.abs(y - touchStartY) > 12) {
+        // A finger moving up scrolls the page down.
+        push(y < touchStartY ? 'down' : 'up')
+        touchStartY = y
+      } else {
+        noteInput()
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null
+      if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) {
+        return
+      }
+      if (['ArrowDown', 'PageDown', 'End'].includes(event.key) || (event.key === ' ' && !event.shiftKey)) {
+        push('down')
+      } else if (['ArrowUp', 'PageUp'].includes(event.key) || (event.key === ' ' && event.shiftKey)) {
+        push('up')
+      } else {
+        noteInput()
+      }
+    }
     function press() {
       isPressing.current = true
       noteInput()
@@ -284,16 +345,18 @@ export function useChapterStrip<Chapter extends StripChapter>(
       }
     }
     window.addEventListener('scroll', handleScroll, { passive: true })
-    window.addEventListener('wheel', noteInput, { passive: true })
-    window.addEventListener('touchmove', noteInput, { passive: true })
-    window.addEventListener('keydown', noteInput)
+    window.addEventListener('wheel', handleWheel, { passive: true })
+    window.addEventListener('touchstart', handleTouchStart, { passive: true })
+    window.addEventListener('touchmove', handleTouchMove, { passive: true })
+    window.addEventListener('keydown', handleKey)
     window.addEventListener('pointerdown', press)
     window.addEventListener('pointerup', release)
     return () => {
       window.removeEventListener('scroll', handleScroll)
-      window.removeEventListener('wheel', noteInput)
-      window.removeEventListener('touchmove', noteInput)
-      window.removeEventListener('keydown', noteInput)
+      window.removeEventListener('wheel', handleWheel)
+      window.removeEventListener('touchstart', handleTouchStart)
+      window.removeEventListener('touchmove', handleTouchMove)
+      window.removeEventListener('keydown', handleKey)
       window.removeEventListener('pointerdown', press)
       window.removeEventListener('pointerup', release)
       window.cancelAnimationFrame(frame)
