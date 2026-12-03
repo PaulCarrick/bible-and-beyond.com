@@ -1256,11 +1256,10 @@ def delete_member_note(group_id: int, member_id: int, note_id: int) -> dict:
   return _describe_note(row)
 
 
-def all_member_notes() -> list[dict]:
-  """Every note on every group member, for administrators (the Member notes page; 2026-12-03, the owner's request:
-  "see all the notes for each user"), one entry per person: a site account once whatever groups it is in, a contact
-  by their address. Closed accounts are left out, like every list but Site users. People by name; each person's notes
-  newest first, each with its group."""
+def all_member_notes(group_id: int) -> list[dict]:
+  """Every note on the members of one group (the group's Member notes page; 2026-12-03, the owner's request: first
+  for all groups, then "only ... for a specific group"), one entry per member. Closed accounts are left out, like
+  every list but Site users. People by name; each person's notes newest first."""
   with connect() as connection:
     rows = connection.execute(
       """
@@ -1270,15 +1269,16 @@ def all_member_notes() -> list[dict]:
              COALESCE(u.email, m.email), g.id, g.name, m.id, n.id, n.text, n.written_by, n.created_at
       FROM group_member_notes n JOIN group_members m ON m.id = n.member_id JOIN member_groups g ON g.id = m.group_id
       LEFT JOIN users u ON u.id = m.user_id
-      WHERE u.disabled_at IS NULL
+      WHERE m.group_id = %s AND u.disabled_at IS NULL
       ORDER BY n.created_at DESC, n.id DESC
-      """
+      """,
+      (group_id,),
     ).fetchall()
   people = {}
   for user_id, lookup, name, email, group_id, group_name, member_id, note_id, text, written_by, created_at in rows:
-    key = ("account", user_id) if user_id is not None else ("contact", lookup or f"member-{member_id}")
+    key = member_id
     person = people.setdefault(key, {
-      "user_id": user_id, "is_account": user_id is not None, "name": name or "", "email": pii.decrypt(email) or "",
+      "member_id": member_id, "user_id": user_id, "is_account": user_id is not None, "name": name or "", "email": pii.decrypt(email) or "",
       "notes": [],
     })
     person["notes"].append({

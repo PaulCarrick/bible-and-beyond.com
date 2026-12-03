@@ -1045,13 +1045,11 @@ class BibleManager {
   }
 
   /**
-   * Every note on every group member, one entry per person (administrators only: the All member notes page).
+   * Every note on the members of one group, one entry per member (the group's Member notes page).
    */
-  public function allGroupMemberNotes(): array {
-    if (!$this->currentUser->hasPermission('administer groups')) {
-      throw new BibleManagerException('Only those who administer groups can see every note.');
-    }
-    return $this->run(['all-notes'], 'manage_groups.py')['people'];
+  public function allGroupMemberNotes(int $groupId): array {
+    $this->getGroup($groupId);
+    return $this->run(['all-notes', '--group=' . $groupId], 'manage_groups.py')['people'];
   }
 
   /**

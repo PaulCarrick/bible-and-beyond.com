@@ -642,16 +642,18 @@ def test_notes_on_a_member_are_kept_per_group_newest_first(outbox):
     input=json.dumps({"text": "From the tool", "written_by": "dave"}), capture_output=True, text=True, check=True,
   )
   assert json.loads(answer.stdout)["note"]["text"] == "From the tool"
-  # Everyone's notes for administrators: one entry per person, with each note's group.
+  # The group's notes page: one entry per member of that group only.
   groups.add_member_note(second["id"], in_second["id"], "In the second group", "dave")
   carol = groups.add_member(first["id"], {"email": f"carol@{DOMAIN}", "name": "Carol Contact"})
   groups.add_member_note(first["id"], carol["id"], "A contact's note", "dave")
-  people = {person["email"]: person for person in groups.all_member_notes() if person["email"].endswith(DOMAIN)}
-  assert [note["group_name"] for note in people[f"ruth@{DOMAIN}"]["notes"]] == ["Second", "First", "First"]
+  people = {person["email"]: person for person in groups.all_member_notes(first["id"])}
+  assert set(people) == {f"ruth@{DOMAIN}", f"carol@{DOMAIN}"}
+  assert [note["text"] for note in people[f"ruth@{DOMAIN}"]["notes"]] == ["From the tool", "Called: doing well."]
   assert people[f"carol@{DOMAIN}"]["is_account"] is False and people[f"carol@{DOMAIN}"]["notes"][0]["text"] == "A contact's note"
+  assert [note["text"] for person in groups.all_member_notes(second["id"]) for note in person["notes"]] == ["In the second group"]
   with connect() as connection:
     connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (ruth["id"],))
-  assert f"ruth@{DOMAIN}" not in [person["email"] for person in groups.all_member_notes()]
+  assert f"ruth@{DOMAIN}" not in [person["email"] for person in groups.all_member_notes(first["id"])]
   with connect() as connection:
     connection.execute("UPDATE users SET disabled_at = NULL WHERE id = %s", (ruth["id"],))
   groups.remove_member(first["id"], in_first["id"])

@@ -225,11 +225,11 @@ sections:
       your name, and the box stays open, so a call goes on undisturbed. <em>Delete</em> takes a note away. Notes
       belong to the person <em>in this group</em>: the same person in another group has that group's notes. Only
       the group's leader and those who administer groups see them; the member never does. Removing someone from the
-      group deletes their notes there. <strong>All member notes</strong> (a button on the Groups page, for those who
-      administer groups) lists everyone's notes on one page, person by person, each note with when, the group it
-      was written in and who wrote it.</p>
+      group deletes their notes there. <strong>Member notes</strong> (a button beside Add a member on the group's page)
+      lists the notes on all of this group's members on one page, person by person, each note with when and who
+      wrote it.</p>
       <p><strong>Closed accounts</strong> are left out of the members list, the counts, sends and notices, the
-      scheduled tasks lists, Message a day, the sign-up sheet and All member notes; they still show on Site users.
+      scheduled tasks lists, Message a day, the sign-up sheet and Member notes; they still show on Site users.
       Nothing is deleted: reopening the account on Site users brings them back everywhere.</p>
       <figure><img data-guide="group-member-email" alt="Email Ruth Example: To Ruth Example only, by email, the subject, the message in the editor, the Signature Formal, Send at now, and Send and Cancel"><figcaption>Writing to one member: the box opens over the group's page.</figcaption></figure>
       <figure><img data-guide="group-member-contact" alt="Add a member with Someone without an account chosen: email, name and phone"><figcaption>Adding someone without an account.</figcaption></figure>

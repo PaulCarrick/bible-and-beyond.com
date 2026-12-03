@@ -40,13 +40,6 @@ class GroupController extends ControllerBase {
         '#url' => Url::fromRoute('bible_admin.group_add'),
         '#attributes' => ['class' => ['button', 'button--primary', 'button--small']],
       ],
-      // Everyone's notes on group members, for administrators (2026-12-03).
-      'notes' => Url::fromRoute('bible_admin.member_notes')->access() ? [
-        '#type' => 'link',
-        '#title' => $this->t('All member notes'),
-        '#url' => Url::fromRoute('bible_admin.member_notes'),
-        '#attributes' => ['class' => ['button', 'button--small']],
-      ] : [],
     ];
     try {
       $groups = $this->manager->listGroups();
@@ -330,6 +323,8 @@ class GroupController extends ControllerBase {
         '#type' => 'container',
         '#attributes' => ['class' => ['form-actions']],
         'add' => $button((string) $this->t('Add a member'), 'bible_admin.group_member_add', $id, TRUE),
+        // Every note on this group's members on one page (2026-12-03).
+        'notes' => $button((string) $this->t('Member notes'), 'bible_admin.member_notes', $id),
         'edit' => $button((string) $this->t('Change the group'), 'bible_admin.group_edit', $id),
         'delete' => $button((string) $this->t('Delete the group'), 'bible_admin.group_delete', $id),
       ],

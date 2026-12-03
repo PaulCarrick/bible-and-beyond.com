@@ -1031,11 +1031,12 @@ bible_admin.group_member_note_delete:
     member_id: '\d+'
     note_id: '\d+'
 
-# Every note on group members, by person (2026-12-03; administrators: "administer groups").
+# The notes on one group's members, by person (2026-12-03; a button on the group's page).
 bible_admin.member_notes:
-  path: '/admin/groups/notes'
+  path: '/admin/groups/{group_id}/notes'
   defaults:
     _controller: '\Drupal\bible_admin\Controller\GroupMemberNotesController::all'
-    _title: 'All member notes'
+    _title: 'Member notes'
   requirements:
-    _permission: 'administer groups'
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'

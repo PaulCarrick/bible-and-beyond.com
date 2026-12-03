@@ -57,26 +57,27 @@ class GroupMemberNotesController extends ControllerBase {
   }
 
   /**
-   * Every note on every group member, for administrators (2026-12-03, the owner's request): one section per person
-   * (a site account once, whatever groups it is in), by name, each note with when, its group and who wrote it,
-   * newest first. Closed accounts are left out, like every list but Site users.
+   * The notes on this group's members (2026-12-03, the owner's request: per group, from the group's page): one
+   * section per member, by name, each note with when and who wrote it, newest first. Closed accounts are left out,
+   * like every list but Site users.
    */
-  public function all(): array {
-    $build = [
-      '#cache' => ['max-age' => 0],
-      'intro' => [
-        '#type' => 'html_tag',
-        '#tag' => 'p',
-        '#value' => $this->t('The notes written on group members (in the Notes box or the Call box of a member), by person. Each note shows the group it was written in. Closed accounts are not listed.'),
-      ],
-    ];
+  public function all(string $group_id): array {
+    $back = Url::fromRoute('bible_admin.group', ['group_id' => (int) $group_id]);
+    $build = ['#cache' => ['max-age' => 0]];
     try {
-      $people = $this->manager->allGroupMemberNotes();
+      $group = $this->manager->getGroup((int) $group_id);
+      $people = $this->manager->allGroupMemberNotes((int) $group_id);
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
-      return $build;
+      return $build + ['back' => ['#type' => 'link', '#title' => $this->t('Back to Groups'), '#url' => Url::fromRoute('bible_admin.groups')]];
     }
+    $build['#title'] = $this->t('Member notes: @group', ['@group' => $group['name']]);
+    $build['intro'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => $this->t('The notes written on the members of this group (in the Notes box or the Call box of a member), by person. Closed accounts are not listed.'),
+    ];
     if (!$people) {
       $build['none'] = ['#type' => 'html_tag', '#tag' => 'p', '#value' => $this->t('No notes yet.')];
     }
@@ -94,7 +95,6 @@ class GroupMemberNotesController extends ControllerBase {
       foreach ($person['notes'] as $note) {
         $rows[] = [
           ['data' => ['#plain_text' => $formatter->format(strtotime($note['created_at']), 'custom', 'D, M j, Y g:i A')], 'style' => 'white-space: nowrap; vertical-align: top;'],
-          ['data' => ['#type' => 'link', '#title' => $note['group_name'], '#url' => Url::fromRoute('bible_admin.group', ['group_id' => $note['group_id']])], 'style' => 'vertical-align: top;'],
           ['data' => ['#plain_text' => $note['written_by']], 'style' => 'vertical-align: top;'],
           // The note's own lines kept (escaped, then line breaks).
           ['data' => ['#markup' => nl2br(Html::escape($note['text']))], 'style' => 'vertical-align: top; overflow-wrap: anywhere;'],
@@ -110,12 +110,12 @@ class GroupMemberNotesController extends ControllerBase {
         ],
         'notes' => [
           '#type' => 'table',
-          '#header' => [$this->t('When'), $this->t('Group'), $this->t('By'), $this->t('Note')],
+          '#header' => [$this->t('When'), $this->t('By'), $this->t('Note')],
           '#rows' => $rows,
         ],
       ];
     }
-    $build['back'] = ['#type' => 'link', '#title' => $this->t('Back to Groups'), '#url' => Url::fromRoute('bible_admin.groups')];
+    $build['back'] = ['#type' => 'link', '#title' => $this->t('Back to the group'), '#url' => $back];
     return $build;
   }
 

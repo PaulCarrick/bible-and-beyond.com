@@ -72,7 +72,7 @@ def parse_arguments(arguments=None):
   my_cards = commands.add_parser("my-cards")
   my_cards.add_argument("--drupal-uid", type=int, required=True)
   my_cards.add_argument("--email", default="")
-  commands.add_parser("all-notes")
+  commands.add_parser("all-notes").add_argument("--group", type=int, required=True)
   commands.add_parser("preview-verse")
   commands.add_parser("preview-picture")
   send = commands.add_parser("send")
@@ -140,7 +140,7 @@ def run(arguments) -> dict:
     )
     return {"ok": True, "member": member}
   if command == "all-notes":
-    return {"ok": True, "people": groups.all_member_notes()}
+    return {"ok": True, "people": groups.all_member_notes(arguments.group)}
   if command == "send-notice":
     details = read_input()
     message = {"html": details["html"]} if details.get("html") is not None else {"text": str(details.get("text", ""))}
