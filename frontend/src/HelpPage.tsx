@@ -875,8 +875,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             logged in.
           </li>
           <li>
-            <strong>A username.</strong> On <em>Account settings</em> you can choose a username (optional). Then you
-            can log in with it instead of your email address or phone number, which still work too.
+            <strong>A username.</strong> You can choose a username (optional) when you set up your account, or later on{' '}
+            <em>Account settings</em>. Then you can log in with it instead of your email address or phone number, which
+            still work too.
           </li>
           <li>
             <strong>Two-step login.</strong> If you want more security, tick <em>Two-step login</em> on{' '}

@@ -88,3 +88,25 @@ def test_an_administrator_can_set_or_clear_a_username():
   with pytest.raises(site_users.UserProblem):
     site_users.update_user(user["id"], username="no good!")
   assert site_users.update_user(user["id"], username="")["username"] == ""
+
+
+def test_a_username_can_be_chosen_when_signing_up():
+  def sign_up(email, username):
+    client.cookies.clear()
+    return client.post("/account/register", json={
+      "email": email, "password": PASSWORD, "password_confirmation": PASSWORD, "username": username,
+    })
+
+  answer = sign_up("eve@usernames-test.example", " EveR ")
+  assert answer.status_code == 200, answer.text
+  assert answer.json()["user"]["username"] == "EveR"
+  client.cookies.clear()
+  assert client.post("/account/login", json={"email": "ever", "password": PASSWORD}).status_code == 200
+  # Taken in any case, or not allowed: refused and no account is made.
+  taken = sign_up("other@usernames-test.example", "ever")
+  assert taken.status_code == 409 and "taken" in taken.json()["detail"]
+  assert sign_up("other@usernames-test.example", "12345").status_code == 422
+  with connect() as connection:
+    assert pii_sql.user_ids(connection, "other@usernames-test.example") == []
+  # Left empty: no username, as before.
+  assert sign_up("plain@usernames-test.example", "").json()["user"]["username"] == ""

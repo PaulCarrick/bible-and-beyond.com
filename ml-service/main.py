@@ -1187,6 +1187,8 @@ class RegisterRequest(BaseModel):
   password_confirmation: str
   first_name: str = ""
   last_name: str = ""
+  # Optional; they may then log in with it (accounts.check_username; asked for on the form since 2026-12-03).
+  username: str = Field(default="", max_length=100)
   phone: str = ""
   # The phone is a cell number (sms.py). How notices reach the member: "Send via Email", "Send via SMS" (one or
   # both; texts need a cell number, and ticking SMS is the consent to texts).
@@ -1260,7 +1262,7 @@ def account_register(body: RegisterRequest, request: Request, response: Response
   try:
     created = create_account(
       body.email, body.password, body.password_confirmation, body.first_name, body.last_name, body.phone,
-      body.phone_is_cell, body.send_via_sms, body.send_via_email, body.send_multimedia,
+      body.phone_is_cell, body.send_via_sms, body.send_via_email, body.send_multimedia, username=body.username,
     )
     user, token = log_in(body.email if created["email"] else body.phone, body.password)
   except AccountProblem as problem:

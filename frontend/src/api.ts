@@ -616,6 +616,7 @@ export function registerAccount(account: NewAccount) {
     password_confirmation: account.passwordConfirmation,
     first_name: account.firstName,
     last_name: account.lastName,
+    username: account.username ?? '',
     phone: account.phone,
     phone_is_cell: account.phoneIsCell,
     send_via_email: account.sendViaEmail,

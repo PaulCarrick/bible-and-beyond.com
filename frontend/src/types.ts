@@ -459,6 +459,8 @@ export interface NewAccount {
   passwordConfirmation: string
   firstName: string
   lastName: string
+  // Optional; '' for none (they may log in with it).
+  username?: string
   phone: string
   phoneIsCell: boolean
   // How messages reach the member: one or both (SMS needs a cell number; ticking it is the consent to texts).

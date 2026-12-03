@@ -46,6 +46,9 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
   }, [isLoginRequired, mode])
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
+  // Optional; they may log in with it (2026-12-03, so the administrators' new-account email has something besides
+  // the name).
+  const [username, setUsername] = useState('')
   const [phone, setPhone] = useState('')
   const [phoneIsCell, setPhoneIsCell] = useState(false)
   const [sendViaEmail, setSendViaEmail] = useState(true)
@@ -109,6 +112,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
                 passwordConfirmation,
                 firstName,
                 lastName,
+                username,
                 phone,
                 phoneIsCell: phone.trim() !== '' && (phoneIsCell || !hasEmail),
                 ...deliveryChoice(phone, phoneIsCell, sendViaEmail, sendViaSms, hasEmail),
@@ -183,6 +187,22 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
                   autoComplete="family-name"
                   onChange={(event) => setLastName(event.target.value)}
                 />
+              </label>
+              <label className="contact-field">
+                Username (optional)
+                <input
+                  type="text"
+                  value={username}
+                  maxLength={30}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+                <small>
+                  If you choose one, you can log in with it instead of your email address or phone number. 3 to 30
+                  letters, digits, dots, hyphens or underscores, with at least one letter.
+                </small>
               </label>
             </>
           )}

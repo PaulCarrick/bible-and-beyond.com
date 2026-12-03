@@ -217,9 +217,11 @@ def create_account(
   send_via_sms: bool = False,
   send_via_email: bool = True,
   send_multimedia: bool = False,
+  username: str = "",
 ) -> dict:
   """Makes an account with an email address, or with only a cell phone number (no email: the number is its login
-  and must be confirmed by a texted code, start_phone_code)."""
+  and must be confirmed by a texted code, start_phone_code). username: optional (check_username), asked for on the
+  sign-up form since 2026-12-03; a taken one is refused like on My account."""
   email = normalize_email(email) if (email or "").strip() else None
   first_name, last_name, phone = check_profile(first_name, last_name, phone)
   login_phone = None
@@ -229,6 +231,7 @@ def create_account(
   phone_is_cell, sms_number, send_via_email, send_via_sms = _delivery_choices(
     phone, phone_is_cell, send_via_email, send_via_sms, has_email=email is not None
   )
+  username = check_username(username)
   check_new_password(password, confirmation)
   password_hash = hash_password(password)
   try:
@@ -236,10 +239,10 @@ def create_account(
       row = connection.execute(
         f"""
         INSERT INTO users
-          (email, email_lookup, password_hash, first_name, last_name, phone, phone_lookup, phone_is_cell, sms_number,
+          (username, email, email_lookup, password_hash, first_name, last_name, phone, phone_lookup, phone_is_cell, sms_number,
            sms_number_lookup, sms_opt_in, sms_consent_at, send_via_email, send_via_sms, send_multimedia, login_phone,
            login_phone_lookup)
-        VALUES (%(email)s, %(email_lookup)s, %(password)s, NULLIF(%(first)s, ''), NULLIF(%(last)s, ''), %(phone)s,
+        VALUES (%(username)s, %(email)s, %(email_lookup)s, %(password)s, NULLIF(%(first)s, ''), NULLIF(%(last)s, ''), %(phone)s,
           %(phone_lookup)s, %(cell)s, %(sms_number)s, %(sms_number_lookup)s, %(opt_in)s, CASE WHEN %(opt_in)s THEN now() END,
           %(by_email)s, %(opt_in)s, %(multimedia)s, %(login_phone)s, %(login_phone_lookup)s)
         RETURNING {_USER_COLUMNS}
@@ -248,9 +251,12 @@ def create_account(
           **pii.user_values(email=email, phone=phone, sms_number=sms_number, login_phone=login_phone),
           "password": password_hash, "first": first_name, "last": last_name, "cell": phone_is_cell,
           "opt_in": send_via_sms, "by_email": send_via_email, "multimedia": bool(send_multimedia),
+          "username": username,
         },
       ).fetchone()
-  except psycopg.errors.UniqueViolation:
+  except psycopg.errors.UniqueViolation as error:
+    if error.diag.constraint_name == "users_username_unique":
+      raise AccountProblem("That username is taken. Please choose another.", 409)
     what = "email address" if email else "phone number"
     raise AccountProblem(f"An account with that {what} already exists. Please log in.", 409)
   return _describe_user(row)
