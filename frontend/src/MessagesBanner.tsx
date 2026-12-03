@@ -7,9 +7,10 @@ interface MessagesBannerProps {
   onShowAll: () => void
 }
 
-// The banner at the top of the site with a logged-in member's unread messages from the administrators (added
-// 2026-12-03 at the owner's request; member_messages.py). They are asked for once per account and page load; the
-// server marks them read as it hands them over, so each is shown once. All unread ones are shown together, newest
+// The banner at the top of the Welcome page with a logged-in member's unread messages from the administrators (added
+// 2026-12-03 at the owner's request; member_messages.py; at first it floated over the top of every page, and the owner
+// asked for it in the Welcome page instead). It is mounted only while the Welcome page is shown and asks once; the
+// server marks the messages read as it hands them over, so each is shown once. All unread ones are shown together, newest
 // first, each coloured by its level (notification green, warning yellow, important red). Show all opens My messages;
 // × closes the banner.
 function MessagesBanner({ userId, onShowAll }: MessagesBannerProps) {

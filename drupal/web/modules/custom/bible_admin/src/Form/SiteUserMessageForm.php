@@ -15,8 +15,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * A message to one member of the main site (added 2026-12-03 at the owner's request): "Message user" in an account's
  * Operations on Site users opens this box (a dialog; a page of its own without JavaScript) with the editor, Save and
- * Cancel. Save keeps the message (member_messages.py); the member sees it in a banner at the top of the site the next
- * time they open a page while logged in, and on My messages. Nothing is emailed or texted.
+ * Cancel. Save keeps the message (member_messages.py); the member sees it in a banner at the top of the Welcome page the
+ * next time they open it while logged in, and on My messages. Nothing is emailed or texted.
  */
 class SiteUserMessageForm extends FormBase {
 
@@ -44,7 +44,7 @@ class SiteUserMessageForm extends FormBase {
     $form['to'] = [
       '#type' => 'html_tag',
       '#tag' => 'p',
-      '#value' => $this->t('To @name. They see it in a banner at the top of the site the next time they open a page while logged in, and on My messages. It is not emailed or texted.', [
+      '#value' => $this->t('To @name. They see it in a banner at the top of the Welcome page the next time they open it while logged in, and on My messages. It is not emailed or texted.', [
         '@name' => $name !== '' ? $name : ($user['email'] !== '' ? $user['email'] : ($user['phone'] ?? '')),
       ]),
     ];

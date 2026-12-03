@@ -563,10 +563,13 @@ function App() {
               </main>
             ) : (
             <main className="site-main" id="content">
-              {/* The administrators' messages to this member, once each, at the top of whatever page opens. */}
-              {user && <MessagesBanner key={user.id} userId={user.id} onShowAll={() => navigate('messages')} />}
               {loadErrorMessage && <p className="error">{loadErrorMessage}</p>}
 
+              {/* The administrators' messages to this member, once each, at the top of the Welcome page (the owner's
+                  choice, 2026-12-03): asked for only while that page is shown, as showing them marks them read. */}
+              {activeView === 'welcome' && user && (
+                <MessagesBanner key={user.id} userId={user.id} onShowAll={() => navigate('messages')} />
+              )}
               {activeView === 'welcome' && (
                 <WelcomePage
                 siteTitle={siteSettings.title}

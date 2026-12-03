@@ -1,7 +1,7 @@
 """Messages from the site's administrators to one member (added 2026-12-03 at the owner's request).
 
 An administrator writes one on the Drupal Site users page (Message user: the editor, Save and Cancel); it is kept in
-member_messages and shown to the member in a banner at the top of the site the next time a page opens while they are
+member_messages and shown to the member in a banner at the top of the Welcome page the next time they open it while
 logged in. Showing it marks it read (the owner's rule: once displayed it is read), so it is not in the banner again;
 My messages (the banner's Show all, and the account menu) lists every message the member was sent. Nothing is
 emailed or texted. The HTML is cleaned with the admin editor's allowlist (formatted_text.clean)."""

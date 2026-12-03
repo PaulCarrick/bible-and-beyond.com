@@ -164,7 +164,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           emblem to return to the <PageLink onNavigate={onNavigate} view="welcome">Welcome</PageLink> page. At the far top
           right is the <strong>account icon</strong> (a circle with a head and shoulders, or your own picture): point at it
           or click it for its menu, <em>Log in</em> and <em>Set up account</em>, or once you are logged in{' '}
-          <em>Account settings</em>, <em>My messages</em> (messages from the site&rsquo;s administrators: each new one shows once in a banner at the top of the page when you next open the site, green for a notification, yellow for a warning and red for something important; <em>Show all</em> on the banner, or this entry, lists them all), <em>My notes</em>, <em>My lists</em>, <em>My cards</em> and <em>Log out</em>, and{' '}
+          <em>Account settings</em>, <em>My messages</em> (messages from the site&rsquo;s administrators: each new one shows once in a banner at the top of the Welcome page when you next open it, green for a notification, yellow for a warning and red for something important; <em>Show all</em> on the banner, or this entry, lists them all), <em>My notes</em>, <em>My lists</em>, <em>My cards</em> and <em>Log out</em>, and{' '}
           <em>My schedule</em> if you are in a group (such as your church&rsquo;s greeters): it lists the tasks
           you are scheduled for, each with its date, whether it is confirmed, what it involves and any note for you.
           <em>Edit</em> beside a coming task lets you change its note (for your group leader to read, too). There,{' '}

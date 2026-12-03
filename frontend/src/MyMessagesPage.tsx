@@ -19,7 +19,7 @@ function MyMessagesPage() {
   return (
     <div className="my-messages">
       <h1>My messages</h1>
-      <p>Messages from the site&rsquo;s administrators, newest first. Each is shown once in the banner at the top of the site, and kept here.</p>
+      <p>Messages from the site&rsquo;s administrators, newest first. Each is shown once in the banner at the top of the Welcome page, and kept here.</p>
       {errorMessage && <p className="error">{errorMessage}</p>}
       {messages === null && !errorMessage && <p>Loading…</p>}
       {messages !== null && messages.length === 0 && <p>You have no messages.</p>}
