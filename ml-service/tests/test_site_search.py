@@ -90,6 +90,7 @@ def test_the_feelings_of_how_are_you_are_searched_with_ai_by_anyone(monkeypatch)
   client.cookies.clear()
   assert client.get("/search-everything", params={"query": " Sad ", "match_mode": "ai"}).status_code == 200
   assert client.get("/search-everything", params={"query": "hopeful", "match_mode": "ai", "kind": "bible"}).status_code == 200
-  assert asked == [(site_search.FEELINGS_ACCOUNT, "Sad"), (site_search.FEELINGS_ACCOUNT, "hopeful")]
+  assert client.get("/search-everything", params={"query": "frustrated", "match_mode": "ai"}).status_code == 200
+  assert asked == [(site_search.FEELINGS_ACCOUNT, "Sad"), (site_search.FEELINGS_ACCOUNT, "hopeful"), (site_search.FEELINGS_ACCOUNT, "frustrated")]
   # Any other words still need an account allowed AI searches.
   assert client.get("/search-everything", params={"query": "sad and lonely", "match_mode": "ai"}).status_code == 401

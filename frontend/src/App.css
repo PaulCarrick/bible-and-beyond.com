@@ -4731,3 +4731,13 @@ div.welcome-lead > p {
     color: #fecaca;
   }
 }
+
+/* How are you?: the list of feelings under its entry in the sidebar (2026-12-03). */
+.side-nav-under {
+  padding: 0.25rem 0.6rem 0.4rem 1rem;
+}
+
+.side-nav-feelings select {
+  width: 100%;
+  max-width: 14rem;
+}

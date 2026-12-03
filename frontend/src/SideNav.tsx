@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import type { View } from './views'
 
 export interface NavGroup {
   // A small heading over the entries; none for the first group.
   heading?: string
-  entries: { view: View; label: string }[]
+  // under: shown under the entry while its page is open (the How are you? list of feelings).
+  entries: { view: View; label: string; under?: ReactNode }[]
 }
 
 interface SideNavProps {
@@ -79,15 +81,17 @@ function SideNav({ groups, activeView, isOpen, onNavigate }: SideNavProps) {
               )}
               <div id={entriesId} hidden={!isGroupOpen}>
                 {group.entries.map((entry) => (
-                  <button
-                    type="button"
-                    key={entry.view}
-                    className={entry.view === activeView ? 'side-nav-item active' : 'side-nav-item'}
-                    aria-current={entry.view === activeView ? 'page' : undefined}
-                    onClick={() => onNavigate(entry.view)}
-                  >
-                    {entry.label}
-                  </button>
+                  <div key={entry.view}>
+                    <button
+                      type="button"
+                      className={entry.view === activeView ? 'side-nav-item active' : 'side-nav-item'}
+                      aria-current={entry.view === activeView ? 'page' : undefined}
+                      onClick={() => onNavigate(entry.view)}
+                    >
+                      {entry.label}
+                    </button>
+                    {entry.view === activeView && entry.under && <div className="side-nav-under">{entry.under}</div>}
+                  </div>
                 ))}
               </div>
             </div>

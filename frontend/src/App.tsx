@@ -74,8 +74,9 @@ import type { AccountUser, Destination, Note } from './types'
 import type { View } from './views'
 import './App.css'
 
-// The How are you? page's feelings (the owner's list, 2026-12-03); keep in step with site_search.FEELINGS.
-const feelings = ['Happy', 'Joyful', 'Grateful', 'Serene', 'Hopeful', 'Awe', 'Sad', 'Depressed', 'Fearful', 'Angry']
+// The How are you? feelings (the owner's list, 2026-12-03), in the sidebar under its entry; keep in step with
+// site_search.FEELINGS.
+const feelings = ['Happy', 'Joyful', 'Grateful', 'Serene', 'Hopeful', 'Awe', 'Sad', 'Depressed', 'Fearful', 'Angry', 'Frustrated']
 
 // What the pages show until the administrator's settings arrive, and if they cannot be had.
 // The pages a visitor who is not logged in may open while "Login required" is on. Not Set up account: then only an
@@ -196,6 +197,9 @@ function App() {
   const currentEntry = useRef(firstEntry)
   // On a phone the sidebar is a menu under the header.
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  // The feeling chosen in the sidebar's How are you? list (2026-12-03), with a new id each time so the same one
+  // chosen again searches again.
+  const [feeling, setFeeling] = useState<{ word: string; id: number } | null>(null)
 
   useEffect(() => {
     Promise.all([fetchTranslations(), fetchBooks(), fetchCommentarySources()])
@@ -390,7 +394,10 @@ function App() {
       window.history.pushState(state, '', addressFor(view))
     }
     setActiveView(view)
-    setIsMenuOpen(false)
+    // How are you? keeps the menu open on a phone: its list of feelings is in the menu, under the entry.
+    if (view !== 'howAreYou') {
+      setIsMenuOpen(false)
+    }
     window.scrollTo(0, 0)
   }
 
@@ -403,7 +410,32 @@ function App() {
       entries: [
         { view: 'welcome', label: 'Welcome' },
         { view: 'searchAll', label: 'Search everything' },
-        { view: 'howAreYou', label: 'How are you?' },
+        {
+          view: 'howAreYou',
+          label: 'How are you?',
+          under: (
+            <label className="side-nav-feelings">
+              <span className="visually-hidden">I feel</span>
+              <select
+                value={feeling?.word ?? ''}
+                onChange={(event) => {
+                  setFeeling({ word: event.target.value, id: Date.now() })
+                  setIsMenuOpen(false)
+                  window.scrollTo(0, 0)
+                }}
+              >
+                <option value="" disabled>
+                  I feel…
+                </option>
+                {feelings.map((word) => (
+                  <option key={word} value={word}>
+                    {word}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ),
+        },
       ],
     },
     {
@@ -610,7 +642,7 @@ function App() {
               <WelcomeSearch
                 isHidden={activeView !== 'howAreYou'}
                 isPage
-                feelings={feelings}
+                feeling={feeling}
                 onOpen={(found, view) => {
                   setDestination(found)
                   navigate(view)

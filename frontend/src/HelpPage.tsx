@@ -257,8 +257,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         />
         <p>
           <PageLink onNavigate={onNavigate} view="howAreYou">How are you?</PageLink> (in the menu, under Search
-          everything) has a list of feelings: happy, joyful, grateful, serene, hopeful, awe, sad, depressed, fearful and
-          angry. Choose one and the whole site is searched for it with AI, for anyone, with no account needed: an AI
+          everything): click it and a list of feelings opens under it in the menu (happy, joyful, grateful, serene,
+          hopeful, awe, sad, depressed, fearful, angry and frustrated). Choose one and the whole site is searched for it with AI, for anyone, with no account needed: an AI
           suggests Bible verses for that feeling, and the commentaries, devotionals, other books and songs nearest to it
           in meaning are listed as in Search everything.
         </p>
