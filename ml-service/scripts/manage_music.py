@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import embed_later  # noqa: E402
 from music import (  # noqa: E402
   MusicProblem,
   add_spotify,
@@ -105,7 +106,9 @@ def run(arguments) -> dict:
     return {"ok": True, "song": remove_words_file(arguments.id)}
   if arguments.command == "spotify":
     details = read_details()
-    return {"ok": True, "song": add_spotify(arguments.id, str(details.get("spotify_link") or ""), details)}
+    song = add_spotify(arguments.id, str(details.get("spotify_link") or ""), details)
+    embed_later.start("music", song["id"])
+    return {"ok": True, "song": song}
   if arguments.command == "update":
     song = update_details(arguments.id, read_details(), words_file(arguments), arguments.remove_words)
   else:
@@ -118,6 +121,8 @@ def run(arguments) -> dict:
     if not document.is_file():
       raise MusicProblem("The uploaded words document was not found.")
     song = set_words_from_document(song["id"], document, arguments.words_document_name or document.name)
+  # The AI search's embeddings of its title, author and words, made in the background (embed_later.py).
+  embed_later.start("music", song["id"])
   return {"ok": True, "song": song}
 
 

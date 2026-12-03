@@ -12,6 +12,8 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   monkeypatch.setenv("VOICEMAIL_FOLDER", str(tmp_path / "voicemail"))
   # No emails about new accounts (test_new_account_emails turns them on with the senders faked).
   monkeypatch.setenv("NEW_ACCOUNT_EMAILS", "off")
+  # No embeddings made in the background after an upload (embed_later.py).
+  monkeypatch.setenv("EMBED_AUTOMATICALLY", "off")
 
 
 @pytest.fixture(autouse=True)

@@ -283,6 +283,10 @@ def run_refresh(kind: str, item_id: str):
     seconds = time.monotonic() - started
     took = f"{round(seconds)} seconds" if seconds < 90 else f"{round(seconds / 60, 1)} minutes"
     _write_status(kind, item_id, "done", f"{message} in {took}.")
+    # The AI search's embeddings of the new text (embed_later.py), in the background.
+    import embed_later
+
+    embed_later.start(kind, item_id)
   except Exception as error:  # Anything that went wrong is shown on the page; the details go to the log.
     _write_status(kind, item_id, "failed", f"{type(error).__name__}: {error}"[:500])
     raise

@@ -31,6 +31,7 @@ from library_admin import (  # noqa: E402
   LibraryProblem, delete, get_details, list_items, refresh, run_refresh, set_credit, set_published, update_details,
 )
 from library_upload import UploadProblem, import_file, preview  # noqa: E402
+import embed_later  # noqa: E402
 
 
 def parse_arguments():
@@ -92,6 +93,7 @@ def run(arguments) -> dict:
   if command == "get":
     return {"ok": True, "item": get_details(kind, arguments.id)}
   if command == "update":
+    # The details are in the label of each piece the AI search embeds, so it is embedded again (embed_later.py).
     # The details come as JSON on the standard input (the Drupal form sends them so).
     try:
       changes = json.loads(sys.stdin.read() or "{}")
@@ -99,7 +101,9 @@ def run(arguments) -> dict:
       raise LibraryProblem("The details could not be read.")
     if not isinstance(changes, dict):
       raise LibraryProblem("The details could not be read.")
-    return {"ok": True, "item": update_details(kind, arguments.id, changes)}
+    item = update_details(kind, arguments.id, changes)
+    embed_later.start(kind, arguments.id)
+    return {"ok": True, "item": item}
   if command == "set-credit":
     return {"ok": True, **set_credit(kind, arguments.id, arguments.credit)}
   if command == "refresh":
@@ -109,7 +113,10 @@ def run(arguments) -> dict:
     raise UploadProblem("The uploaded file was not found.")
   if command == "preview":
     return {"ok": True, **preview(kind, path, details(arguments))}
-  return {"ok": True, **import_file(kind, path, details(arguments))}
+  imported = import_file(kind, path, details(arguments))
+  # The AI search's embeddings of the new text, made in the background (embed_later.py).
+  embed_later.start(kind, imported["id"])
+  return {"ok": True, **imported}
 
 
 def main():
