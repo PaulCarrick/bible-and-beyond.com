@@ -63,6 +63,11 @@ def parse_arguments():
   create.add_argument("--texts", action="store_true")
   create.add_argument("--login", type=yes_or_no, default=True)
   create.add_argument("--password-on-input", action="store_true")
+  # Emails the chosen administrators about a new account (new_account_emails; run in the background by create).
+  notify = commands.add_parser("notify-new")
+  notify.add_argument("--id", type=int, required=True)
+  notify.add_argument("--by", default="")
+  create.add_argument("--added-by", default="")
   update = commands.add_parser("update")
   update.add_argument("--id", type=int, required=True)
   update.add_argument("--email")
@@ -99,6 +104,10 @@ def run(arguments) -> dict:
     return {"ok": True, "user": get_user(arguments.id)}
   if arguments.command == "delete":
     return {"ok": True, "user": delete_user(arguments.id)}
+  if arguments.command == "notify-new":
+    import new_account_emails
+
+    return {"ok": True, "sent": new_account_emails.notify(arguments.id, arguments.by)}
   if arguments.command == "create":
     if not arguments.password_on_input:
       raise UserProblem("A new account needs a password.")
@@ -119,6 +128,9 @@ def run(arguments) -> dict:
       texts=arguments.texts,
       login=arguments.login,
     )
+    import new_account_emails
+
+    new_account_emails.notify_later(user["id"], arguments.added_by or "an administrator")
     return {"ok": True, "user": user}
   password = read_password() if arguments.password_on_input else None
   user = update_user(

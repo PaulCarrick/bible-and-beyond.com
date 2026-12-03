@@ -45,6 +45,8 @@ class SiteUserListController extends ControllerBase {
         '#tag' => 'p',
         '#value' => $this->t('These are the accounts of the public site, bible-and-beyond.com: its visitors, who set them up to keep notes and receive devotional emails. They are not Drupal users.'),
       ],
+      // Who is emailed about each new account (NewAccountRecipientsForm; 2026-12-03).
+      'recipients' => $this->formBuilder()->getForm('\Drupal\bible_admin\Form\NewAccountRecipientsForm'),
       'search' => $this->formBuilder()->getForm(SiteUserSearchForm::class, $query),
     ];
 

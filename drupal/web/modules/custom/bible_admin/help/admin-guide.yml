@@ -589,6 +589,11 @@ sections:
       group messages; in a group it shows "Nothing: they closed their account"). The list shows "(closed)" after its
       address. To reopen it, edit it and untick <em>Account closed</em>; to remove it with everything in it, use
       <strong>Delete</strong>. Ticking <em>Account closed</em> yourself closes an account without any email.</p>
+      <p><strong>Emails about new accounts.</strong> At the top of the page, <em>Email about new accounts</em>
+      chooses who is emailed each time an account is added, whether a visitor set it up or an administrator added it
+      here: hold Cmd (on a Mac) or Ctrl and click to choose more than one, then <strong>Save</strong>. Only people who
+      may manage site users are listed. The email gives the new account's name, email address and phone, how it was
+      added and a link to it on this page. It works like the emails about new voicemail.</p>
       <p><strong>Login.</strong> Ticked for every account. Untick it to stop someone logging in without closing
       their account: they are logged out everywhere, cannot log in or get a password reset link, and are told
       "This account cannot log in" (only after typing the right password). Their emails, texts and everything they

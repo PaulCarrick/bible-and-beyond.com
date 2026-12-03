@@ -43,6 +43,7 @@ import message_cards
 import saved_lists
 import sms
 import voice
+import new_account_emails
 import verse_a_day
 from api_bible import API_BIBLES, ApiBibleError, list_copyrights, search_api_bible
 from bible_reader import get_chapter as get_bible_chapter
@@ -1277,6 +1278,8 @@ def account_register(body: RegisterRequest, request: Request, response: Response
     verse_a_day.save_subscription(
       created["id"], body.verse_time, body.timezone, book_start=body.verse_book_start, book_end=body.verse_book_end,
     )
+  # The administrators chosen on Site users are emailed about it (new_account_emails; 2026-12-03).
+  background.add_task(new_account_emails.notify, created["id"])
   start_session(response, request, token)
   return {"user": user}
 

@@ -30,6 +30,20 @@ bible_admin.mail:
       type: string
       label: 'Contact email subject'
 
+bible_admin.new_accounts:
+  type: config_object
+  label: 'New account emails'
+  mapping:
+    notify_uids:
+      type: sequence
+      label: 'Drupal users emailed about each new site account'
+      sequence:
+        type: integer
+        label: 'User id'
+    page_url:
+      type: string
+      label: 'The address of the Site users page, put in the emails'
+
 bible_admin.voicemail:
   type: config_object
   label: 'Voicemail emails'

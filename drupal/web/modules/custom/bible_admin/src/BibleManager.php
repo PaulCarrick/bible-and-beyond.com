@@ -462,7 +462,8 @@ class BibleManager {
    */
   public function createSiteUser(string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, bool $phoneVerified = FALSE, bool $shareLists = FALSE, bool $getConversationPosts = FALSE, bool $texts = FALSE, bool $login = TRUE): array {
     // An empty $email: the account logs in with its phone (profile phone), confirmed when $phoneVerified.
-    $arguments = ['create', '--email=' . $email, ...$this->profileArguments($profile), '--password-on-input'];
+    // The administrators chosen on Site users are told about the new account (new_account_emails.py); by name only.
+    $arguments = ['create', '--email=' . $email, ...$this->profileArguments($profile), '--password-on-input', '--added-by=' . $this->currentUser->getDisplayName()];
     if ($phoneVerified) {
       $arguments[] = '--phone-verified';
     }
