@@ -146,8 +146,15 @@ if touched '^frontend/' || [ ! -d frontend/dist ]; then
     # in ml-service/.env (the ML service's default when unset), the title from the running ML service.
     SITE_ORIGIN=$(grep -E '^SITE_URL=' ../ml-service/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' " || true)
     SITE_ORIGIN=${SITE_ORIGIN:-https://freestudy.bible}
-    SITE_NAME=$(curl -s --max-time 10 http://127.0.0.1:8000/site-settings \
-      | python3 -c 'import json, sys; print(json.load(sys.stdin).get("title", ""))' 2>/dev/null || true)
+    # The service may have just been restarted (above): wait for it, up to 30 s, rather than build with no name (the
+    # page files then said "Bible and Beyond": found 2026-12-03).
+    SITE_NAME=""
+    for attempt in $(seq 1 15); do
+      SITE_NAME=$(curl -s --max-time 10 http://127.0.0.1:8000/site-settings \
+        | python3 -c 'import json, sys; print(json.load(sys.stdin).get("title", ""))' 2>/dev/null || true)
+      [ -n "$SITE_NAME" ] && break
+      sleep 2
+    done
     SITE_ORIGIN=$SITE_ORIGIN SITE_NAME=$SITE_NAME VITE_ML_SERVICE_URL=/api npm run build 2>&1 \
       | grep -E "built in|error|page files" || true
   )
