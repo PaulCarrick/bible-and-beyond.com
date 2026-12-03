@@ -106,7 +106,7 @@ def _people(connection, task_ids: list[int], start: date, end: date) -> dict:
     """SELECT s.task_id, s.on_date, NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''),
               s.note_text, u.email, u.phone, s.confirmed
     FROM admin_scheduled_tasks s JOIN users u ON u.id = s.user_id
-    WHERE s.task_id = ANY(%s) AND s.on_date BETWEEN %s AND %s
+    WHERE s.task_id = ANY(%s) AND s.on_date BETWEEN %s AND %s AND u.disabled_at IS NULL
     ORDER BY s.task_id, s.on_date, s.confirmed DESC, s.id""",
     (task_ids, start, end),
   ).fetchall()

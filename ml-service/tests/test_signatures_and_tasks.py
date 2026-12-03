@@ -296,6 +296,12 @@ def test_a_task_is_scheduled_changed_and_removed(site_users):
   assert changed["on_date"] == "2026-12-13" and not changed["past"]
   assert [item["id"] for item in scheduled_tasks.list_scheduled(OWNER)] == [scheduled["id"]]
   assert scheduled_tasks.list_scheduled(OTHER_OWNER) == []
+  # A closed account's scheduled tasks leave the lists (2026-12-03), and come back if it is reopened.
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (open_id,))
+  assert scheduled_tasks.list_scheduled(OWNER) == []
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = NULL WHERE id = %s", (open_id,))
   scheduled_tasks.remove_scheduled(scheduled["id"])
   assert scheduled_tasks.list_scheduled() == []
 

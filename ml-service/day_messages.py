@@ -39,6 +39,7 @@ def dates(owner_uid: int | None = None, today: date | None = None) -> list[dict]
     rows = connection.execute(
       """
       SELECT s.on_date, count(DISTINCT s.user_id) FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id
+      JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
       WHERE s.on_date >= %(today)s AND (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s)
       GROUP BY s.on_date ORDER BY s.on_date
       """,
@@ -55,7 +56,7 @@ def people(on_date: date, owner_uid: int | None = None) -> list[dict]:
       SELECT u.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone),
              array_agg(t.name ORDER BY lower(t.name)), u.disabled_at IS NULL
       FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
-      WHERE s.on_date = %(day)s AND (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s)
+      WHERE s.on_date = %(day)s AND (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s) AND u.disabled_at IS NULL
       GROUP BY u.id ORDER BY u.id
       """,
       {"day": on_date, "owner": owner_uid},

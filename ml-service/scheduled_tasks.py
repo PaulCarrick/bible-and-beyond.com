@@ -157,7 +157,7 @@ def list_scheduled(owner_uid: int | None = None, today: date | None = None) -> l
   with connect() as connection:
     rows = connection.execute(
       f"""SELECT {COLUMNS} FROM {FROM}
-      WHERE %(owner)s::int IS NULL OR t.owner_uid = %(owner)s
+      WHERE (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s) AND u.disabled_at IS NULL
       ORDER BY s.on_date, lower(t.name), s.id""",
       {"owner": owner_uid},
     ).fetchall()
@@ -333,7 +333,7 @@ def day_options(on_date: date, owner_uid: int | None = None, today: date | None 
       for task_id, name, address in connection.execute(
         """SELECT s.task_id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone)
         FROM admin_scheduled_tasks s JOIN users u ON u.id = s.user_id
-        WHERE s.on_date = %s AND s.task_id = ANY(%s) ORDER BY s.id""",
+        WHERE s.on_date = %s AND s.task_id = ANY(%s) AND u.disabled_at IS NULL ORDER BY s.id""",
         (on_date, [task["id"] for task in tasks]),
       ).fetchall():
         taken.setdefault(task_id, []).append(_user_label(name, pii.decrypt(address) or ""))

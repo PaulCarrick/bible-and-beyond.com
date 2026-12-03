@@ -40,6 +40,13 @@ class GroupController extends ControllerBase {
         '#url' => Url::fromRoute('bible_admin.group_add'),
         '#attributes' => ['class' => ['button', 'button--primary', 'button--small']],
       ],
+      // Everyone's notes on group members, for administrators (2026-12-03).
+      'notes' => Url::fromRoute('bible_admin.member_notes')->access() ? [
+        '#type' => 'link',
+        '#title' => $this->t('All member notes'),
+        '#url' => Url::fromRoute('bible_admin.member_notes'),
+        '#attributes' => ['class' => ['button', 'button--small']],
+      ] : [],
     ];
     try {
       $groups = $this->manager->listGroups();

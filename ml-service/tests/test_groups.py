@@ -340,14 +340,25 @@ def test_a_closed_account_gets_nothing_from_its_groups(outbox):
   groups.add_member(group["id"], {"email": f"bob@{DOMAIN}"})
   with connect() as connection:
     connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (ann["id"],))
-  ann_member = next(member for member in groups.get_group(group["id"])["members"] if member["email"] == f"ann@{DOMAIN}")
-  assert ann_member["closed"] is True and ann_member["confirmed"] is False and ann_member["receives"] == "Nothing: they closed their account"
+  with connect() as connection:
+    ann_member_id = connection.execute("SELECT id FROM group_members WHERE user_id = %s", (ann["id"],)).fetchone()[0]
+  # A closed account is left out of every list but Site users (2026-12-03): not on the group page, not counted.
+  assert f"ann@{DOMAIN}" not in [member["email"] for member in groups.get_group(group["id"])["members"]]
+  assert next(each for each in groups.list_groups(OWNER) if each["id"] == group["id"])["member_count"] == 1
+  with pytest.raises(GroupProblem, match="closed account"):
+    groups.add_member(new_group("Third")["id"], {"email": f"ann@{DOMAIN}"})
   outbox["texts"].clear()
   counts = groups.send(group["id"], "message", {"subject": "Hello", "text": "Hi"}, "dave", pause=0)
-  assert counts == {"emailed": 1, "texted": 0, "skipped": 1, "failed": 0} and outbox["texts"] == []
+  assert counts == {"emailed": 1, "texted": 0, "skipped": 0, "failed": 0} and outbox["texts"] == []
   assert f"ann@{DOMAIN}" not in [email["X-Delivered-To"] for email in outbox["emails"]]
   with pytest.raises(GroupProblem, match="closed their account"):
-    groups.email_member(group["id"], ann_member["id"], "Hi", "dave")
+    groups.email_member(group["id"], ann_member_id, "Hi", "dave")
+  # Reopened, they are back in the group as before.
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = NULL WHERE id = %s", (ann["id"],))
+  assert f"ann@{DOMAIN}" in [member["email"] for member in groups.get_group(group["id"])["members"]]
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (ann["id"],))
   # Not offered when adding people.
   other = new_group("Other")
   assert f"ann@{DOMAIN}" not in [candidate["email"] for candidate in groups.list_candidates(other["id"])]
@@ -631,6 +642,18 @@ def test_notes_on_a_member_are_kept_per_group_newest_first(outbox):
     input=json.dumps({"text": "From the tool", "written_by": "dave"}), capture_output=True, text=True, check=True,
   )
   assert json.loads(answer.stdout)["note"]["text"] == "From the tool"
+  # Everyone's notes for administrators: one entry per person, with each note's group.
+  groups.add_member_note(second["id"], in_second["id"], "In the second group", "dave")
+  carol = groups.add_member(first["id"], {"email": f"carol@{DOMAIN}", "name": "Carol Contact"})
+  groups.add_member_note(first["id"], carol["id"], "A contact's note", "dave")
+  people = {person["email"]: person for person in groups.all_member_notes() if person["email"].endswith(DOMAIN)}
+  assert [note["group_name"] for note in people[f"ruth@{DOMAIN}"]["notes"]] == ["Second", "First", "First"]
+  assert people[f"carol@{DOMAIN}"]["is_account"] is False and people[f"carol@{DOMAIN}"]["notes"][0]["text"] == "A contact's note"
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (ruth["id"],))
+  assert f"ruth@{DOMAIN}" not in [person["email"] for person in groups.all_member_notes()]
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = NULL WHERE id = %s", (ruth["id"],))
   groups.remove_member(first["id"], in_first["id"])
   with connect() as connection:
     assert connection.execute("SELECT count(*) FROM group_member_notes WHERE member_id = %s", (in_first["id"],)).fetchone()[0] == 0

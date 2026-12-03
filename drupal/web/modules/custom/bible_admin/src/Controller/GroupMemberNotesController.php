@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Controller;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\MemberNotes;
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -53,6 +54,69 @@ class GroupMemberNotesController extends ControllerBase {
         'close' => ['#type' => 'link', '#title' => $this->t('Close'), '#url' => $back, '#attributes' => ['class' => ['button', 'dialog-cancel']]],
       ],
     ];
+  }
+
+  /**
+   * Every note on every group member, for administrators (2026-12-03, the owner's request): one section per person
+   * (a site account once, whatever groups it is in), by name, each note with when, its group and who wrote it,
+   * newest first. Closed accounts are left out, like every list but Site users.
+   */
+  public function all(): array {
+    $build = [
+      '#cache' => ['max-age' => 0],
+      'intro' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('The notes written on group members (in the Notes box or the Call box of a member), by person. Each note shows the group it was written in. Closed accounts are not listed.'),
+      ],
+    ];
+    try {
+      $people = $this->manager->allGroupMemberNotes();
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $build;
+    }
+    if (!$people) {
+      $build['none'] = ['#type' => 'html_tag', '#tag' => 'p', '#value' => $this->t('No notes yet.')];
+    }
+    $formatter = \Drupal::service('date.formatter');
+    foreach ($people as $index => $person) {
+      $name = $person['name'] !== '' ? $person['name'] : $person['email'];
+      $title = ['#plain_text' => $name];
+      if ($person['is_account'] && !empty($person['user_id'])) {
+        $siteUser = Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $person['user_id']]);
+        if ($siteUser->access()) {
+          $title = ['#type' => 'link', '#title' => $name, '#url' => $siteUser];
+        }
+      }
+      $rows = [];
+      foreach ($person['notes'] as $note) {
+        $rows[] = [
+          ['data' => ['#plain_text' => $formatter->format(strtotime($note['created_at']), 'custom', 'D, M j, Y g:i A')], 'style' => 'white-space: nowrap; vertical-align: top;'],
+          ['data' => ['#type' => 'link', '#title' => $note['group_name'], '#url' => Url::fromRoute('bible_admin.group', ['group_id' => $note['group_id']])], 'style' => 'vertical-align: top;'],
+          ['data' => ['#plain_text' => $note['written_by']], 'style' => 'vertical-align: top;'],
+          // The note's own lines kept (escaped, then line breaks).
+          ['data' => ['#markup' => nl2br(Html::escape($note['text']))], 'style' => 'vertical-align: top; overflow-wrap: anywhere;'],
+        ];
+      }
+      $build['person_' . $index] = [
+        '#type' => 'container',
+        'heading' => [
+          '#type' => 'html_tag',
+          '#tag' => 'h2',
+          'name' => $title,
+          'details' => ['#plain_text' => ' (' . ($person['email'] !== '' && $person['email'] !== $name ? $person['email'] . ', ' : '') . ($person['is_account'] ? $this->t('site account') : $this->t('contact')) . ')'],
+        ],
+        'notes' => [
+          '#type' => 'table',
+          '#header' => [$this->t('When'), $this->t('Group'), $this->t('By'), $this->t('Note')],
+          '#rows' => $rows,
+        ],
+      ];
+    }
+    $build['back'] = ['#type' => 'link', '#title' => $this->t('Back to Groups'), '#url' => Url::fromRoute('bible_admin.groups')];
+    return $build;
   }
 
   public function add(Request $request, string $group_id, string $member_id): JsonResponse {

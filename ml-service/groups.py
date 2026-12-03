@@ -107,7 +107,7 @@ def _describe_group(row) -> dict:
 
 GROUP_COLUMNS = """
   g.id, g.name, g.description, g.owner_uid, g.owner_name, g.owner_email, g.created_at,
-  (SELECT count(*) FROM group_members m WHERE m.group_id = g.id),
+  (SELECT count(*) FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = g.id AND u.disabled_at IS NULL),
   (SELECT max(sent_at) FROM group_messages s WHERE s.group_id = g.id),
   g.headline
 """
@@ -226,7 +226,7 @@ def list_members(group_id: int) -> list[dict]:
     rows = connection.execute(
       f"""
       SELECT {MEMBER_COLUMNS} FROM group_members m LEFT JOIN users u ON u.id = m.user_id
-      WHERE m.group_id = %s ORDER BY m.id
+      WHERE m.group_id = %s AND u.disabled_at IS NULL ORDER BY m.id
       """,
       (group_id,),
     ).fetchall()
@@ -264,7 +264,9 @@ def add_member(group_id: int, details: dict) -> dict:
     if connection.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0] >= MAX_MEMBERS:
       raise GroupProblem(f"A group can have at most {MAX_MEMBERS} members.")
     lookup = pii.email_lookup(email)
-    account = connection.execute("SELECT id FROM users WHERE email_lookup = %s", (lookup,)).fetchone()
+    account = connection.execute("SELECT id, disabled_at IS NOT NULL FROM users WHERE email_lookup = %s", (lookup,)).fetchone()
+    if account and account[1]:
+      raise GroupProblem("That address belongs to a closed account, so it cannot be added.")
     taken = connection.execute(
       "SELECT 1 FROM group_members WHERE group_id = %s AND (user_id = %s OR email_lookup = %s)",
       (group_id, account[0] if account else None, lookup),
@@ -734,7 +736,7 @@ def send(
              m.stopped_at IS NOT NULL OR (%(schedule)s::int IS NOT NULL AND (m.schedules_stopped_at IS NOT NULL
                OR EXISTS (SELECT 1 FROM group_schedule_stops s WHERE s.member_id = m.id AND s.schedule_id = %(schedule)s))),
              m.user_id IS NULL OR ((u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL) AND u.disabled_at IS NULL)
-      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %(group)s ORDER BY m.id
+      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %(group)s AND u.disabled_at IS NULL ORDER BY m.id
       """,
       {"group": group_id, "schedule": schedule["id"] if schedule else None},
     ).fetchall()
@@ -1017,7 +1019,7 @@ def send_prayer_request(
         SELECT m.user_id, COALESCE(u.email, m.email), m.stop_token, m.stopped_at IS NOT NULL,
                m.user_id IS NULL OR ((u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL) AND u.disabled_at IS NULL)
         FROM group_members m LEFT JOIN users u ON u.id = m.user_id
-        WHERE m.group_id = %s AND m.user_id IS DISTINCT FROM %s ORDER BY m.id
+        WHERE m.group_id = %s AND m.user_id IS DISTINCT FROM %s AND u.disabled_at IS NULL ORDER BY m.id
         """,
         (group_id, author_id),
       ).fetchall()
@@ -1176,7 +1178,7 @@ def send_notice(group_id: int, message, level: str, sent_by: str) -> dict:
     rows = connection.execute(
       """
       SELECT m.user_id, m.stopped_at IS NOT NULL, u.disabled_at IS NOT NULL
-      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %s
+      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %s AND u.disabled_at IS NULL
       """,
       (group_id,),
     ).fetchall()
@@ -1252,3 +1254,35 @@ def delete_member_note(group_id: int, member_id: int, note_id: int) -> dict:
   if row is None:
     raise GroupProblem("That note is gone already.")
   return _describe_note(row)
+
+
+def all_member_notes() -> list[dict]:
+  """Every note on every group member, for administrators (the Member notes page; 2026-12-03, the owner's request:
+  "see all the notes for each user"), one entry per person: a site account once whatever groups it is in, a contact
+  by their address. Closed accounts are left out, like every list but Site users. People by name; each person's notes
+  newest first, each with its group."""
+  with connect() as connection:
+    rows = connection.execute(
+      """
+      SELECT m.user_id, m.email_lookup,
+             CASE WHEN m.user_id IS NULL THEN m.name
+                  ELSE COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), m.name, '') END,
+             COALESCE(u.email, m.email), g.id, g.name, m.id, n.id, n.text, n.written_by, n.created_at
+      FROM group_member_notes n JOIN group_members m ON m.id = n.member_id JOIN member_groups g ON g.id = m.group_id
+      LEFT JOIN users u ON u.id = m.user_id
+      WHERE u.disabled_at IS NULL
+      ORDER BY n.created_at DESC, n.id DESC
+      """
+    ).fetchall()
+  people = {}
+  for user_id, lookup, name, email, group_id, group_name, member_id, note_id, text, written_by, created_at in rows:
+    key = ("account", user_id) if user_id is not None else ("contact", lookup or f"member-{member_id}")
+    person = people.setdefault(key, {
+      "user_id": user_id, "is_account": user_id is not None, "name": name or "", "email": pii.decrypt(email) or "",
+      "notes": [],
+    })
+    person["notes"].append({
+      "id": note_id, "group_id": group_id, "group_name": group_name, "member_id": member_id,
+      "text": text, "written_by": written_by, "created_at": created_at.isoformat(),
+    })
+  return sorted(people.values(), key=lambda person: (person["name"] or person["email"]).lower())

@@ -1045,6 +1045,16 @@ class BibleManager {
   }
 
   /**
+   * Every note on every group member, one entry per person (administrators only: the All member notes page).
+   */
+  public function allGroupMemberNotes(): array {
+    if (!$this->currentUser->hasPermission('administer groups')) {
+      throw new BibleManagerException('Only those who administer groups can see every note.');
+    }
+    return $this->run(['all-notes'], 'manage_groups.py')['people'];
+  }
+
+  /**
    * Deletes one note on a member of a group.
    */
   public function deleteGroupMemberNote(int $groupId, int $memberId, int $noteId): array {
