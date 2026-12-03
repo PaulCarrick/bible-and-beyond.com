@@ -54,6 +54,39 @@ interface LibraryItemProps {
   onRead: LibraryListProps['onRead']
 }
 
+// At most three cards ask for their contents at a time, and one the server turns away (too many requests at once:
+// nginx allows about five a second per visitor) tries again after a pause. With thirty books the list asked for all
+// at once and most were refused ("its contents could not be loaded"; found 2026-12-03).
+const MOST_AT_ONCE = 3
+let asking = 0
+const waiting: (() => void)[] = []
+
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (asking >= MOST_AT_ONCE) {
+    await new Promise<void>((resolve) => waiting.push(resolve))
+  }
+  asking += 1
+  try {
+    return await work()
+  } finally {
+    asking -= 1
+    waiting.shift()?.()
+  }
+}
+
+async function withRetries<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await work()
+    } catch (error) {
+      if (signal.aborted || attempt >= 3) {
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)))
+    }
+  }
+}
+
 function LibraryItem({ item, isHidden, loadChoices, onRead }: LibraryItemProps) {
   const [choices, setChoices] = useState<LibraryChoices | null>(null)
   const [group, setGroup] = useState<number | null>(null)
@@ -65,7 +98,7 @@ function LibraryItem({ item, isHidden, loadChoices, onRead }: LibraryItemProps) 
       return
     }
     const controller = new AbortController()
-    loadChoices(item.id, controller.signal)
+    inTurn(() => (controller.signal.aborted ? Promise.reject(new Error('aborted')) : withRetries(() => loadChoices(item.id, controller.signal), controller.signal)))
       .then((loaded) => {
         setChoices(loaded)
         setGroup(loaded.start.group)
