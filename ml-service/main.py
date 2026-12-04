@@ -1117,6 +1117,14 @@ def appointments_create(body: AppointmentRequest, request: Request, background: 
   return {"id": appointment_id, **appointments.overview(user["id"])}
 
 
+@app.post("/appointments/availability")
+def appointments_availability(body: AppointmentRequest, request: Request):
+  """Who of the organizer and the people chosen already has an appointment then or a scheduled task that day (a
+  warning on the form; names and reasons only)."""
+  user = require_user(request, "Please log in to make an appointment.")
+  return appointments.availability(user["id"], body.model_dump())
+
+
 @app.delete("/appointments/{appointment_id}")
 def appointments_cancel(appointment_id: int, request: Request, background: BackgroundTasks):
   """The organizer cancels one of their coming appointments; everyone who had not declined is told."""

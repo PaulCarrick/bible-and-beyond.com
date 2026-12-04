@@ -176,7 +176,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           for members with an account) lets you set a time with other members or with a group you are in: give it a
           title, a date, a time and time zone, how long it lasts, a note if you like and a reminder (none, or a time
           before), then choose members by name or a group (everyone in it with an account is invited), each marked
-          required or optional. Each person is told the way they chose on their account, by email, text or both, and
+          required or optional. As you choose, the form checks who already has another appointment then or a scheduled
+          task that day (without saying what it is): a required person who is busy, or you, means choosing another time
+          (or making them optional); an optional one is only a warning. Each person is told the way they chose on their account, by email, text or both, and
           answers for themselves: the <em>Confirm</em> and <em>Decline</em> links in the message open a small page with a
           button and need no login. You get a copy of the invitation, saying who it went to and how each person was told. <em>Propose another time</em> opens the Appointments page (after you log in); the
           person who made the appointment decides, and if they accept it moves and everyone is asked about the new

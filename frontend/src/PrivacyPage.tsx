@@ -132,7 +132,8 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           and reminder, who you invited and each person&rsquo;s answer are kept with your account. Everyone invited
           sees the title, time, note, who made it and the names (never the addresses) of the others invited and their
           answers; only the one who made it sees how each invitation reached them. Members you can invite are listed by
-          name only. Invitations, answers, new times and reminders go by email or text, the way each person chose. A
+          name only. While someone makes an appointment, the form tells them if a person they chose already has another
+          appointment at that time or a scheduled task that day, but never what it is. Invitations, answers, new times and reminders go by email or text, the way each person chose. A
           link in them answers without a login, so anyone who has the message can use it. Appointments over a month
           old drop off the page but are kept until the account is deleted.
         </li>

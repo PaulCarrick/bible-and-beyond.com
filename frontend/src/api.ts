@@ -1845,3 +1845,21 @@ export async function answerAppointmentProposal(proposalId: number, accept: bool
   })
   return readJson<AppointmentLists>(response)
 }
+
+export interface AppointmentAvailability {
+  busy: { name: string; required: boolean; reasons: string[] }[]
+  // Why the appointment cannot be made (a required person, or the organizer, is busy); '' when it can.
+  blocked: string
+  // The time or people cannot be checked yet (no date, a time that has passed...); '' otherwise.
+  problem: string
+}
+
+export async function checkAppointmentAvailability(appointment: NewAppointment): Promise<AppointmentAvailability> {
+  const response = await fetch(`${mlServiceUrl}/appointments/availability`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(appointment),
+  })
+  return readJson<AppointmentAvailability>(response)
+}

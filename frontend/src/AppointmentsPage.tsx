@@ -3,12 +3,13 @@ import {
   answerAppointment,
   answerAppointmentProposal,
   cancelAppointment,
+  checkAppointmentAvailability,
   createAppointment,
   fetchAppointments,
   fetchMyScheduledTasks,
   proposeAppointmentTime,
 } from './api'
-import type { Appointment, AppointmentChoices, AppointmentLists, MemberScheduledTask } from './api'
+import type { Appointment, AppointmentAvailability, AppointmentChoices, AppointmentLists, MemberScheduledTask } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
@@ -105,8 +106,28 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
   const [chosen, setChosen] = useState<Chosen[]>([])
   const [problem, setProblem] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [availability, setAvailability] = useState<AppointmentAvailability | null>(null)
   const editorReference = useRef<RichTextEditorHandle>(null)
   const noteLabel = useId()
+
+  // Who is busy then: checked a moment after the time, the length or the people change. A busy required person (or
+  // you) blocks the appointment; a busy optional one is only a warning.
+  useEffect(() => {
+    let isCurrent = true
+    const timer = window.setTimeout(() => {
+      checkAppointmentAvailability({
+        title: '', date, time, timezone: zone, duration_minutes: duration, reminder_minutes: null, note: { html: '' },
+        people: chosen.filter((each) => each.kind === 'person').map(({ id, required }) => ({ id, required })),
+        groups: chosen.filter((each) => each.kind === 'group').map(({ id, required }) => ({ id, required })),
+      })
+        .then((found) => { if (isCurrent) setAvailability(found) })
+        .catch(() => { if (isCurrent) setAvailability(null) })
+    }, 400)
+    return () => {
+      isCurrent = false
+      window.clearTimeout(timer)
+    }
+  }, [date, time, zone, duration, chosen])
 
   const shownPeople = filter.trim()
     ? choices.people.filter((person) => person.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -247,9 +268,22 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
         Members are chosen by name. A group invites everyone in it who has an account. Each person is told the way they chose on
         their account (email, text or both) and can confirm or decline from the message without logging in.
       </p>
+      {availability && availability.busy.length > 0 && (
+        <div className={`appointment-busy${availability.blocked ? ' is-blocked' : ''}`} role="status">
+          <strong>{availability.blocked ? 'Choose another time' : 'Some people already have something then'}</strong>
+          <ul>
+            {availability.busy.map((each) => (
+              <li key={each.name}>
+                {each.name} {each.reasons.join(' and ')} ({each.name === 'You' ? 'you must be free' : each.required ? 'required: must be free' : 'optional: invited anyway'})
+              </li>
+            ))}
+          </ul>
+          {availability.blocked && <p>A required person must be free. Change the time, or make them optional to invite them anyway.</p>}
+        </div>
+      )}
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="my-task-add-buttons">
-        <button type="button" className="primary-button" disabled={isSaving} onClick={save}>
+        <button type="button" className="primary-button" disabled={isSaving || Boolean(availability?.blocked)} onClick={save}>
           {isSaving ? 'Sending…' : 'Make it and send the invitations'}
         </button>
         <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>Cancel</button>

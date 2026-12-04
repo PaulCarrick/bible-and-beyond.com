@@ -289,3 +289,51 @@ def test_an_email_never_holds_another_members_address(mailbox):
   new_appointment(people=[{"id": ruth}])
   for email in mailbox:
     assert f"paul@{DOMAIN}" not in email.get_content()
+
+
+def test_a_busy_required_person_blocks_and_a_busy_optional_one_only_warns(mailbox):
+  import admin_tasks
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  sign_up("paul")
+  log_in("ruth")
+  # Ruth already meets Sam at 9:30 for an hour, three days on.
+  new_appointment(people=[{"id": sam}], title="Bible study")
+  log_in("paul")
+  when = soon()
+
+  def check(**more):
+    return client.post("/appointments/availability", json={"duration_minutes": 60, **when, **more}).json()
+
+  found = check(people=[{"id": ruth}], time="10:00")
+  assert found["busy"] == [{"name": "Ruth Test", "required": True, "reasons": ["has another appointment then"]}]
+  assert "Ruth Test has another appointment then" in found["blocked"] and "Bible study" not in str(found)
+  refused = new_appointment(people=[{"id": ruth}], time="10:00")
+  assert refused.status_code == 409 and "Ruth Test" in refused.json()["detail"]
+  # Optional: a warning only, and the appointment can be made.
+  found = check(people=[{"id": ruth, "required": False}], time="10:00")
+  assert found["busy"][0]["required"] is False and found["blocked"] == ""
+  assert new_appointment(people=[{"id": ruth, "required": False}], time="10:00", title="Lunch").status_code == 200
+  # Starting as the other ends is free; a decline frees Sam.
+  assert check(people=[{"id": sam}], time="11:00")["busy"] == []
+  client.cookies.clear()
+  client.post(f"/appointment-answer?token={token_of(sam)}&answer=decline")
+  log_in("paul")
+  assert check(people=[{"id": sam}], time="09:00")["busy"] == []
+  # A scheduled task that day counts for the whole day; the organizer counts as required.
+  task = admin_tasks.create_task({"name": "Greeter", "description": {"text": "x"}, "repeat": "weekly", "weekdays": [0, 1, 2, 3, 4, 5, 6],
+                                  "interval_count": 1, "first_date": "2026-11-01"}, 990499, "Leader")
+  try:
+    paul = client.get("/account/me").json()["user"]["id"]
+    with connect() as connection:
+      connection.execute(
+        "INSERT INTO admin_scheduled_tasks (task_id, user_id, on_date, created_by_uid, created_by_name) VALUES (%s, %s, %s, 0, 'x')",
+        (task["id"], paul, when["date"]),
+      )
+    found = check(people=[{"id": sam}], time="18:00")
+    assert found["busy"] == [{"name": "You", "required": True, "reasons": ["has a scheduled task that day"]}] and found["blocked"]
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM admin_tasks WHERE owner_uid = 990499")
+  # A time not chosen yet is no error, just nothing to say.
+  assert check(people=[{"id": ruth}], date="")["problem"] == "Choose a date."

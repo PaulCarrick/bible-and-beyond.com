@@ -266,6 +266,9 @@ def create(organizer_id: int, details: dict, now: datetime | None = None) -> int
     if coming >= MAX_COMING:
       raise AppointmentProblem(f"You already have {coming} coming appointments, the most you can have at once.", 409)
     invitees = _invitees(connection, organizer_id, details.get("people"), details.get("groups"))
+    blocked = _blocking_problem(_busy(connection, organizer_id, invitees, starts_at, zone_name, duration))
+    if blocked:
+      raise AppointmentProblem(blocked, 409)
     appointment_id = connection.execute(
       """INSERT INTO appointments (organizer_id, title, starts_at, timezone, duration_minutes, note_html, note_text,
       reminder_minutes, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
@@ -278,6 +281,80 @@ def create(organizer_id: int, details: dict, now: datetime | None = None) -> int
         (appointment_id, user_id, invitee["group_id"], invitee["required"], secrets.token_urlsafe(24)),
       )
   return appointment_id
+
+
+def _busy(connection, organizer_id: int, invitees: dict, starts_at: datetime, zone_name: str, duration: int) -> list[dict]:
+  """Who, of the organizer and the invitees, already has something then: another appointment that overlaps (one they
+  made, or were invited to and did not decline; cancelled ones do not count) or a scheduled task on that day (tasks
+  have a date but no time, so the whole day counts). Each {"user_id", "name", "required", "reasons"}; the organizer
+  is "You" and counts as required. Says nothing of what the other things are."""
+  user_ids = [organizer_id, *invitees]
+  ends_at = starts_at + timedelta(minutes=duration)
+  local_day = starts_at.astimezone(ZoneInfo(zone_name)).date()
+  with_appointment = {row[0] for row in connection.execute(
+    """SELECT DISTINCT person.user_id FROM appointments a
+    JOIN LATERAL (
+      SELECT a.organizer_id AS user_id
+      UNION ALL
+      SELECT i.user_id FROM appointment_invitations i WHERE i.appointment_id = a.id AND i.status <> 'declined'
+    ) person ON true
+    WHERE a.cancelled_at IS NULL AND person.user_id = ANY(%s)
+      AND a.starts_at < %s AND a.starts_at + a.duration_minutes * interval '1 minute' > %s""",
+    (user_ids, ends_at, starts_at),
+  ).fetchall()}
+  with_task = {row[0] for row in connection.execute(
+    "SELECT DISTINCT user_id FROM admin_scheduled_tasks WHERE user_id = ANY(%s) AND on_date = %s", (user_ids, local_day)
+  ).fetchall()}
+  names = dict(connection.execute(
+    f"SELECT id, {_NAME.format(table='users')} FROM users WHERE id = ANY(%s)", (user_ids,)
+  ).fetchall())
+  busy = []
+  for user_id in user_ids:
+    reasons = []
+    if user_id in with_appointment:
+      reasons.append("has another appointment then")
+    if user_id in with_task:
+      reasons.append("has a scheduled task that day")
+    if reasons:
+      is_organizer = user_id == organizer_id
+      busy.append({
+        "user_id": user_id, "name": "You" if is_organizer else names.get(user_id, "A member"),
+        "required": True if is_organizer else invitees[user_id]["required"], "reasons": reasons,
+      })
+  return busy
+
+
+def _blocking_problem(busy: list[dict]) -> str:
+  """The refusal when a required person (or the organizer) is busy; "" when none is."""
+  required = [each for each in busy if each["required"]]
+  if not required:
+    return ""
+  who = "; ".join(f"{each['name']} {' and '.join(each['reasons'])}" for each in required)
+  return f"Choose another time: {who}. A required person must be free (make them optional to invite them anyway)."
+
+
+def availability(organizer_id: int, details: dict, now: datetime | None = None) -> dict:
+  """The check on the form as the time and the people are chosen (the owner's request, 2026-12-04): who is busy
+  then (_busy). A required person (or the organizer) who is busy blocks the appointment (create refuses it); an
+  optional one is only a warning. Answers {"busy": [{"name", "required", "reasons"}], "blocked", "problem"};
+  problem is set (and busy empty) while the time or the people cannot be read yet."""
+  now = now or datetime.now(timezone.utc)
+  try:
+    starts_at, zone_name = _moment(details.get("date"), details.get("time"), details.get("timezone"), now)
+    duration = _whole_number(details.get("duration_minutes"))
+    if duration not in DURATIONS:
+      raise AppointmentProblem("Choose how long it lasts.")
+    with connect() as connection:
+      chosen = details.get("people") or details.get("groups")
+      invitees = _invitees(connection, organizer_id, details.get("people"), details.get("groups")) if chosen else {}
+      busy = _busy(connection, organizer_id, invitees, starts_at, zone_name, duration)
+  except AppointmentProblem as problem:
+    return {"busy": [], "blocked": "", "problem": str(problem)}
+  return {
+    "busy": [{key: each[key] for key in ("name", "required", "reasons")} for each in busy],
+    "blocked": _blocking_problem(busy),
+    "problem": "",
+  }
 
 
 _APPOINTMENT = f"""a.id, a.organizer_id, {_NAME.format(table='o')}, a.title, a.starts_at, a.timezone, a.duration_minutes,

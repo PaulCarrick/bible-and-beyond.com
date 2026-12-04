@@ -4887,3 +4887,24 @@ div.welcome-lead > p {
   border-color: #8a96a3;
   color: #6a7580;
 }
+
+.appointment-busy {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid #a05a00;
+  background: rgba(160, 90, 0, 0.08);
+}
+
+.appointment-busy.is-blocked {
+  border-left-color: #b3261e;
+  background: rgba(179, 38, 30, 0.08);
+}
+
+.appointment-busy ul {
+  margin: 0.3rem 0;
+  padding-left: 1.2rem;
+}
+
+.appointment-busy p {
+  margin: 0.3rem 0 0;
+}
