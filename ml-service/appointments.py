@@ -1086,12 +1086,13 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       connection.execute("UPDATE appointment_invitations SET notice_result = %s WHERE id = %s", (outcome[:200], invitation_id))
     told.append(f"- {names.get(user_id, 'A member')} ({kind}): {outcome}")
   if told:
-    _copy_organizer(appointment, told, again)
+    _copy_organizer(appointment, told, again, attachments)
   return result
 
 
-def _copy_organizer(appointment: dict, told: list[str], again: bool) -> bool:
-  """The organizer's copy of the invitations just sent: what they said and how each person was told."""
+def _copy_organizer(appointment: dict, told: list[str], again: bool, attachments: list[dict]) -> bool:
+  """The organizer's copy of the invitations just sent: what they said and how each person was told, with the same
+  attachments (the appointment's files and its calendar file) as the invitations."""
   count = len(told)
   people = "1 person" if count == 1 else f"{count} people"
   if again:
@@ -1108,7 +1109,7 @@ def _copy_organizer(appointment: dict, told: list[str], again: bool) -> bool:
     "", *_calendar_lines(appointment),
   ]
   return _tell(appointment["organizer_id"], subject, lines, f"{opening} {appointment['when']}. See the answers:", link, "organizer's copy",
-               [_calendar_attachment(appointment)])
+               attachments)
 
 
 def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, what: str, attachments: list[dict] | None = None) -> bool:

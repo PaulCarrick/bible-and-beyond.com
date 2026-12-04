@@ -440,6 +440,9 @@ def test_files_are_attached_to_the_invitations_and_only_the_invited_can_open_the
   attachment = next(invitation.iter_attachments())
   assert attachment.get_filename() == "Agenda for Sunday.pdf" and attachment.get_content() == PDF
   assert "Attached: Agenda for Sunday.pdf" in invitation.get_body(("plain",)).get_content()
+  # The organizer's copy carries the same files (it once had only the calendar file).
+  copy = addressed_to(mailbox, "paul")[0]
+  assert sorted(part.get_filename() for part in copy.iter_attachments()) == ["Agenda for Sunday.pdf", "appointment.ics"]
   token = token_of(ruth)
   client.cookies.clear()
   assert f"appointment-file?token={token}&amp;file={file_id}" in client.get(f"/appointment-answer?token={token}").text
