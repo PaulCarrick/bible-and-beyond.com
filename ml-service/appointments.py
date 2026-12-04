@@ -602,7 +602,9 @@ def _load(connection, appointment_id: int) -> dict | None:
 
 def send_invitations(appointment_id: int, again: bool = False) -> dict:
   """Tells each invitee not told yet (notified_at, claimed before sending, so each goes once). again: the time
-  moved (a proposal was accepted) and they are asked about the new time. Returns how many went and failed."""
+  moved (a proposal was accepted) and they are asked about the new time. Then the organizer gets one copy (the
+  owner's request, 2026-12-04): the same details, who it went to and how each was told, with no answer links.
+  Returns how many went and failed."""
   result = {"sent": 0, "failed": 0}
   with connect() as connection:
     appointment = _load(connection, appointment_id)
@@ -613,6 +615,10 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       WHERE appointment_id = %s AND notified_at IS NULL AND status = 'waiting' RETURNING id, user_id, token, required""",
       (appointment_id,),
     ).fetchall()
+    names = dict(connection.execute(
+      f"SELECT id, {_NAME.format(table='users')} FROM users WHERE id = ANY(%s)", ([row[1] for row in rows],)
+    ).fetchall()) if rows else {}
+  told = []
   for index, (invitation_id, user_id, token, required) in enumerate(rows):
     if index:
       time.sleep(PAUSE_SECONDS)
@@ -641,7 +647,29 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       result["failed"] += 1
     with connect() as connection:
       connection.execute("UPDATE appointment_invitations SET notice_result = %s WHERE id = %s", (outcome[:200], invitation_id))
+    told.append(f"- {names.get(user_id, 'A member')} ({kind}): {outcome}")
+  if told:
+    _copy_organizer(appointment, told, again)
   return result
+
+
+def _copy_organizer(appointment: dict, told: list[str], again: bool) -> bool:
+  """The organizer's copy of the invitations just sent: what they said and how each person was told."""
+  count = len(told)
+  people = "1 person" if count == 1 else f"{count} people"
+  if again:
+    subject = f"Your copy: new time for {appointment['title']}"
+    opening = f"Your appointment “{appointment['title']}” moved to a new time, and {people} were asked to confirm it."
+  else:
+    subject = f"Your copy: {appointment['title']}"
+    opening = f"Your invitation to “{appointment['title']}” went to {people}."
+  opening = opening.replace("1 person were", "1 person was")
+  link = page_address()
+  lines = [
+    opening, "", *_details_lines(appointment), "", "Who it went to:", *told, "",
+    f"You will be told as each person answers. See their answers on the Appointments page: {link}",
+  ]
+  return _tell(appointment["organizer_id"], subject, lines, f"{opening} {appointment['when']}. See the answers:", link, "organizer's copy")
 
 
 def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, what: str) -> bool:

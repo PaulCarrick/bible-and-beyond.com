@@ -125,6 +125,12 @@ def test_members_and_groups_are_invited_and_told(mailbox):
   assert f"https://example.test/api/appointment-answer?token={token_of(ruth)}&answer=confirm" in ruths[0].get_content()
   assert "/appointments?invitation=" in ruths[0].get_content()
   assert addressed_to(mailbox, "new") == []
+  # The organizer gets one copy: who it went to and how, with no answer links.
+  copies = addressed_to(mailbox, "paul")
+  assert len(copies) == 1 and copies[0]["Subject"] == "Your copy: Coffee"
+  copy = copies[0].get_content()
+  assert "went to 3 people" in copy and "Ruth Test (optional): Told by email." in copy and "New Test (required): Not told" in copy
+  assert "appointment-answer" not in copy
   reloaded = {each["name"]: each for each in client.get("/appointments").json()["organized"][0]["invitations"]}
   assert reloaded["Ruth Test"]["notice"] == "Told by email."
   assert reloaded["New Test"]["notice"].startswith("Not told")
@@ -205,7 +211,8 @@ def test_a_proposed_time_is_accepted_by_the_organizer_and_everyone_is_asked_agai
   accepted = client.post(f"/appointment-proposal?token={proposal_token}&answer=accept")
   assert accepted.status_code == 200 and "moved" in accepted.text
   # Ruth is told it was accepted (and is confirmed); Sam, who had confirmed the old time, is asked again.
-  assert {email["To"] for email in mailbox[before:]} == {f"ruth@{DOMAIN}", f"sam@{DOMAIN}"}
+  assert {email["To"] for email in mailbox[before:]} == {f"ruth@{DOMAIN}", f"sam@{DOMAIN}", f"paul@{DOMAIN}"}
+  assert any(email["Subject"] == "Your copy: new time for Coffee" and "1 person was asked" in email.get_content() for email in addressed_to(mailbox[before:], "paul"))
   assert any(email["Subject"] == "New time: Coffee" for email in addressed_to(mailbox[before:], "sam"))
   log_in("paul")
   appointment = client.get("/appointments").json()["organized"][0]

@@ -178,7 +178,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           before), then choose members by name or a group (everyone in it with an account is invited), each marked
           required or optional. Each person is told the way they chose on their account, by email, text or both, and
           answers for themselves: the <em>Confirm</em> and <em>Decline</em> links in the message open a small page with a
-          button and need no login. <em>Propose another time</em> opens the Appointments page (after you log in); the
+          button and need no login. You get a copy of the invitation, saying who it went to and how each person was told. <em>Propose another time</em> opens the Appointments page (after you log in); the
           person who made the appointment decides, and if they accept it moves and everyone is asked about the new
           time. They are told of each answer, can cancel the appointment, and the reminder goes to them and to everyone
           who has not declined. If you are in a group, your coming scheduled tasks are listed there too. On the left is the{' '}
