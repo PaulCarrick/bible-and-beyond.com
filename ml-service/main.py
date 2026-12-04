@@ -1232,6 +1232,8 @@ class AppointmentNewTime(BaseModel):
   date: str = Field(default="", max_length=10)
   time: str = Field(default="", max_length=5)
   timezone: str = Field(default="", max_length=64)
+  # The note from the editor ({"html"}), changed with the time; left out keeps it.
+  note: dict | None = None
 
 
 @app.put("/appointments/{appointment_id}/time")

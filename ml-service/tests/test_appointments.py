@@ -549,4 +549,9 @@ def test_the_organizer_changes_the_time_and_everyone_is_asked_again_with_the_fil
   log_in("paul")
   refused = client.put(f"/appointments/{made['id']}/time", json={**soon(9), "time": "09:30"})
   assert refused.status_code == 409 and "Ruth Test" in refused.json()["detail"]
-  assert client.put(f"/appointments/{made['id']}/time", json={**soon(5), "time": "15:30"}).status_code == 200
+  moved = client.put(f"/appointments/{made['id']}/time", json={**soon(5), "time": "15:30", "note": {"html": "<p>Bring <em>mugs</em><script>x()</script></p>"}})
+  assert moved.status_code == 200 and moved.json()["organized"][0]["note_html"] == "<p>Bring <em>mugs</em></p>"
+  assert "Bring mugs" in body([email for email in mailbox if email["To"] == f"ruth@{DOMAIN}"][-1])
+  # An empty note clears it.
+  cleared = client.put(f"/appointments/{made['id']}/time", json={**soon(5), "time": "16:00", "note": {"html": "<p><br></p>"}})
+  assert cleared.json()["organized"][0]["note_html"] == ""

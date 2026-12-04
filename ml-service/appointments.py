@@ -680,11 +680,13 @@ def cancel(organizer_id: int, appointment_id: int, now: datetime | None = None) 
 
 def change_time(organizer_id: int, appointment_id: int, details: dict, now: datetime | None = None) -> None:
   """The organizer moves one of their coming appointments to a new date and time (the owner's request, 2026-12-04).
-  The title, note, attachments and people stay; everyone is asked again (statuses back to waiting, a "New time"
+  The note may be changed with it (details["note"], {"html"}; left out keeps it). The title, attachments and people
+  stay; everyone is asked again (statuses back to waiting, a "New time"
   invitation from send_invitations after answering), waiting proposals are set aside, and the reminder goes again.
   A busy required person (or the organizer) blocks it, as when it was made (this appointment itself not counted)."""
   now = now or datetime.now(timezone.utc)
   starts_at, zone_name = _moment(details.get("date"), details.get("time"), details.get("timezone"), now)
+  note = _note(details["note"]) if details.get("note") is not None else None
   with connect() as connection:
     row = connection.execute(
       """SELECT starts_at, timezone, duration_minutes FROM appointments
@@ -708,6 +710,10 @@ def change_time(organizer_id: int, appointment_id: int, details: dict, now: date
       "UPDATE appointments SET starts_at = %s, timezone = %s, reminder_sent_at = NULL, updated_at = %s WHERE id = %s",
       (starts_at, zone_name, now, appointment_id),
     )
+    if note is not None:
+      connection.execute(
+        "UPDATE appointments SET note_html = %s, note_text = %s WHERE id = %s", (note["html"], note["text"], appointment_id)
+      )
     connection.execute(
       "UPDATE appointment_proposals SET status = 'replaced', answered_at = %s WHERE appointment_id = %s AND status = 'waiting'",
       (now, appointment_id),

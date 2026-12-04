@@ -478,7 +478,8 @@ interface ChangeTimeFormProps {
   onCancel: () => void
 }
 
-// The organizer moves the appointment: the title, note, attachments and people stay, and everyone is asked again.
+// The organizer moves the appointment, and may change its note too: the title, attachments and people stay, and
+// everyone is asked again.
 function ChangeTimeForm({ appointment, onDone, onCancel }: ChangeTimeFormProps) {
   const start = new Date(appointment.starts_at)
   const [date, setDate] = useState(
@@ -488,12 +489,21 @@ function ChangeTimeForm({ appointment, onDone, onCancel }: ChangeTimeFormProps) 
   const [zone, setZone] = useState(ownTimeZone())
   const [problem, setProblem] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const editorReference = useRef<RichTextEditorHandle>(null)
+  const noteLabel = useId()
+
+  // The editor is made with the form; fill it with the note as it is.
+  useEffect(() => {
+    editorReference.current?.setHtml(appointment.note_html)
+  }, [appointment.note_html])
 
   async function save() {
     setProblem('')
     setIsSaving(true)
     try {
-      onDone(await changeAppointmentTime(appointment.id, { date, time, timezone: zone }))
+      const editor = editorReference.current
+      const note = { html: editor && !editor.isEmpty() ? editor.getHtml() : '' }
+      onDone(await changeAppointmentTime(appointment.id, { date, time, timezone: zone, note }))
     } catch (error) {
       setProblem((error as Error).message)
     } finally {
@@ -507,9 +517,11 @@ function ChangeTimeForm({ appointment, onDone, onCancel }: ChangeTimeFormProps) 
       <div className="my-task-add-fields">
         <WhenFields date={date} time={time} zone={zone} onDate={setDate} onTime={setTime} onZone={setZone} />
       </div>
+      <strong id={noteLabel}>Note (optional)</strong>
+      <RichTextEditor ref={editorReference} placeholder="Where, what to bring, anything they should know" labelledBy={noteLabel} />
       <p className="field-hint">
-        The title, note, attachments and people stay the same. Everyone is sent the new time (with the attachments) and asked to
-        confirm it again, and you get your copy.
+        The title, attachments and people stay the same. Everyone is sent the new time with the note and the attachments, and
+        asked to confirm it again, and you get your copy.
       </p>
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="my-task-add-buttons">
