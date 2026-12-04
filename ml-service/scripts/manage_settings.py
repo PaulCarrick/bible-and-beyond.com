@@ -8,6 +8,7 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_settings.py set --site-title="Bible and Beyond" --copyright-text="Copyright 2026 ..."
     manage_settings.py set --welcome-html="<p>...</p>" --login-required=yes   (or --welcome-text= for plain text)
     manage_settings.py set --check-posts=yes          (Gemini checks Conversations and Prayer Wall posts)
+    manage_settings.py set --church-finder=no         (no Find a church page)
 
 On "set", any setting you leave out is not changed.
 """
@@ -44,6 +45,7 @@ def parse_arguments():
     change.add_argument("--welcome-text", type=str)
     change.add_argument("--login-required", choices=["yes", "no"])
     change.add_argument("--check-posts", choices=["yes", "no"])
+    change.add_argument("--church-finder", choices=["yes", "no"])
     # The disclaimers at the foot of the commentaries', Other books' and media pages (HTML from the editor; "" for none).
     for page in ("commentaries", "books", "music"):
         change.add_argument(f"--{page}-disclaimer-html", type=str)
@@ -77,6 +79,7 @@ def run(arguments):
         ),
         "login_required": None if arguments.login_required is None else arguments.login_required == "yes",
         "check_posts": None if arguments.check_posts is None else arguments.check_posts == "yes",
+        "church_finder": None if arguments.church_finder is None else arguments.church_finder == "yes",
         "commentaries_disclaimer": None if arguments.commentaries_disclaimer_html is None else {"html": arguments.commentaries_disclaimer_html},
         "books_disclaimer": None if arguments.books_disclaimer_html is None else {"html": arguments.books_disclaimer_html},
         "music_disclaimer": None if arguments.music_disclaimer_html is None else {"html": arguments.music_disclaimer_html},

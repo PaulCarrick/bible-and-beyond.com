@@ -40,7 +40,7 @@ WELCOME_HTML_LIMIT = 20_000
 WELCOME_TEXT_LIMIT = 3_000
 
 # Each yes-or-no setting.
-BOOLEANS = {"login_required", "check_posts"}
+BOOLEANS = {"login_required", "check_posts", "church_finder"}
 
 # Disclaimers shown at the foot of the commentaries', the Other books' and the media pages when filled in (2026-12-03):
 # cleaned HTML from the admin's editor, empty for none. The public settings give them by page.
@@ -66,6 +66,9 @@ DEFAULTS = {
   "faq_about": "",
   # When on, Gemini checks each new or changed Conversations and Prayer Wall post and reply (post_moderation.py).
   "check_posts": False,
+  # The Find a church page (church_finder.py), on to start (2026-12-04): a church running its own copy of the site
+  # may not want to point its visitors to other churches, so it can turn it off on the Drupal Connecting page.
+  "church_finder": True,
   "commentaries_disclaimer": "",
   "books_disclaimer": "",
   "music_disclaimer": "",
@@ -127,6 +130,8 @@ def get_public_settings():
     "copyright": settings["copyright_text"],
     "welcome_html": settings["welcome_text"],
     "login_required": settings["login_required"],
+    # Whether the Find a church page and its sidebar entry are shown.
+    "church_finder": settings["church_finder"],
     # The disclaimers at the foot of those pages ("" for none).
     "disclaimers": {page: settings[key] for key, page in DISCLAIMERS.items()},
   }

@@ -392,7 +392,7 @@ sections:
       drops any suggestion naming them (as whole words only, so a real church such as a Community Church is never
       dropped by mistake; one that slips through is rarer than a good one lost). The page says plainly that the
       suggestions may be out of date or wrong. Each place's answer is kept for 30 days; each visitor may look up 20
-      new places a day. Nothing here needs setting: it uses the Gemini key on Site settings.</p>
+      new places a day. It uses the Gemini key on Site settings. <strong>Search for churches</strong>, the box at the top of the Connecting page (ticked to start), turns it on or off: clear it and Save if this site should not point visitors to other churches (for example a church running its own copy of the site); the Find a church page and its menu entry then disappear.</p>
 
   - id: voice-calls
     title: Voice calls and voicemail

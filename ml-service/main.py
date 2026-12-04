@@ -841,6 +841,8 @@ def church_finder_answer(body: ChurchFinderQuestion, request: Request):
   in the access log, and it is never logged."""
   user = user_for_token(request.cookies.get(SESSION_COOKIE))
   forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+  if not get_settings()["church_finder"]:
+    raise HTTPException(status_code=404, detail="This site does not offer a church finder.")
   visitor = f"user:{user['id']}" if user else f"address:{forwarded or (request.client.host if request.client else 'unknown')}"
   try:
     return church_finder.find(body.place, visitor)

@@ -316,6 +316,8 @@ function App() {
 
   // "Login required" (Site settings): until a visitor logs in, only the sign-in pages are shown (the API refuses the
   // rest). Logging in then reloads the page, so everything the site lists is loaded for the account.
+  // Find a church: shown once the settings say it is on (so a site that turned it off never flashes it).
+  const offersChurchFinder = areSettingsLoaded && siteSettings.church_finder !== false
   const isLockedOut = areSettingsLoaded && isAccountKnown && siteSettings.login_required === true && user === null
   const wasLockedOut = useRef(false)
   useEffect(() => {
@@ -540,7 +542,8 @@ function App() {
       heading: 'Connecting',
       entries: [
         { view: 'connect' as View, label: 'Connect' },
-        { view: 'findChurch' as View, label: 'Find a church' },
+        // Only while "Search for churches" is on (a church's own copy of the site may turn it off).
+        ...(offersChurchFinder ? [{ view: 'findChurch' as View, label: 'Find a church' }] : []),
       ],
     },
     // A picture of a random verse, and of today's reading of a daily devotional (DayCardPage.tsx).
@@ -778,11 +781,13 @@ function App() {
                   books={books}
                 />
               )}
-              {activeView === 'help' && <HelpPage translations={translations} onNavigate={navigate} hasMusic={songs.length > 0} hasMaps={maps.length > 0} hasCommentaries={commentaries.length > 0} loginRequired={siteSettings.login_required === true} hasApostlesCreed={otherBooks.some((book) => book.id === 'apostles-creed')} siteTitle={siteSettings.title} />}
+              {activeView === 'help' && <HelpPage translations={translations} onNavigate={navigate} hasMusic={songs.length > 0} hasMaps={maps.length > 0} hasCommentaries={commentaries.length > 0} loginRequired={siteSettings.login_required === true} hasChurchFinder={offersChurchFinder} hasApostlesCreed={otherBooks.some((book) => book.id === 'apostles-creed')} siteTitle={siteSettings.title} />}
               {activeView === 'tutorial' && <TutorialPage onNavigate={navigate} siteTitle={siteSettings.title} />}
               {activeView === 'externalSites' && <ExternalSitesPage sites={externalSites} />}
               {activeView === 'connect' && <ConnectingPage />}
-              {activeView === 'findChurch' && <ChurchFinderPage />}
+              {activeView === 'findChurch' && offersChurchFinder && <ChurchFinderPage />}
+              {/* Find a church turned off: its address shows the Connect page instead. */}
+              {activeView === 'findChurch' && areSettingsLoaded && !offersChurchFinder && <ConnectingPage />}
               {activeView === 'privacy' && <PrivacyPage onNavigate={navigate} siteTitle={siteSettings.title} />}
               {activeView === 'smsTerms' && <SmsTermsPage onNavigate={navigate} siteTitle={siteSettings.title} />}
               {activeView === 'postingPolicy' && <PostingPolicyPage onNavigate={navigate} siteTitle={siteSettings.title} />}

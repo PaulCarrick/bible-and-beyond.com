@@ -147,3 +147,20 @@ def test_the_finder_counts_new_places_and_gives_back_a_failure(monkeypatch):
   assert church_finder._counts.get("site", 0) == 0
   monkeypatch.setattr(church_finder, "ask_gemini", lambda *arguments, **keywords: "Sorry, no JSON here.")
   assert client.post("/church-finder", json={"place": PLACES[2]}).status_code == 503
+
+
+def test_the_finder_can_be_turned_off(monkeypatch):
+  import site_settings
+
+  monkeypatch.setattr(church_finder, "ask_gemini", lambda *arguments, **keywords: '{"place": "x", "churches": []}')
+  before = site_settings.get_settings()["church_finder"]
+  try:
+    site_settings.save_settings({"church_finder": False})
+    assert client.get("/site-settings").json()["church_finder"] is False
+    refused = client.post("/church-finder", json={"place": PLACES[0]})
+    assert refused.status_code == 404 and "does not offer" in refused.json()["detail"]
+    site_settings.save_settings({"church_finder": True})
+    assert client.get("/site-settings").json()["church_finder"] is True
+    assert client.post("/church-finder", json={"place": PLACES[0]}).status_code == 200
+  finally:
+    site_settings.save_settings({"church_finder": before})

@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\Form\ChurchFinderSettingForm;
 use Drupal\Component\Utility\Unicode;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -30,9 +31,11 @@ class ConnectingListController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('Ways visitors can get help or connect with others (a recovery group, a crisis line, a church, a ministry, a website), listed in this order on the site’s <em>Connect</em> page: each with its name, its description and a link that opens in a new tab. Use Up and Down to change the order. A connection marked <em>Hidden</em> is kept here but not shown. (The church finder is a page of its own, <em>Find a church</em>, and needs nothing here.)'),
+        '#value' => $this->t('Ways visitors can get help or connect with others (a recovery group, a crisis line, a church, a ministry, a website), listed in this order on the site’s <em>Connect</em> page: each with its name, its description and a link that opens in a new tab. Use Up and Down to change the order. A connection marked <em>Hidden</em> is kept here but not shown. (The church finder is a page of its own, <em>Find a church</em>; the box below turns it on or off.)'),
       ],
     ];
+    // Whether the site offers Find a church (a church's own copy may not want it).
+    $build['church_finder'] = $this->formBuilder()->getForm(ChurchFinderSettingForm::class);
     try {
       $items = $this->manager->listConnectingItems();
     }

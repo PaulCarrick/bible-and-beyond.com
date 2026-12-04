@@ -448,6 +448,8 @@ export interface SiteSettings {
   welcome_html?: string
   // When true only the sign-in pages work until a visitor logs in (the API refuses the rest).
   login_required?: boolean
+  // Whether the site offers Find a church (the Drupal Connecting page's "Search for churches"; on unless turned off).
+  church_finder?: boolean
   // The YouVersion (Bible.com) Platform App Key from the Site settings screen, for YouVersion's web SDK
   // (youversion/YouVersionArea.tsx); null when none is set. Not secret: the SDK sends it from the browser.
   youversion_app_key?: string | null

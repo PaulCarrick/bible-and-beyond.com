@@ -153,6 +153,7 @@ class BibleManager {
       // 'yes' or 'no'.
       'login_required' => '--login-required=',
       'check_posts' => '--check-posts=',
+      'church_finder' => '--church-finder=',
     ];
     $arguments = ['set'];
     $changed = [];

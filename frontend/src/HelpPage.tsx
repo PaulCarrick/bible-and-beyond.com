@@ -87,6 +87,8 @@ interface HelpPageProps {
   hasCommentaries?: boolean
   // Login required (Site settings): the site is for members only, and only administrators set up accounts.
   loginRequired?: boolean
+  // Whether the site offers Find a church (its paragraph is left out otherwise).
+  hasChurchFinder?: boolean
   // Whether the Apostles' Creed is among the other books (its paragraph and picture are left out otherwise).
   hasApostlesCreed?: boolean
   // The site's name as this domain shows it (Site settings, or domainTitle.ts).
@@ -96,7 +98,7 @@ interface HelpPageProps {
 // The user guide: every feature of the site with a screenshot, then where the texts come from (with the notices
 // and credits that go with them). The screenshots are in public/help/; the owner's address in them is replaced
 // by you@example.com.
-function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false, hasCommentaries = true, loginRequired = false, hasApostlesCreed = true, siteTitle }: HelpPageProps) {
+function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false, hasCommentaries = true, loginRequired = false, hasChurchFinder = true, hasApostlesCreed = true, siteTitle }: HelpPageProps) {
   const [copyrights, setCopyrights] = useState<Copyright[]>([])
   const localBibles = translations.filter((translation) => translation.source === 'local').map((translation) => translation.code)
   const licensed = translations
@@ -897,16 +899,18 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           other Christians (such as a recovery group or a ministry), chosen by the people who run this site: each with a
           few words about it and a link that opens in a new tab.
         </p>
-        <p>
-          <PageLink onNavigate={onNavigate} view="findChurch">Find a church</PageLink> suggests churches near a place: type a city (such as
-          “Tacoma, WA”) or a ZIP code and press <em>Find churches</em>. The suggestions are written by an AI (Google
-          Gemini), which looks the place up with Google Search first, and only mainstream Protestant churches are listed (such as Baptist, Methodist, Presbyterian,
-          Lutheran, Anglican, Pentecostal and non-denominational churches). An AI can be out of date or wrong, so check
-          with a church, on its website or by phone, before you go. Each place is looked up afresh at most once a month,
-          and each visitor may look up 20 new places a day. A church’s name is a link to its website, or, when the AI did not give one,
-          to a Google search for it (marked “search”). Up to 25 churches are listed: in a big city, type a neighborhood or ZIP code to see
-          those closest to you. Type only a town or ZIP code, never your street address.
-        </p>
+        {hasChurchFinder && (
+          <p>
+            <PageLink onNavigate={onNavigate} view="findChurch">Find a church</PageLink> suggests churches near a place: type a city (such as
+            “Tacoma, WA”) or a ZIP code and press <em>Find churches</em>. The suggestions are written by an AI (Google
+            Gemini), which looks the place up with Google Search first, and only mainstream Protestant churches are listed (such as Baptist, Methodist, Presbyterian,
+            Lutheran, Anglican, Pentecostal and non-denominational churches). An AI can be out of date or wrong, so check
+            with a church, on its website or by phone, before you go. Each place is looked up afresh at most once a month,
+            and each visitor may look up 20 new places a day. A church’s name is a link to its website, or, when the AI did not give one,
+            to a Google search for it (marked “search”). Up to 25 churches are listed: in a big city, type a neighborhood or ZIP code to see
+            those closest to you. Type only a town or ZIP code, never your street address.
+          </p>
+        )}
       </section>
 
       <section id="help-accounts" tabIndex={-1} className="help-section">
