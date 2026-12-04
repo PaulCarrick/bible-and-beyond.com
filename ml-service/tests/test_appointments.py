@@ -124,7 +124,7 @@ def test_members_and_groups_are_invited_and_told(mailbox):
   ruths = addressed_to(mailbox, "ruth")
   assert len(ruths) == 1 and "You are optional." in ruths[0].get_content()
   assert f"https://example.test/api/appointment-answer?token={token_of(ruth)}&answer=confirm" in ruths[0].get_content()
-  assert "/appointments?invitation=" in ruths[0].get_content()
+  assert f"appointment-answer?token={token_of(ruth)}&answer=reschedule" in ruths[0].get_content()
   assert addressed_to(mailbox, "new") == []
   # The organizer gets one copy: who it went to and how, with no answer links.
   copies = addressed_to(mailbox, "paul")
@@ -356,3 +356,43 @@ def test_group_members_are_chosen_one_by_one(mailbox):
   assert addressed_to(mailbox, "tom") == []
   # Leaving every member out is nobody to invite.
   assert new_appointment(groups=[{"id": group, "members": []}], title="Empty").status_code == 422
+
+
+def test_a_new_time_can_be_proposed_from_the_link_without_a_login(mailbox, monkeypatch):
+  ruth = sign_up("ruth")
+  sign_up("paul")
+  log_in("paul")
+  new_appointment(people=[{"id": ruth}])
+  token = token_of(ruth)
+  import main
+  monkeypatch.setattr(main, "login_is_required", lambda: True)
+  client.cookies.clear()
+  link = f"/appointment-answer?token={token}&answer=reschedule"
+  # Opening the form changes nothing.
+  form = client.get(link)
+  assert form.status_code == 200 and 'name="date"' in form.text and "America/Chicago" in form.text
+  with connect() as connection:
+    assert connection.execute(
+      "SELECT count(*) FROM appointment_proposals p JOIN appointment_invitations i ON i.id = p.invitation_id WHERE i.token = %s", (token,)
+    ).fetchone()[0] == 0
+  # A time that has passed shows the form again with the words kept.
+  again = client.post(link, data={"date": "2020-01-01", "time": "09:00", "timezone": ZONE, "message": "Later please"})
+  assert again.status_code == 200 and "has not passed yet" in again.text and "Later please" in again.text
+  before = len(mailbox)
+  sent = client.post(link, data={**soon(4), "message": "<b>Thursday</b> is better"})
+  assert sent.status_code == 200 and "Your proposal was sent" in sent.text
+  to_paul = mailbox[before:]
+  assert [email["To"] for email in to_paul] == [f"paul@{DOMAIN}"] and "<b>Thursday</b> is better" in to_paul[0].get_content()
+  # At most five a day for one invitation; each replaces the one before.
+  for _ in range(4):
+    client.post(link, data=soon(5))
+  refused = client.post(link, data=soon(6))
+  assert "the most for one day" in refused.text
+  with connect() as connection:
+    waiting = connection.execute(
+      "SELECT count(*) FROM appointment_proposals p JOIN appointment_invitations i ON i.id = p.invitation_id WHERE i.token = %s AND p.status = 'waiting'",
+      (token,),
+    ).fetchone()[0]
+  assert waiting == 1
+  # A bad token proposes nothing.
+  assert client.post("/appointment-answer?token=nothing&answer=reschedule", data=soon()).status_code == 404

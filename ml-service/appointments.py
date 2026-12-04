@@ -43,6 +43,8 @@ TITLE_LIMIT = 200
 NOTE_HTML_LIMIT = 20_000
 NOTE_TEXT_LIMIT = 5_000
 MESSAGE_LIMIT = 500
+# Most proposals one invitation may make in a day (through the page or the link).
+PROPOSALS_PER_DAY = 5
 # Most people one appointment may invite (a group's members counted one by one), and most coming appointments one
 # member may organize at once.
 MAX_INVITEES = 200
@@ -554,27 +556,50 @@ def answer_by_token(token: str, confirm: bool, now: datetime | None = None) -> d
     return _answer(connection, row, confirm, now)
 
 
-def propose(user_id: int, invitation_id: int, details: dict, now: datetime | None = None) -> int:
-  """An invitee proposes another time (Reschedule). An earlier waiting proposal of theirs is replaced. Returns the
-  proposal's id; tell_proposal tells the organizer (after answering)."""
-  now = now or datetime.now(timezone.utc)
+def _propose(connection, row, details: dict, now: datetime) -> int:
+  """Saves a proposal for an open invitation (row from _open_invitation), replacing the invitee's earlier waiting one.
+  At most PROPOSALS_PER_DAY a day for one invitation, so a forwarded link cannot flood the organizer."""
   starts_at, zone_name = _moment(details.get("date"), details.get("time"), details.get("timezone"), now)
   message = " ".join(str(details.get("message") or "").split())
   if len(message) > MESSAGE_LIMIT:
     raise AppointmentProblem(f"The message can be at most {MESSAGE_LIMIT} characters.")
+  invitation_id = row[0]
+  recent = connection.execute(
+    "SELECT count(*) FROM appointment_proposals WHERE invitation_id = %s AND created_at > %s",
+    (invitation_id, now - timedelta(days=1)),
+  ).fetchone()[0]
+  if recent >= PROPOSALS_PER_DAY:
+    raise AppointmentProblem(f"You have proposed {recent} times today, the most for one day. Please try again tomorrow.", 409)
+  connection.execute(
+    "UPDATE appointment_proposals SET status = 'replaced', answered_at = %s WHERE invitation_id = %s AND status = 'waiting'",
+    (now, invitation_id),
+  )
+  return connection.execute(
+    """INSERT INTO appointment_proposals (appointment_id, invitation_id, starts_at, timezone, message, token, created_at)
+    VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+    (row[3], invitation_id, starts_at, zone_name, message, secrets.token_urlsafe(24), now),
+  ).fetchone()[0]
+
+
+def propose(user_id: int, invitation_id: int, details: dict, now: datetime | None = None) -> int:
+  """An invitee proposes another time on the page (Reschedule). Returns the proposal's id; tell_proposal tells the
+  organizer (after answering)."""
+  now = now or datetime.now(timezone.utc)
   with connect() as connection:
     row = _open_invitation(connection, "i.id = %s", invitation_id, now)
     if row[1] != user_id:
       raise AppointmentProblem("That invitation was not found.", 404)
-    connection.execute(
-      "UPDATE appointment_proposals SET status = 'replaced', answered_at = %s WHERE invitation_id = %s AND status = 'waiting'",
-      (now, invitation_id),
-    )
-    return connection.execute(
-      """INSERT INTO appointment_proposals (appointment_id, invitation_id, starts_at, timezone, message, token, created_at)
-      VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-      (row[3], invitation_id, starts_at, zone_name, message, secrets.token_urlsafe(24), now),
-    ).fetchone()[0]
+    return _propose(connection, row, details, now)
+
+
+def propose_by_token(token: str, details: dict, now: datetime | None = None) -> int:
+  """The same through the invitation's link, with no login (the owner's request, 2026-12-04). The link's token
+  stands for that one invitation only: it can answer it or propose a time for it, nothing else, and stops working
+  once the appointment is cancelled or past or the account is closed. The organizer still decides."""
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    row = _open_invitation(connection, "i.token = %s", token or "", now)
+    return _propose(connection, row, details, now)
 
 
 def _open_proposal(connection, where: str, value, now: datetime):
@@ -738,7 +763,7 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       opening, "", *_details_lines(appointment), f"You are {kind}.", "",
       f"Confirm: {answer_link}&answer=confirm",
       f"Decline: {answer_link}&answer=decline",
-      f"Propose another time (you will be asked to log in): {page_address(f'invitation={invitation_id}')}",
+      f"Propose another time: {answer_link}&answer=reschedule",
     ]
     words = f"{opening} {appointment['when']}. Confirm, decline or propose another time:"
     try:
@@ -943,6 +968,10 @@ button {{ font: inherit; font-size: 1rem; padding: 0.45rem 1rem; border-radius: 
   border: 1px solid #8a96a3; color: #1d2733; }}
 button.primary {{ border-color: #1a6ebd; color: #1a6ebd; font-weight: bold; }}
 button:hover {{ background: #eef4fb; }} a {{ color: #1a6ebd; }} .done {{ color: #2f6b2f; font-weight: bold; }}
+.problem {{ color: #b3261e; font-weight: bold; }}
+.fields label {{ display: block; margin: 0 0 0.8rem; font-weight: bold; }}
+.fields input, .fields select, .fields textarea {{ display: block; font: inherit; font-weight: normal; margin-top: 0.25rem;
+  padding: 0.35rem 0.5rem; width: 100%; max-width: 22rem; box-sizing: border-box; }}
 </style></head><body><p class="site">{title}</p><h1>{escape(heading)}</h1>{body}</body></html>"""
 
 
@@ -976,7 +1005,58 @@ def invitation_page(token: str, chosen: str | None) -> str:
   return _page(
     "Your invitation",
     f"<p>{greeting}</p>{details}<p>{escape(answered)}</p>{''.join(buttons)}{extra}"
-    f"<p><a href=\"{escape(page_address('invitation=' + str(invitation['invitation_id'])))}\">Propose another time</a> (you will be asked to log in)</p>",
+    f"<p><a href=\"{escape(base)}&amp;answer=reschedule\">Propose another time</a></p>",
+  )
+
+
+def _zone_options(chosen: str) -> str:
+  from zoneinfo import available_timezones
+  names = sorted(name for name in available_timezones() if "/" in name and not name.startswith(("Etc/", "SystemV/", "posix/", "right/"))) + ["UTC"]
+  if chosen not in names:
+    names.append(chosen)
+  return "".join(
+    f'<option value="{escape(name)}"{" selected" if name == chosen else ""}>{escape(name.replace("_", " "))}</option>' for name in names
+  )
+
+
+def reschedule_page(token: str, problem: str = "", values: dict | None = None) -> str:
+  """The form a "Propose another time" link opens (no login): a date, a time, a time zone and a message. Opening it
+  changes nothing; only sending it (POST) proposes."""
+  invitation = invitation_by_token(token)
+  details = (
+    f"<div class=details><p><strong>{escape(invitation['title'])}</strong><br>Now: {escape(invitation['when'])}<br>"
+    f"{escape(invitation['length'])} · with {escape(invitation['organizer'])}</p></div>"
+  )
+  if invitation["cancelled"]:
+    return _page("This appointment was cancelled", details)
+  local = datetime.fromisoformat(invitation["starts_at"]).astimezone(ZoneInfo(invitation["timezone"]))
+  values = values or {}
+  day = values.get("date") or local.date().isoformat()
+  hour_minute = values.get("time") or f"{local.hour:02d}:{local.minute:02d}"
+  zone_name = values.get("timezone") or invitation["timezone"]
+  message = values.get("message") or ""
+  action = api_address(f"/appointment-answer?token={token}&answer=reschedule")
+  return _page(
+    "Propose another time",
+    details
+    + (f'<p class=problem role=alert>{escape(problem)}</p>' if problem else "")
+    + f"""<form method="post" action="{escape(action)}" class=fields>
+<label>Date<input type="date" name="date" value="{escape(day)}" required></label>
+<label>Time<input type="time" name="time" value="{escape(hour_minute)}" required></label>
+<label>Time zone<select name="timezone">{_zone_options(zone_name)}</select></label>
+<label>A message for {escape(invitation['organizer'])} (optional)<textarea name="message" maxlength="{MESSAGE_LIMIT}" rows="3">{escape(message)}</textarea></label>
+<p>{escape(invitation['organizer'])} decides. If they accept, the appointment moves and everyone is asked to confirm the new time.</p>
+<button type="submit" class=primary>Send the proposal</button></form>
+<p><a href="{escape(api_address(f'/appointment-answer?token={token}'))}">Back to your invitation</a></p>""",
+  )
+
+
+def reschedule_sent_page(token: str) -> str:
+  invitation = invitation_by_token(token)
+  return _page(
+    "Thank you",
+    f"<p class=done>Your proposal was sent. {escape(invitation['organizer'])} will be told and decides; you will hear back.</p>"
+    f"<p><a href=\"{escape(api_address(f'/appointment-answer?token={token}'))}\">Back to your invitation</a></p>",
   )
 
 

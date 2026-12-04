@@ -1190,12 +1190,35 @@ def _link_page(make_page, status_code: int = 200) -> HTMLResponse:
 
 @app.get("/appointment-answer")
 def appointment_answer_page(token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  if answer == "reschedule":
+    return _link_page(lambda: appointments.reschedule_page(token))
   chosen = answer if answer in ("confirm", "decline") else None
   return _link_page(lambda: appointments.invitation_page(token, chosen))
 
 
 @app.post("/appointment-answer")
-def appointment_answer_by_link(background: BackgroundTasks, token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+async def appointment_answer_by_link(request: Request, background: BackgroundTasks, token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  if answer == "reschedule":
+    # The proposal form's fields (application/x-www-form-urlencoded), read here so no form package is needed.
+    from urllib.parse import parse_qs
+    body = (await request.body())[:8000].decode("utf-8", "replace")
+    fields = {key: values[0] for key, values in parse_qs(body).items() if key in ("date", "time", "timezone", "message")}
+
+    def propose_it():
+      try:
+        proposal_id = appointments.propose_by_token(token, fields)
+      except appointments.AppointmentProblem as problem:
+        if problem.status_code == 404 or str(problem).startswith("This appointment"):
+          raise
+        return appointments.reschedule_page(token, str(problem), fields)
+      background.add_task(appointments.tell_proposal, proposal_id)
+      return appointments.reschedule_sent_page(token)
+
+    return await run_in_threadpool(_link_page, propose_it)
+  return await run_in_threadpool(_answer_invitation_by_link, background, token, answer)
+
+
+def _answer_invitation_by_link(background: BackgroundTasks, token: str, answer: str):
   if answer not in ("confirm", "decline"):
     return _link_page(lambda: appointments.invitation_page(token, None))
 
