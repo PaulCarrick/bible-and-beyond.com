@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { fetchConnectingItems, findChurches } from './api'
-import type { ChurchFinderAnswer, ConnectingItem } from './api'
+import type { ChurchFinderAnswer, ConnectingItem, FoundChurch } from './api'
 
 // Connecting (added 2026-12-04 at the owner's request): the places where visitors can get help or connect, set on
 // the Drupal "Connecting" page (each a name, a description written in the admin editor, cleaned by the server, and a
@@ -116,9 +116,19 @@ function ConnectingPage() {
                             {church.name}
                           </a>
                         ) : (
-                          church.name
+                          // No website from the AI (it often leaves the later ones empty): a Google search for the
+                          // church by its name and address, where its own site is nearly always the first result.
+                          <a
+                            href={searchAddress(church)}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                            title={`Search Google for ${church.name}`}
+                          >
+                            {church.name}
+                          </a>
                         )}
                       </strong>
+                      {!church.website && <span className="church-finder-denomination"> (search)</span>}
                       {church.denomination && <span className="church-finder-denomination"> · {church.denomination}</span>}
                       {church.address && <div className="church-finder-address">{church.address}</div>}
                     </li>
@@ -131,6 +141,10 @@ function ConnectingPage() {
       </section>
     </div>
   )
+}
+
+function searchAddress(church: FoundChurch): string {
+  return `https://www.google.com/search?q=${encodeURIComponent([church.name, church.address].filter(Boolean).join(' '))}`
 }
 
 function hostOf(address: string): string {
