@@ -148,6 +148,16 @@ export function useVerseWindows<Key>(currentKey: Key | null, isReady: boolean) {
     loadView({ ...currentView, direction })
   }
 
+  // Show the passage of Show in Context or Full Chapter in another Bible (a YouVersion one too, 2026-12-04).
+  function changeTranslation(translation: string) {
+    if (currentView === null || currentView.target.translation === translation) {
+      return
+    }
+    const target = { ...currentView.target, translation }
+    updateView(currentView.id, { target, errorMessage: '' })
+    loadView({ ...currentView, target })
+  }
+
   // Switch to another commentary. The text on screen stays until the new one arrives.
   function changeCommentary(commentaryId: string) {
     if (currentView === null || (currentView.commentaryId ?? currentView.commentary?.selected) === commentaryId) {
@@ -178,5 +188,5 @@ export function useVerseWindows<Key>(currentKey: Key | null, isReady: boolean) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isShowing, close])
 
-  return { isShowing, views, currentView, open, openVerse, goBack, changeDirection, changeCommentary, close }
+  return { isShowing, views, currentView, open, openVerse, goBack, changeDirection, changeTranslation, changeCommentary, close }
 }

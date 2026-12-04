@@ -330,8 +330,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           NASB and the Amplified Bible) come from the YouVersion Platform, the people behind the Bible App. They are shown
           two chapters at a time: as you scroll on, the next chapter is added and the one you have scrolled past is taken
           off the page (scroll back and it returns). Their footnotes are raised letters: click one to read it under its
-          verse. That Bible&rsquo;s copyright notice is in a line at the foot of the screen: click it to read the whole notice. Their verse menu has Other Translations,
-          Related Verses, Original Words, Commentaries and Notes, and they are not read aloud.
+          verse. That Bible&rsquo;s copyright notice is in a line at the foot of the screen: click it to read the whole notice. Their verse menu has the same windows as the
+          other Bibles (Show in Context and Full Chapter in that Bible), and they are not read aloud.
           {licensed.length > 0
             ? ` The ${joinList(licensed)} searched through API.Bible can be searched but are not read here a chapter at a time.`
             : ''}
@@ -380,13 +380,16 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             <strong>Listen from here</strong>: reads the Bible aloud from this verse (see <em>Listening</em> below).
           </li>
           <li>
-            <strong>Show in Context</strong>: the verse with the verses before and after it.
+            <strong>Show in Context</strong>: the verse with the verses before and after it. The <em>Bible</em> list at the
+            top of the window shows the passage in another Bible, the ones <em>From YouVersion</em> too (with their
+            copyright notice under the passage).
           </li>
           <li>
-            <strong>Full Chapter</strong>: the whole chapter, with the verse marked.
+            <strong>Full Chapter</strong>: the whole chapter, with the verse marked (with the same <em>Bible</em> list).
           </li>
           <li>
-            <strong>Other Translations</strong>: the same verse in every Bible stored on this site.
+            <strong>Other Translations</strong>: the same verse in every Bible stored on this site, and with{' '}
+            <em>Show the YouVersion Bibles too</em>, in each Bible from YouVersion, with its copyright line.
           </li>
           <li>
             <strong>Related Verses</strong>: cross references. <em>Points to</em> lists the verses this one points

@@ -1,5 +1,6 @@
 import type {
   BibleChapter,
+  ParallelTranslation,
   BibleContents,
   MemberMessage,
   ReaderTranslation,
@@ -105,6 +106,12 @@ export async function fetchParallel(
     verse: String(verse),
   })
   return readJson(await fetch(`${mlServiceUrl}/parallel?${queryString}`, { signal }))
+}
+
+// The verse in each YouVersion Bible (Other Translations, on demand; added 2026-12-04).
+export async function fetchParallelYouVersion(book: number, chapter: number, verse: number): Promise<ParallelTranslation[]> {
+  const queryString = new URLSearchParams({ book: String(book), chapter: String(chapter), verse: String(verse) })
+  return (await readJson<{ translations: ParallelTranslation[] }>(await fetch(`${mlServiceUrl}/parallel-youversion?${queryString}`))).translations
 }
 
 // Related Verses: the verses that Bible readers have linked to this one (cross references).

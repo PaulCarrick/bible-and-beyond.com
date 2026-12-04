@@ -396,6 +396,7 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
             onClose={windows.close}
             onOpenVerse={windows.openVerse}
             onChangeDirection={windows.changeDirection}
+            onChangeTranslation={windows.changeTranslation}
             onChangeCommentary={windows.changeCommentary}
           />
         )}

@@ -5136,3 +5136,32 @@ div.welcome-lead > p {
     background: #263445;
   }
 }
+
+/* The verse popups in another Bible (2026-12-04): the Bible chooser and a YouVersion Bible's copyright notice. */
+.context-bible-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+  font-weight: 600;
+}
+
+.context-bible-choice select {
+  font: inherit;
+  font-weight: normal;
+  max-width: 100%;
+}
+
+.context-copyright,
+.parallel-copyright {
+  display: block;
+  white-space: pre-line;
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.parallel-youversion-heading {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+}

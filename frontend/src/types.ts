@@ -83,6 +83,11 @@ export interface VerseContext {
   verses_before?: number
   verses_after?: number
   verses: ContextVerse[]
+  // A YouVersion Bible (2026-12-04): its name, short name and copyright notice, shown with the passage.
+  translation_name?: string
+  abbreviation?: string
+  copyright?: string
+  publisher_link?: { text: string; url: string } | null
 }
 
 export type ContextKind = 'context' | 'chapter' | 'parallel' | 'related' | 'words' | 'lexicon' | 'commentary' | 'note'
@@ -141,6 +146,9 @@ export interface ParallelTranslation {
   name: string
   language: string
   text: string
+  // A YouVersion Bible's short name and copyright line (Other Translations' second part).
+  abbreviation?: string
+  copyright?: string
 }
 
 // One verse as it reads in each Bible stored on this site.

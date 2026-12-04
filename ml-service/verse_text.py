@@ -121,3 +121,64 @@ def passage(translation: str, book: int, chapter: int, verse: int, end_verse: in
     "verses": chosen,
     "verse": {"translation": code, "book": book, "chapter": chapter, "verse": verse, "end_verse": end_verse},
   }
+
+
+# --- The verse popups (stage 2, 2026-12-04): Show in Context, Full Chapter and Other Translations ----------
+
+
+def youversion_context(code: str, book: int, chapter: int, verse: int, before: int, after: int, whole_chapter: bool) -> dict | None:
+  """Show in Context (or Full Chapter) in a YouVersion Bible, in the shape context.get_context gives, with the Bible's
+  copyright notice. Within the verse's chapter only (a chapter is what YouVersion gives at a time)."""
+  try:
+    found = youversion_reader.get_chapter(code.upper(), book, chapter)
+  except youversion_reader.ReaderProblem as problem:
+    raise PassageProblem(str(problem), 503) from problem
+  if found is None or not any(each["verse"] == verse for each in found["verses"]):
+    return None
+  numbers = [each["verse"] for each in found["verses"]]
+  position = numbers.index(verse)
+  chosen = found["verses"] if whole_chapter else found["verses"][max(0, position - before): position + after + 1]
+  abbreviation = found["translation"]["abbreviation"]
+  return {
+    "translation": found["translation"]["code"],
+    "translation_name": found["translation"]["name"],
+    "abbreviation": SHORT_ABBREVIATIONS.get(abbreviation, abbreviation),
+    "book_number": book,
+    "book_name": found["book_name"],
+    "chapter": chapter,
+    "verse": verse,
+    **({} if whole_chapter else {"verses_before": before, "verses_after": after}),
+    "verses": [
+      {"chapter": chapter, "verse": each["verse"], "label": each.get("label") or str(each["verse"]),
+       "text": " ".join(each["text"].split()), "is_target": each["verse"] == verse}
+      for each in chosen
+    ],
+    "copyright": found.get("copyright") or "",
+    "publisher_link": found.get("publisher_link"),
+  }
+
+
+def youversion_parallel(book: int, chapter: int, verse: int) -> list[dict]:
+  """The verse in each YouVersion Bible offered (Other Translations' second part): {code, name, language, text,
+  copyright} each, leaving out a Bible that lacks it or cannot be reached. Fetched a few at a time; each chapter is kept
+  (encrypted) by the reader afterwards, so a second look is quick."""
+  from concurrent.futures import ThreadPoolExecutor
+
+  try:
+    bibles = youversion_reader.reader_bibles()
+  except Exception:
+    return []
+
+  def one(bible: dict) -> dict | None:
+    try:
+      found = passage(bible["code"], book, chapter, verse)
+    except PassageProblem:
+      return None
+    if found is None:
+      return None
+    return {"code": bible["code"], "name": bible["name"], "language": bible.get("language", "eng"),
+            "abbreviation": found["abbreviation"], "text": found["text"], "copyright": found["copyright"]}
+
+  with ThreadPoolExecutor(max_workers=4) as pool:
+    answers = list(pool.map(one, bibles))
+  return [answer for answer in answers if answer]

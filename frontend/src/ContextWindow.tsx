@@ -1,4 +1,6 @@
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { fetchParallelYouVersion } from './api'
+import { useBibleChoices } from './bibleChoices'
 import { highlight, highlightLinked } from './highlight'
 import CommentaryPanel from './CommentaryPanel'
 import LexiconPanel from './LexiconPanel'
@@ -6,6 +8,7 @@ import NotesPanel from './NotesPanel'
 import RelatedPanel from './RelatedPanel'
 import WordsPanel from './WordsPanel'
 import type {
+  ParallelTranslation,
   CommentaryResponse,
   ContextKind,
   LexiconEntry,
@@ -51,6 +54,8 @@ interface ContextWindowProps {
   onClose: () => void
   onOpenVerse: (kind: ContextKind, target: VerseTarget) => void
   onChangeDirection: (direction: RelatedDirection) => void
+  // Show in Context and Full Chapter: show the passage in another Bible (the site's or a YouVersion one).
+  onChangeTranslation?: (translation: string) => void
   onChangeCommentary: (commentaryId: string) => void
 }
 
@@ -99,8 +104,21 @@ function ContextWindow({
   onClose,
   onOpenVerse,
   onChangeDirection,
+  onChangeTranslation,
   onChangeCommentary,
 }: ContextWindowProps) {
+  const bibleChoices = useBibleChoices()
+  // Other Translations' YouVersion part, asked for when the reader wants it (each is a request to YouVersion).
+  const [youVersionParallel, setYouVersionParallel] = useState<ParallelTranslation[] | null>(null)
+  const [isLoadingYouVersion, setIsLoadingYouVersion] = useState(false)
+  // Another window (another verse) starts without them. Set while rendering, as React suggests for state that
+  // follows a prop.
+  const [shownViewId, setShownViewId] = useState(view.id)
+  if (shownViewId !== view.id) {
+    setShownViewId(view.id)
+    setYouVersionParallel(null)
+    setIsLoadingYouVersion(false)
+  }
   const { kind, context, parallel, related, words, lexicon, commentary, errorMessage } = view
   const { translation, reference } = view.target
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -182,7 +200,7 @@ function ContextWindow({
           ) : (
             <>
               {context ? formatTitle(kind, context) : reference}
-              <span className="translation-code"> {translation}</span>
+              <span className="translation-code"> {context?.abbreviation ?? translation}</span>
             </>
           )}
         </h2>
@@ -200,6 +218,26 @@ function ContextWindow({
       <div className="context-body" ref={body}>
         {errorMessage && <p className="error">{errorMessage}</p>}
         {!hasAnswer && !errorMessage && <p>Loading…</p>}
+
+        {(kind === 'context' || kind === 'chapter') && onChangeTranslation && (bibleChoices.local.length > 0 || bibleChoices.youVersion.length > 0) && (
+          <label className="context-bible-choice">
+            Bible{' '}
+            <select value={translation} onChange={(event) => onChangeTranslation(event.target.value)}>
+              {!bibleChoices.local.some((each) => each.code === translation) &&
+                !bibleChoices.youVersion.some((each) => each.code === translation) && <option value={translation}>{translation}</option>}
+              {bibleChoices.local.map((each) => (
+                <option key={each.code} value={each.code}>{each.name} ({each.code})</option>
+              ))}
+              {bibleChoices.youVersion.length > 0 && (
+                <optgroup label="From YouVersion">
+                  {bibleChoices.youVersion.map((each) => (
+                    <option key={each.code} value={each.code}>{each.name}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+        )}
 
         {context && <p className="word-link-hint">Choose a verse number to write a note on that verse.</p>}
 
@@ -259,6 +297,17 @@ function ContextWindow({
             ))}
           </p>
         )}
+        {context?.copyright && (
+          <p className="context-copyright">
+            {context.copyright}
+            {context.publisher_link && (
+              <>
+                {' '}
+                <a href={context.publisher_link.url} target="_blank" rel="noopener noreferrer">{context.publisher_link.text}</a>
+              </>
+            )}
+          </p>
+        )}
 
         {related && (
           <RelatedPanel
@@ -304,8 +353,46 @@ function ContextWindow({
                 </div>
               ))}
             </dl>
+            {youVersionParallel && youVersionParallel.length > 0 && (
+              <>
+                <h3 className="parallel-youversion-heading">From YouVersion</h3>
+                <dl className="parallel-list">
+                  {youVersionParallel.map((entry) => (
+                    <div key={entry.code} className="parallel-row" lang={entry.language}>
+                      <dt>
+                        <span className="parallel-code">{entry.abbreviation ?? entry.code}</span>
+                        <span className="parallel-name">{entry.name}</span>
+                      </dt>
+                      <dd>
+                        {entry.text}
+                        {entry.copyright && <span className="parallel-copyright">{entry.copyright}</span>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
+            {youVersionParallel === null && bibleChoices.youVersion.length > 0 && (
+              <p>
+                <button
+                  type="button"
+                  className="secondary-button small-button"
+                  disabled={isLoadingYouVersion}
+                  onClick={() => {
+                    setIsLoadingYouVersion(true)
+                    fetchParallelYouVersion(parallel.book_number, parallel.chapter, parallel.verse)
+                      .then(setYouVersionParallel)
+                      .catch(() => setYouVersionParallel([]))
+                      .finally(() => setIsLoadingYouVersion(false))
+                  }}
+                >
+                  {isLoadingYouVersion ? 'Loading the YouVersion Bibles…' : `Show the ${bibleChoices.youVersion.length} YouVersion Bibles too`}
+                </button>
+              </p>
+            )}
             <p className="parallel-note">
-              Only the Bibles stored on this site are shown. The NIV, NASB and The Message are not included.
+              The Bibles stored on this site{bibleChoices.youVersion.length > 0 ? ', and on request the YouVersion Bibles,' : ''} are
+              shown. The Bibles searched through API.Bible are not included.
             </p>
           </>
         )}

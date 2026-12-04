@@ -39,6 +39,7 @@ import saved_cards
 import member_task_requests
 import appointments
 import site_help_chat
+import verse_text
 import scheduled_tasks
 import day_cards
 import message_cards
@@ -369,6 +370,17 @@ def context(
   if code in API_BIBLES:
     raise HTTPException(status_code=422, detail=f"Show in Context is not available for {code}.")
   settings = get_settings()
+  if youversion_reader.is_youversion_code(code):
+    # A YouVersion Bible (verse_text.py; the owner's request, 2026-12-04): within the verse's chapter.
+    try:
+      found = verse_text.youversion_context(
+        code, book, chapter, verse, settings["context_verses_before"], settings["context_verses_after"], False
+      )
+    except verse_text.PassageProblem as problem:
+      raise HTTPException(status_code=problem.status_code, detail=str(problem))
+    if found is None:
+      raise HTTPException(status_code=404, detail="That verse was not found.")
+    return found
   result = get_context(
     code, book, chapter, verse, settings["context_verses_before"], settings["context_verses_after"]
   )
@@ -387,6 +399,14 @@ def chapter_of_verse(
   code = translation.upper()
   if code in API_BIBLES:
     raise HTTPException(status_code=422, detail=f"Full Chapter is not available for {code}.")
+  if youversion_reader.is_youversion_code(code):
+    try:
+      found = verse_text.youversion_context(code, book, chapter, verse, 0, 0, True)
+    except verse_text.PassageProblem as problem:
+      raise HTTPException(status_code=problem.status_code, detail=str(problem))
+    if found is None:
+      raise HTTPException(status_code=404, detail="That verse was not found.")
+    return found
   result = get_chapter(code, book, chapter, verse)
   if result is None:
     raise HTTPException(status_code=404, detail="That verse was not found.")
@@ -403,6 +423,17 @@ def parallel(
   if result is None:
     raise HTTPException(status_code=404, detail="That verse was not found.")
   return result
+
+
+@app.get("/parallel-youversion")
+def parallel_youversion(
+  book: int = Query(ge=FIRST_BOOK_NUMBER, le=LAST_BOOK_NUMBER),
+  chapter: int = Query(ge=1),
+  verse: int = Query(ge=1),
+):
+  """The verse in each YouVersion Bible offered, with each one's copyright line (Other Translations asks for it on
+  demand; added 2026-12-04 at the owner's request)."""
+  return {"translations": verse_text.youversion_parallel(book, chapter, verse)}
 
 
 @app.get("/related")

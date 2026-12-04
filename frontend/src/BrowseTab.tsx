@@ -471,6 +471,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
             onClose={windows.close}
             onOpenVerse={windows.openVerse}
             onChangeDirection={windows.changeDirection}
+            onChangeTranslation={windows.changeTranslation}
             onChangeCommentary={windows.changeCommentary}
           />
         )}

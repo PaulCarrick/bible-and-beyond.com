@@ -38,10 +38,12 @@ const verseMenuItems: VerseMenuItem[] = [
   { kind: 'note', label: 'Notes' },
 ]
 
-// A YouVersion Bible (youversion_reader.py) is not stored here, so the windows that show a passage of it (Show in
-// Context, Full Chapter) are not offered; the others look the verse up in a Bible of this site. Nor is it read
-// aloud (the owner's rule for these Bibles).
-const youVersionMenuItems: VerseMenuItem[] = verseMenuItems.filter((item) => item.kind !== 'context' && item.kind !== 'chapter')
+// A YouVersion Bible (youversion_reader.py): Show in Context and Full Chapter show its own words (since 2026-12-04, the
+// owner's request that the verse popups offer these Bibles; they were left out before); the other windows look the
+// verse up in a Bible of this site. It is not read aloud (the owner's rule for these Bibles).
+const youVersionMenuItems: VerseMenuItem[] = verseMenuItems
+// The windows that show a passage in the Bible being read, a YouVersion one included.
+const passageKinds: ContextKind[] = ['context', 'chapter']
 // At most two chapters of a YouVersion Bible on the page at a time (the owner's rule, 2026-12-03).
 const youVersionChapters = 2
 
@@ -265,7 +267,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     windows.open(
       kind,
       {
-        translation: isYouVersion(chapter.translation.code) ? lookUpBible : chapter.translation.code,
+        translation: isYouVersion(chapter.translation.code) && !passageKinds.includes(kind) ? lookUpBible : chapter.translation.code,
         book_number: chapter.book_number,
         chapter: chapter.chapter,
         verse: verse.verse,
@@ -640,7 +642,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
                 : verseMenuItems
           }
           verse={{
-            translation: isYouVersion(menu.chapter.translation.code) ? lookUpBible : menu.chapter.translation.code,
+            translation: menu.chapter.translation.code,
             book: menu.chapter.book_number,
             chapter: menu.chapter.chapter,
             verse: menu.verse.verse,
@@ -691,6 +693,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
           onClose={windows.close}
           onOpenVerse={windows.openVerse}
           onChangeDirection={windows.changeDirection}
+            onChangeTranslation={windows.changeTranslation}
           onChangeCommentary={windows.changeCommentary}
         />
       )}
