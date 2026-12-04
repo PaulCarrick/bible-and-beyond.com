@@ -6,9 +6,12 @@ import MarkdownText from './MarkdownText'
 type Turn = { role: 'visitor' | 'assistant'; text: string }
 type Place = { left: number; top: number }
 
-// Where the popup was dragged to, kept for the tab (it opens at the bottom right until it is moved).
+// Where the popup and the robot button were dragged to, kept for the tab (both start at the bottom right).
 const PLACE_KEY = 'siteHelpChatPlace'
+const BUTTON_PLACE_KEY = 'siteHelpChatButtonPlace'
 const MARGIN = 8
+// A press that moves less than this is a click (it opens the chat), not a drag.
+const DRAG_DISTANCE = 5
 
 const opening: Turn = {
   role: 'assistant',
@@ -24,9 +27,9 @@ function keptInside(place: Place, box: HTMLElement | null): Place {
   }
 }
 
-function savedPlace(): Place | null {
+function savedPlace(key: string = PLACE_KEY): Place | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? 'null')
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     return saved && typeof saved.left === 'number' && typeof saved.top === 'number' ? saved : null
   } catch {
     return null
@@ -71,7 +74,11 @@ function SiteHelpChat() {
   const [isAsking, setIsAsking] = useState(false)
   const [problem, setProblem] = useState('')
   // null: the bottom right (the start); else where it was dragged.
-  const [place, setPlace] = useState<Place | null>(savedPlace)
+  const [place, setPlace] = useState<Place | null>(() => savedPlace())
+  // The robot button's place once dragged (null: the bottom right).
+  const [buttonPlace, setButtonPlace] = useState<Place | null>(() => savedPlace(BUTTON_PLACE_KEY))
+  // Set when a press on the button became a drag, so the click that ends it does not open the chat.
+  const wasDragged = useRef(false)
   const panel = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const openButton = useRef<HTMLButtonElement>(null)
@@ -88,6 +95,16 @@ function SiteHelpChat() {
     messages.current?.scrollTo({ top: messages.current.scrollHeight })
   }, [turns, isAsking, isOpen])
 
+  // A smaller window keeps a moved robot on the screen too.
+  useEffect(() => {
+    if (!buttonPlace) {
+      return
+    }
+    const keep = () => setButtonPlace((current) => (current ? keptInside(current, openButton.current) : current))
+    window.addEventListener('resize', keep)
+    return () => window.removeEventListener('resize', keep)
+  }, [buttonPlace])
+
   // A smaller window (a phone turned, a window resized) keeps a moved popup on the screen.
   useEffect(() => {
     if (!place) {
@@ -97,6 +114,52 @@ function SiteHelpChat() {
     window.addEventListener('resize', keep)
     return () => window.removeEventListener('resize', keep)
   }, [place])
+
+  // Dragging the robot (the owner's request, 2026-12-04): a press that moves is a drag; a still one is a click.
+  function startButtonDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) {
+      return
+    }
+    const button = event.currentTarget
+    const box = button.getBoundingClientRect()
+    const start = { x: event.clientX, y: event.clientY }
+    const offset = { dx: event.clientX - box.left, dy: event.clientY - box.top }
+    let moved = false
+    wasDragged.current = false
+    const move = (moving: PointerEvent) => {
+      if (!moved && Math.hypot(moving.clientX - start.x, moving.clientY - start.y) < DRAG_DISTANCE) {
+        return
+      }
+      moved = true
+      wasDragged.current = true
+      setButtonPlace(keptInside({ left: moving.clientX - offset.dx, top: moving.clientY - offset.dy }, button))
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      if (moved) {
+        setButtonPlace((current) => {
+          if (current) {
+            sessionStorage.setItem(BUTTON_PLACE_KEY, JSON.stringify(current))
+          }
+          return current
+        })
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+  }
+
+  // The popup opens beside the robot (its bottom right at the robot's) until the popup itself is dragged.
+  function besideButton(): Place | null {
+    if (!buttonPlace) {
+      return null
+    }
+    const size = 58 // the button, 3.6rem
+    const width = Math.min(352, window.innerWidth - 16)
+    const height = Math.min(480, window.innerHeight - 32)
+    return keptInside({ left: buttonPlace.left + size - width, top: buttonPlace.top + size - height }, null)
+  }
 
   function close() {
     setIsOpen(false)
@@ -159,8 +222,16 @@ function SiteHelpChat() {
         type="button"
         className="site-help-chat-button"
         aria-label="How can I help? Open the help chat about using this site"
-        title="How can I help? Ask me about using this site."
-        onClick={() => setIsOpen(true)}
+        title="How can I help? Ask me about using this site. Drag me to move me."
+        style={buttonPlace ? { left: buttonPlace.left, top: buttonPlace.top, right: 'auto', bottom: 'auto' } : undefined}
+        onPointerDown={startButtonDrag}
+        onClick={() => {
+          if (wasDragged.current) {
+            wasDragged.current = false
+            return
+          }
+          setIsOpen(true)
+        }}
       >
         <HelperIcon />
       </button>
@@ -173,7 +244,10 @@ function SiteHelpChat() {
       className="site-help-chat"
       role="dialog"
       aria-label="Help chat"
-      style={place ? { left: place.left, top: place.top, right: 'auto', bottom: 'auto' } : undefined}
+      style={(() => {
+        const shown = place ?? besideButton()
+        return shown ? { left: shown.left, top: shown.top, right: 'auto', bottom: 'auto' } : undefined
+      })()}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           close()

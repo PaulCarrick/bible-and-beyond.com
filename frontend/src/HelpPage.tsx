@@ -163,7 +163,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <strong>The help chat.</strong> The little robot at the bottom right of every page (&ldquo;How can I help?&rdquo;) opens a
           small chat that answers questions about using this site, such as how to make a prayer request or how to see
           the original words of a verse. It answers from this Help page, with an AI (Google Gemini), and only about the
-          site; for questions about the faith, use the FAQ page. Drag its title bar to move it anywhere on the screen.
+          site; for questions about the faith, use the FAQ page. Drag the robot, or the chat's title bar, to move it anywhere on the screen.
           Each visitor can ask 30 questions a day, and nothing you ask is kept.
         </p>
         <p>

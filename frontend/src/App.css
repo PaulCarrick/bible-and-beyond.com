@@ -4955,6 +4955,9 @@ div.welcome-lead > p {
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   transition: transform 0.15s ease;
+  /* It can be dragged (SiteHelpChat.tsx): the page must not scroll under a finger. */
+  touch-action: none;
+  user-select: none;
 }
 
 .site-help-chat-button:hover {
