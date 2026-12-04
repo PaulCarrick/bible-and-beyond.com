@@ -717,6 +717,10 @@ export interface CardVerse {
   verse: number
   // The last verse of a range in the same chapter (added 2026-12-04); null or left out for one verse.
   end_verse?: number | null
+  // The card's font ('script', the start, 'serif' or 'plain') and how its words are lined up ('center', the start,
+  // 'left' or 'right'); added 2026-12-04.
+  face?: string
+  align?: string
 }
 
 export async function fetchCardBackgrounds(): Promise<CardBackground[]> {
@@ -753,6 +757,12 @@ export async function fetchCustomCard(
   })
   if (verse.end_verse) {
     parameters.set('end_verse', String(verse.end_verse))
+  }
+  if (verse.face) {
+    parameters.set('face', verse.face)
+  }
+  if (verse.align) {
+    parameters.set('align', verse.align)
   }
   return readJson<DayCard>(await fetch(`${mlServiceUrl}/day-card/custom?${parameters}`, { signal }))
 }

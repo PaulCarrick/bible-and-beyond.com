@@ -31,6 +31,8 @@ interface CustomCardMakerProps {
 
 // Where the maker starts: John 3:16 in the BSB (else the first Bible stored here).
 const STARTING_VERSE = { book: 43, chapter: 3, verse: 16 }
+// The most characters of a member's own message (the server's custom_cards.MESSAGE_TEXT_LIMIT).
+const MESSAGE_LIMIT = 1000
 // The most verses one card may have (the server's verse_text.MOST_VERSES).
 const MOST_RANGE_VERSES = 12
 const PLAIN = 'plain'
@@ -80,11 +82,19 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   const [problem, setProblem] = useState('')
   // "Add my own message": whether it is ticked, and the message as HTML from the editor ('' while it is empty).
   const [hasOwnMessage, setHasOwnMessage] = useState(Boolean(editing?.message_html))
+  // The card's font and how its words are lined up (the owner's request, 2026-12-04): the script face and centred to start.
+  const [face, setFace] = useState(editing?.face ?? 'script')
+  const [align, setAlign] = useState(editing?.align ?? 'center')
   const [messageHtml, setMessageHtml] = useState(editing?.message_html ?? '')
   const messageEditorReference = useRef<RichTextEditorHandle>(null)
   const messageLabelId = useId()
   // The message the card is drawn with: none until something is written, or when the box is unticked.
   const ownMessage = hasOwnMessage && messageHtml ? messageHtml : undefined
+  // About how many characters the message has (its words without the formatting), shown beside the limit.
+  const messageLength = useMemo(
+    () => new DOMParser().parseFromString(messageHtml || '', 'text/html').body.textContent?.length ?? 0,
+    [messageHtml],
+  )
 
   // When the editor opens, it starts with the message written so far (or the saved card's, when editing).
   useEffect(() => {
@@ -159,7 +169,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, face, align }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -192,7 +202,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, chosen?.face, chosen?.align, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<boolean> {
@@ -385,6 +395,22 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
               ))}
           </select>
         </label>
+        <label>
+          Font
+          <select value={face} onChange={(event) => setFace(event.target.value)}>
+            <option value="script">Script (as before)</option>
+            <option value="serif">Serif</option>
+            <option value="plain">Plain</option>
+          </select>
+        </label>
+        <label>
+          Alignment
+          <select value={align} onChange={(event) => setAlign(event.target.value)}>
+            <option value="center">Centred</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
         <label className="custom-card-own-message">
           <input
             type="checkbox"
@@ -398,8 +424,9 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {hasOwnMessage && (
         <div className="custom-card-message">
           <p id={messageLabelId} className="field-hint">
-            Your message takes the place of the verse on the card (nothing of the verse is shown). Up to 500
-            characters. A new line in your message starts a new line on the card.
+            Your message takes the place of the verse on the card (nothing of the verse is shown). Up to {MESSAGE_LIMIT.toLocaleString()}
+            characters ({messageLength.toLocaleString()} now); a long one is written smaller. A new line in your message
+            starts a new line on the card.
           </p>
           <RichTextEditor
             ref={messageEditorReference}
@@ -410,6 +437,14 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
               setMessageHtml(editor && !editor.isEmpty() ? editor.getHtml() : '')
             }}
           />
+          {/* Over the limit the server refuses every new picture, so nothing (not even a new background) would
+              change: say so plainly (found by the owner, 2026-12-04, with a message over the old 500). */}
+          {messageLength > MESSAGE_LIMIT && (
+            <p className="error" role="alert">
+              Your message is {messageLength.toLocaleString()} characters, more than the {MESSAGE_LIMIT.toLocaleString()} a card
+              can take. The card (and its background) will not change until it is shorter.
+            </p>
+          )}
         </div>
       )}
 

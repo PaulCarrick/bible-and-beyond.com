@@ -65,15 +65,35 @@ def card_file(name: str) -> Path | None:
   return path if path.is_file() else None
 
 
-def _font(size: int, bold: bool = True):
+# The faces a card can be written in (the card maker's Font choice, the owner's request, 2026-12-04): the script face
+# (Dancing Script, a variable font, the one every card had before and still the default), a serif and a plain face
+# (DejaVu, fonts/DejaVu-LICENSE.txt). Each: (bold file, regular file; None for a variable font).
+FONTS_FOLDER = Path(__file__).resolve().parent / "fonts"
+FACES = {
+  "script": ("DancingScript.ttf", None),
+  "serif": ("DejaVuSerif-Bold.ttf", "DejaVuSerif.ttf"),
+  "plain": ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf"),
+}
+DEFAULT_FACE = "script"
+# How a card's words are lined up (the card maker's Alignment, the owner's request the same day); the reference under
+# them and the site's name stay centred.
+ALIGNMENTS = ("center", "left", "right")
+# A member's own message may be long (custom_cards.MESSAGE_TEXT_LIMIT), so it may be drawn smaller than a verse.
+SMALLEST_MESSAGE_SIZE = 26
+
+
+def _font(size: int, bold: bool = True, face: str = DEFAULT_FACE):
   from PIL import ImageFont
 
-  font = ImageFont.truetype(str(FONT_PATH), size)
-  try:
-    font.set_variation_by_axes([700 if bold else 500])
-  except (OSError, AttributeError):  # a FreeType without variable fonts: the font's own weight
-    pass
-  return font
+  bold_file, regular_file = FACES.get(face, FACES[DEFAULT_FACE])
+  if regular_file is None:
+    font = ImageFont.truetype(str(FONTS_FOLDER / bold_file), size)
+    try:
+      font.set_variation_by_axes([700 if bold else 500])
+    except (OSError, AttributeError):  # a FreeType without variable fonts: the font's own weight
+      pass
+    return font
+  return ImageFont.truetype(str(FONTS_FOLDER / (bold_file if bold else regular_file)), size)
 
 
 def _wrap(words: list[str], font, width: int) -> list[str]:
@@ -107,17 +127,18 @@ def _words(text: str, keep_line_breaks: bool = False) -> list[str]:
   return words
 
 
-def fit_text(text: str, width: int, height: int, keep_line_breaks: bool = False) -> tuple[int, list[str]]:
+def fit_text(text: str, width: int, height: int, keep_line_breaks: bool = False, face: str = DEFAULT_FACE,
+             smallest: int = SMALLEST_SIZE) -> tuple[int, list[str]]:
   """The largest size (and its lines) at which the words fit the box; at the smallest size, as many words as fit
   followed by "…". keep_line_breaks: the text's own lines start new lines on the card (a member's own message)."""
   words = _words(text, keep_line_breaks)
-  for size in range(LARGEST_SIZE, SMALLEST_SIZE - 1, -4):
-    font = _font(size)
+  for size in range(LARGEST_SIZE, smallest - 1, -2 if smallest < SMALLEST_SIZE else -4):
+    font = _font(size, face=face)
     lines = _wrap(words, font, width)
     if len(lines) * size * LINE_SPACING <= height and all(font.getlength(line) <= width for line in lines):
       return size, lines
-  font = _font(SMALLEST_SIZE)
-  room = max(1, int(height // (SMALLEST_SIZE * LINE_SPACING)))
+  font = _font(smallest, face=face)
+  room = max(1, int(height // (smallest * LINE_SPACING)))
   # The most words that fit with "…" after them (a binary search: a long reading has thousands of words).
   fits = lambda count: len(_wrap(words[:count] + ["…"], font, width)) <= room
   low, high = 0, len(words)
@@ -127,7 +148,7 @@ def fit_text(text: str, width: int, height: int, keep_line_breaks: bool = False)
       low = middle
     else:
       high = middle - 1
-  return SMALLEST_SIZE, _wrap(words[:low] + ["…"], font, width)
+  return smallest, _wrap(words[:low] + ["…"], font, width)
 
 
 def _cover(picture, width: int, height: int):
@@ -138,9 +159,9 @@ def _cover(picture, width: int, height: int):
   return ImageOps.fit(picture, (width, height), Image.Resampling.LANCZOS, centering=(0.5, 0.5))
 
 
-def _draw_lines(card, lines: list[tuple[str, object, int]], top: int) -> int:
-  """Draws centred lines (text, font, line height) from top, white with a dark outline over a soft shadow.
-  Returns where the last line ended."""
+def _draw_lines(card, lines: list[tuple[str, object, int]], top: int, align: str = "center") -> int:
+  """Draws lines (text, font, line height) from top, centred (or lined up on the left or right margin), white with a
+  dark outline over a soft shadow. Returns where the last line ended."""
   from PIL import Image, ImageDraw, ImageFilter
 
   shadow = Image.new("L", card.size, 0)
@@ -148,7 +169,7 @@ def _draw_lines(card, lines: list[tuple[str, object, int]], top: int) -> int:
   y = top
   placed = []
   for text, font, line_height in lines:
-    x = (WIDTH - font.getlength(text)) / 2
+    x = MARGIN if align == "left" else WIDTH - MARGIN - font.getlength(text) if align == "right" else (WIDTH - font.getlength(text)) / 2
     placed.append((x, y, text, font))
     stroke = max(2, round(font.size / 16))
     shadow_draw.text((x + 4, y + 6), text, font=font, fill=255, stroke_width=stroke * 2)
@@ -175,12 +196,14 @@ def plain_background():
   return column.resize((WIDTH, HEIGHT))
 
 
-def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = ""):
+def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = "",
+           face: str = DEFAULT_FACE, align: str = "center"):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
   the words run on as one paragraph. copyright: the Bible's copyright line (a YouVersion Bible's, verse_text.py),
-  drawn small in a plain face above the site's name."""
+  drawn small in a plain face above the site's name. face: the card's font (FACES; the script face unless chosen).
+  align: how the words are lined up (ALIGNMENTS); the caption stays centred."""
   from PIL import Image, ImageFont
 
   if isinstance(background, Image.Image):
@@ -192,24 +215,25 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   # A gentle dark veil over the whole picture, so white words read on light pictures too.
   card = Image.blend(card, Image.new("RGB", card.size, (0, 0, 0)), 0.28)
 
-  caption_font = _font(64)
-  footer_font = _font(40, bold=False)
+  face = face if face in FACES else DEFAULT_FACE
+  caption_font = _font(64, face=face)
+  footer_font = _font(40, bold=False, face=face)
   caption_height = round(64 * 1.6) if caption else 0
   # The copyright line, in a plain small face (a script face is hard to read that small), wrapped to the card.
   notice_font = ImageFont.truetype(str(NOTICE_FONT_PATH), NOTICE_SIZE) if copyright else None
   notice_lines = _wrap(copyright.split(), notice_font, WIDTH - 2 * MARGIN)[:3] if copyright else []
   notice_height = len(notice_lines) * NOTICE_LINE + (12 if notice_lines else 0)
   room = HEIGHT - 2 * MARGIN - caption_height - 80 - notice_height
-  size, lines = fit_text(text, WIDTH - 2 * MARGIN, room, keep_line_breaks)
-  font = _font(size)
+  size, lines = fit_text(
+    text, WIDTH - 2 * MARGIN, room, keep_line_breaks, face, SMALLEST_MESSAGE_SIZE if keep_line_breaks else SMALLEST_SIZE,
+  )
+  font = _font(size, face=face)
   line_height = round(size * LINE_SPACING)
   block = len(lines) * line_height + caption_height
   top = max(MARGIN, (HEIGHT - 80 - notice_height - block) // 2)
-  drawn = [(line, font, line_height) for line in lines]
+  words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top, align if align in ALIGNMENTS else "center")
   if caption:
-    drawn.append(("", caption_font, round(64 * 0.6)))
-    drawn.append((caption, caption_font, 64))
-  _draw_lines(card, drawn, top)
+    _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
   if notice_lines:
     _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], HEIGHT - MARGIN - 40 - notice_height)
   _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], HEIGHT - MARGIN + 10 - 40)

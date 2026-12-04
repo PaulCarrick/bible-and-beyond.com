@@ -224,7 +224,7 @@ def test_the_preview_shows_the_message_cleaned_in_place_of_the_verse():
 def test_an_empty_or_too_long_message_is_refused():
   empty = client.post("/day-card/custom", json=card(message="<p><br></p>"))
   assert empty.status_code == 422 and "write something" in empty.json()["detail"]
-  long = client.post("/day-card/custom", json=card(message="<p>" + "word " * 200 + "</p>"))
+  long = client.post("/day-card/custom", json=card(message="<p>" + "word " * 250 + "</p>"))
   assert long.status_code == 422 and str(custom_cards.MESSAGE_TEXT_LIMIT) in long.json()["detail"]
 
 
@@ -319,3 +319,17 @@ def test_a_card_can_be_a_range_of_verses_and_carry_a_youversion_bibles_copyright
   assert body["copyright"] == "The Holy Bible, New International Version® NIV® Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc.®"
   assert drawn["copyright"] == body["copyright"]
   assert verse_text.short_copyright("PUBLIC DOMAIN") == ""
+
+
+def test_a_card_can_have_its_font_and_alignment_and_a_long_message():
+  for face in ("script", "serif", "plain"):
+    for align in ("center", "left", "right"):
+      assert client.get("/day-card/custom", params={**JOHN_3_16, "background": "plain", "face": face, "align": align}).status_code == 200
+  assert client.get("/day-card/custom", params={**JOHN_3_16, "background": "plain", "face": "comic"}).status_code == 422
+  assert client.get("/day-card/custom", params={**JOHN_3_16, "background": "plain", "align": "middle"}).status_code == 422
+  # Up to 1,000 characters of the member's own message fit on the card (drawn smaller), none cut off.
+  words = " ".join(["Grace"] * 166)
+  answer = client.post("/day-card/custom", json=card(message=f"<p>{words}</p>", face="plain", align="left"))
+  assert answer.status_code == 200 and answer.json()["words"] == words
+  size, lines = custom_cards.message_cards.fit_text(words, 900, 1000, True, "plain", custom_cards.message_cards.SMALLEST_MESSAGE_SIZE)
+  assert "…" not in " ".join(lines)

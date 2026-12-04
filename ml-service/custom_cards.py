@@ -40,7 +40,7 @@ SENDS_PER_DAY = 20
 # A member's own message: the most HTML taken from the editor, and the most words (as plain text) that still fit the
 # card at a size that reads (past that the card would cut it with "…").
 MESSAGE_HTML_LIMIT = 20000
-MESSAGE_TEXT_LIMIT = 500
+MESSAGE_TEXT_LIMIT = 1000
 _sends: dict[int, list[float]] = {}
 
 
@@ -116,7 +116,7 @@ def _find(translation: str, book: int, chapter: int, verse: int, end_verse: int 
 
 
 def _draw(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
-          end_verse: int | None = None):
+          end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center"):
   """The verse (with "text" the words on the card: the member's own message when there is one, and "message_html"
   that message cleaned, else None) and the card drawn."""
   found = _find(translation, book, chapter, verse, end_verse)
@@ -126,17 +126,24 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
     # A card with the member's own message carries nothing of the verse (the owner's rule, 2026-11-28): no caption
     # on the card, in the email or the text. The verse is still kept (the saved card's place), never shown.
     found.update(text=message["text"], message_html=message["html"], caption="", copyright="")
+  if face not in message_cards.FACES:
+    raise CardProblem("Choose a font from the list.")
+  found["face"] = face
+  if align not in message_cards.ALIGNMENTS:
+    raise CardProblem("Choose how to line up the words from the list.")
+  found["align"] = align
   card = message_cards.render(
     _background(background_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
+    face=face, align=align,
   )
   return found, card
 
 
 def preview(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
-            end_verse: int | None = None) -> dict:
+            end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center") -> dict:
   """The card as it will look, inline (a data: address), with its words (the verse's, or the member's own message)
   and caption."""
-  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse)
+  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align)
   buffer = io.BytesIO()
   card.save(buffer, "JPEG", quality=message_cards.JPEG_QUALITY, optimize=True, progressive=True)
   return {
@@ -248,11 +255,13 @@ def save(
   card_id: int | None = None,
   message_html: str | None = None,
   end_verse: int | None = None,
+  face: str = message_cards.DEFAULT_FACE,
+  align: str = "center",
 ) -> dict:
   """Draws the card (with the member's own message when given) and keeps it on the member's My cards
   (saved_cards.py); card_id: the saved card being edited. The page calls it when a logged-in member downloads a
   card."""
-  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse)
+  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align)
   try:
     return saved_cards.keep(user_id, found, background_id, picture, card_id)
   except saved_cards.SavedCardProblem as problem:
@@ -272,6 +281,8 @@ def send(
   editing_card_id: int | None = None,
   message_html: str | None = None,
   end_verse: int | None = None,
+  face: str = message_cards.DEFAULT_FACE,
+  align: str = "center",
 ) -> dict:
   """Sends the card to a site user (recipient_id) or an email address: the one drawn from the verse and background
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
@@ -307,7 +318,7 @@ def send(
         found["text"] = ""
     picture = None
   else:
-    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse)
+    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align)
     card = message_cards.save_card(picture)
   try:
     settings = load_mail_settings()
