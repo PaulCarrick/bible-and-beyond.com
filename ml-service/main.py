@@ -40,6 +40,7 @@ import member_task_requests
 import appointments
 import site_help_chat
 import verse_text
+import outside_bibles
 import scheduled_tasks
 import day_cards
 import message_cards
@@ -268,9 +269,11 @@ def faq_ask(body: OpenQuestionRequest, request: Request):
 
 @app.get("/translations")
 def translations():
+  # An API.Bible Bible the administrators hid on the Bibles admin page is left out (outside_bibles.py).
+  hidden = outside_bibles.hidden_codes()
   api_bibles = [
     {"code": code, "name": bible["name"], "source": "api_bible"}
-    for code, bible in API_BIBLES.items()
+    for code, bible in API_BIBLES.items() if code.upper() not in hidden
   ]
   return [*list_translations(), *api_bibles]
 
@@ -307,6 +310,9 @@ def search(
   if book_start > book_end:
     raise HTTPException(status_code=422, detail="book_start must not come after book_end.")
   api_codes = [code for code in translations if code in API_BIBLES]
+  hidden = [code for code in api_codes if outside_bibles.is_hidden(code)]
+  if hidden:
+    raise HTTPException(status_code=404, detail=f"{', '.join(hidden)} is not available on this site.")
   if match_mode == "ai":
     return search_with_ai(
       request, query, translations, api_codes, book_start, book_end, book, page, per_page, sort_by, sort_direction,

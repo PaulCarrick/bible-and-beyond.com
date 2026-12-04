@@ -99,7 +99,16 @@ def _short_name(abbreviation: str) -> str:
 
 
 def reader_bibles() -> list[dict]:
-  """The YouVersion Bibles offered in the reader: {code, name, abbreviation, language, source}. Empty when no App
+  """The YouVersion Bibles offered on the site: those the app is licensed for (all_reader_bibles) less the ones the
+  administrators hid on the Bibles admin page (outside_bibles.py)."""
+  import outside_bibles
+
+  hidden = outside_bibles.hidden_codes()
+  return [bible for bible in all_reader_bibles() if bible["code"].upper() not in hidden]
+
+
+def all_reader_bibles() -> list[dict]:
+  """Every YouVersion Bible the app is licensed for: {code, name, abbreviation, language, source}. Empty when no App
   Key is set or YouVersion cannot be reached. The kept chapters of a Bible no longer licensed are deleted."""
   if not youversion.is_configured():
     return []

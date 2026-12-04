@@ -74,6 +74,27 @@ class BibleManager {
   }
 
   /**
+   * The Bibles from outside the site (YouVersion, API.Bible), each with whether it is hidden on the public site.
+   */
+  public function listOutsideBibles(): array {
+    return $this->run(['outside'])['bibles'];
+  }
+
+  /**
+   * Hides or shows a Bible from outside the site (YouVersion or API.Bible) on the public site.
+   */
+  public function setOutsideBibleHidden(string $code, bool $hidden): array {
+    $by = (string) \Drupal::currentUser()->getDisplayName();
+    $bible = $this->run([$hidden ? 'outside-hide' : 'outside-show', $code, '--by=' . $by])['bible'];
+    \Drupal::logger('bible_admin')->notice('@user @did the outside Bible @code.', [
+      '@user' => $by,
+      '@did' => $hidden ? 'hid' : 'showed',
+      '@code' => $code,
+    ]);
+    return $bible;
+  }
+
+  /**
    * The file formats the importer understands.
    */
   public function listFormats(): array {

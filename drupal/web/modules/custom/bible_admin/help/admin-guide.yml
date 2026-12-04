@@ -50,8 +50,12 @@ sections:
     permissions: ['administer bibles']
     body: |
       <p>The Bibles on the public site. Only <strong>published</strong> ones appear in the reader and the search; a
-      new one stays <strong>hidden</strong> until you publish it. The NIV, NASB and The Message come from API.Bible and
-      are not listed here. Click a column heading to sort the list; click again to reverse it.</p>
+      new one stays <strong>hidden</strong> until you publish it. Below them (the <em>From</em> column) are the Bibles
+      that come from <strong>YouVersion</strong> and <strong>API.Bible</strong>: they are shown on the site unless you
+      click <em>Hide</em>, which takes one out of every Bible list there (the reader, the search page, the card maker,
+      the verse windows, the Verse of the day and the verse a day; members who chose it get the site&rsquo;s own Bible
+      instead). <em>Show</em> brings it back; nothing is deleted. Click a column heading to sort the list; click again
+      to reverse it.</p>
       <figure><img data-guide="bibles" alt="The Bibles page: Upload a Bible and Site settings buttons, and a table of the Bibles with their code, name, language, licence, verses, status and a Hide button"><figcaption>The Bibles, with Hide (or Publish) and, in the arrow beside it, Delete.</figcaption></figure>
       <p><strong>To add a Bible:</strong> click <em>Upload a Bible</em>, choose its text file (the Berean tab format or
       an eBible <code>_vpl.txt</code> file), and give it a short code (such as KJV), its name, language and licence.

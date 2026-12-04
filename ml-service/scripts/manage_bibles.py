@@ -10,6 +10,9 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_bibles.py publish CODE
     manage_bibles.py unpublish CODE
     manage_bibles.py delete CODE
+    manage_bibles.py outside                    (the YouVersion and API.Bible Bibles, shown or hidden)
+    manage_bibles.py outside-hide CODE --by NAME
+    manage_bibles.py outside-show CODE --by NAME
 
 "import" saves a new translation as hidden; an existing one keeps its published state.
 """
@@ -26,6 +29,7 @@ from bible_import.catalog import delete_translation, list_translations, set_publ
 from bible_import.errors import ImportProblem  # noqa: E402
 from bible_import.formats import READERS  # noqa: E402
 from bible_import.importer import TranslationDetails, import_file, preview_file  # noqa: E402
+import outside_bibles  # noqa: E402
 
 
 def add_file_arguments(parser):
@@ -49,6 +53,11 @@ def parse_arguments():
     add_file_arguments(commands.add_parser("import"))
     for command in ("publish", "unpublish", "delete"):
         commands.add_parser(command).add_argument("code")
+    commands.add_parser("outside")
+    for command in ("outside-hide", "outside-show"):
+        parser_for = commands.add_parser(command)
+        parser_for.add_argument("code")
+        parser_for.add_argument("--by", default="")
     return parser.parse_args()
 
 
@@ -72,6 +81,14 @@ def run(arguments):
         }
     if arguments.command == "list":
         return {"ok": True, "translations": list_translations()}
+    if arguments.command == "outside":
+        return {"ok": True, "bibles": outside_bibles.list_all()}
+    if arguments.command in ("outside-hide", "outside-show"):
+        try:
+            bible = outside_bibles.set_hidden(arguments.code, arguments.command == "outside-hide", arguments.by)
+        except outside_bibles.OutsideBibleProblem as problem:
+            raise ImportProblem(str(problem)) from problem
+        return {"ok": True, "bible": bible}
     if arguments.command == "preview":
         return preview_file(
             arguments.file_path,

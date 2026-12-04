@@ -27,7 +27,7 @@ class BibleListController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('These are the Bibles in the search database. Only published Bibles appear on the public search page. A newly uploaded Bible stays hidden until you publish it. The NIV, NASB and The Message come from API.Bible and are not listed here.'),
+        '#value' => $this->t('These are the Bibles of the site: those in its own database (only published ones appear on the public site; a newly uploaded Bible stays hidden until you publish it) and those that come from YouVersion and API.Bible (shown on the public site unless you hide them).'),
       ],
     ];
 
@@ -51,6 +51,7 @@ class BibleListController extends ControllerBase {
       $rows[] = [
         ['data' => ['#plain_text' => $code]],
         ['data' => ['#plain_text' => $translation['name']]],
+        ['data' => ['#plain_text' => $this->t('This site')]],
         ['data' => ['#plain_text' => $translation['language']]],
         ['data' => ['#plain_text' => $translation['license']]],
         ['data' => ['#plain_text' => number_format((int) $translation['verse_count'])]],
@@ -59,11 +60,37 @@ class BibleListController extends ControllerBase {
       ];
     }
 
+    // The Bibles from outside the site (YouVersion, API.Bible), which can be hidden or shown on the public site
+    // (2026-12-04). Their text is not kept here, so they have no verse count and cannot be deleted.
+    try {
+      foreach ($this->manager->listOutsideBibles() as $bible) {
+        $code = $bible['code'];
+        $rows[] = [
+          ['data' => ['#plain_text' => $code]],
+          ['data' => ['#plain_text' => $bible['name']]],
+          ['data' => ['#plain_text' => $bible['source'] === 'youversion' ? $this->t('YouVersion') : $this->t('API.Bible')]],
+          ['data' => ['#plain_text' => 'en']],
+          ['data' => ['#plain_text' => $this->t('Licensed')]],
+          ['data' => ['#plain_text' => '—'], 'data-sort-value' => '0'],
+          ['data' => ['#plain_text' => $bible['hidden'] ? $this->t('Hidden') : $this->t('Shown')]],
+          ['data' => ['#type' => 'operations', '#links' => [
+            $bible['hidden']
+              ? ['title' => $this->t('Show'), 'url' => Url::fromRoute('bible_admin.change_outside', ['action' => 'show', 'code' => $code])]
+              : ['title' => $this->t('Hide'), 'url' => Url::fromRoute('bible_admin.change_outside', ['action' => 'hide', 'code' => $code])],
+          ]]],
+        ];
+      }
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addWarning($this->t('The Bibles from YouVersion and API.Bible could not be listed: @problem', ['@problem' => $exception->getMessage()]));
+    }
+
     $build['table'] = [
       '#type' => 'table',
       '#header' => [
         $this->t('Code'),
         $this->t('Name'),
+        $this->t('From'),
         $this->t('Language'),
         $this->t('License'),
         $this->t('Verses'),
