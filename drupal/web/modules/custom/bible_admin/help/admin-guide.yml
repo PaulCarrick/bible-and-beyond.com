@@ -385,8 +385,8 @@ sections:
       or ZIP code, and Google's Gemini AI suggests churches near it. It suggests <strong>only mainstream Protestant
       churches</strong> (Baptist, Methodist, Presbyterian, Lutheran, Anglican and Episcopal, Reformed, Evangelical
       Free, Nazarene, Assemblies of God, Christian and Missionary Alliance, Church of Christ, Calvary Chapel,
-      non-denominational evangelical and the like). Latter-day Saints, Jehovah's Witnesses, Christian Science,
-      Unitarian Universalist, Oneness Pentecostal, Iglesia ni Cristo, the Unification Church, Seventh-day Adventist,
+      Seventh-day Adventist, non-denominational evangelical and the like). Latter-day Saints, Jehovah's Witnesses, Christian Science,
+      Unitarian Universalist, Oneness Pentecostal, Iglesia ni Cristo, the Unification Church,
       Catholic and Orthodox churches are left out, both by the AI's instructions and by a check on the server that
       drops any suggestion naming them or not naming a Protestant denomination. The page says plainly that the
       suggestions may be out of date or wrong. Each place's answer is kept for 30 days; each visitor may look up 20

@@ -87,12 +87,12 @@ def test_only_mainstream_protestant_churches_are_kept():
   keep = [("Grace Baptist Church", "Southern Baptist"), ("First Presbyterian", "PC(USA)  Presbyterian"),
           ("Hope Church", "Orthodox Presbyterian"), ("St. Mark's", "Episcopal"), ("Calvary Chapel Testville", "Calvary Chapel"),
           ("Temple Baptist Church", "Independent Baptist"), ("Cornerstone", "Non-denominational evangelical"),
-          ("Faith Assembly", "Assemblies of God"), ("Trinity Lutheran", "Lutheran (LCMS)")]
+          ("Faith Assembly", "Assemblies of God"), ("Trinity Lutheran", "Lutheran (LCMS)"), ("Testville SDA", "Seventh-day Adventist")]
   drop = [("Testville Ward", "The Church of Jesus Christ of Latter-day Saints"), ("Kingdom Hall", "Jehovah's Witnesses"),
           ("First Church of Christ, Scientist", "Christian Science"), ("Unitarian Fellowship", "Unitarian Universalist"),
           ("First Pentecostal", "United Pentecostal Church International"), ("Apostolic Lighthouse", "Pentecostal"),
           ("Iglesia ni Cristo", "Iglesia ni Cristo"), ("St. Mary's", "Roman Catholic"), ("Holy Trinity", "Greek Orthodox"),
-          ("Family Church", "Unification Church"), ("Testville SDA", "Seventh-day Adventist"), ("Mystery Church", ""),
+          ("Family Church", "Unification Church"), ("Mystery Church", ""),
           ("Grace Baptist (LDS)", "Baptist"), ("Mosque", "Islam")]
   for name, denomination in keep:
     assert church_finder.is_mainstream_protestant(name, denomination), name

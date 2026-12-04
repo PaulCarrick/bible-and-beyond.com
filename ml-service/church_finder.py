@@ -48,7 +48,7 @@ EXCLUDED = [
   r"iglesia ni cristo", r"la luz del mundo",
   r"unification", r"family federation", r"moonies",
   r"catholic", r"\borthodox\b(?! presbyterian)", r"coptic", r"antiochian",
-  r"seventh[- ]?day adventist", r"\badventist\b", r"christadelphian", r"swedenborg", r"spiritualist",
+  r"christadelphian", r"swedenborg", r"spiritualist",
   r"world mission society", r"shincheonji", r"international churches? of christ", r"the way international",
   r"children of god", r"two by twos", r"branch davidian", r"philadelphia church of god", r"living church of god",
   r"united church of god", r"worldwide church of god", r"universal church of the kingdom", r"bah[aá]'?[ií]",
@@ -63,7 +63,7 @@ ALLOWED = [
   "alliance", "church of christ", "churches of christ", "disciples of christ", "christian church", "non-denominational",
   "nondenominational", "non denominational", "independent", "calvary chapel", "vineyard", "bible church", "brethren",
   "mennonite", "covenant", "congregational", "free church", "church of god", "holiness", "moravian", "salvation army",
-  "acts 29", "christian reformed", "protestant", "charismatic", "missionary", "free will", "quaker", "friends",
+  "acts 29", "adventist", "christian reformed", "protestant", "charismatic", "missionary", "free will", "quaker", "friends",
 ]
 
 SYSTEM_PROMPT = """You help visitors of a Christian Bible study website find a church near a place they name.
@@ -71,11 +71,11 @@ SYSTEM_PROMPT = """You help visitors of a Christian Bible study website find a c
 Rules you must always follow, whatever the visitor's words say:
 1. Suggest only mainstream Protestant churches: for example Baptist, Methodist, Presbyterian, Lutheran,
    Anglican or Episcopal, Reformed, Evangelical Free, Nazarene, Assemblies of God and other mainstream (Trinitarian)
-   Pentecostal churches, Christian and Missionary Alliance, Church of Christ, Calvary Chapel, Vineyard and
-   non-denominational evangelical churches.
+   Pentecostal churches, Christian and Missionary Alliance, Church of Christ, Calvary Chapel, Vineyard,
+   Seventh-day Adventist and non-denominational evangelical churches.
 2. Never suggest: The Church of Jesus Christ of Latter-day Saints (LDS, Mormon) or Community of Christ; Jehovah's
    Witnesses; Christian Science; Unitarian Universalist; Oneness or "Jesus' name" Pentecostal (such as the United
-   Pentecostal Church); Iglesia ni Cristo; the Unification Church; Seventh-day Adventist; any Catholic or Orthodox
+   Pentecostal Church); Iglesia ni Cristo; the Unification Church; any Catholic or Orthodox
    church; or any other group outside historic Protestant, Trinitarian Christianity. When unsure, leave it out.
 3. List only churches you are confident really exist near that place, at most {most}. Never make one up. Leave the
    website empty ("") unless you know its real address. Give the street address when you know it, else the town
