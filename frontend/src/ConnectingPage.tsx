@@ -39,11 +39,6 @@ function ConnectingPage() {
               {item.description_html && (
                 <div className="connecting-description note-body" dangerouslySetInnerHTML={{ __html: item.description_html }} />
               )}
-              <p className="connecting-link">
-                <a href={item.address} target="_blank" rel="noopener noreferrer">
-                  {hostOf(item.address)} (opens in a new tab)
-                </a>
-              </p>
             </li>
           ))}
         </ul>
@@ -51,14 +46,6 @@ function ConnectingPage() {
 
     </div>
   )
-}
-
-function hostOf(address: string): string {
-  try {
-    return new URL(address).hostname.replace(/^www\./, '')
-  } catch {
-    return address
-  }
 }
 
 export default ConnectingPage
