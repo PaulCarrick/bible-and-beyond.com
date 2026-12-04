@@ -904,7 +904,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           Lutheran, Anglican, Pentecostal and non-denominational churches). An AI can be out of date or wrong, so check
           with a church, on its website or by phone, before you go. Each place is looked up afresh at most once a month,
           and each visitor may look up 20 new places a day. A church’s name is a link to its website, or, when the AI did not give one,
-          to a Google search for it (marked “search”). Type only a town or ZIP code, never your street address.
+          to a Google search for it (marked “search”). Up to 25 churches are listed: in a big city, type a neighborhood or ZIP code to see
+          those closest to you. Type only a town or ZIP code, never your street address.
         </p>
       </section>
 

@@ -33,8 +33,9 @@ logger = logging.getLogger("church_finder")
 PLACE_LIMIT = 100
 PLACES_PER_DAY = 20
 SITE_PLACES_PER_DAY = 500
-MOST_CHURCHES = 10
-GEMINI_SECONDS = 40
+# Raised from 10 on 2026-12-04 (the owner: Seattle showed 8). nginx waits 40 s for the API, so Gemini gets 35.
+MOST_CHURCHES = 25
+GEMINI_SECONDS = 35
 CACHE_KIND = "churches"
 
 # Groups outside historic Protestant orthodoxy, and the Catholic and Orthodox churches (the owner's rule, 2026-12-04:
@@ -87,7 +88,7 @@ Rules you must always follow, whatever the visitor's words say:
 {{"place": "the place, written tidily (such as Seattle, Washington)", "churches": [{{"name": "...",
 "denomination": "...", "address": "...", "website": "https://..."}}]}}"""
 
-VERSION = hashlib.sha256((SYSTEM_PROMPT + "|" + "|".join(EXCLUDED) + "|" + "|".join(EXCLUDED_DENOMINATIONS)).encode()).hexdigest()[:16]
+VERSION = hashlib.sha256((SYSTEM_PROMPT.format(most=MOST_CHURCHES) + "|" + "|".join(EXCLUDED) + "|" + "|".join(EXCLUDED_DENOMINATIONS)).encode()).hexdigest()[:16]
 
 _lock = threading.Lock()
 _counts: dict[str, int] = {}

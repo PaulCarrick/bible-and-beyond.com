@@ -96,7 +96,8 @@ function ConnectingPage() {
           </button>
         </form>
         <p className="church-finder-note">
-          These suggestions come from an AI and may be out of date or wrong. Please check with a church (its website or
+          Up to 25 churches are listed; in a big city, a neighborhood or ZIP code (such as “Ballard, Seattle” or 98117)
+          gives the churches closest to you. These suggestions come from an AI and may be out of date or wrong. Please check with a church (its website or
           a phone call) before you go.
         </p>
         {problem && <p className="error" role="alert">{problem}</p>}
