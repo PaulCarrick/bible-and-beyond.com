@@ -126,6 +126,12 @@ bible_admin.scheduled_tasks:
   route_name: bible_admin.scheduled_tasks
   parent: system.admin
 
+bible_admin.connecting:
+  title: 'Connecting'
+  description: 'The places where visitors can get help or connect, listed on the site''s Connecting page.'
+  route_name: bible_admin.connecting
+  parent: system.admin
+
 bible_admin.external_sites:
   title: 'External sites'
   description: 'Other sites you use, such as the Kindle web reader: each opens in its own window beside this one.'

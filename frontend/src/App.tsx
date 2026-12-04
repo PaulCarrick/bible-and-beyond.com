@@ -48,6 +48,7 @@ import FaqPage from './FaqPage'
 import HelpPage from './HelpPage'
 import TutorialPage from './TutorialPage'
 import ExternalSitesPage from './ExternalSitesPage'
+import ConnectingPage from './ConnectingPage'
 import DayCardPage from './DayCardPage'
 import PrivacyPage from './PrivacyPage'
 import SmsTermsPage from './SmsTermsPage'
@@ -532,6 +533,8 @@ function App() {
       : []),
     // The FAQ is about the faith, not about this site, so it has a group of its own rather than sitting under About.
     { heading: 'Questions', entries: [{ view: 'faq' as View, label: 'FAQ' }] },
+    // Places to get help or connect (the Drupal "Connecting" page) and the AI church finder (ConnectingPage.tsx).
+    { heading: 'Connecting', entries: [{ view: 'connecting' as View, label: 'Find help and a church' }] },
     // A picture of a random verse, and of today's reading of a daily devotional (DayCardPage.tsx).
     {
       heading: 'Today',
@@ -770,6 +773,7 @@ function App() {
               {activeView === 'help' && <HelpPage translations={translations} onNavigate={navigate} hasMusic={songs.length > 0} hasMaps={maps.length > 0} hasCommentaries={commentaries.length > 0} loginRequired={siteSettings.login_required === true} hasApostlesCreed={otherBooks.some((book) => book.id === 'apostles-creed')} siteTitle={siteSettings.title} />}
               {activeView === 'tutorial' && <TutorialPage onNavigate={navigate} siteTitle={siteSettings.title} />}
               {activeView === 'externalSites' && <ExternalSitesPage sites={externalSites} />}
+              {activeView === 'connecting' && <ConnectingPage />}
               {activeView === 'privacy' && <PrivacyPage onNavigate={navigate} siteTitle={siteSettings.title} />}
               {activeView === 'smsTerms' && <SmsTermsPage onNavigate={navigate} siteTitle={siteSettings.title} />}
               {activeView === 'postingPolicy' && <PostingPolicyPage onNavigate={navigate} siteTitle={siteSettings.title} />}

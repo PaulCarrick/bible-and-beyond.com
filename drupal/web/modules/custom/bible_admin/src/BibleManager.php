@@ -1906,6 +1906,52 @@ class BibleManager {
     return $site;
   }
 
+  /**
+   * The places of the Connecting page (connecting.py), in order: id, name, description_html, description_text,
+   * address, position, is_shown, created_by, created_at, updated_at.
+   */
+  public function listConnectingItems(): array {
+    return $this->run(['list'], 'manage_connecting.py')['items'];
+  }
+
+  public function getConnectingItem(int $itemId): array {
+    return $this->run(['get', '--id=' . $itemId], 'manage_connecting.py')['item'];
+  }
+
+  /**
+   * Adds a place (at the foot of the list) or changes one. $description is GroupEditor::value(): ['html' => ...] or
+   * ['text' => ...]; the ML service cleans it and checks the link (http or https only).
+   */
+  public function saveConnectingItem(?int $itemId, string $name, array $description, string $address, bool $isShown): array {
+    $input = $this->groupInput(['name' => $name, 'description' => $description, 'address' => $address, 'is_shown' => $isShown, 'created_by' => $this->currentUser->getAccountName()]);
+    $item = $itemId === NULL
+      ? $this->run(['create'], 'manage_connecting.py', $input)['item']
+      : $this->run(['update', '--id=' . $itemId], 'manage_connecting.py', $input)['item'];
+    $this->logConnectingItem($itemId === NULL ? 'added' : 'changed', $item);
+    return $item;
+  }
+
+  public function moveConnectingItem(int $itemId, string $direction): array {
+    $item = $this->run(['move', '--id=' . $itemId, '--direction=' . ($direction === 'up' ? 'up' : 'down')], 'manage_connecting.py')['item'];
+    $this->logConnectingItem('moved ' . ($direction === 'up' ? 'up' : 'down'), $item);
+    return $item;
+  }
+
+  public function deleteConnectingItem(int $itemId): array {
+    $item = $this->run(['delete', '--id=' . $itemId], 'manage_connecting.py')['item'];
+    $this->logConnectingItem('deleted', $item);
+    return $item;
+  }
+
+  private function logConnectingItem(string $change, array $item): void {
+    $this->logger->notice('@user @change the Connecting place “@name” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@change' => $change,
+      '@name' => $item['name'],
+      '@id' => $item['id'],
+    ]);
+  }
+
   private function logExternalSite(string $change, array $site): void {
     $this->logger->notice('@user @change the external site “@name” (@host).', [
       '@user' => $this->currentUser->getAccountName(),

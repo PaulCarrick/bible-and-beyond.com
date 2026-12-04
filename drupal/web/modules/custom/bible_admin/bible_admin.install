@@ -222,3 +222,16 @@ function bible_admin_update_11009(): string {
   $role->save();
   return 'Let the ' . $role->label() . ' role listen to voicemail.';
 }
+
+/**
+ * Lets the Website administrator role manage the Connecting page (2026-12-04). New sites get it from config/install.
+ */
+function bible_admin_update_11010(): string {
+  $role = Role::load('website_administrator');
+  if (!$role || $role->hasPermission('administer connecting')) {
+    return 'Nothing to do.';
+  }
+  $role->grantPermission('administer connecting');
+  $role->save();
+  return 'Let the ' . $role->label() . ' role manage the Connecting page.';
+}

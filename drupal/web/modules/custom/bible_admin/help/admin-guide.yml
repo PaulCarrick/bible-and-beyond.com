@@ -16,8 +16,8 @@ sections:
     title: Getting around
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
-      page), Backup and restore, Bibles, Christian music, Commentaries, Conversations and Prayer Wall, Devotionals,
-      External sites, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      page), Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
+      Devotionals, External sites, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
@@ -369,6 +369,28 @@ sections:
       site is shown; clear the box for a site that is only for you. The list's <em>Sidebar</em> column says which are
       shown.</p>
       <figure><img data-guide="external-sites" alt="External sites: Add a site, and a table of two sites, one with Open and Sign in buttons and the Kindle reader with Open, each with its site and notes"><figcaption>External sites: Open opens each in its own window.</figcaption></figure>
+
+  - id: connecting
+    title: Connecting
+    permissions: ['administer connecting']
+    body: |
+      <p>The places where visitors can get help or connect (a recovery group, a crisis line, a church, a counselling
+      service), listed on the public site's <em>Connecting</em> page in the order shown here. <strong>Add a place</strong>
+      takes a <strong>Name</strong>, a <strong>Description</strong> in the editor (bold, links, lists and the like are
+      kept), a <strong>Link</strong> (only web addresses starting with https:// or http://; it opens in a new tab) and
+      <strong>Show it on the site</strong>. A new place goes at the foot of the list; <strong>Up</strong> and
+      <strong>Down</strong> in its Operations move it, and Edit and Delete are there too. Clear <em>Show it on the
+      site</em> to keep a place here without showing it.</p>
+      <p><strong>The church finder.</strong> Under the list the Connecting page has a box where a visitor types a city
+      or ZIP code, and Google's Gemini AI suggests churches near it. It suggests <strong>only mainstream Protestant
+      churches</strong> (Baptist, Methodist, Presbyterian, Lutheran, Anglican and Episcopal, Reformed, Evangelical
+      Free, Nazarene, Assemblies of God, Christian and Missionary Alliance, Church of Christ, Calvary Chapel,
+      non-denominational evangelical and the like). Latter-day Saints, Jehovah's Witnesses, Christian Science,
+      Unitarian Universalist, Oneness Pentecostal, Iglesia ni Cristo, the Unification Church, Seventh-day Adventist,
+      Catholic and Orthodox churches are left out, both by the AI's instructions and by a check on the server that
+      drops any suggestion naming them or not naming a Protestant denomination. The page says plainly that the
+      suggestions may be out of date or wrong. Each place's answer is kept for 30 days; each visitor may look up 20
+      new places a day. Nothing here needs setting: it uses the Gemini key on Site settings.</p>
 
   - id: voice-calls
     title: Voice calls and voicemail

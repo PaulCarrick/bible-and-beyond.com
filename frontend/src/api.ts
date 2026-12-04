@@ -1521,6 +1521,45 @@ export async function fetchExternalSites(): Promise<ExternalSite[]> {
   return (await readJson<{ sites: ExternalSite[] }>(await fetch(`${mlServiceUrl}/external-sites`))).sites
 }
 
+// A place on the Connecting page (the Drupal "Connecting" page): its name, its description (HTML cleaned by the
+// server) and its link.
+export interface ConnectingItem {
+  id: number
+  name: string
+  description_html: string
+  address: string
+}
+
+export async function fetchConnectingItems(): Promise<ConnectingItem[]> {
+  return (await readJson<{ items: ConnectingItem[] }>(await fetch(`${mlServiceUrl}/connecting`))).items
+}
+
+// A church the church finder suggests (only mainstream Protestant churches; filtered on the server too).
+export interface FoundChurch {
+  name: string
+  denomination: string
+  address: string
+  website: string
+}
+
+export interface ChurchFinderAnswer {
+  place: string
+  churches: FoundChurch[]
+  // From an answer kept from an earlier search of the same place.
+  kept: boolean
+}
+
+// The place goes in the body (not the address), so it is never in the web server's log.
+export async function findChurches(place: string): Promise<ChurchFinderAnswer> {
+  const response = await fetch(`${mlServiceUrl}/church-finder`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ place }),
+  })
+  return readJson<ChurchFinderAnswer>(response)
+}
+
 // Kindle books (Devotionals and Other books): links to Amazon's Kindle web reader, with an optional picture.
 export interface KindleBook {
   id: number

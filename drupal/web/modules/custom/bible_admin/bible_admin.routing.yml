@@ -1051,3 +1051,48 @@ bible_admin.member_notes:
   requirements:
     _custom_access: '\Drupal\bible_admin\GroupAccess::access'
     group_id: '\d+'
+
+# Connecting (connecting.py, 2026-12-04): the places listed on the public Connecting page, in order.
+bible_admin.connecting:
+  path: '/admin/connecting'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ConnectingListController::build'
+    _title: 'Connecting'
+  requirements:
+    _permission: 'administer connecting'
+
+bible_admin.connecting_add:
+  path: '/admin/connecting/add'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\ConnectingItemForm'
+    _title: 'Add a place'
+  requirements:
+    _permission: 'administer connecting'
+
+bible_admin.connecting_edit:
+  path: '/admin/connecting/{item_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\ConnectingItemForm'
+    _title: 'Change a place'
+  requirements:
+    _permission: 'administer connecting'
+    item_id: '\d+'
+
+bible_admin.connecting_delete:
+  path: '/admin/connecting/{item_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteConnectingItemForm'
+    _title: 'Delete a place'
+  requirements:
+    _permission: 'administer connecting'
+    item_id: '\d+'
+
+bible_admin.connecting_move:
+  path: '/admin/connecting/{item_id}/move/{direction}'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ConnectingListController::move'
+  requirements:
+    _permission: 'administer connecting'
+    _csrf_token: 'TRUE'
+    item_id: '\d+'
+    direction: 'up|down'

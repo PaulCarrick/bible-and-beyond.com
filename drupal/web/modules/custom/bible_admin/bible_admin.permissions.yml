@@ -43,6 +43,11 @@ administer signatures and tasks:
   description: 'See, change and delete everyone''s signatures and tasks, whoever made them (with Keep signatures and tasks, or on its own).'
   restrict access: true
 
+administer connecting:
+  title: 'Administer Connecting'
+  description: 'Add, change, order and delete the places listed on the public Connecting page.'
+  restrict access: true
+
 use external sites:
   title: 'Use the external sites'
   description: 'See, open, add, change and delete the shared list of external sites (such as the Kindle web reader), each opened in its own browser window.'

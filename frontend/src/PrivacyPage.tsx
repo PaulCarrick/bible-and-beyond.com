@@ -13,9 +13,9 @@ const outsideServices: { service: string; whatIsSent: ReactNode; when: string }[
   {
     service: 'Google Gemini (AI)',
     whatIsSent:
-      'The words of the question or search (for the help chat, your question and the chat so far, with the Help page), or of a post or reply being checked: never your name or email address',
+      'The words of the question or search (for the help chat, your question and the chat so far, with the Help page; for the church finder, only the city or ZIP code you type), or of a post or reply being checked: never your name or email address',
     when:
-      'When you open an FAQ answer, ask your own question, ask the help chat or use an AI search, and, when the site checks posts, when you post or reply in Conversations or on the Prayer Wall',
+      'When you open an FAQ answer, ask your own question, ask the help chat, use the church finder on the Connecting page or use an AI search, and, when the site checks posts, when you post or reply in Conversations or on the Prayer Wall',
   },
   {
     service: 'Google reCAPTCHA',
@@ -226,7 +226,9 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
       <p>
         <strong>About AI queries:</strong> we never put your name or email address in an AI request, and we do not
         log what you typed. We keep a copy of AI answers so we do not have to ask again, but the search itself is
-        stored only as a scrambled code, not as words. Please do not type personal details into a question. When
+        stored only as a scrambled code, not as words. The church finder works the same way: the city or ZIP code you
+        type is sent to Gemini, its answer is kept for a month under a scrambled code of the place, and the place is
+        never logged. Please do not type personal details (such as your street address) into a question. When
         the site checks posts, each new or changed post or reply (but never a private prayer request or a post sent to one member or a group) is sent to
         Gemini only to be checked for profanity, political messages and ads; we keep nothing of that check. The
         rules for posts are in our{' '}

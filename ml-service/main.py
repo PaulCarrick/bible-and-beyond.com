@@ -89,6 +89,8 @@ from internet_archive import ArchiveProblem, search_archive
 from music import list_songs, search_music, song_file, song_words_file
 from maps import list_maps, map_file, search_maps
 import external_sites
+import connecting
+import church_finder
 from map_marks import MarkProblem, create_mark, delete_mark, list_marks, update_mark
 from context import get_chapter, get_context, get_parallel, get_related
 from subscriptions import (
@@ -820,6 +822,30 @@ def external_sites_list():
   """The external sites the administrators chose to show in the sidebar (name, address and host only); the sidebar's
   "External sites" group appears only when there are some."""
   return {"sites": external_sites.list_public_sites()}
+
+
+@app.get("/connecting")
+def connecting_list():
+  """The places on the Connecting page that visitors see, in order: name, description (cleaned HTML) and link."""
+  return {"items": connecting.list_public_items()}
+
+
+class ChurchFinderQuestion(BaseModel):
+  place: str = Field(default="", max_length=500)
+
+
+@app.post("/church-finder")
+def church_finder_answer(body: ChurchFinderQuestion, request: Request):
+  """Mainstream Protestant churches near a place, suggested by Gemini and filtered on the server (church_finder.py).
+  Anyone may ask, up to a daily limit (their account, else their address). The place comes in the body, so it is not
+  in the access log, and it is never logged."""
+  user = user_for_token(request.cookies.get(SESSION_COOKIE))
+  forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+  visitor = f"user:{user['id']}" if user else f"address:{forwarded or (request.client.host if request.client else 'unknown')}"
+  try:
+    return church_finder.find(body.place, visitor)
+  except church_finder.ChurchFinderProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
 
 @app.get("/maps")

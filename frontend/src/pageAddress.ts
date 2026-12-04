@@ -21,6 +21,7 @@ const addresses: Record<View, string> = {
   searchAll: '/search-all',
   howAreYou: '/how-are-you',
   externalSites: '/external-sites',
+  connecting: '/connecting',
   verseOfTheDay: '/verse-of-the-day',
   devotionalOfTheDay: '/devotional-of-the-day',
   faq: '/faq',
