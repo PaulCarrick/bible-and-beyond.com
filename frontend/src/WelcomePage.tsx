@@ -132,6 +132,9 @@ function WelcomePage({ siteTitle, welcomeHtml, translations, commentaries, devot
               <button type="button" className="primary-button" onClick={() => onNavigate('devotionals')}>
                 Read devotionals
               </button>
+              <button type="button" className="primary-button" onClick={() => onNavigate('searchDevotionals')}>
+                Search devotionals
+              </button>
             </div>
           </section>
         )}

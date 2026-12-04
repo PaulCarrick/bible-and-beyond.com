@@ -57,6 +57,7 @@ from devotionals import get_contents as get_devotional_contents
 from devotionals import get_unit as get_devotional_unit
 from devotionals import list_books as list_other_books
 from devotionals import search_books
+from devotionals import search_library
 import site_search
 import audio_books
 from site_search import search_everything, search_everything_with_ai
@@ -581,6 +582,26 @@ def search_other_books(
     return passage_embeddings.search_library(ai_query_vector(request, query), "books", book, page, per_page)
   try:
     return search_books(query, match_mode, book, page, per_page, sort_by)
+  except ValueError as error:
+    raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.get("/search-devotionals")
+def search_devotionals(
+  request: Request,
+  query: str = Query(min_length=1, max_length=500),
+  match_mode: Literal["all", "any", "phrase", "ai"] = "all",
+  devotional: str | None = Query(default=None, max_length=60),
+  page: int = Query(default=1, ge=1, le=1000),
+  per_page: int = Query(default=25, ge=1, le=100),
+  sort_by: Literal["order"] | None = None,
+):
+  """Search the published devotionals (added 2026-12-04 at the owner's request), as /search-other-books searches
+  the Other resources: the same matching, answer and AI choice."""
+  if match_mode == "ai":
+    return passage_embeddings.search_library(ai_query_vector(request, query), "devotionals", devotional, page, per_page)
+  try:
+    return search_library(query, match_mode, "devotionals", devotional, page, per_page, sort_by)
   except ValueError as error:
     raise HTTPException(status_code=422, detail=str(error)) from error
 

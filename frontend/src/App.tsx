@@ -482,7 +482,15 @@ function App() {
       : []),
     // A collection with only Kindle books still has its entry (there is nothing to search in them).
     ...(devotionals.length > 0 || kindleDevotionals.length > 0
-      ? [{ heading: 'Devotionals', entries: [{ view: 'devotionals' as View, label: 'Read the devotionals' }] }]
+      ? [
+          {
+            heading: 'Devotionals',
+            entries: [
+              { view: 'devotionals' as View, label: 'Read the devotionals' },
+              ...(devotionals.length > 0 ? [{ view: 'searchDevotionals' as View, label: 'Search the devotionals' }] : []),
+            ],
+          },
+        ]
       : []),
     ...(otherBooks.length > 0 || kindleOtherBooks.length > 0
       ? [
@@ -848,6 +856,17 @@ function App() {
               )}
               {otherBooks.length === 0 && (
                 <KindleShelf books={kindleOtherBooks} isHidden={activeView !== 'books'} pageHeading="Read other resources" />
+              )}
+              {devotionals.length > 0 && (
+                <BookSearchPage
+                  books={devotionals}
+                  collection="devotionals"
+                  isHidden={activeView !== 'searchDevotionals'}
+                  onOpen={(devotional, section, unit) => {
+                    setDestination({ id: Date.now(), kind: 'devotional', devotional, section, unit })
+                    navigate('devotionals')
+                  }}
+                />
               )}
               {otherBooks.length > 0 && (
                 <BookSearchPage

@@ -386,3 +386,28 @@ def test_keywords_of_a_book_are_found_kept_on_upload_and_changed_on_edit(tmp_pat
   library_admin.update_details("book", "test-upload-book", {**details, "keywords": ""})
   assert library_admin.get_details("book", "test-upload-book")["keywords"] == ""
   assert all(entry["book"] != "test-upload-book" for entry in client.get("/search-other-books", params={"query": "recovery"}).json()["results"])
+
+
+def test_the_devotionals_can_be_searched_and_only_published_devotionals(tmp_path):
+  text = (
+    "section\tsection_title\tunit\tunit_title\theading\ttext\n"
+    "1\tThe First Book\t1\tOf Quiet Waters\t\tHe leads me beside the still waters.\n"
+    "1\t\t2\tOf Green Pastures\t\tHe makes me lie down in green pastures.\n"
+  )
+  import_file("devotional", write(tmp_path, text), CHAPTERS)
+  devotional_id = CHAPTERS["id"]
+  # Hidden: not found.
+  assert client.get("/search-devotionals", params={"query": "waters", "devotional": devotional_id}).status_code == 422
+  library_admin.set_published("devotional", devotional_id, True)
+  try:
+    found = client.get("/search-devotionals", params={"query": "pasture", "devotional": devotional_id}).json()
+    assert found["total"] == 1 and found["results"][0]["unit_title"] == "Of Green Pastures"
+    assert "\u0001pastures\u0002" in found["results"][0]["text"]
+    # Other resources are not devotionals, and the other way round.
+    import_file("book", write(tmp_path, BOOK_FILE, "book.txt"), BOOK)
+    library_admin.set_published("book", "test-upload-book", True)
+    assert client.get("/search-devotionals", params={"query": "chapter", "devotional": "test-upload-book"}).status_code == 422
+    assert client.get("/search-other-books", params={"query": "waters", "book": devotional_id}).status_code == 422
+  finally:
+    library_admin.delete("devotional", devotional_id)
+    library_admin.delete("book", "test-upload-book")

@@ -14,6 +14,8 @@ import type { DevotionalInfo } from './types'
 
 interface BookSearchPageProps {
   books: DevotionalInfo[]
+  // What is searched: the Other resources ('books', the start) or the devotionals (added 2026-12-04).
+  collection?: 'books' | 'devotionals'
   isHidden: boolean
   // Open the books reader at a chapter.
   onOpen: (book: string, section: number, unit: number) => void
@@ -24,7 +26,15 @@ const perPage = 25
 // Search inside the Other books: words in any form, all of them, any of them or an exact phrase, in every book
 // or one. Each result is a passage with the words found in bold and a link to read its chapter. The page stays
 // mounted, so the search and its results are kept while another page is open.
-function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
+// The words that differ between the two searches.
+const wordsFor = {
+  books: { heading: 'Search the other resources', what: 'the other resources', all: 'All resources', order: 'In the order of the books' },
+  devotionals: { heading: 'Search the devotionals', what: 'the devotionals', all: 'All devotionals', order: 'In the order of the devotionals' },
+}
+
+function BookSearchPage({ books, collection = 'books', isHidden, onOpen }: BookSearchPageProps) {
+  const words = wordsFor[collection]
+  const listKind = collection === 'devotionals' ? 'devotional' : 'book'
   const queryId = useId()
   const [query, setQuery] = useState('')
   // Chapters ticked for a list (My lists).
@@ -54,7 +64,7 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
     setIsSearching(true)
     setErrorMessage('')
     try {
-      const found = await searchOtherBooks(options, request.signal)
+      const found = await searchOtherBooks(options, request.signal, collection)
       if (request.signal.aborted) {
         return
       }
@@ -109,9 +119,9 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
 
   return (
     <div className="welcome book-search" hidden={isHidden}>
-      <h1>Search the other resources</h1>
+      <h1>{words.heading}</h1>
       <p>
-        Find words or a phrase in the other resources. Words are found in any form (<em>love</em> also finds{' '}
+        Find words or a phrase in {words.what}. Words are found in any form (<em>love</em> also finds{' '}
         <em>loved</em> and <em>loving</em>); put a phrase in quotation marks to keep it together.
       </p>
 
@@ -128,7 +138,7 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
             placeholder={effectiveMatchMode === 'ai' ? 'Example: pride and humility' : 'Example "grace of God" or humility'}
           />
           <button type="submit" className="primary-button" disabled={query.trim() === '' || isSearching}>
-            {effectiveMatchMode === 'ai' ? 'Find passages with AI' : effectiveMatchMode === 'archive' ? 'Search the Internet Archive' : 'Search the other resources'}
+            {effectiveMatchMode === 'ai' ? 'Find passages with AI' : effectiveMatchMode === 'archive' ? 'Search the Internet Archive' : words.heading}
           </button>
         </div>
         <div className="book-search-options">
@@ -145,7 +155,7 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
           <label hidden={effectiveMatchMode === 'archive'}>
             In{' '}
             <select value={book} onChange={(event) => chooseBook(event.target.value)}>
-              <option value="">All resources{response ? ` (${allCount})` : ''}</option>
+              <option value="">{words.all}{response ? ` (${allCount})` : ''}</option>
               {books.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}
@@ -158,7 +168,7 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
             Order{' '}
             <select value={sortBy} onChange={(event) => chooseSort(event.target.value as '' | 'order')}>
               <option value="">Best match first</option>
-              <option value="order">In the order of the books</option>
+              <option value="order">{words.order}</option>
             </select>
           </label>
         </div>
@@ -194,8 +204,8 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
                 total={response.total}
                 searchKey={JSON.stringify({ ...shown, page: 0 })}
                 fetchAll={(limit) =>
-                  collectPages((page) => searchOtherBooks({ ...shown, page, perPage: 100 }, new AbortController().signal), limit).then((results) =>
-                    results.map((result) => bookItem(result, 'book')),
+                  collectPages((page) => searchOtherBooks({ ...shown, page, perPage: 100 }, new AbortController().signal, collection), limit).then((results) =>
+                    results.map((result) => bookItem(result, listKind)),
                   )
                 }
               />
@@ -215,9 +225,9 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
                   </div>
                   <p className="book-result-text">{renderExcerpt(result.text)}</p>
                   <button type="button" className="link-button" onClick={() => onOpen(result.book, result.section, result.unit)}>
-                    Read this chapter
+                    {collection === 'devotionals' ? 'Read this reading' : 'Read this chapter'}
                   </button>
-                  <ListTick item={bookItem(result, 'book')} picks={listPicks} />
+                  <ListTick item={bookItem(result, listKind)} picks={listPicks} />
                 </li>
               ))}
             </ul>

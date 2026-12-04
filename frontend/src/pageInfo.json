@@ -65,6 +65,12 @@
     "description": "Read classic Christian books free, a chapter at a time: Augustine's Confessions, Chesterton's Orthodoxy, Tozer's The Pursuit of God, Wesley's sermons and more.",
     "summary": "Classic Christian books to read a chapter at a time, such as Augustine's Confessions, Chesterton's Orthodoxy, Tozer's The Pursuit of God, Bunyan's Grace Abounding and Wesley's sermons."
   },
+  "searchDevotionals": {
+    "path": "/search-devotionals",
+    "title": "Search the devotionals",
+    "description": "Search the classic daily devotionals by words or an exact phrase and open the reading where they are found.",
+    "summary": "Search every devotional on the site, or one of them, and open the reading where the words are found."
+  },
   "searchBooks": {
     "path": "/search-books",
     "title": "Search other resources",

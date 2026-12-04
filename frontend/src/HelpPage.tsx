@@ -580,6 +580,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           and starts at today&rsquo;s date; others are read a chapter at a time. Choose the day (or the part and
           chapter) and press <em>Read</em>.
         </p>
+        <p>
+          <PageLink onNavigate={onNavigate} view="searchDevotionals">Search the devotionals</PageLink> (in the menu
+          under Devotionals, and <em>Search devotionals</em> on the welcome page) finds words or a phrase in every
+          devotional or one of them, as the search of the other resources does: words in any form, all of them, any of
+          them or an exact phrase, best match first or in their order. Each passage found has a link that opens the
+          reader at that day or chapter.
+        </p>
         <Screenshot
           name="devotionals"
           width={1152}

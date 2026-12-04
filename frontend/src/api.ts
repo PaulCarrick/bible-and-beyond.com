@@ -471,7 +471,12 @@ export async function searchMusic(
   return readJson(await fetch(`${mlServiceUrl}/search-music?${queryString}`, { signal, credentials: aiCredentials(options.matchMode) }))
 }
 
-export async function searchOtherBooks(options: BookSearchOptions, signal: AbortSignal): Promise<BookSearchResponse> {
+// collection 'devotionals' searches the devotionals (/search-devotionals, added 2026-12-04) the same way.
+export async function searchOtherBooks(
+  options: BookSearchOptions,
+  signal: AbortSignal,
+  collection: 'books' | 'devotionals' = 'books',
+): Promise<BookSearchResponse> {
   const queryString = new URLSearchParams({
     query: options.query,
     match_mode: options.matchMode,
@@ -479,12 +484,13 @@ export async function searchOtherBooks(options: BookSearchOptions, signal: Abort
     per_page: String(options.perPage),
   })
   if (options.book !== '') {
-    queryString.set('book', options.book)
+    queryString.set(collection === 'devotionals' ? 'devotional' : 'book', options.book)
   }
   if (options.sortBy !== '') {
     queryString.set('sort_by', options.sortBy)
   }
-  return readJson(await fetch(`${mlServiceUrl}/search-other-books?${queryString}`, { signal, credentials: aiCredentials(options.matchMode) }))
+  const path = collection === 'devotionals' ? 'search-devotionals' : 'search-other-books'
+  return readJson(await fetch(`${mlServiceUrl}/${path}?${queryString}`, { signal, credentials: aiCredentials(options.matchMode) }))
 }
 
 // The search on the welcome page (GET /search-everything): a few hits of each kind, in groups.

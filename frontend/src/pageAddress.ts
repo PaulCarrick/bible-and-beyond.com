@@ -13,6 +13,7 @@ const addresses: Record<View, string> = {
   devotionals: '/devotionals',
   books: '/books',
   searchBooks: '/search-books',
+  searchDevotionals: '/search-devotionals',
   music: '/music',
   searchMusic: '/search-music',
   maps: '/maps',
