@@ -1778,7 +1778,8 @@ export interface AppointmentLists {
 
 export interface AppointmentChoices extends AppointmentLists {
   people: { id: number; name: string }[]
-  groups: { id: number; name: string; member_count: number }[]
+  // Each group with the others in it who can be invited, by name (listed one by one on the form).
+  groups: { id: number; name: string; member_count: number; members: { id: number; name: string }[] }[]
 }
 
 export interface NewAppointment {
@@ -1790,7 +1791,8 @@ export interface NewAppointment {
   reminder_minutes: number | null
   note: { html: string }
   people: { id: number; required: boolean }[]
-  groups: { id: number; required: boolean }[]
+  // members: only these are invited, each as chosen; left out, everyone in the group as required says.
+  groups: { id: number; required: boolean; members?: { id: number; required: boolean }[] }[]
 }
 
 export async function fetchAppointments(): Promise<AppointmentChoices> {

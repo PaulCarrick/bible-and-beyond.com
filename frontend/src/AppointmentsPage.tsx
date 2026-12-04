@@ -91,7 +91,19 @@ interface NewAppointmentFormProps {
   onCancel: () => void
 }
 
-type Chosen = { kind: 'person' | 'group'; id: number; name: string; required: boolean }
+type GroupMember = { id: number; name: string; required: boolean }
+// A member chosen by name, or a group with its members listed one by one, each required or optional.
+type Chosen = { kind: 'person' | 'group'; id: number; name: string; required: boolean; members: GroupMember[] }
+
+// What the server is sent for the people and groups chosen.
+function whoFor(chosen: Chosen[]) {
+  return {
+    people: chosen.filter((each) => each.kind === 'person').map(({ id, required }) => ({ id, required })),
+    groups: chosen
+      .filter((each) => each.kind === 'group')
+      .map(({ id, required, members }) => ({ id, required, members: members.map((member) => ({ id: member.id, required: member.required })) })),
+  }
+}
 
 function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormProps) {
   const [title, setTitle] = useState('')
@@ -117,8 +129,7 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
     const timer = window.setTimeout(() => {
       checkAppointmentAvailability({
         title: '', date, time, timezone: zone, duration_minutes: duration, reminder_minutes: null, note: { html: '' },
-        people: chosen.filter((each) => each.kind === 'person').map(({ id, required }) => ({ id, required })),
-        groups: chosen.filter((each) => each.kind === 'group').map(({ id, required }) => ({ id, required })),
+        ...whoFor(chosen),
       })
         .then((found) => { if (isCurrent) setAvailability(found) })
         .catch(() => { if (isCurrent) setAvailability(null) })
@@ -139,7 +150,8 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
     if (!found || has(kind, id)) {
       return
     }
-    setChosen([...chosen, { kind, id, name: found.name, required: true }])
+    const members = kind === 'group' ? (choices.groups.find((each) => each.id === id)?.members ?? []).map((member) => ({ ...member, required: true })) : []
+    setChosen([...chosen, { kind, id, name: found.name, required: true, members }])
     if (kind === 'person') {
       setPersonId(0)
     } else {
@@ -168,8 +180,7 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
         duration_minutes: duration,
         reminder_minutes: reminder || null,
         note: { html: editor && !editor.isEmpty() ? editor.getHtml() : '' },
-        people: chosen.filter((each) => each.kind === 'person').map(({ id, required }) => ({ id, required })),
-        groups: chosen.filter((each) => each.kind === 'group').map(({ id, required }) => ({ id, required })),
+        ...whoFor(chosen),
       })
       onMade(lists)
     } catch (error) {
@@ -243,29 +254,71 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
         <ul className="appointment-chosen">
           {chosen.map((each, index) => (
             <li key={`${each.kind}-${each.id}`}>
-              <span>{each.kind === 'group' ? `${each.name} (everyone in the group)` : each.name}</span>
-              <select
-                aria-label={`Required or optional: ${each.name}`}
-                value={each.required ? 'required' : 'optional'}
-                onChange={(event) => setChosen(chosen.map((other, place) => (place === index ? { ...other, required: event.target.value === 'required' } : other)))}
-              >
-                <option value="required">Required</option>
-                <option value="optional">Optional</option>
-              </select>
-              <button
-                type="button"
-                className="secondary-button small-button"
-                aria-label={`Take ${each.name} off`}
-                onClick={() => setChosen(chosen.filter((_, place) => place !== index))}
-              >
-                Remove
-              </button>
+              <div className="appointment-chosen-row">
+                <span>{each.kind === 'group' ? <strong>{each.name}</strong> : each.name}</span>
+                <select
+                  aria-label={each.kind === 'group' ? `Everyone in ${each.name}: required or optional` : `Required or optional: ${each.name}`}
+                  value={each.kind === 'group' ? (each.members.every((member) => member.required) ? 'required' : each.members.every((member) => !member.required) ? 'optional' : 'mixed') : each.required ? 'required' : 'optional'}
+                  onChange={(event) => {
+                    const required = event.target.value === 'required'
+                    setChosen(chosen.map((other, place) => (place === index ? { ...other, required, members: other.members.map((member) => ({ ...member, required })) } : other)))
+                  }}
+                >
+                  {each.kind === 'group' && each.members.some((member) => member.required) && each.members.some((member) => !member.required) && (
+                    <option value="mixed" disabled>Some of each</option>
+                  )}
+                  <option value="required">{each.kind === 'group' ? 'All required' : 'Required'}</option>
+                  <option value="optional">{each.kind === 'group' ? 'All optional' : 'Optional'}</option>
+                </select>
+                <button
+                  type="button"
+                  className="secondary-button small-button"
+                  aria-label={`Take ${each.name} off`}
+                  onClick={() => setChosen(chosen.filter((_, place) => place !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+              {each.kind === 'group' && (
+                <ul className="appointment-group-members">
+                  {each.members.length === 0 && <li>No one else in this group can be invited.</li>}
+                  {each.members.map((member) => (
+                    <li key={member.id} className="appointment-chosen-row">
+                      <span>{member.name}</span>
+                      <select
+                        aria-label={`Required or optional: ${member.name}`}
+                        value={member.required ? 'required' : 'optional'}
+                        onChange={(event) => setChosen(chosen.map((other, place) => (place === index
+                          ? { ...other, members: other.members.map((one) => (one.id === member.id ? { ...one, required: event.target.value === 'required' } : one)) }
+                          : other)))}
+                      >
+                        <option value="required">Required</option>
+                        <option value="optional">Optional</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="secondary-button small-button"
+                        aria-label={`Leave ${member.name} out`}
+                        onClick={() => {
+                          const left = each.members.filter((one) => one.id !== member.id)
+                          // The last one left out takes the group off too.
+                          setChosen(left.length === 0
+                            ? chosen.filter((_, place) => place !== index)
+                            : chosen.map((other, place) => (place === index ? { ...other, members: left } : other)))
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>
       )}
       <p className="field-hint">
-        Members are chosen by name. A group invites everyone in it who has an account. Each person is told the way they chose on
+        Members are chosen by name. Choosing a group lists everyone in it who has an account, each required or optional; Remove leaves someone out. Each person is told the way they chose on
         their account (email, text or both) and can confirm or decline from the message without logging in.
       </p>
       {availability && availability.busy.length > 0 && (

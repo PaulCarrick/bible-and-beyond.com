@@ -107,6 +107,7 @@ def test_members_and_groups_are_invited_and_told(mailbox):
   assert all(person["id"] not in (paul, closed) for person in listed["people"])
   assert all("@" not in person["name"] for person in listed["people"])
   assert [each["name"] for each in listed["groups"]] == ["Appointments test Deacons"] and listed["groups"][0]["member_count"] == 2
+  assert listed["groups"][0]["members"] == sorted([{"id": sam, "name": "Sam Test"}, {"id": unconfirmed, "name": "New Test"}], key=lambda each: each["name"])
   # A group one is not in is refused; so is nobody at all, and a time that has passed.
   assert new_appointment(groups=[{"id": outside, "required": True}]).status_code == 422
   assert new_appointment().status_code == 422
@@ -337,3 +338,21 @@ def test_a_busy_required_person_blocks_and_a_busy_optional_one_only_warns(mailbo
       connection.execute("DELETE FROM admin_tasks WHERE owner_uid = 990499")
   # A time not chosen yet is no error, just nothing to say.
   assert check(people=[{"id": ruth}], date="")["problem"] == "Choose a date."
+
+
+def test_group_members_are_chosen_one_by_one(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  tom = sign_up("tom")
+  paul = sign_up("paul")
+  group = make_group("Choir", [paul, ruth, sam, tom])
+  log_in("paul")
+  # Ruth required, Sam optional, Tom left out; someone not in the group is ignored.
+  made = new_appointment(groups=[{"id": group, "required": True, "members": [
+    {"id": ruth, "required": True}, {"id": sam, "required": False}, {"id": 999999999, "required": True}]}])
+  assert made.status_code == 200, made.text
+  invited = {each["name"]: (each["required"], each["group"]) for each in made.json()["organized"][0]["invitations"]}
+  assert invited == {"Ruth Test": (True, "Appointments test Choir"), "Sam Test": (False, "Appointments test Choir")}
+  assert addressed_to(mailbox, "tom") == []
+  # Leaving every member out is nobody to invite.
+  assert new_appointment(groups=[{"id": group, "members": []}], title="Empty").status_code == 422

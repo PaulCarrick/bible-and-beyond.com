@@ -4853,15 +4853,25 @@ div.welcome-lead > p {
   gap: 0.4rem;
 }
 
-.appointment-chosen li {
+.appointment-chosen-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
 }
 
-.appointment-chosen li span {
+.appointment-chosen-row span {
   flex: 1 1 12rem;
+}
+
+.appointment-group-members {
+  list-style: none;
+  margin: 0.4rem 0 0.2rem 1.2rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid rgba(128, 128, 128, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
 .appointment-people {

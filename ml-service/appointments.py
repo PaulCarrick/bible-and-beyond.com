@@ -190,17 +190,30 @@ def people(viewer_id: int) -> list[dict]:
 
 
 def groups(viewer_id: int) -> list[dict]:
-  """The groups the member is in (as their site account), each with how many others in it can be invited."""
+  """The groups the member is in (as their site account), each with the others in it who can be invited, by name
+  (never an address): the open accounts that have not stopped the group's messages. The form lists them one by
+  one under the group, each required or optional (the owner's request, 2026-12-04)."""
+  name = _NAME.format(table="u")
   with connect() as connection:
-    rows = connection.execute(
-      """SELECT g.id, g.name,
-        (SELECT count(*) FROM group_members other JOIN users u ON u.id = other.user_id
-         WHERE other.group_id = g.id AND other.user_id <> %s AND other.stopped_at IS NULL AND u.disabled_at IS NULL)
-      FROM member_groups g WHERE EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = %s)
+    group_rows = connection.execute(
+      """SELECT g.id, g.name FROM member_groups g
+      WHERE EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = %s)
       ORDER BY lower(g.name), g.id""",
-      (viewer_id, viewer_id),
+      (viewer_id,),
     ).fetchall()
-  return [{"id": row[0], "name": row[1], "member_count": row[2]} for row in rows]
+    member_rows = connection.execute(
+      f"""SELECT m.group_id, u.id, {name} FROM group_members m JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = ANY(%s) AND m.user_id <> %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL
+      ORDER BY lower({name}), u.id""",
+      ([row[0] for row in group_rows], viewer_id),
+    ).fetchall() if group_rows else []
+  members: dict[int, list[dict]] = {}
+  for group_id, user_id, member_name in member_rows:
+    members.setdefault(group_id, []).append({"id": user_id, "name": member_name})
+  return [
+    {"id": group_id, "name": group_name, "member_count": len(members.get(group_id, [])), "members": members.get(group_id, [])}
+    for group_id, group_name in group_rows
+  ]
 
 
 def _invitees(connection, organizer_id: int, chosen_people, chosen_groups) -> dict[int, dict]:
@@ -219,10 +232,24 @@ def _invitees(connection, organizer_id: int, chosen_people, chosen_groups) -> di
       WHERE m.group_id = %s AND m.user_id <> %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL""",
       (group_id, organizer_id),
     ).fetchall()
+    # With "members" ([{id, required}]), only those members are invited, each as chosen (the form lists them one by
+    # one); without it, everyone in the group, as the group's "required" says.
+    group_default = bool((group or {}).get("required", True))
+    chosen_members = (group or {}).get("members")
+    if chosen_members is not None:
+      choice = {
+        _whole_number((member or {}).get("id")): bool((member or {}).get("required", group_default))
+        for member in chosen_members if isinstance(member, dict)
+      }
+    else:
+      choice = None
     for (user_id,) in rows:
+      if choice is not None and user_id not in choice:
+        continue
+      required = choice[user_id] if choice is not None else group_default
       if user_id not in invitees:
-        invitees[user_id] = {"required": bool((group or {}).get("required", True)), "group_id": group_id}
-      elif (group or {}).get("required", True):
+        invitees[user_id] = {"required": required, "group_id": group_id}
+      elif required:
         invitees[user_id]["required"] = True
   for person in chosen_people or []:
     user_id = _whole_number((person or {}).get("id"))
@@ -236,7 +263,7 @@ def _invitees(connection, organizer_id: int, chosen_people, chosen_groups) -> di
       raise AppointmentProblem("One of the people chosen can no longer be invited.")
     invitees[user_id] = {"required": bool((person or {}).get("required", True)), "group_id": None}
   if not invitees:
-    raise AppointmentProblem("Choose someone to invite: a member, or a group with other members in it.")
+    raise AppointmentProblem("Choose someone to invite: a member, or a group with other members in it (and keep at least one of them).")
   if len(invitees) > MAX_INVITEES:
     raise AppointmentProblem(f"An appointment can invite at most {MAX_INVITEES} people.")
   return invitees
