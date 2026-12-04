@@ -33,7 +33,7 @@ class SiteSettingsForm extends FormBase {
   // The disclaimers and their boxes' titles (site_settings.DISCLAIMERS).
   private const DISCLAIMERS = [
     'commentaries_disclaimer' => 'Commentaries disclaimer',
-    'books_disclaimer' => 'Other books disclaimer',
+    'books_disclaimer' => 'Other resources disclaimer',
     'music_disclaimer' => 'Christian media (songs) disclaimer',
   ];
 

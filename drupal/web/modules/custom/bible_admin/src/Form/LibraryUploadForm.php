@@ -97,7 +97,7 @@ I believe in Jesus Christ, his only Son, our Lord ...</pre>{% endif %}<p>{{ link
             ? $this->t('It is cut into notes by its headings: a heading naming a book ("John"), a chapter ("John 3" or "Chapter 3") or verses ("John 3:16", "3:16-18", "Verse 16", "Verses 16–18"). The text under a chapter heading, before its first verse, is the chapter\'s introduction; under a book heading, the book\'s. Other headings stay inside the note. A document without such headings is one note on the passage typed below.')
             : ($isBook
               ? $this->t('It is cut into chapters by its headings (Heading 1, Heading 2 in Word; the bookmarks or the larger headings in a PDF): with two levels, the first starts a part and the second a chapter; with one level, each heading starts a chapter; with none, the whole document is one chapter, named after the book. A short title page before the first heading is left out.')
-              : $this->t('Daily: each day starts with a heading that is a date, such as "January 1" or "1 January", and a day with two readings has headings "Morning" and "Evening" (or "January 1, Morning"). By chapter: cut by its headings as for Other books (two levels: parts and chapters; one: chapters; none: one chapter).')))
+              : $this->t('Daily: each day starts with a heading that is a date, such as "January 1" or "1 January", and a day with two readings has headings "Morning" and "Evening" (or "January 1, Morning"). By chapter: cut by its headings as for Other resources (two levels: parts and chapters; one: chapters; none: one chapter).')))
           . '</p>',
       ],
     ];

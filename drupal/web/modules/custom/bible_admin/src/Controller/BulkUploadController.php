@@ -34,7 +34,7 @@ class BulkUploadController extends ControllerBase {
    */
   private const COLLECTIONS = [
     'music' => ['extensions' => ['mp3', 'wav', 'mp4'], 'kind' => 'music', 'one' => 'song', 'many' => 'songs'],
-    'books' => ['extensions' => ['pdf', 'docx', 'epub', 'txt', 'tsv'], 'kind' => 'book', 'one' => 'book', 'many' => 'books'],
+    'books' => ['extensions' => ['pdf', 'docx', 'epub', 'txt', 'tsv'], 'kind' => 'book', 'one' => 'resource', 'many' => 'resources'],
     'devotionals' => ['extensions' => ['pdf', 'docx', 'epub', 'txt', 'tsv'], 'kind' => 'devotional', 'one' => 'devotional', 'many' => 'devotionals'],
     'maps' => ['extensions' => ['png', 'jpg', 'jpeg', 'webp', 'gif', 'tif', 'tiff', 'pdf'], 'kind' => 'map', 'one' => 'map', 'many' => 'maps'],
     'verse-images' => ['extensions' => BibleManager::VERSE_IMAGE_EXTENSIONS, 'kind' => 'verse-image', 'one' => 'picture', 'many' => 'pictures'],

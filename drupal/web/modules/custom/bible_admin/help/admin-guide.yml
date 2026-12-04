@@ -17,10 +17,10 @@ sections:
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
       page), Backup and restore, Bibles, Christian music, Commentaries, Conversations and Prayer Wall, Devotionals,
-      External sites, FAQ notes, FAQ questions, Groups, Maps, Other books, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      External sites, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
-      <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other books (with its
+      <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
       Kindle books), Scheduled tasks and Verse a day pictures have a box above them: type part of a name, title,
       author or person and the list keeps only the rows with all your words as you type (<em>Show all</em> clears it).
       Site users has its own search. Many lists also sort when you click a column's heading (again to reverse it).</p>
@@ -28,7 +28,7 @@ sections:
       <ul>
         <li><strong>Administrator</strong>: everything, Drupal included.</li>
         <li><strong>Website administrator</strong>: every page of this site, but nothing of Drupal's own. Give this to the people who run the website.</li>
-        <li><strong>Bible administrator</strong>: Bibles, Commentaries, Devotionals, Other books, Christian music, Maps and Verse a day pictures, and on Site settings only the verse-window numbers.</li>
+        <li><strong>Bible administrator</strong>: Bibles, Commentaries, Devotionals, Other resources, Christian music, Maps and Verse a day pictures, and on Site settings only the verse-window numbers.</li>
         <li><strong>Group leader</strong>: only Groups, Signatures, Tasks and Scheduled tasks, and only the ones they made (for example a deacon and the people in their care).</li>
       </ul>
       <p><strong>Logging in takes two steps</strong> for everyone (since December 2026): after the password, choose
@@ -63,12 +63,12 @@ sections:
       deleted, so the site always has one.</p>
 
   - id: books
-    title: Commentaries, Devotionals and Other books
+    title: Commentaries, Devotionals and Other resources
     permissions: ['administer bibles']
     body: |
       <p>These three pages work the same way. Each lists what the public site has, with its status and how many notes,
       readings or chapters it holds.</p>
-      <figure><img data-guide="commentaries" alt="The Commentaries page: Upload a commentary, and a table of the commentaries with short name, source, number of notes and status"><figcaption>Commentaries. Devotionals and Other books look the same.</figcaption></figure>
+      <figure><img data-guide="commentaries" alt="The Commentaries page: Upload a commentary, and a table of the commentaries with short name, source, number of notes and status"><figcaption>Commentaries. Devotionals and Other resources look the same.</figcaption></figure>
       <ul>
         <li><strong>Publish / Hide</strong>: a hidden one disappears from the public site everywhere (the lists, the
         searches, the reader) until you publish it again. Nothing is deleted.</li>
@@ -80,8 +80,8 @@ sections:
         <li><strong>Delete</strong>: removes the text. Members' notes on it stay.</li>
       </ul>
       <figure><img data-guide="devotionals" alt="The Devotionals page, with the daily and chapter devotionals"><figcaption>Devotionals: daily ones (a reading for each date) and ones read chapter by chapter.</figcaption></figure>
-      <figure><img data-guide="books" alt="The Other books page with its drop area and list of books"><figcaption>Other books: books read a chapter at a time, such as Wesley's sermons or the Apostles' Creed.</figcaption></figure>
-      <p><strong>Kindle books</strong>, at the foot of the Devotionals and Other books pages: books read in Amazon's
+      <figure><img data-guide="books" alt="The Other resources page with its drop area and list of books"><figcaption>Other resources: books read a chapter at a time, such as Wesley's sermons or the Apostles' Creed.</figcaption></figure>
+      <p><strong>Kindle books</strong>, at the foot of the Devotionals and Other resources pages: books read in Amazon's
       Kindle web reader, listed on the site under those pages' books, with an <em>Open in Kindle</em> button. Click
       <em>Add a Kindle book</em> and give a title, an author if you like, the <em>Kindle link</em> (open the book at
       read.amazon.com and copy the address bar; it must be an amazon.com address) and, if you like, a picture such as
@@ -95,7 +95,7 @@ sections:
       it an id, a name, the author and where it came from, and for a devotional whether it is <em>daily</em> or <em>by
       chapter</em>. The next page shows a <strong>preview</strong>; confirm to import it. It stays hidden until you
       publish it. Only upload text that is in the public domain or that you have permission to publish.</p>
-      <p><strong>Audio books</strong> (Other books and Commentaries): the Upload form has <em>Audio book
+      <p><strong>Audio books</strong> (Other resources and Commentaries): the Upload form has <em>Audio book
       (optional)</em>, an MP3 or WAV read aloud from the text, kept with it when you confirm the import. On the site the
       book's or commentary's card then has <em>Play audio book</em> and a player beside its <em>Read</em> button. On
       its <strong>Edit</strong> page you can add one later, replace it, or tick <em>Remove the audio book when I
@@ -148,7 +148,7 @@ sections:
     title: Uploading several files at once
     permissions: ['administer bibles']
     body: |
-      <p>Christian music, Maps, Devotionals, Other books and Verse a day pictures have a box at the top for many files
+      <p>Christian music, Maps, Devotionals, Other resources and Verse a day pictures have a box at the top for many files
       at once: drop them on it, or click <em>choose files</em>, then <em>Upload</em>. Each file becomes a new item
       named after the file; one whose name is already there is skipped, never replaced. Each line says how its file
       went. Tick <em>Publish them when uploaded</em> to publish them straight away; otherwise they are hidden until you
@@ -667,7 +667,7 @@ sections:
       <em>Copyright</em> line at the foot, the <em>Welcome paragraph</em> (the opening words of the Welcome page,
       in the editor, so it can have links and formatting), <em>Login required</em>, <em>Check posts with AI</em>, and the <em>Header emblem</em> and <em>Browser-tab icon</em>: upload a
       picture to replace one, or <em>Go back to the site's own icon</em>.</p>
-      <p><strong>Disclaimers</strong>: three boxes, for the Commentaries, Other books and Christian media (songs)
+      <p><strong>Disclaimers</strong>: three boxes, for the Commentaries, Other resources and Christian media (songs)
       pages. Write one in the editor and it is shown at the foot of those pages (reading and searching them); leave a
       box empty and nothing is shown there.</p>
       <p><strong>Login required</strong> (off unless ticked): visitors who are not logged in see only the log-in and

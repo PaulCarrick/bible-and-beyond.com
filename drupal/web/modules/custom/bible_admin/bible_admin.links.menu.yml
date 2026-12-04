@@ -45,8 +45,8 @@ bible_admin.devotionals:
   weight: -5
 
 bible_admin.books:
-  title: 'Other books'
-  description: 'Publish, hide, delete, load and upload the Other books.'
+  title: 'Other resources'
+  description: 'Publish, hide, delete, load and upload the Other resources.'
   route_name: bible_admin.library
   route_parameters:
     collection: books

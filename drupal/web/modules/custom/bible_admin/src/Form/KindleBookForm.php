@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 class KindleBookForm extends FormBase {
 
-  private const COLLECTIONS = ['devotionals' => 'Devotionals', 'books' => 'Other books'];
+  private const COLLECTIONS = ['devotionals' => 'Devotionals', 'books' => 'Other resources'];
 
   /**
    * Largest picture, in bytes (kindle_books.MAX_COVER_BYTES).
