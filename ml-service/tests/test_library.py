@@ -436,3 +436,20 @@ def test_the_other_books_are_put_in_a_new_order_and_the_devotionals_keep_theirs(
     with connect() as connection:
       for item_id, position in saved:
         connection.execute("UPDATE devotionals SET position = %s WHERE id = %s", (position, item_id))
+
+
+def test_the_commentaries_are_put_in_a_new_order():
+  import library_admin
+
+  commentaries = [item["id"] for item in library_admin.list_items("commentary") if item["loaded"]]
+  if len(commentaries) < 2:
+    pytest.skip("needs two commentaries loaded")
+  with connect() as connection:
+    saved = connection.execute("SELECT id, position FROM commentaries").fetchall()
+  try:
+    shown = library_admin.reorder("commentary", list(reversed(commentaries)))
+    assert [item["id"] for item in shown if item["loaded"]] == list(reversed(commentaries))
+  finally:
+    with connect() as connection:
+      for item_id, position in saved:
+        connection.execute("UPDATE commentaries SET position = %s WHERE id = %s", (position, item_id))

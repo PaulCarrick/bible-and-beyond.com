@@ -85,7 +85,7 @@ sections:
       </ul>
       <figure><img data-guide="devotionals" alt="The Devotionals page, with the daily and chapter devotionals"><figcaption>Devotionals: daily ones (a reading for each date) and ones read chapter by chapter.</figcaption></figure>
       <figure><img data-guide="books" alt="The Other resources page with its drop area and list of books"><figcaption>Other resources: books read a chapter at a time, such as Wesley's sermons or the Apostles' Creed.</figcaption></figure>
-      <p><strong>The order of the Devotionals and the Other resources.</strong> The site lists each in the order of its page. To change it,
+      <p><strong>The order of the Commentaries, Devotionals and Other resources.</strong> The site lists each in the order of its page (for the commentaries: their list, and the order of the tabs in the Commentaries window). To change it,
       drag a row by the arrows at its left (⬍) to its new place (or click those arrows and use the Up and Down arrow
       keys), then press <strong>Save the order</strong>; until then the page says the changes are not saved. On Other
       resources the filter box still works while you drag. Known books that are not loaded yet are in a small table of their own below:
