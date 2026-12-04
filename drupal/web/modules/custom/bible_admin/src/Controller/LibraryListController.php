@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\Form\LibraryOrderForm;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -24,6 +25,12 @@ class LibraryListController extends ControllerBase {
     'devotionals' => ['kind' => 'devotional', 'title' => 'Devotionals', 'one' => 'devotional', 'counted' => 'Readings', 'detail' => 'Author'],
     'books' => ['kind' => 'book', 'title' => 'Other resources', 'one' => 'resource', 'counted' => 'Chapters', 'detail' => 'Author'],
   ];
+
+  /**
+   * The collections whose list is put in order by dragging (LibraryOrderForm): add 'devotionals' or 'commentaries'
+   * to give them the same.
+   */
+  public const ORDERED = ['books'];
 
   public function __construct(protected BibleManager $manager) {}
 
@@ -107,7 +114,7 @@ class LibraryListController extends ControllerBase {
           '@link' => $collection === 'books' ? 'Link: /books?book=' . $item['id'] . ' · ' : '',
         ])]];
       }
-      $rows[] = [
+      $rows[$item['id']] = [
         $name,
         ['data' => ['#plain_text' => $item['detail']]],
         ['data' => ['#plain_text' => $item['refreshable'] ? $item['source_name'] : $this->t('@source (uploaded)', ['@source' => $item['source_name']])]],
@@ -128,22 +135,50 @@ class LibraryListController extends ControllerBase {
     if ($collection === 'books') {
       $build['filter'] = ListFilter::element((string) $this->t('Name, author or id contains'));
     }
-    $build['table'] = [
-      '#type' => 'table',
-      '#header' => [
-        $this->t('Name'),
-        $this->t($about['detail']),
-        $this->t('Source'),
-        $this->t($about['counted']),
-        $this->t('Status'),
-        ['data' => $this->t('Operations'), 'data-no-sort' => 'true'],
-      ],
-      '#rows' => $rows,
-      // Click a header to sort by it (js/sortable-table.js): again to reverse, a third time to clear.
-      '#attributes' => ['class' => array_merge(['bible-admin-sortable'], $collection === 'books' ? [ListFilter::TABLE_CLASS] : [])],
-      '#attached' => ['library' => ['bible_admin/sortable_table']],
-      '#empty' => $this->t('There are none.'),
+    $header = [
+      $this->t('Name'),
+      $this->t($about['detail']),
+      $this->t('Source'),
+      $this->t($about['counted']),
+      $this->t('Status'),
+      ['data' => $this->t('Operations'), 'data-no-sort' => 'true'],
     ];
+    // Other resources (2026-12-04): dragged into the order the site lists them by (LibraryOrderForm), instead of
+    // sorting by a heading. The known books not loaded yet have no place in that order: a table of their own.
+    if (in_array($collection, self::ORDERED, TRUE)) {
+      $loaded = array_column($items, 'loaded', 'id');
+      $ordered = array_filter($rows, static fn($id): bool => !empty($loaded[$id]), ARRAY_FILTER_USE_KEY);
+      $notLoaded = array_diff_key($rows, $ordered);
+      $build['order_help'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('The site lists them in this order. To change it, drag a row by the arrows at its left (⬍) to its new place, or click those arrows and use the Up and Down arrow keys, then press <em>Save the order</em>.'),
+      ];
+      $build['table'] = $this->formBuilder()->getForm(LibraryOrderForm::class, $about['kind'], $header, array_map(
+        static fn(array $cells): array => array_map(static fn($cell) => is_array($cell) && isset($cell['data']) ? $cell['data'] : ['#plain_text' => (string) $cell], $cells),
+        $ordered,
+      ), $collection === 'books');
+      if ($notLoaded) {
+        $build['not_loaded'] = [
+          '#type' => 'table',
+          '#caption' => $this->t('Known ones not loaded yet (Load adds one at the foot of the list)'),
+          '#header' => $header,
+          '#rows' => array_values($notLoaded),
+          '#attributes' => ['class' => $collection === 'books' ? [ListFilter::TABLE_CLASS] : []],
+        ];
+      }
+    }
+    else {
+      $build['table'] = [
+        '#type' => 'table',
+        '#header' => $header,
+        '#rows' => array_values($rows),
+        // Click a header to sort by it (js/sortable-table.js): again to reverse, a third time to clear.
+        '#attributes' => ['class' => array_merge(['bible-admin-sortable'], $collection === 'books' ? [ListFilter::TABLE_CLASS] : [])],
+        '#attached' => ['library' => ['bible_admin/sortable_table']],
+        '#empty' => $this->t('There are none.'),
+      ];
+    }
 
     // Several files at once (devotionals and books). Not while a refresh runs: the page then reloads itself
     // every 15 seconds, which would cut off an upload.

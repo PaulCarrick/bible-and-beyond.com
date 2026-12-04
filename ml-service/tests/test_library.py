@@ -411,3 +411,28 @@ def test_the_devotionals_can_be_searched_and_only_published_devotionals(tmp_path
   finally:
     library_admin.delete("devotional", devotional_id)
     library_admin.delete("book", "test-upload-book")
+
+
+def test_the_other_books_are_put_in_a_new_order_and_the_devotionals_keep_theirs():
+  import library_admin
+  from library_admin import LibraryProblem
+
+  def loaded(kind):
+    return [item["id"] for item in library_admin.list_items(kind) if item["loaded"]]
+
+  books, devotionals = loaded("book"), loaded("devotional")
+  if len(books) < 2:
+    pytest.skip("needs two Other books loaded")
+  with connect() as connection:
+    saved = connection.execute("SELECT id, position FROM devotionals").fetchall()
+  try:
+    shown = library_admin.reorder("book", list(reversed(books)))
+    assert [item["id"] for item in shown if item["loaded"]] == list(reversed(books))
+    assert loaded("devotional") == devotionals
+    for bad in (books[:-1], books + [books[0]], books[:-1] + ["no-such-book"], "a,b"):
+      with pytest.raises(LibraryProblem):
+        library_admin.reorder("book", bad)
+  finally:
+    with connect() as connection:
+      for item_id, position in saved:
+        connection.execute("UPDATE devotionals SET position = %s WHERE id = %s", (position, item_id))

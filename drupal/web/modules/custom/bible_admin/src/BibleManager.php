@@ -255,6 +255,19 @@ class BibleManager {
   }
 
   /**
+   * Puts the loaded commentaries, devotionals or Other books (kind) in a new order (the admin page's drag and drop):
+   * $ids is every loaded one's id, in order.
+   */
+  public function reorderLibrary(string $kind, array $ids): array {
+    $items = $this->run(['reorder', '--kind=' . $kind], 'manage_library.py', $this->groupInput(['ids' => array_values(array_map('strval', $ids))]))['items'];
+    $this->logger->notice('@user put the @kind list in a new order.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@kind' => $kind,
+    ]);
+    return $items;
+  }
+
+  /**
    * Publishes, hides, deletes or refreshes (in the background) a commentary or devotional.
    */
   public function changeLibrary(string $kind, string $action, string $itemId): array {

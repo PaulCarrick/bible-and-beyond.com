@@ -85,6 +85,12 @@ sections:
       </ul>
       <figure><img data-guide="devotionals" alt="The Devotionals page, with the daily and chapter devotionals"><figcaption>Devotionals: daily ones (a reading for each date) and ones read chapter by chapter.</figcaption></figure>
       <figure><img data-guide="books" alt="The Other resources page with its drop area and list of books"><figcaption>Other resources: books read a chapter at a time, such as Wesley's sermons or the Apostles' Creed.</figcaption></figure>
+      <p><strong>The order of the Other resources.</strong> The site lists them in the order of this page. To change it,
+      drag a row by the arrows at its left (⬍) to its new place (or click those arrows and use the Up and Down arrow
+      keys), then press <strong>Save the order</strong>; until then the page says the changes are not saved. The filter
+      box still works while you drag. Known books that are not loaded yet are in a small table of their own below:
+      Load adds one at the foot of the list. (On this page the headings no longer sort the list, as the order is now
+      yours to set.)</p>
       <p><strong>Kindle books</strong>, at the foot of the Devotionals and Other resources pages: books read in Amazon's
       Kindle web reader, listed on the site under those pages' books, with an <em>Open in Kindle</em> button. Click
       <em>Add a Kindle book</em> and give a title, an author if you like, the <em>Kindle link</em> (open the book at

@@ -28,7 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from library_admin import (  # noqa: E402
-  LibraryProblem, delete, get_details, list_items, refresh, run_refresh, set_credit, set_published, update_details,
+  LibraryProblem, delete, get_details, list_items, refresh, reorder, run_refresh, set_credit, set_published,
+  update_details,
 )
 from library_upload import UploadProblem, import_file, preview  # noqa: E402
 import embed_later  # noqa: E402
@@ -43,6 +44,8 @@ def parse_arguments():
     command.add_argument("--kind", required=True, choices=["commentary", "devotional", "book"])
     if name != "list":
       command.add_argument("--id", required=True)
+  # 2026-12-04: a new order from the admin page's drag and drop, as {"ids": [...]} on the standard input.
+  commands.add_parser("reorder").add_argument("--kind", required=True, choices=["commentary", "devotional", "book"])
   # 2026-12-03: an audio book (MP3 or WAV) for an Other book or a commentary (audio_books.py).
   audio = commands.add_parser("set-audio")
   audio.add_argument("--kind", required=True, choices=["commentary", "book"])
@@ -99,6 +102,12 @@ def run(arguments) -> dict:
   command, kind = arguments.command, arguments.kind
   if command == "list":
     return {"ok": True, "items": list_items(kind)}
+  if command == "reorder":
+    try:
+      ids = json.loads(sys.stdin.read() or "{}").get("ids")
+    except (ValueError, AttributeError):
+      raise LibraryProblem("The new order could not be read.")
+    return {"ok": True, "items": reorder(kind, ids)}
   if command in ("publish", "unpublish"):
     return {"ok": True, **set_published(kind, arguments.id, command == "publish")}
   if command == "delete":

@@ -308,3 +308,25 @@ def clear_refresh_status(kind: str, item_id: str):
       os.remove(path)
     except OSError:
       pass
+
+
+def reorder(kind: str, ids) -> list[dict]:
+  """Puts the loaded commentaries, devotionals or Other books in the order given (the admin page's drag and drop,
+  2026-12-04): ids must name every loaded one of that kind once. They take the positions they already had between
+  them, so the other collection sharing the devotionals' table keeps its places."""
+  definition = _kind(kind)
+  if not isinstance(ids, list) or not all(isinstance(item_id, str) for item_id in ids):
+    raise LibraryProblem("The new order could not be read.")
+  collection = definition.get("collection")
+  where, parameters = ("WHERE collection = %s", (collection,)) if collection else ("", ())
+  with connect() as connection:
+    rows = connection.execute(f"SELECT id, position FROM {definition['table']} {where} ORDER BY position, id", parameters).fetchall()
+    if len(ids) != len(set(ids)) or set(ids) != {row[0] for row in rows}:
+      raise LibraryProblem("The list changed while you were ordering it. Please reload the page and try again.")
+    positions = sorted(row[1] for row in rows)
+    # Distinct positions are needed for an order (older rows may share one): number them afresh from the lowest.
+    if len(set(positions)) != len(positions):
+      positions = [positions[0] + index for index in range(len(positions))]
+    for item_id, position in zip(ids, positions):
+      connection.execute(f"UPDATE {definition['table']} SET position = %s WHERE id = %s", (position, item_id))
+  return list_items(kind)
