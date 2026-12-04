@@ -228,10 +228,12 @@ def list_questions() -> dict:
   return {"available": is_configured(), "groups": groups}
 
 
-def ask_gemini(question: str, system_prompt: str = SYSTEM_PROMPT, total_seconds: int = TOTAL_SECONDS) -> str:
+def ask_gemini(question: str, system_prompt: str = SYSTEM_PROMPT, total_seconds: int = TOTAL_SECONDS, search: bool = False) -> str:
   """Sends one question to Gemini with the site's instructions and returns its answer (Markdown text).
 
   total_seconds is how long all the tries together may take (less for a request nginx waits less for).
+  search lets Gemini look things up with Google Search first ("grounding"; the church finder uses it, 2026-12-04),
+  so its answer rests on current web pages rather than only on what the model remembers.
   """
   # Set on the Drupal Site settings screen (service_settings.py), else in ml-service/.env.
   api_key = get_setting("gemini_api_key").strip()
@@ -259,7 +261,11 @@ def ask_gemini(question: str, system_prompt: str = SYSTEM_PROMPT, total_seconds:
         response = client.models.generate_content(
           model=model,
           contents=question,
-          config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=0.4),
+          config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            temperature=0.4,
+            tools=[types.Tool(google_search=types.GoogleSearch())] if search else None,
+          ),
         )
       except Exception as error:  # The SDK raises several kinds of errors; all mean "no answer".
         problems.append(f"{model} (try {attempt}): {type(error).__name__}: {str(error)[:200]}")

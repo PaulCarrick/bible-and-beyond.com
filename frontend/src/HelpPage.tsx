@@ -900,7 +900,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         <p>
           Under the list, <em>Find a church near you</em> suggests churches near a place: type a city (such as
           “Tacoma, WA”) or a ZIP code and press <em>Find churches</em>. The suggestions are written by an AI (Google
-          Gemini), and only mainstream Protestant churches are listed (such as Baptist, Methodist, Presbyterian,
+          Gemini), which looks the place up with Google Search first, and only mainstream Protestant churches are listed (such as Baptist, Methodist, Presbyterian,
           Lutheran, Anglican, Pentecostal and non-denominational churches). An AI can be out of date or wrong, so check
           with a church, on its website or by phone, before you go. Each place is looked up afresh at most once a month,
           and each visitor may look up 20 new places a day. Type only a town or ZIP code, never your street address.

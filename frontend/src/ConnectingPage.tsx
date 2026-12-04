@@ -76,7 +76,7 @@ function ConnectingPage() {
       <section className="church-finder" aria-labelledby="church-finder-heading">
         <h2 id="church-finder-heading">Find a church near you</h2>
         <p>
-          Type a city or a ZIP code, and an AI (Google’s Gemini) suggests churches near it. Only mainstream Protestant
+          Type a city or a ZIP code, and an AI (Google’s Gemini) looks up churches near it with Google Search. Only mainstream Protestant
           churches are listed, such as Baptist, Methodist, Presbyterian, Lutheran, Anglican, Pentecostal and
           non-denominational churches.
         </p>
@@ -119,7 +119,7 @@ function ConnectingPage() {
                           church.name
                         )}
                       </strong>
-                      <span className="church-finder-denomination"> · {church.denomination}</span>
+                      {church.denomination && <span className="church-finder-denomination"> · {church.denomination}</span>}
                       {church.address && <div className="church-finder-address">{church.address}</div>}
                     </li>
                   ))}

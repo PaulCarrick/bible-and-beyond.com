@@ -382,13 +382,14 @@ sections:
       <strong>Down</strong> in its Operations move it, and Edit and Delete are there too. Clear <em>Show it on the
       site</em> to keep a place here without showing it.</p>
       <p><strong>The church finder.</strong> Under the list the Connecting page has a box where a visitor types a city
-      or ZIP code, and Google's Gemini AI suggests churches near it. It suggests <strong>only mainstream Protestant
+      or ZIP code, and Google's Gemini AI looks it up with Google Search and suggests churches near it. It suggests <strong>only mainstream Protestant
       churches</strong> (Baptist, Methodist, Presbyterian, Lutheran, Anglican and Episcopal, Reformed, Evangelical
       Free, Nazarene, Assemblies of God, Christian and Missionary Alliance, Church of Christ, Calvary Chapel,
       Seventh-day Adventist, non-denominational evangelical and the like). Latter-day Saints, Jehovah's Witnesses, Christian Science,
       Unitarian Universalist, Oneness Pentecostal, Iglesia ni Cristo, the Unification Church,
       Catholic and Orthodox churches are left out, both by the AI's instructions and by a check on the server that
-      drops any suggestion naming them or not naming a Protestant denomination. The page says plainly that the
+      drops any suggestion naming them (as whole words only, so a real church such as a Community Church is never
+      dropped by mistake; one that slips through is rarer than a good one lost). The page says plainly that the
       suggestions may be out of date or wrong. Each place's answer is kept for 30 days; each visitor may look up 20
       new places a day. Nothing here needs setting: it uses the Gemini key on Site settings.</p>
 

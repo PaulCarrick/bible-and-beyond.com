@@ -88,12 +88,14 @@ def test_only_mainstream_protestant_churches_are_kept():
           ("Hope Church", "Orthodox Presbyterian"), ("St. Mark's", "Episcopal"), ("Calvary Chapel Testville", "Calvary Chapel"),
           ("Temple Baptist Church", "Independent Baptist"), ("Cornerstone", "Non-denominational evangelical"),
           ("Faith Assembly", "Assemblies of God"), ("Trinity Lutheran", "Lutheran (LCMS)"), ("Testville SDA", "Seventh-day Adventist"),
-          ("Orcas Island Community Church", "Non-denominational"), ("Opportunity Church of God", "Church of God")]
+          ("Orcas Island Community Church", "Non-denominational"), ("Opportunity Church of God", "Church of God"),
+          ("Mystery Church", ""), ("Apostolic Faith Church", "Apostolic Faith (Pentecostal)"), ("Unity Bible Fellowship", "Non-denominational"),
+          ("Children of God Missionary Baptist", "Baptist"), ("Grace Community Church", "Interdenominational")]
   drop = [("Testville Ward", "The Church of Jesus Christ of Latter-day Saints"), ("Kingdom Hall", "Jehovah's Witnesses"),
           ("First Church of Christ, Scientist", "Christian Science"), ("Unitarian Fellowship", "Unitarian Universalist"),
-          ("First Pentecostal", "United Pentecostal Church International"), ("Apostolic Lighthouse", "Pentecostal"),
+          ("First Pentecostal", "United Pentecostal Church International"), ("Apostolic Lighthouse", "Apostolic Pentecostal"),
           ("Iglesia ni Cristo", "Iglesia ni Cristo"), ("St. Mary's", "Roman Catholic"), ("Holy Trinity", "Greek Orthodox"),
-          ("Family Church", "Unification Church"), ("Mystery Church", ""),
+          ("Family Church", "Unification Church"), ("Bethel Chapel", "Oneness Pentecostal"),
           ("Grace Baptist (LDS)", "Baptist"), ("Mosque", "Islam"), ("Unity Church of Testville", "Unity")]
   for name, denomination in keep:
     assert church_finder.is_mainstream_protestant(name, denomination), name
@@ -104,8 +106,8 @@ def test_only_mainstream_protestant_churches_are_kept():
 def test_the_finder_asks_gemini_once_filters_and_keeps_the_answer(monkeypatch):
   asked = []
 
-  def fake(question, system_prompt, total_seconds=85):
-    asked.append({"question": question, "system": system_prompt})
+  def fake(question, system_prompt, total_seconds=85, search=False):
+    asked.append({"question": question, "system": system_prompt, "search": search})
     return "```json\n" + json.dumps({"place": "Testville, Washington", "churches": [
       {"name": "Grace Baptist Church", "denomination": "Baptist", "address": "1 Main St", "website": "https://grace.example.org"},
       {"name": "Testville Ward", "denomination": "Latter-day Saints", "address": "2 Main St", "website": ""},
@@ -120,7 +122,7 @@ def test_the_finder_asks_gemini_once_filters_and_keeps_the_answer(monkeypatch):
   assert found["place"] == "Testville, Washington" and found["kept"] is False
   assert [church["name"] for church in found["churches"]] == ["Grace Baptist Church", "Hope Church"]
   assert found["churches"][1]["website"] == ""
-  assert "Latter-day Saints" in asked[0]["system"] and "Testville, WA" in asked[0]["question"]
+  assert asked[0]["search"] is True and "Latter-day Saints" in asked[0]["system"] and "Testville, WA" in asked[0]["question"]
   # The same place again (any case, any spacing) is the kept answer: no new call, not counted.
   again = client.post("/church-finder", json={"place": "testville, wa"})
   assert again.status_code == 200 and again.json()["kept"] is True and len(asked) == 1
