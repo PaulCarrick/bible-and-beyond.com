@@ -76,9 +76,7 @@ function ConnectingPage() {
       <section className="church-finder" aria-labelledby="church-finder-heading">
         <h2 id="church-finder-heading">Find a church near you</h2>
         <p>
-          Type a city or a ZIP code, and an AI (Google’s Gemini) looks up churches near it with Google Search. Only mainstream Protestant
-          churches are listed, such as Baptist, Methodist, Presbyterian, Lutheran, Anglican, Pentecostal and
-          non-denominational churches.
+          Type a city or a ZIP code.
         </p>
         <form className="church-finder-form" onSubmit={find}>
           <label htmlFor="church-finder-place">City or ZIP code</label>
