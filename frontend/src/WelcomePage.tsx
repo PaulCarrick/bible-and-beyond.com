@@ -188,13 +188,6 @@ function WelcomePage({ siteTitle, welcomeHtml, translations, commentaries, devot
         )}
       </div>
 
-      <p className="welcome-faq">
-        Have a question about God, Jesus or the Bible? Try the{' '}
-        <button type="button" className="link-button" onClick={() => onNavigate('faq')}>
-          FAQ
-        </button>{' '}
-        page, where an AI answers common questions from the Bible.
-      </p>
     </div>
   )
 }

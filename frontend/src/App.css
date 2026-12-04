@@ -2342,10 +2342,6 @@ div.welcome-lead > p {
   margin: 0.3rem 0;
 }
 
-.welcome-faq {
-  margin-top: 1.5rem;
-}
-
 /* "Ask your own question" on the FAQ page (OpenQuestionBox.tsx), for accounts allowed to ask. */
 .open-question {
   margin-top: 2.5rem;
