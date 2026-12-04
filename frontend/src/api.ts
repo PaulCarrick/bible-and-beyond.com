@@ -1765,6 +1765,8 @@ export interface Appointment {
   invitations: AppointmentInvitation[]
   // Files attached to it (opened with appointmentFileAddress).
   files: { id: number; name: string; media_type: string; size: number }[]
+  // Links that open Google Calendar or Outlook.com with it filled in (appointmentCalendarAddress for the file).
+  calendar: { google: string; outlook: string }
   // The organizer's: proposals waiting for their answer.
   proposals?: AppointmentProposal[]
   // An invitee's own invitation and their waiting proposal.
@@ -1885,6 +1887,11 @@ export async function uploadAppointmentFile(file: File): Promise<{ upload: strin
     part += 1
   }
   return { upload, name: file.name }
+}
+
+// The appointment as a calendar file (.ics: Apple Calendar, desktop Outlook and others).
+export function appointmentCalendarAddress(appointmentId: number): string {
+  return `${mlServiceUrl}/appointments/${appointmentId}/calendar.ics`
 }
 
 export function appointmentFileAddress(appointmentId: number, fileId: number): string {

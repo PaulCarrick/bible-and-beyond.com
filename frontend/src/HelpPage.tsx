@@ -181,7 +181,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           task that day (without saying what it is): a required person who is busy, or you, means choosing another time
           (or making them optional); an optional one is only a warning. Each person is told the way they chose on their account, by email, text or both, and
           answers for themselves: the <em>Confirm</em> and <em>Decline</em> links in the message open a small page with a
-          button and need no login. You get a copy of the invitation, saying who it went to and how each person was told. <em>Propose another time</em> in the message opens a small form for a new date, time and a message, also with no
+          button and need no login. Each message, and the Appointments page, also offers to add it to your calendar:
+          Google Calendar or Outlook.com open with it filled in, and a calendar file (attached to the email) adds it to
+          Apple Calendar, Outlook and others; if the time moves or it is cancelled, the new file updates the same entry. You get a copy of the invitation, saying who it went to and how each person was told. <em>Propose another time</em> in the message opens a small form for a new date, time and a message, also with no
           login (on the Appointments page it is a button beside your invitation); the
           person who made the appointment decides, and if they accept it moves and everyone is asked about the new
           time. They are told of each answer, can cancel the appointment, and the reminder goes to them and to everyone

@@ -31,6 +31,7 @@ from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 from email.message import EmailMessage
 from html import escape
+from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import message_files
@@ -630,6 +631,7 @@ def overview(user_id: int, now: datetime | None = None) -> dict:
       ]
       invited.append(appointment)
   for appointment in organized + invited:
+    appointment["calendar"] = calendar_links(appointment)
     appointment["is_past"] = appointment.pop("_starts_at") <= now
   return {
     "organized": [each for each in organized if not each["is_past"]],
@@ -877,7 +879,11 @@ def _deliver(user_id: int, subject: str, lines: list[str], words: str, link: str
     # The appointment's files, each as itself (the invitations; a text cannot carry them, so its link page lists them).
     for attachment in attachments or []:
       main_type, _, sub_type = attachment["media_type"].partition("/")
-      email.add_attachment(attachment["path"].read_bytes(), maintype=main_type, subtype=sub_type, filename=attachment["name"])
+      if "text" in attachment:
+        # A calendar file (text/calendar; method=PUBLISH).
+        email.add_attachment(attachment["text"], subtype=sub_type, filename=attachment["name"], params={"method": "PUBLISH"})
+      else:
+        email.add_attachment(attachment["path"].read_bytes(), maintype=main_type, subtype=sub_type, filename=attachment["name"])
     send_email(settings, email)
 
   return sms.deliver(user_id, send_the_email, words, link)
@@ -905,7 +911,125 @@ def _load(connection, appointment_id: int) -> dict | None:
     return None
   appointment = _appointment(row)
   appointment["files"] = _files(connection, appointment_id)
+  appointment["_updated_at"] = connection.execute("SELECT updated_at FROM appointments WHERE id = %s", (appointment_id,)).fetchone()[0]
   return appointment
+
+
+# --- adding it to a calendar (the owner's request, 2026-12-04) ----------------------------------------------
+# Directly where a calendar takes a link (Google Calendar, Outlook.com: they open with the event filled in, so the
+# title, time and "with <organizer>" go to Google or Microsoft only when the member clicks); otherwise a calendar file
+# (iCalendar, .ics; Apple Calendar, desktop Outlook and the rest): attached to the emails, and downloaded from the
+# link page (no login) and the Appointments page. One UID per appointment and a SEQUENCE that grows with each change,
+# so a new time or a cancellation updates the same event when its file is opened.
+
+
+def _ics_text(value: str) -> str:
+  return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\\n").replace("\n", "\\n")
+
+
+def _fold(line: str) -> str:
+  """An iCalendar line folded at 75 octets (RFC 5545)."""
+  data = line.encode("utf-8")
+  if len(data) <= 75:
+    return line
+  pieces, current = [], b""
+  for character in line:
+    encoded = character.encode("utf-8")
+    if len(current) + len(encoded) > (75 if not pieces else 74):
+      pieces.append(current.decode("utf-8"))
+      current = b""
+    current += encoded
+  pieces.append(current.decode("utf-8"))
+  return "\r\n ".join(pieces)
+
+
+def _utc(moment: datetime) -> str:
+  return moment.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def calendar_file(appointment: dict, cancelled: bool | None = None) -> str:
+  """The appointment as an iCalendar file (one event; STATUS:CANCELLED once it is cancelled)."""
+  starts_at = appointment["_starts_at"]
+  ends_at = starts_at + timedelta(minutes=appointment["duration_minutes"])
+  host = urlsplit(sms.site_address("/")).hostname or "localhost"
+  updated = appointment.get("_updated_at") or datetime.now(timezone.utc)
+  cancelled = appointment["cancelled"] if cancelled is None else cancelled
+  description = f"With {appointment['organizer']}."
+  if appointment.get("note_text"):
+    description += "\n\n" + appointment["note_text"].strip()
+  description += f"\n\n{page_address()}"
+  lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:-//{_ics_text(_site_title())}//Appointments//EN", "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH", "BEGIN:VEVENT",
+    f"UID:appointment-{appointment['id']}@{host}",
+    f"DTSTAMP:{_utc(datetime.now(timezone.utc))}",
+    f"SEQUENCE:{int(updated.timestamp())}",
+    f"DTSTART:{_utc(starts_at)}", f"DTEND:{_utc(ends_at)}",
+    f"SUMMARY:{_ics_text(appointment['title'])}",
+    f"DESCRIPTION:{_ics_text(description)}",
+    f"URL:{page_address()}",
+    f"STATUS:{'CANCELLED' if cancelled else 'CONFIRMED'}",
+    "END:VEVENT", "END:VCALENDAR",
+  ]
+  return "\r\n".join(_fold(line) for line in lines) + "\r\n"
+
+
+def calendar_links(appointment: dict) -> dict:
+  """Links that open Google Calendar and Outlook.com with the event filled in (title, time, who it is with)."""
+  starts_at = appointment["_starts_at"]
+  ends_at = starts_at + timedelta(minutes=appointment["duration_minutes"])
+  details = f"With {appointment['organizer']}. {page_address()}"
+  google = "https://calendar.google.com/calendar/render?" + urlencode({
+    "action": "TEMPLATE", "text": appointment["title"], "dates": f"{_utc(starts_at)}/{_utc(ends_at)}", "details": details,
+  })
+  outlook = "https://outlook.live.com/calendar/0/deeplink/compose?" + urlencode({
+    "path": "/calendar/action/compose", "rru": "addevent", "subject": appointment["title"],
+    "startdt": starts_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "enddt": ends_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "body": details,
+  })
+  return {"google": google, "outlook": outlook}
+
+
+def _calendar_attachment(appointment: dict, cancelled: bool | None = None) -> dict:
+  return {"text": calendar_file(appointment, cancelled), "name": "appointment.ics", "media_type": "text/calendar"}
+
+
+def _calendar_lines(appointment: dict) -> list[str]:
+  links = calendar_links(appointment)
+  return [
+    "Add it to your calendar:",
+    f"Google Calendar: {links['google']}",
+    f"Outlook.com: {links['outlook']}",
+    "Apple Calendar, Outlook and others: open the attached appointment.ics.",
+  ]
+
+
+def calendar_for_member(user_id: int, appointment_id: int) -> dict:
+  """The calendar file for the organizer or someone invited (the page). Answers {"text", "name"}."""
+  with connect() as connection:
+    allowed = connection.execute(
+      """SELECT 1 FROM appointments a WHERE a.id = %s AND (a.organizer_id = %s OR EXISTS (
+        SELECT 1 FROM appointment_invitations i WHERE i.appointment_id = a.id AND i.user_id = %s))""",
+      (appointment_id, user_id, user_id),
+    ).fetchone()
+    appointment = _load(connection, appointment_id) if allowed else None
+  if appointment is None:
+    raise AppointmentProblem("That appointment was not found.", 404)
+  return {"text": calendar_file(appointment), "name": "appointment.ics"}
+
+
+def calendar_by_token(token: str) -> dict:
+  """The calendar file through an invitation's link (no login; that invitation's appointment only)."""
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT i.appointment_id FROM appointment_invitations i JOIN users u ON u.id = i.user_id
+      WHERE i.token = %s AND u.disabled_at IS NULL""",
+      (token or "",),
+    ).fetchone()
+    appointment = _load(connection, row[0]) if row else None
+  if appointment is None:
+    raise AppointmentProblem("This link is not valid. It may be old, or the account was closed.", 404)
+  return {"text": calendar_file(appointment), "name": "appointment.ics"}
 
 
 def send_invitations(appointment_id: int, again: bool = False) -> dict:
@@ -930,7 +1054,7 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
   attachments = [
     {"path": _file_path(appointment_id, each), "name": each["name"], "media_type": each["media_type"]}
     for each in appointment["files"] if _file_path(appointment_id, each).is_file()
-  ]
+  ] + [_calendar_attachment(appointment)]
   for index, (invitation_id, user_id, token, required) in enumerate(rows):
     if index:
       time.sleep(PAUSE_SECONDS)
@@ -947,6 +1071,7 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       f"Confirm: {answer_link}&answer=confirm",
       f"Decline: {answer_link}&answer=decline",
       f"Propose another time: {answer_link}&answer=reschedule",
+      "", *_calendar_lines(appointment),
     ]
     words = f"{opening} {appointment['when']}." + (" Files are attached." if appointment["files"] else "") + " Confirm, decline or propose another time:"
     try:
@@ -980,13 +1105,15 @@ def _copy_organizer(appointment: dict, told: list[str], again: bool) -> bool:
   lines = [
     opening, "", *_details_lines(appointment), "", "Who it went to:", *told, "",
     f"You will be told as each person answers. See their answers on the Appointments page: {link}",
+    "", *_calendar_lines(appointment),
   ]
-  return _tell(appointment["organizer_id"], subject, lines, f"{opening} {appointment['when']}. See the answers:", link, "organizer's copy")
+  return _tell(appointment["organizer_id"], subject, lines, f"{opening} {appointment['when']}. See the answers:", link, "organizer's copy",
+               [_calendar_attachment(appointment)])
 
 
-def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, what: str) -> bool:
+def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, what: str, attachments: list[dict] | None = None) -> bool:
   try:
-    _deliver(user_id, subject, lines, words, link)
+    _deliver(user_id, subject, lines, words, link, attachments)
     return True
   except Exception as problem:
     logger.error("Appointment notice (%s) not sent: %s", what, type(problem).__name__)
@@ -1059,7 +1186,10 @@ def tell_proposal_answer(proposal_id: int) -> dict:
     words = f"{appointment['organizer']} accepted your new time: “{appointment['title']}” is now {appointment['when']}."
   else:
     words = f"{appointment['organizer']} kept the time of “{appointment['title']}”: {appointment['when']}."
-  _tell(row[2], f"{'New time accepted' if row[1] == 'accepted' else 'Time kept'}: {appointment['title']}", [words, "", link], words, link, "proposal answer")
+  accepted = row[1] == "accepted"
+  _tell(row[2], f"{'New time accepted' if accepted else 'Time kept'}: {appointment['title']}",
+        [words, "", link, *(["", *_calendar_lines(appointment)] if accepted else [])], words, link, "proposal answer",
+        [_calendar_attachment(appointment)] if accepted else None)
   return send_invitations(row[0], again=True) if row[1] == "accepted" else {"sent": 0, "failed": 0}
 
 
@@ -1077,7 +1207,9 @@ def tell_cancelled(appointment_id: int) -> int:
   for index, (user_id,) in enumerate(rows):
     if index:
       time.sleep(PAUSE_SECONDS)
-    told += _tell(user_id, f"Cancelled: {appointment['title']}", [words], words, "", "cancel")
+    told += _tell(user_id, f"Cancelled: {appointment['title']}",
+                  [words, "", "If you added it to your calendar, open the attached appointment.ics to mark it cancelled there, or delete it."],
+                  words, "", "cancel", [_calendar_attachment(appointment, cancelled=True)])
   return told
 
 
@@ -1196,9 +1328,16 @@ def invitation_page(token: str, chosen: str | None) -> str:
       for each in invitation["files"]
     )
     files = f"<p><strong>Attached</strong></p><ul>{links}</ul>"
+  links = calendar_links({**invitation, "_starts_at": datetime.fromisoformat(invitation["starts_at"])})
+  calendar = (
+    "<p><strong>Add it to your calendar:</strong> "
+    f'<a href="{escape(links["google"])}" target="_blank" rel="noopener noreferrer">Google Calendar</a> · '
+    f'<a href="{escape(links["outlook"])}" target="_blank" rel="noopener noreferrer">Outlook.com</a> · '
+    f'<a href="{escape(api_address(f"/appointment-calendar?token={token}"))}">Calendar file (Apple Calendar, Outlook and others)</a></p>'
+  )
   return _page(
     "Your invitation",
-    f"<p>{greeting}</p>{details}{files}<p>{escape(answered)}</p>{''.join(buttons)}{extra}"
+    f"<p>{greeting}</p>{details}{files}{calendar}<p>{escape(answered)}</p>{''.join(buttons)}{extra}"
     f"<p><a href=\"{escape(base)}&amp;answer=reschedule\">Propose another time</a></p>",
   )
 

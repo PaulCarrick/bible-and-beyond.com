@@ -165,7 +165,7 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # "Login required" (Site settings): while it is on, only these work for a visitor who is not logged in: the
 # sign-in and account pages, what the page frame needs (the title, the icons), the links in our emails and
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
-OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal", "/appointment-file"}
+OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal", "/appointment-file", "/appointment-calendar"}
 OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
@@ -1153,6 +1153,33 @@ def appointment_file_by_link(token: str = Query("", max_length=100), file: int =
   """A file attached to an appointment, through an invitation's link (no login; that invitation's files only)."""
   try:
     return _attached_file(appointments.file_by_token(token, file))
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+
+
+def _calendar_response(found: dict) -> Response:
+  return Response(
+    found["text"], media_type="text/calendar; charset=utf-8",
+    headers={"Content-Disposition": f'attachment; filename="{found["name"]}"', "Cache-Control": "private, no-store",
+             "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"},
+  )
+
+
+@app.get("/appointments/{appointment_id}/calendar.ics")
+def appointment_calendar(appointment_id: int, request: Request):
+  """The appointment as a calendar file, for its organizer and the people invited."""
+  user = require_user(request, "Please log in to add it to your calendar.")
+  try:
+    return _calendar_response(appointments.calendar_for_member(user["id"], appointment_id))
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+
+
+@app.get("/appointment-calendar")
+def appointment_calendar_by_link(token: str = Query("", max_length=100)):
+  """The calendar file through an invitation's link (no login; that invitation's appointment only)."""
+  try:
+    return _calendar_response(appointments.calendar_by_token(token))
   except appointments.AppointmentProblem as problem:
     raise _appointment_problem(problem)
 

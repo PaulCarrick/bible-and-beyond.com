@@ -10,6 +10,7 @@ import {
   proposeAppointmentTime,
   uploadAppointmentFile,
   appointmentFileAddress,
+  appointmentCalendarAddress,
 } from './api'
 import type { Appointment, AppointmentAvailability, AppointmentChoices, AppointmentLists, MemberScheduledTask } from './api'
 import { AccountContext } from './AccountContext'
@@ -523,6 +524,17 @@ function AppointmentItem({ appointment, isMine, isFocused, onChange }: Appointme
       {isMine && appointment.reminder_minutes ? <p className="field-hint">Reminder: {appointment.reminder}</p> : null}
       {/* Cleaned on the server with the site's allowlist, like the other editor text. */}
       {appointment.note_html && <div className="my-task-note" dangerouslySetInnerHTML={{ __html: appointment.note_html }} />}
+      {coming && (
+        <p className="appointment-files">
+          Add to your calendar:{' '}
+          <a href={appointment.calendar.google} target="_blank" rel="noopener noreferrer">Google Calendar</a>
+          {' · '}
+          <a href={appointment.calendar.outlook} target="_blank" rel="noopener noreferrer">Outlook.com</a>
+          {' · '}
+          <a href={appointmentCalendarAddress(appointment.id)}>Calendar file</a>
+          <span className="my-task-owner"> (Apple Calendar, Outlook and others)</span>
+        </p>
+      )}
       {appointment.files.length > 0 && (
         <p className="appointment-files">
           Attached:{' '}

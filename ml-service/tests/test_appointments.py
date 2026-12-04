@@ -82,6 +82,11 @@ def new_appointment(people=(), groups=(), **more):
   })
 
 
+def body(email):
+  """The words of an email (its plain-text part; the invitations also carry files)."""
+  return email.get_body(("plain",)).get_content()
+
+
 def addressed_to(sent, name):
   return [email for email in sent if email["To"] == f"{name}@{DOMAIN}"]
 
@@ -123,14 +128,14 @@ def test_members_and_groups_are_invited_and_told(mailbox):
   assert invited["Ruth Test"]["required"] is False and invited["Sam Test"]["group"] == "Appointments test Deacons"
   # Told by email, only to confirmed addresses; the links answer through the API, the reschedule one opens the page.
   ruths = addressed_to(mailbox, "ruth")
-  assert len(ruths) == 1 and "You are optional." in ruths[0].get_content()
-  assert f"https://example.test/api/appointment-answer?token={token_of(ruth)}&answer=confirm" in ruths[0].get_content()
-  assert f"appointment-answer?token={token_of(ruth)}&answer=reschedule" in ruths[0].get_content()
+  assert len(ruths) == 1 and "You are optional." in body(ruths[0])
+  assert f"https://example.test/api/appointment-answer?token={token_of(ruth)}&answer=confirm" in body(ruths[0])
+  assert f"appointment-answer?token={token_of(ruth)}&answer=reschedule" in body(ruths[0])
   assert addressed_to(mailbox, "new") == []
   # The organizer gets one copy: who it went to and how, with no answer links.
   copies = addressed_to(mailbox, "paul")
   assert len(copies) == 1 and copies[0]["Subject"] == "Your copy: Coffee"
-  copy = copies[0].get_content()
+  copy = body(copies[0])
   assert "went to 3 people" in copy and "Ruth Test (optional): Told by email." in copy and "New Test (required): Not told" in copy
   assert "appointment-answer" not in copy
   reloaded = {each["name"]: each for each in client.get("/appointments").json()["organized"][0]["invitations"]}
@@ -203,10 +208,10 @@ def test_a_proposed_time_is_accepted_by_the_organizer_and_everyone_is_asked_agai
   proposed = client.post(f"/appointment-invitations/{invitation}/proposals", json={**soon(5), "time": "14:00", "message": "Afternoon is better"})
   assert proposed.status_code == 200 and proposed.json()["invited"][0]["my_proposals"][0]["message"] == "Afternoon is better"
   to_paul = mailbox[before:]
-  assert [email["To"] for email in to_paul] == [f"paul@{DOMAIN}"] and "Afternoon is better" in to_paul[0].get_content()
+  assert [email["To"] for email in to_paul] == [f"paul@{DOMAIN}"] and "Afternoon is better" in body(to_paul[0])
   with connect() as connection:
     proposal_token = connection.execute("SELECT token FROM appointment_proposals WHERE invitation_id = %s", (invitation,)).fetchone()[0]
-  assert f"appointment-proposal?token={proposal_token}&answer=accept" in to_paul[0].get_content()
+  assert f"appointment-proposal?token={proposal_token}&answer=accept" in body(to_paul[0])
   client.cookies.clear()
   assert "Accept: move it to this time" in client.get(f"/appointment-proposal?token={proposal_token}&answer=accept").text
   before = len(mailbox)
@@ -214,7 +219,7 @@ def test_a_proposed_time_is_accepted_by_the_organizer_and_everyone_is_asked_agai
   assert accepted.status_code == 200 and "moved" in accepted.text
   # Ruth is told it was accepted (and is confirmed); Sam, who had confirmed the old time, is asked again.
   assert {email["To"] for email in mailbox[before:]} == {f"ruth@{DOMAIN}", f"sam@{DOMAIN}", f"paul@{DOMAIN}"}
-  assert any(email["Subject"] == "Your copy: new time for Coffee" and "1 person was asked" in email.get_content() for email in addressed_to(mailbox[before:], "paul"))
+  assert any(email["Subject"] == "Your copy: new time for Coffee" and "1 person was asked" in body(email) for email in addressed_to(mailbox[before:], "paul"))
   assert any(email["Subject"] == "New time: Coffee" for email in addressed_to(mailbox[before:], "sam"))
   log_in("paul")
   appointment = client.get("/appointments").json()["organized"][0]
@@ -261,7 +266,7 @@ def test_the_reminder_goes_once_to_the_organizer_and_those_who_did_not_decline(m
   assert result["sent"] == 2
   reminders = mailbox[before:]
   assert {email["To"] for email in reminders} == {f"paul@{DOMAIN}", f"ruth@{DOMAIN}"}
-  assert "You have not answered yet." in addressed_to(reminders, "ruth")[0].get_content()
+  assert "You have not answered yet." in body(addressed_to(reminders, "ruth")[0])
   assert appointments.send_due(starts_at - timedelta(hours=22))["sent"] == 0
 
 
@@ -290,7 +295,7 @@ def test_an_email_never_holds_another_members_address(mailbox):
   log_in("paul")
   new_appointment(people=[{"id": ruth}])
   for email in mailbox:
-    assert f"paul@{DOMAIN}" not in email.get_content()
+    assert f"paul@{DOMAIN}" not in body(email)
 
 
 def test_a_busy_required_person_blocks_and_a_busy_optional_one_only_warns(mailbox):
@@ -383,7 +388,7 @@ def test_a_new_time_can_be_proposed_from_the_link_without_a_login(mailbox, monke
   sent = client.post(link, data={**soon(4), "message": "<b>Thursday</b> is better"})
   assert sent.status_code == 200 and "Your proposal was sent" in sent.text
   to_paul = mailbox[before:]
-  assert [email["To"] for email in to_paul] == [f"paul@{DOMAIN}"] and "<b>Thursday</b> is better" in to_paul[0].get_content()
+  assert [email["To"] for email in to_paul] == [f"paul@{DOMAIN}"] and "<b>Thursday</b> is better" in body(to_paul[0])
   # At most five a day for one invitation; each replaces the one before.
   for _ in range(4):
     client.post(link, data=soon(5))
@@ -453,3 +458,40 @@ def test_files_are_attached_to_the_invitations_and_only_the_invited_can_open_the
   appointments.remove_old_files(starts_at + timedelta(days=31))
   log_in("paul")
   assert client.get(address).status_code == 404
+
+
+def test_the_messages_and_pages_offer_the_appointment_for_a_calendar(mailbox):
+  ruth = sign_up("ruth")
+  sign_up("stranger")
+  sign_up("paul")
+  log_in("paul")
+  made = new_appointment(people=[{"id": ruth}], title="Coffee, and talk").json()["organized"][0]
+  assert made["calendar"]["google"].startswith("https://calendar.google.com/calendar/render?action=TEMPLATE&text=Coffee%2C+and+talk")
+  assert "outlook.live.com" in made["calendar"]["outlook"]
+  # The invitation (and the organizer's copy) carry the links and an appointment.ics.
+  for name in ("ruth", "paul"):
+    email = addressed_to(mailbox, name)[0]
+    calendar = next(part for part in email.iter_attachments() if part.get_filename() == "appointment.ics")
+    assert calendar.get_content_type() == "text/calendar" and calendar.get_param("method") == "PUBLISH"
+    text = calendar.get_content()
+    assert f"UID:appointment-{made['id']}@" in text and "SUMMARY:Coffee\\, and talk" in text and "STATUS:CONFIRMED" in text
+    assert "Google Calendar: https://calendar.google.com" in email.get_body(("plain",)).get_content()
+  # The link page offers them with no login; the file opens only through a real invitation.
+  token = token_of(ruth)
+  client.cookies.clear()
+  page = client.get(f"/appointment-answer?token={token}").text
+  assert "Add it to your calendar" in page and f"appointment-calendar?token={token}" in page
+  by_link = client.get(f"/appointment-calendar?token={token}")
+  assert by_link.status_code == 200 and by_link.headers["content-type"].startswith("text/calendar") and "BEGIN:VEVENT" in by_link.text
+  assert client.get("/appointment-calendar?token=nothing").status_code == 404
+  address = f"/appointments/{made['id']}/calendar.ics"
+  log_in("stranger")
+  assert client.get(address).status_code == 404
+  log_in("ruth")
+  assert "BEGIN:VCALENDAR" in client.get(address).text
+  # A cancellation sends the same event marked cancelled, with a later sequence.
+  first_sequence = int(by_link.text.split("SEQUENCE:")[1].split("\r\n")[0])
+  log_in("paul")
+  client.delete(f"/appointments/{made['id']}")
+  cancelled = next(part for part in addressed_to(mailbox, "ruth")[-1].iter_attachments() if part.get_filename() == "appointment.ics").get_content()
+  assert "STATUS:CANCELLED" in cancelled and int(cancelled.split("SEQUENCE:")[1].split()[0]) >= first_sequence
