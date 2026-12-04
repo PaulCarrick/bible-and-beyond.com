@@ -1938,6 +1938,18 @@ class BibleManager {
     return $item;
   }
 
+  /**
+   * Puts the connections in a new order (the admin page's drag and drop): $ids is every connection's id, in order.
+   */
+  public function reorderConnectingItems(array $ids): array {
+    $items = $this->run(['reorder'], 'manage_connecting.py', $this->groupInput(['ids' => array_values(array_map('intval', $ids))]))['items'];
+    $this->logger->notice('@user put the @count connections of the Connect page in a new order.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@count' => count($items),
+    ]);
+    return $items;
+  }
+
   public function deleteConnectingItem(int $itemId): array {
     $item = $this->run(['delete', '--id=' . $itemId], 'manage_connecting.py')['item'];
     $this->logConnectingItem('deleted', $item);

@@ -164,3 +164,15 @@ def test_the_finder_can_be_turned_off(monkeypatch):
     assert client.post("/church-finder", json={"place": PLACES[0]}).status_code == 200
   finally:
     site_settings.save_settings({"church_finder": before})
+
+
+def test_the_connections_are_put_in_a_new_order():
+  ids = [connecting.create_item({"name": name, "address": "https://example.org"}, "paul")["id"] for name in ("A", "B", "C")]
+  completed = subprocess.run([sys.executable, str(SCRIPT), "reorder"], input=json.dumps({"ids": [ids[2], ids[0], ids[1]]}),
+                             capture_output=True, text=True, check=False)
+  assert completed.returncode == 0, completed.stderr
+  assert [(item["name"], item["position"]) for item in json.loads(completed.stdout)["items"]] == [("C", 1), ("A", 2), ("B", 3)]
+  for bad in ([ids[0], ids[1]], [ids[0], ids[0], ids[1]], [ids[0], ids[1], 999999], "1,2,3", [True, ids[1], ids[2]]):
+    with pytest.raises(ConnectingProblem):
+      connecting.reorder_items(bad)
+  assert [item["name"] for item in connecting.list_items()] == ["C", "A", "B"]

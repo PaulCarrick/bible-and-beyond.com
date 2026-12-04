@@ -379,8 +379,10 @@ sections:
       <em>Connect</em> page (under Connecting in its sidebar) in the order shown here. <strong>Add a connection</strong>
       takes a <strong>Name</strong>, a <strong>Description</strong> in the editor (bold, links, lists and the like are
       kept), a <strong>Link</strong> (only web addresses starting with https:// or http://; it opens in a new tab) and
-      <strong>Show it on the site</strong>. A new connection goes at the foot of the list; <strong>Up</strong> and
-      <strong>Down</strong> in its Operations move it, and Edit and Delete are there too. Clear <em>Show it on the
+      <strong>Show it on the site</strong>. A new connection goes at the foot of the list. <strong>To change the order</strong>, drag a row by the
+      arrows at its left (⬍) to its new place (or click those arrows and use the Up and Down arrow keys), then press
+      <strong>Save the order</strong>; until then the page says the changes are not saved. <em>Show row weights</em>
+      lets you type numbers instead. Edit and Delete are in each connection's Operations. Clear <em>Show it on the
       site</em> to keep a connection here without showing it.</p>
       <p><strong>The church finder.</strong> The site's <em>Find a church</em> page (also under Connecting) has a box where a visitor types a city
       or ZIP code, and Google's Gemini AI looks it up with Google Search and suggests churches near it. It suggests <strong>only mainstream Protestant

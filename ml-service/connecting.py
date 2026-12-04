@@ -126,3 +126,16 @@ def move_item(item_id: int, direction: str) -> dict:
       connection.execute("UPDATE connecting_items SET position = %s WHERE id = %s", (other[1], item_id))
       connection.execute("UPDATE connecting_items SET position = %s WHERE id = %s", (row[0], other[0]))
   return get_item(item_id)
+
+
+def reorder_items(ids) -> list[dict]:
+  """Puts the connections in the order given (the admin page's drag and drop): ids must name every connection once."""
+  if not isinstance(ids, list) or not all(isinstance(item_id, int) and not isinstance(item_id, bool) for item_id in ids):
+    raise ConnectingProblem("The new order could not be read.")
+  with connect() as connection:
+    existing = {row[0] for row in connection.execute("SELECT id FROM connecting_items").fetchall()}
+    if len(ids) != len(set(ids)) or set(ids) != existing:
+      raise ConnectingProblem("The list changed while you were ordering it. Please reload the page and try again.")
+    for position, item_id in enumerate(ids, start=1):
+      connection.execute("UPDATE connecting_items SET position = %s WHERE id = %s AND position <> %s", (position, item_id, position))
+  return list_items()

@@ -9,6 +9,7 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_connecting.py create                          input {name, description: {html} | {text}, address, is_shown, created_by}
     manage_connecting.py update --id=ID                  input {name, description, address, is_shown}
     manage_connecting.py move --id=ID --direction=up|down
+    manage_connecting.py reorder                         input {ids: [every id, in the new order]}
     manage_connecting.py delete --id=ID
 """
 
@@ -29,6 +30,7 @@ def parse_arguments(arguments=None):
   commands = parser.add_subparsers(dest="command", required=True)
   commands.add_parser("list")
   commands.add_parser("create")
+  commands.add_parser("reorder")
   for name in ("get", "update", "delete", "move"):
     command = commands.add_parser(name)
     command.add_argument("--id", type=int, required=True)
@@ -57,6 +59,8 @@ def run(arguments) -> dict:
   if arguments.command == "move":
     return {"ok": True, "item": connecting.move_item(arguments.id, arguments.direction)}
   details = read_details()
+  if arguments.command == "reorder":
+    return {"ok": True, "items": connecting.reorder_items(details.get("ids"))}
   if arguments.command == "create":
     return {"ok": True, "item": connecting.create_item(details, str(details.get("created_by") or ""))}
   return {"ok": True, "item": connecting.update_item(arguments.id, details)}
