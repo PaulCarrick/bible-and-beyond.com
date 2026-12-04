@@ -1,0 +1,888 @@
+"""Appointments between members (the scheduler; added 2026-12-04 at the owner's request).
+
+A logged-in member (the organizer) makes an appointment on the Appointments page: a title, a date and time in a time
+zone, how long, an optional note (the editor) and an optional reminder, and who: other members chosen by name (never
+an address) and groups the organizer is in (every member of the group with an open account; not those who stopped
+the group's messages). Each person is marked required or optional. The owner's choices:
+
+- Each invitee answers for themselves (Confirm or Decline); one decline changes nothing for the others.
+- The organizer chooses the reminder (none, or a time before); it goes to the organizer and to everyone who has not
+  declined, the way each chose (email, text or both).
+- An invitee may propose another time (Reschedule). The organizer decides: accepting moves the appointment and asks
+  everyone to confirm the new time; declining keeps it.
+- The page also lists the member's scheduled tasks (My schedule).
+
+Invitations, answers, proposals, cancellations and reminders reach each member the way they chose (sms.deliver:
+email to a confirmed address, a text, or both); closed accounts are never invited or sent anything.
+
+The links in an invitation (Confirm, Decline) and in a proposal (Accept, Decline) go to the API itself, not the
+site, and need no login: GET /appointment-answer and /appointment-proposal show a small page with a button, and only
+the button's POST changes anything. Mail scanners open (GET) every link in an email, so a bare GET must never answer
+for the member. "Propose another time" opens the Appointments page, which needs a login.
+"""
+
+import logging
+import os
+import secrets
+import time
+from datetime import date, datetime, timedelta, timezone
+from email.message import EmailMessage
+from html import escape
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import pii
+import sms
+from contact import ContactProblem, MailUnavailable, check_rich_text, load_mail_settings, send_email
+from search import connect
+from site_settings import get_public_settings
+
+logger = logging.getLogger(__name__)
+
+LOCK_NUMBER = 7281006
+TITLE_LIMIT = 200
+NOTE_HTML_LIMIT = 20_000
+NOTE_TEXT_LIMIT = 5_000
+MESSAGE_LIMIT = 500
+# Most people one appointment may invite (a group's members counted one by one), and most coming appointments one
+# member may organize at once.
+MAX_INVITEES = 200
+MAX_COMING = 100
+# How far ahead an appointment may be.
+DAYS_AHEAD = 730
+# The lengths and reminders the page offers (minutes).
+DURATIONS = (15, 30, 45, 60, 90, 120, 180, 240, 480)
+REMINDERS = (15, 60, 1440, 2880, 10080)
+# Past appointments stay listed this long.
+PAST_DAYS = 30
+# A pause between members when many are told at once.
+PAUSE_SECONDS = 0.3
+
+_NAME = "COALESCE(NULLIF(concat_ws(' ', {table}.first_name, {table}.last_name), ''), 'A member')"
+
+
+class AppointmentProblem(Exception):
+  """Something the site refuses, with words fit to show the member; status_code is the HTTP answer."""
+
+  def __init__(self, message: str, status_code: int = 422):
+    super().__init__(message)
+    self.status_code = status_code
+
+
+# --- words and addresses -----------------------------------------------------------------------------------
+
+
+def api_address(path: str) -> str:
+  """An address on the API (where the no-login answer links go). PUBLIC_API_URL when set (local development, where
+  the API is on its own port), else SITE_URL followed by /api, as nginx serves it."""
+  base = os.environ.get("PUBLIC_API_URL") or sms.site_address("/api")
+  return base.rstrip("/") + path
+
+
+def page_address(query: str = "") -> str:
+  return sms.site_address("/appointments") + (f"?{query}" if query else "")
+
+
+def when_label(starts_at: datetime, zone_name: str) -> str:
+  """"Sunday, December 7, 2026 at 9:00 AM PST" in the appointment's own time zone."""
+  local = starts_at.astimezone(ZoneInfo(zone_name))
+  hour = local.hour % 12 or 12
+  return f"{local.strftime('%A, %B')} {local.day}, {local.year} at {hour}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'} {local.strftime('%Z')}"
+
+
+def length_label(minutes: int) -> str:
+  if minutes < 60:
+    return f"{minutes} minutes"
+  hours, rest = divmod(minutes, 60)
+  words = "1 hour" if hours == 1 else f"{hours} hours"
+  return words + (f" {rest} minutes" if rest else "")
+
+
+def reminder_label(minutes: int | None) -> str:
+  if not minutes:
+    return "No reminder"
+  if minutes < 60:
+    return f"{minutes} minutes before"
+  if minutes < 1440:
+    return "1 hour before" if minutes == 60 else f"{minutes // 60} hours before"
+  if minutes == 10080:
+    return "1 week before"
+  return "1 day before" if minutes == 1440 else f"{minutes // 1440} days before"
+
+
+def _site_title() -> str:
+  return get_public_settings()["title"]
+
+
+# --- reading what was chosen -------------------------------------------------------------------------------
+
+
+def _zone(name) -> ZoneInfo:
+  try:
+    return ZoneInfo(str(name or ""))
+  except (ZoneInfoNotFoundError, ValueError):
+    raise AppointmentProblem("Choose a time zone.")
+
+
+def _moment(day, hour_minute, zone_name, now: datetime) -> tuple[datetime, str]:
+  """The moment a date ("2026-12-07"), a time ("09:00") and a time zone name give, checked to be coming."""
+  zone = _zone(zone_name)
+  try:
+    calendar_day = date.fromisoformat(str(day))
+  except ValueError:
+    raise AppointmentProblem("Choose a date.")
+  try:
+    hour, minute = (int(part) for part in str(hour_minute).split(":"))
+    moment = datetime(calendar_day.year, calendar_day.month, calendar_day.day, hour, minute, tzinfo=zone)
+  except ValueError:
+    raise AppointmentProblem("Choose a time.")
+  if moment <= now:
+    raise AppointmentProblem("Choose a date and time that has not passed yet.")
+  if moment > now + timedelta(days=DAYS_AHEAD):
+    raise AppointmentProblem("Choose a date within the next two years.")
+  return moment, str(zone_name)
+
+
+def _title(value) -> str:
+  title = " ".join(str(value or "").split())
+  if not title:
+    raise AppointmentProblem("Give the appointment a title.")
+  if len(title) > TITLE_LIMIT:
+    raise AppointmentProblem(f"The title can be at most {TITLE_LIMIT} characters.")
+  return title
+
+
+def _note(value) -> dict:
+  html = (value or {}).get("html", "") if isinstance(value, dict) else ""
+  if not isinstance(html, str) or not html.strip():
+    return {"html": "", "text": ""}
+  try:
+    return check_rich_text(html, NOTE_HTML_LIMIT, NOTE_TEXT_LIMIT, "note")
+  except ContactProblem as problem:
+    if str(problem).startswith("Please write something"):
+      return {"html": "", "text": ""}
+    raise AppointmentProblem(str(problem))
+
+
+def _whole_number(value):
+  if isinstance(value, bool):
+    return None
+  if isinstance(value, int):
+    return value
+  if isinstance(value, str) and value.strip().isdigit():
+    return int(value.strip())
+  return None
+
+
+# --- who may be invited ------------------------------------------------------------------------------------
+
+
+def people(viewer_id: int) -> list[dict]:
+  """The members one may invite by name: the other open accounts that have a name ({id, name}; never an address)."""
+  name = _NAME.format(table="users")
+  with connect() as connection:
+    rows = connection.execute(
+      f"""SELECT id, {name} FROM users
+      WHERE disabled_at IS NULL AND id <> %s AND NULLIF(concat_ws(' ', first_name, last_name), '') IS NOT NULL
+      ORDER BY lower({name}), id""",
+      (viewer_id,),
+    ).fetchall()
+  return [{"id": row[0], "name": row[1]} for row in rows]
+
+
+def groups(viewer_id: int) -> list[dict]:
+  """The groups the member is in (as their site account), each with how many others in it can be invited."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT g.id, g.name,
+        (SELECT count(*) FROM group_members other JOIN users u ON u.id = other.user_id
+         WHERE other.group_id = g.id AND other.user_id <> %s AND other.stopped_at IS NULL AND u.disabled_at IS NULL)
+      FROM member_groups g WHERE EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = %s)
+      ORDER BY lower(g.name), g.id""",
+      (viewer_id, viewer_id),
+    ).fetchall()
+  return [{"id": row[0], "name": row[1], "member_count": row[2]} for row in rows]
+
+
+def _invitees(connection, organizer_id: int, chosen_people, chosen_groups) -> dict[int, dict]:
+  """{user id: {"required", "group_id"}} for the people and groups chosen, checked. A person chosen by name and also
+  in a chosen group is invited once, as chosen by name."""
+  invitees: dict[int, dict] = {}
+  for group in chosen_groups or []:
+    group_id = _whole_number((group or {}).get("id"))
+    found = group_id is not None and connection.execute(
+      "SELECT 1 FROM group_members WHERE group_id = %s AND user_id = %s", (group_id, organizer_id)
+    ).fetchone()
+    if not found:
+      raise AppointmentProblem("You can only invite groups you are in.")
+    rows = connection.execute(
+      """SELECT m.user_id FROM group_members m JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = %s AND m.user_id <> %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL""",
+      (group_id, organizer_id),
+    ).fetchall()
+    for (user_id,) in rows:
+      if user_id not in invitees:
+        invitees[user_id] = {"required": bool((group or {}).get("required", True)), "group_id": group_id}
+      elif (group or {}).get("required", True):
+        invitees[user_id]["required"] = True
+  for person in chosen_people or []:
+    user_id = _whole_number((person or {}).get("id"))
+    if user_id is None or user_id == organizer_id:
+      raise AppointmentProblem("Choose the people to invite from the list.")
+    found = connection.execute(
+      "SELECT 1 FROM users WHERE id = %s AND disabled_at IS NULL AND NULLIF(concat_ws(' ', first_name, last_name), '') IS NOT NULL",
+      (user_id,),
+    ).fetchone()
+    if not found:
+      raise AppointmentProblem("One of the people chosen can no longer be invited.")
+    invitees[user_id] = {"required": bool((person or {}).get("required", True)), "group_id": None}
+  if not invitees:
+    raise AppointmentProblem("Choose someone to invite: a member, or a group with other members in it.")
+  if len(invitees) > MAX_INVITEES:
+    raise AppointmentProblem(f"An appointment can invite at most {MAX_INVITEES} people.")
+  return invitees
+
+
+# --- making and listing ------------------------------------------------------------------------------------
+
+
+def create(organizer_id: int, details: dict, now: datetime | None = None) -> int:
+  """Makes the appointment and its invitations. Returns its id; send_invitations tells everyone (after answering)."""
+  now = now or datetime.now(timezone.utc)
+  title = _title(details.get("title"))
+  starts_at, zone_name = _moment(details.get("date"), details.get("time"), details.get("timezone"), now)
+  duration = _whole_number(details.get("duration_minutes"))
+  if duration not in DURATIONS:
+    raise AppointmentProblem("Choose how long it lasts.")
+  reminder = details.get("reminder_minutes")
+  reminder = None if reminder in (None, "", 0, "0") else _whole_number(reminder)
+  if reminder is not None and reminder not in REMINDERS:
+    raise AppointmentProblem("Choose when to send the reminder.")
+  note = _note(details.get("note"))
+  with connect() as connection:
+    coming = connection.execute(
+      "SELECT count(*) FROM appointments WHERE organizer_id = %s AND cancelled_at IS NULL AND starts_at > %s",
+      (organizer_id, now),
+    ).fetchone()[0]
+    if coming >= MAX_COMING:
+      raise AppointmentProblem(f"You already have {coming} coming appointments, the most you can have at once.", 409)
+    invitees = _invitees(connection, organizer_id, details.get("people"), details.get("groups"))
+    appointment_id = connection.execute(
+      """INSERT INTO appointments (organizer_id, title, starts_at, timezone, duration_minutes, note_html, note_text,
+      reminder_minutes, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+      (organizer_id, title, starts_at, zone_name, duration, note["html"], note["text"], reminder, now, now),
+    ).fetchone()[0]
+    for user_id, invitee in invitees.items():
+      connection.execute(
+        """INSERT INTO appointment_invitations (appointment_id, user_id, group_id, required, token)
+        VALUES (%s, %s, %s, %s, %s)""",
+        (appointment_id, user_id, invitee["group_id"], invitee["required"], secrets.token_urlsafe(24)),
+      )
+  return appointment_id
+
+
+_APPOINTMENT = f"""a.id, a.organizer_id, {_NAME.format(table='o')}, a.title, a.starts_at, a.timezone, a.duration_minutes,
+  a.note_html, a.note_text, a.reminder_minutes, a.cancelled_at"""
+
+
+def _appointment(row) -> dict:
+  return {
+    "id": row[0], "organizer_id": row[1], "organizer": row[2], "title": row[3],
+    "starts_at": row[4].isoformat(), "timezone": row[5], "when": when_label(row[4], row[5]),
+    "duration_minutes": row[6], "length": length_label(row[6]), "note_html": row[7], "note_text": row[8],
+    "reminder_minutes": row[9], "reminder": reminder_label(row[9]), "cancelled": row[10] is not None,
+    "_starts_at": row[4],
+  }
+
+
+def _invitations(connection, appointment_id: int, with_delivery: bool) -> list[dict]:
+  rows = connection.execute(
+    f"""SELECT i.id, i.user_id, {_NAME.format(table='u')}, i.required, i.status, i.notice_result, g.name, u.disabled_at IS NOT NULL
+    FROM appointment_invitations i JOIN users u ON u.id = i.user_id LEFT JOIN member_groups g ON g.id = i.group_id
+    WHERE i.appointment_id = %s ORDER BY NOT i.required, lower({_NAME.format(table='u')}), i.id""",
+    (appointment_id,),
+  ).fetchall()
+  return [
+    {"id": row[0], "user_id": row[1], "name": row[2], "required": row[3], "status": row[4],
+     **({"notice": row[5]} if with_delivery else {}), "group": row[6], "closed": row[7]}
+    for row in rows
+  ]
+
+
+def _proposals(connection, appointment_id: int, status: str = "waiting") -> list[dict]:
+  rows = connection.execute(
+    f"""SELECT p.id, p.invitation_id, {_NAME.format(table='u')}, p.starts_at, p.timezone, p.message, p.status
+    FROM appointment_proposals p JOIN appointment_invitations i ON i.id = p.invitation_id JOIN users u ON u.id = i.user_id
+    WHERE p.appointment_id = %s AND p.status = %s ORDER BY p.created_at, p.id""",
+    (appointment_id, status),
+  ).fetchall()
+  return [
+    {"id": row[0], "invitation_id": row[1], "by": row[2], "starts_at": row[3].isoformat(), "timezone": row[4],
+     "when": when_label(row[3], row[4]), "message": row[5], "status": row[6]}
+    for row in rows
+  ]
+
+
+def overview(user_id: int, now: datetime | None = None) -> dict:
+  """The member's appointments: those they organized and those they were invited to, coming ones soonest first,
+  then the past PAST_DAYS days. Names only, never addresses."""
+  now = now or datetime.now(timezone.utc)
+  since = now - timedelta(days=PAST_DAYS)
+  with connect() as connection:
+    organized_rows = connection.execute(
+      f"""SELECT {_APPOINTMENT} FROM appointments a JOIN users o ON o.id = a.organizer_id
+      WHERE a.organizer_id = %s AND a.starts_at >= %s ORDER BY a.starts_at, a.id""",
+      (user_id, since),
+    ).fetchall()
+    organized = []
+    for row in organized_rows:
+      appointment = _appointment(row)
+      appointment["invitations"] = _invitations(connection, appointment["id"], with_delivery=True)
+      appointment["proposals"] = _proposals(connection, appointment["id"])
+      organized.append(appointment)
+    invited_rows = connection.execute(
+      f"""SELECT {_APPOINTMENT}, i.id, i.required, i.status FROM appointment_invitations i
+      JOIN appointments a ON a.id = i.appointment_id JOIN users o ON o.id = a.organizer_id
+      WHERE i.user_id = %s AND a.starts_at >= %s ORDER BY a.starts_at, a.id""",
+      (user_id, since),
+    ).fetchall()
+    invited = []
+    for row in invited_rows:
+      appointment = _appointment(row[:11])
+      appointment["my_invitation"] = {"id": row[11], "required": row[12], "status": row[13]}
+      appointment["invitations"] = [
+        each for each in _invitations(connection, appointment["id"], with_delivery=False) if not each["closed"]
+      ]
+      appointment["my_proposals"] = [
+        each for each in _proposals(connection, appointment["id"]) if each["invitation_id"] == row[11]
+      ]
+      invited.append(appointment)
+  for appointment in organized + invited:
+    appointment["is_past"] = appointment.pop("_starts_at") <= now
+  return {
+    "organized": [each for each in organized if not each["is_past"]],
+    "invited": [each for each in invited if not each["is_past"]],
+    "past": sorted(
+      [each for each in organized + invited if each["is_past"]], key=lambda each: each["starts_at"], reverse=True
+    ),
+  }
+
+
+def cancel(organizer_id: int, appointment_id: int, now: datetime | None = None) -> None:
+  """The organizer cancels one of their coming appointments. tell_cancelled tells everyone (after answering)."""
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    changed = connection.execute(
+      """UPDATE appointments SET cancelled_at = %s, updated_at = %s
+      WHERE id = %s AND organizer_id = %s AND cancelled_at IS NULL AND starts_at > %s""",
+      (now, now, appointment_id, organizer_id, now),
+    ).rowcount
+    if not changed:
+      raise AppointmentProblem("That appointment was not found among your coming ones.", 404)
+    connection.execute(
+      "UPDATE appointment_proposals SET status = 'declined', answered_at = %s WHERE appointment_id = %s AND status = 'waiting'",
+      (now, appointment_id),
+    )
+
+
+# --- answers -----------------------------------------------------------------------------------------------
+
+
+def _open_invitation(connection, where: str, value, now: datetime):
+  """The invitation (by its id or token) with its appointment, or AppointmentProblem when it cannot be answered."""
+  row = connection.execute(
+    f"""SELECT i.id, i.user_id, i.status, a.id, a.cancelled_at, a.starts_at, u.disabled_at
+    FROM appointment_invitations i JOIN appointments a ON a.id = i.appointment_id JOIN users u ON u.id = i.user_id
+    WHERE {where}""",
+    (value,),
+  ).fetchone()
+  if row is None or row[6] is not None:
+    raise AppointmentProblem("This invitation was not found. The link may be old, or the account was closed.", 404)
+  if row[4] is not None:
+    raise AppointmentProblem("This appointment was cancelled.", 409)
+  if row[5] <= now:
+    raise AppointmentProblem("This appointment has already happened.", 409)
+  return row
+
+
+def _answer(connection, invitation_row, confirm: bool, now: datetime) -> dict:
+  status = "confirmed" if confirm else "declined"
+  changed = invitation_row[2] != status
+  if changed:
+    connection.execute(
+      "UPDATE appointment_invitations SET status = %s, answered_at = %s WHERE id = %s", (status, now, invitation_row[0])
+    )
+  return {"invitation_id": invitation_row[0], "status": status, "changed": changed}
+
+
+def answer(user_id: int, invitation_id: int, confirm: bool, now: datetime | None = None) -> dict:
+  """The member confirms or declines one of their invitations on the page. Answers {"invitation_id", "status",
+  "changed"}; when changed, tell_organizer tells the organizer (after answering)."""
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    row = _open_invitation(connection, "i.id = %s", invitation_id, now)
+    if row[1] != user_id:
+      raise AppointmentProblem("That invitation was not found.", 404)
+    return _answer(connection, row, confirm, now)
+
+
+def invitation_by_token(token: str) -> dict:
+  """What a link in an invitation is about, for the small answer page: the appointment, who it is from and the
+  invitee's answer. Raises AppointmentProblem for a link that is no good."""
+  with connect() as connection:
+    row = connection.execute(
+      f"""SELECT {_APPOINTMENT}, i.id, i.required, i.status, COALESCE(u.first_name, ''), u.disabled_at
+      FROM appointment_invitations i JOIN appointments a ON a.id = i.appointment_id
+      JOIN users o ON o.id = a.organizer_id JOIN users u ON u.id = i.user_id
+      WHERE i.token = %s""",
+      (token or "",),
+    ).fetchone()
+  if row is None or row[15] is not None:
+    raise AppointmentProblem("This link is not valid. It may be old, or the account was closed.", 404)
+  appointment = _appointment(row[:11])
+  appointment.update({"invitation_id": row[11], "required": row[12], "status": row[13], "first_name": row[14]})
+  return appointment
+
+
+def answer_by_token(token: str, confirm: bool, now: datetime | None = None) -> dict:
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    row = _open_invitation(connection, "i.token = %s", token or "", now)
+    return _answer(connection, row, confirm, now)
+
+
+def propose(user_id: int, invitation_id: int, details: dict, now: datetime | None = None) -> int:
+  """An invitee proposes another time (Reschedule). An earlier waiting proposal of theirs is replaced. Returns the
+  proposal's id; tell_proposal tells the organizer (after answering)."""
+  now = now or datetime.now(timezone.utc)
+  starts_at, zone_name = _moment(details.get("date"), details.get("time"), details.get("timezone"), now)
+  message = " ".join(str(details.get("message") or "").split())
+  if len(message) > MESSAGE_LIMIT:
+    raise AppointmentProblem(f"The message can be at most {MESSAGE_LIMIT} characters.")
+  with connect() as connection:
+    row = _open_invitation(connection, "i.id = %s", invitation_id, now)
+    if row[1] != user_id:
+      raise AppointmentProblem("That invitation was not found.", 404)
+    connection.execute(
+      "UPDATE appointment_proposals SET status = 'replaced', answered_at = %s WHERE invitation_id = %s AND status = 'waiting'",
+      (now, invitation_id),
+    )
+    return connection.execute(
+      """INSERT INTO appointment_proposals (appointment_id, invitation_id, starts_at, timezone, message, token, created_at)
+      VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+      (row[3], invitation_id, starts_at, zone_name, message, secrets.token_urlsafe(24), now),
+    ).fetchone()[0]
+
+
+def _open_proposal(connection, where: str, value, now: datetime):
+  row = connection.execute(
+    f"""SELECT p.id, p.appointment_id, p.invitation_id, p.starts_at, p.timezone, p.status, a.organizer_id,
+      a.cancelled_at, o.disabled_at
+    FROM appointment_proposals p JOIN appointments a ON a.id = p.appointment_id JOIN users o ON o.id = a.organizer_id
+    WHERE {where}""",
+    (value,),
+  ).fetchone()
+  if row is None or row[8] is not None:
+    raise AppointmentProblem("This proposal was not found. The link may be old, or the account was closed.", 404)
+  if row[7] is not None:
+    raise AppointmentProblem("This appointment was cancelled.", 409)
+  if row[5] != "waiting":
+    raise AppointmentProblem(
+      "This proposal was answered already." if row[5] in ("accepted", "declined") else "A newer time was proposed since.", 409
+    )
+  if row[3] <= now:
+    raise AppointmentProblem("The time proposed has already passed.", 409)
+  return row
+
+
+def _answer_proposal(connection, row, accept: bool, now: datetime) -> dict:
+  proposal_id, appointment_id, invitation_id, starts_at, zone_name = row[:5]
+  connection.execute(
+    "UPDATE appointment_proposals SET status = %s, answered_at = %s WHERE id = %s",
+    ("accepted" if accept else "declined", now, proposal_id),
+  )
+  if accept:
+    connection.execute(
+      """UPDATE appointments SET starts_at = %s, timezone = %s, reminder_sent_at = NULL, updated_at = %s WHERE id = %s""",
+      (starts_at, zone_name, now, appointment_id),
+    )
+    connection.execute(
+      "UPDATE appointment_proposals SET status = 'replaced', answered_at = %s WHERE appointment_id = %s AND status = 'waiting'",
+      (now, appointment_id),
+    )
+    # Everyone is asked about the new time; the one who proposed it has said yes already.
+    connection.execute(
+      """UPDATE appointment_invitations SET status = CASE WHEN id = %s THEN 'confirmed' ELSE 'waiting' END,
+      answered_at = CASE WHEN id = %s THEN %s ELSE NULL END, notified_at = NULL, notice_result = ''
+      WHERE appointment_id = %s""",
+      (invitation_id, invitation_id, now, appointment_id),
+    )
+  return {"proposal_id": proposal_id, "appointment_id": appointment_id, "accepted": accept}
+
+
+def answer_proposal(organizer_id: int, proposal_id: int, accept: bool, now: datetime | None = None) -> dict:
+  """The organizer accepts or declines a proposed time on the page. tell_proposal_answer tells everyone."""
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    row = _open_proposal(connection, "p.id = %s", proposal_id, now)
+    if row[6] != organizer_id:
+      raise AppointmentProblem("That proposal was not found.", 404)
+    return _answer_proposal(connection, row, accept, now)
+
+
+def proposal_by_token(token: str) -> dict:
+  with connect() as connection:
+    row = connection.execute(
+      f"""SELECT {_APPOINTMENT}, p.id, p.starts_at, p.timezone, p.message, p.status, {_NAME.format(table='u')}, o.disabled_at
+      FROM appointment_proposals p JOIN appointments a ON a.id = p.appointment_id JOIN users o ON o.id = a.organizer_id
+      JOIN appointment_invitations i ON i.id = p.invitation_id JOIN users u ON u.id = i.user_id
+      WHERE p.token = %s""",
+      (token or "",),
+    ).fetchone()
+  if row is None or row[17] is not None:
+    raise AppointmentProblem("This link is not valid. It may be old, or the account was closed.", 404)
+  appointment = _appointment(row[:11])
+  appointment.update({
+    "proposal_id": row[11], "proposed_when": when_label(row[12], row[13]), "message": row[14], "status": row[15], "by": row[16],
+  })
+  return appointment
+
+
+def answer_proposal_by_token(token: str, accept: bool, now: datetime | None = None) -> dict:
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    row = _open_proposal(connection, "p.token = %s", token or "", now)
+    return _answer_proposal(connection, row, accept, now)
+
+
+# --- telling people ----------------------------------------------------------------------------------------
+
+
+def _deliver(user_id: int, subject: str, lines: list[str], words: str, link: str) -> dict:
+  """An email (to a confirmed address of an open account) or a text, or both, as the member chose (sms.deliver).
+  Raises when nothing reached them."""
+
+  def send_the_email():
+    with connect() as connection:
+      row = connection.execute(
+        """SELECT email FROM users WHERE id = %s AND email IS NOT NULL AND email_verified_at IS NOT NULL
+        AND disabled_at IS NULL""",
+        (user_id,),
+      ).fetchone()
+    if row is None:
+      raise MailUnavailable("The member's address is not confirmed.")
+    settings = load_mail_settings()
+    email = EmailMessage()
+    email["Subject"] = subject
+    email["From"] = settings["from_address"]
+    email["To"] = pii.decrypt(row[0])
+    email.set_content("\n".join([*lines, "", "--", f"Sent by {_site_title()}: {sms.site_address('/')}"]) + "\n")
+    send_email(settings, email)
+
+  return sms.deliver(user_id, send_the_email, words, link)
+
+
+def _how(sent: dict) -> str:
+  ways = [way for way in ("email", "text") if sent.get(way)]
+  return "Told by " + " and ".join(ways) + "." if ways else "Not told: they get nothing from the site."
+
+
+def _details_lines(appointment: dict) -> list[str]:
+  lines = [f"When: {appointment['when']}", f"How long: {appointment['length']}"]
+  if appointment["note_text"]:
+    lines += ["", appointment["note_text"].strip()]
+  return lines
+
+
+def _load(connection, appointment_id: int) -> dict | None:
+  row = connection.execute(
+    f"SELECT {_APPOINTMENT} FROM appointments a JOIN users o ON o.id = a.organizer_id WHERE a.id = %s", (appointment_id,)
+  ).fetchone()
+  return _appointment(row) if row else None
+
+
+def send_invitations(appointment_id: int, again: bool = False) -> dict:
+  """Tells each invitee not told yet (notified_at, claimed before sending, so each goes once). again: the time
+  moved (a proposal was accepted) and they are asked about the new time. Returns how many went and failed."""
+  result = {"sent": 0, "failed": 0}
+  with connect() as connection:
+    appointment = _load(connection, appointment_id)
+    if appointment is None or appointment["cancelled"]:
+      return result
+    rows = connection.execute(
+      """UPDATE appointment_invitations SET notified_at = now(), notice_result = 'Sending'
+      WHERE appointment_id = %s AND notified_at IS NULL AND status = 'waiting' RETURNING id, user_id, token, required""",
+      (appointment_id,),
+    ).fetchall()
+  for index, (invitation_id, user_id, token, required) in enumerate(rows):
+    if index:
+      time.sleep(PAUSE_SECONDS)
+    answer_link = api_address(f"/appointment-answer?token={token}")
+    kind = "required" if required else "optional"
+    if again:
+      subject = f"New time: {appointment['title']}"
+      opening = f"{appointment['organizer']} moved “{appointment['title']}” to a new time. Can you come?"
+    else:
+      subject = f"{appointment['organizer']} invited you: {appointment['title']}"
+      opening = f"{appointment['organizer']} invited you to “{appointment['title']}” on {_site_title()}."
+    lines = [
+      opening, "", *_details_lines(appointment), f"You are {kind}.", "",
+      f"Confirm: {answer_link}&answer=confirm",
+      f"Decline: {answer_link}&answer=decline",
+      f"Propose another time (you will be asked to log in): {page_address(f'invitation={invitation_id}')}",
+    ]
+    words = f"{opening} {appointment['when']}. Confirm, decline or propose another time:"
+    try:
+      sent = _deliver(user_id, subject, lines, words, answer_link)
+      outcome = _how(sent)
+      result["sent"] += 1
+    except Exception as problem:
+      outcome = "Not told: " + (str(problem) if isinstance(problem, MailUnavailable) else "it could not be sent.")
+      logger.error("Appointment %s invitation %s not sent: %s", appointment_id, invitation_id, type(problem).__name__)
+      result["failed"] += 1
+    with connect() as connection:
+      connection.execute("UPDATE appointment_invitations SET notice_result = %s WHERE id = %s", (outcome[:200], invitation_id))
+  return result
+
+
+def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, what: str) -> bool:
+  try:
+    _deliver(user_id, subject, lines, words, link)
+    return True
+  except Exception as problem:
+    logger.error("Appointment notice (%s) not sent: %s", what, type(problem).__name__)
+    return False
+
+
+def tell_organizer(invitation_id: int) -> bool:
+  """Tells the organizer how an invitee answered (after the answer)."""
+  with connect() as connection:
+    row = connection.execute(
+      f"SELECT i.appointment_id, i.status, i.required, {_NAME.format(table='u')} FROM appointment_invitations i JOIN users u ON u.id = i.user_id WHERE i.id = %s",
+      (invitation_id,),
+    ).fetchone()
+    if row is None:
+      return False
+    appointment = _load(connection, row[0])
+  if appointment is None or appointment["cancelled"]:
+    return False
+  done = "will come to" if row[1] == "confirmed" else "cannot come to"
+  kind = "required" if row[2] else "optional"
+  words = f"{row[3]} ({kind}) {done} “{appointment['title']}” on {appointment['when']}."
+  link = page_address()
+  return _tell(appointment["organizer_id"], f"{row[3]} {'confirmed' if row[1] == 'confirmed' else 'declined'}: {appointment['title']}",
+               [words, "", f"See everyone's answers: {link}"], words, link, "answer")
+
+
+def tell_proposal(proposal_id: int) -> bool:
+  """Tells the organizer an invitee proposed another time, with Accept and Decline links (no login needed)."""
+  with connect() as connection:
+    row = connection.execute(
+      f"""SELECT p.appointment_id, p.token, p.starts_at, p.timezone, p.message, {_NAME.format(table='u')}
+      FROM appointment_proposals p JOIN appointment_invitations i ON i.id = p.invitation_id JOIN users u ON u.id = i.user_id
+      WHERE p.id = %s AND p.status = 'waiting'""",
+      (proposal_id,),
+    ).fetchone()
+    if row is None:
+      return False
+    appointment = _load(connection, row[0])
+  if appointment is None or appointment["cancelled"]:
+    return False
+  link = api_address(f"/appointment-proposal?token={row[1]}")
+  new_time = when_label(row[2], row[3])
+  words = f"{row[5]} asks to move “{appointment['title']}” from {appointment['when']} to {new_time}."
+  lines = [words]
+  if row[4]:
+    lines += ["", f"Their message: {row[4]}"]
+  lines += [
+    "", "If you accept, the appointment moves and everyone is asked to confirm the new time.",
+    f"Accept: {link}&answer=accept", f"Decline: {link}&answer=decline",
+    f"Or answer on the Appointments page: {page_address()}",
+  ]
+  return _tell(appointment["organizer_id"], f"New time proposed: {appointment['title']}", lines, words + " Accept or decline:", link, "proposal")
+
+
+def tell_proposal_answer(proposal_id: int) -> dict:
+  """After the organizer answers a proposal: the one who proposed it is told, and when accepted everyone else is
+  asked about the new time."""
+  with connect() as connection:
+    row = connection.execute(
+      "SELECT p.appointment_id, p.status, i.user_id FROM appointment_proposals p JOIN appointment_invitations i ON i.id = p.invitation_id WHERE p.id = %s",
+      (proposal_id,),
+    ).fetchone()
+    if row is None:
+      return {"sent": 0, "failed": 0}
+    appointment = _load(connection, row[0])
+  if appointment is None:
+    return {"sent": 0, "failed": 0}
+  link = page_address()
+  if row[1] == "accepted":
+    words = f"{appointment['organizer']} accepted your new time: “{appointment['title']}” is now {appointment['when']}."
+  else:
+    words = f"{appointment['organizer']} kept the time of “{appointment['title']}”: {appointment['when']}."
+  _tell(row[2], f"{'New time accepted' if row[1] == 'accepted' else 'Time kept'}: {appointment['title']}", [words, "", link], words, link, "proposal answer")
+  return send_invitations(row[0], again=True) if row[1] == "accepted" else {"sent": 0, "failed": 0}
+
+
+def tell_cancelled(appointment_id: int) -> int:
+  """Tells everyone invited who had not declined that the appointment was cancelled. Returns how many were told."""
+  with connect() as connection:
+    appointment = _load(connection, appointment_id)
+    rows = connection.execute(
+      "SELECT user_id FROM appointment_invitations WHERE appointment_id = %s AND status <> 'declined'", (appointment_id,)
+    ).fetchall()
+  if appointment is None:
+    return 0
+  words = f"{appointment['organizer']} cancelled “{appointment['title']}” on {appointment['when']}."
+  told = 0
+  for index, (user_id,) in enumerate(rows):
+    if index:
+      time.sleep(PAUSE_SECONDS)
+    told += _tell(user_id, f"Cancelled: {appointment['title']}", [words], words, "", "cancel")
+  return told
+
+
+def send_due(now: datetime | None = None) -> dict:
+  """Sends each reminder that is due (run every five minutes with the other emails): to the organizer and everyone
+  who has not declined. Claimed before sending, so it goes once. A reminder whose moment was before the appointment
+  was made or moved is not sent (they were just told)."""
+  now = now or datetime.now(timezone.utc)
+  result = {"sent": 0, "failed": 0, "skipped": 0, "already_running": False}
+  with connect() as lock_connection:
+    if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
+      result["already_running"] = True
+      return result
+    try:
+      with connect() as connection:
+        rows = connection.execute(
+          """SELECT id, starts_at - reminder_minutes * interval '1 minute' < updated_at FROM appointments
+          WHERE reminder_minutes IS NOT NULL AND reminder_sent_at IS NULL AND cancelled_at IS NULL
+            AND starts_at > %s AND starts_at - reminder_minutes * interval '1 minute' <= %s""",
+          (now, now),
+        ).fetchall()
+      for appointment_id, too_late in rows:
+        with connect() as connection:
+          claimed = connection.execute(
+            "UPDATE appointments SET reminder_sent_at = %s WHERE id = %s AND reminder_sent_at IS NULL RETURNING id",
+            (now, appointment_id),
+          ).fetchone()
+          if claimed is None:
+            continue
+          if too_late:
+            result["skipped"] += 1
+            continue
+          appointment = _load(connection, appointment_id)
+          rows_people = connection.execute(
+            "SELECT user_id, token, status FROM appointment_invitations WHERE appointment_id = %s AND status <> 'declined'",
+            (appointment_id,),
+          ).fetchall()
+        people_to_tell = [(appointment["organizer_id"], None, "organizer")] + list(rows_people)
+        for index, (user_id, token, status) in enumerate(people_to_tell):
+          if index:
+            time.sleep(PAUSE_SECONDS)
+          lines = [f"Reminder: “{appointment['title']}” with {appointment['organizer']}.", "", *_details_lines(appointment)]
+          link = page_address()
+          if status == "waiting":
+            link = api_address(f"/appointment-answer?token={token}")
+            lines += ["", "You have not answered yet.", f"Confirm: {link}&answer=confirm", f"Decline: {link}&answer=decline"]
+          words = f"Reminder: “{appointment['title']}” on {appointment['when']}."
+          if _tell(user_id, f"Reminder: {appointment['title']}", lines, words, link, "reminder"):
+            result["sent"] += 1
+          else:
+            result["failed"] += 1
+    finally:
+      lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
+  return result
+
+
+# --- the small pages the links open (served by the API, no login) -----------------------------------------
+
+
+def _page(heading: str, body: str) -> str:
+  title = escape(_site_title())
+  return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>{escape(heading)} – {title}</title>
+<style>
+body {{ font-family: Georgia, serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #1d2733; line-height: 1.5; }}
+h1 {{ font-size: 1.4rem; }} .site {{ color: #5a6570; font-size: 0.95rem; }}
+.details {{ border-left: 3px solid #1a6ebd; padding-left: 0.8rem; margin: 1rem 0; }}
+form {{ display: inline-block; margin: 0.5rem 1rem 0.5rem 0; }}
+button {{ font: inherit; font-size: 1rem; padding: 0.45rem 1rem; border-radius: 8px; background: none; cursor: pointer;
+  border: 1px solid #8a96a3; color: #1d2733; }}
+button.primary {{ border-color: #1a6ebd; color: #1a6ebd; font-weight: bold; }}
+button:hover {{ background: #eef4fb; }} a {{ color: #1a6ebd; }} .done {{ color: #2f6b2f; font-weight: bold; }}
+</style></head><body><p class="site">{title}</p><h1>{escape(heading)}</h1>{body}</body></html>"""
+
+
+def _button(action: str, label: str, primary: bool) -> str:
+  return f'<form method="post" action="{escape(action)}"><button type="submit"{" class=primary" if primary else ""}>{escape(label)}</button></form>'
+
+
+def problem_page(problem: AppointmentProblem) -> str:
+  return _page("This link cannot be used", f"<p>{escape(str(problem))}</p><p><a href=\"{escape(page_address())}\">Open the Appointments page</a></p>")
+
+
+def invitation_page(token: str, chosen: str | None) -> str:
+  """The page an invitation's link opens: what it is, and buttons that answer it (POST)."""
+  invitation = invitation_by_token(token)
+  details = (
+    f"<div class=details><p><strong>{escape(invitation['title'])}</strong><br>{escape(invitation['when'])}<br>"
+    f"{escape(invitation['length'])} · with {escape(invitation['organizer'])} · you are {'required' if invitation['required'] else 'optional'}</p>"
+    + (f"<p>{escape(invitation['note_text'])}</p>" if invitation["note_text"] else "") + "</div>"
+  )
+  if invitation["cancelled"]:
+    return _page("This appointment was cancelled", details)
+  answered = {"confirmed": "You confirmed you will come.", "declined": "You declined."}.get(invitation["status"], "You have not answered yet.")
+  base = api_address(f"/appointment-answer?token={token}")
+  buttons = []
+  for answer_name, label in (("confirm", "Confirm: I will come"), ("decline", "Decline: I cannot come")):
+    if chosen in (None, answer_name):
+      buttons.append(_button(f"{base}&answer={answer_name}", label, primary=True))
+  other = "decline" if chosen == "confirm" else "confirm" if chosen == "decline" else None
+  extra = f'<p><a href="{escape(base)}">Answer differently</a></p>' if other else ""
+  greeting = f"Hello {escape(invitation['first_name'])}," if invitation["first_name"] else "Hello,"
+  return _page(
+    "Your invitation",
+    f"<p>{greeting}</p>{details}<p>{escape(answered)}</p>{''.join(buttons)}{extra}"
+    f"<p><a href=\"{escape(page_address('invitation=' + str(invitation['invitation_id'])))}\">Propose another time</a> (you will be asked to log in)</p>",
+  )
+
+
+def invitation_answered_page(answer_result: dict, token: str) -> str:
+  invitation = invitation_by_token(token)
+  words = "You confirmed. See you there." if answer_result["status"] == "confirmed" else "You declined."
+  told = f" {invitation['organizer']} will be told." if answer_result["changed"] else ""
+  return _page(
+    "Thank you",
+    f"<p class=done>{escape(words + told)}</p><div class=details><p><strong>{escape(invitation['title'])}</strong><br>"
+    f"{escape(invitation['when'])}</p></div><p><a href=\"{escape(api_address(f'/appointment-answer?token={token}'))}\">Change your answer</a></p>",
+  )
+
+
+def proposal_page(token: str, chosen: str | None) -> str:
+  proposal = proposal_by_token(token)
+  details = (
+    f"<div class=details><p><strong>{escape(proposal['title'])}</strong><br>Now: {escape(proposal['when'])}<br>"
+    f"Proposed by {escape(proposal['by'])}: <strong>{escape(proposal['proposed_when'])}</strong></p>"
+    + (f"<p>Their message: {escape(proposal['message'])}</p>" if proposal["message"] else "") + "</div>"
+  )
+  if proposal["cancelled"]:
+    return _page("This appointment was cancelled", details)
+  if proposal["status"] != "waiting":
+    words = {"accepted": "You accepted this time.", "declined": "You kept the old time."}.get(proposal["status"], "A newer time was proposed since.")
+    return _page("A new time was proposed", details + f"<p>{escape(words)}</p>")
+  base = api_address(f"/appointment-proposal?token={token}")
+  buttons = []
+  for answer_name, label in (("accept", "Accept: move it to this time"), ("decline", "Decline: keep the old time")):
+    if chosen in (None, answer_name):
+      buttons.append(_button(f"{base}&answer={answer_name}", label, primary=True))
+  extra = f'<p><a href="{escape(base)}">Answer differently</a></p>' if chosen in ("accept", "decline") else ""
+  return _page(
+    "A new time was proposed",
+    details + "<p>If you accept, the appointment moves and everyone is asked to confirm the new time.</p>" + "".join(buttons) + extra,
+  )
+
+
+def proposal_answered_page(result: dict) -> str:
+  words = "The appointment was moved. Everyone is being asked about the new time." if result["accepted"] else "You kept the old time. They will be told."
+  return _page("Thank you", f"<p class=done>{escape(words)}</p><p><a href=\"{escape(page_address())}\">Open the Appointments page</a></p>")

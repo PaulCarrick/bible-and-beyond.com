@@ -27,6 +27,7 @@ import NotesPage from './NotesPage'
 import MyListsPage from './MyListsPage'
 import MyCardsPage from './MyCardsPage'
 import MyTasksPage from './MyTasksPage'
+import AppointmentsPage, { INVITATION_FOCUS_KEY } from './AppointmentsPage'
 import PublicListsPage from './PublicListsPage'
 import type { SavedListEntry } from './api'
 import ConversationsPage from './ConversationsPage'
@@ -136,6 +137,15 @@ function App() {
   const [musicFocus, setMusicFocus] = useState<{ id: string; key: number } | null>(() => {
     const song = new URLSearchParams(window.location.search).get('song') ?? ''
     return viewForAddress(window.location.pathname) === 'music' && /^[a-z0-9-]{3,50}$/.test(song) ? { id: song, key: Date.now() } : null
+  })
+  // The invitation a "Propose another time" link names (/appointments?invitation=12): kept in the tab until the
+  // Appointments page opens it, so it survives logging in. Read here, before the address is tidied.
+  useState(() => {
+    const invitation = new URLSearchParams(window.location.search).get('invitation') ?? ''
+    if (viewForAddress(window.location.pathname) === 'appointments' && /^[0-9]{1,12}$/.test(invitation)) {
+      sessionStorage.setItem(INVITATION_FOCUS_KEY, invitation)
+    }
+    return null
   })
   // A shared playlist to play on the music page (Play on Public lists), with a new key each time.
   const [musicPlayRequest, setMusicPlayRequest] = useState<{ name: string; songIds: string[]; key: number } | null>(null)
@@ -307,7 +317,8 @@ function App() {
   const wasLockedOut = useRef(false)
   useEffect(() => {
     if (wasLockedOut.current && !isLockedOut) {
-      window.location.assign(addressFor('welcome'))
+      // Back to the Appointments page when a "Propose another time" link brought them to log in.
+      window.location.assign(addressFor(sessionStorage.getItem(INVITATION_FOCUS_KEY) ? 'appointments' : 'welcome'))
     }
     wasLockedOut.current = isLockedOut
   }, [isLockedOut])
@@ -531,6 +542,8 @@ function App() {
         { view: 'prayerWall' as View, label: 'Prayer Wall' },
         // Lists members shared from My lists (accounts allowed share_lists); everyone may read them.
         { view: 'publicLists' as View, label: 'Public lists' },
+        // The members' scheduler (AppointmentsPage): only for a logged-in member.
+        ...(user ? [{ view: 'appointments' as View, label: 'Appointments' }] : []),
       ],
     },
     {
@@ -562,6 +575,7 @@ function App() {
           onShowLists={() => navigate('lists')}
           onShowCards={() => navigate('cards')}
           onShowTasks={() => navigate('tasks')}
+          onShowAppointments={() => navigate('appointments')}
           onShowMessages={() => navigate('messages')}
           onShowAccount={() => navigate('account')}
           onLogIn={() => navigate('login')}
@@ -721,6 +735,7 @@ function App() {
                   }}
                 />}
               {activeView === 'messages' && <MyMessagesPage key={`messages-${user?.id ?? 'logged-out'}`} />}
+              {activeView === 'appointments' && <AppointmentsPage key={`appointments-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} />}
               {activeView === 'cards' && <MyCardsPage key={`cards-${user?.id ?? 'logged-out'}`} translations={translations} onNavigate={navigate} />}
               {activeView === 'lists' && <MyListsPage key={`lists-${user?.id ?? 'logged-out'}`} onOpenEntry={openListEntry} onNavigate={navigate} />}
@@ -737,7 +752,7 @@ function App() {
                   token={emailLink?.token ?? ''}
                   onDone={(loggedInUser) => {
                     setUser(loggedInUser)
-                    navigate('welcome')
+                    navigate(sessionStorage.getItem(INVITATION_FOCUS_KEY) ? 'appointments' : 'welcome')
                   }}
                   onNavigate={navigate}
                   books={books}

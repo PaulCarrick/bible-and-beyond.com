@@ -8,7 +8,7 @@ from typing import Literal
 import psycopg
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -37,6 +37,7 @@ from accounts import (
 import custom_cards
 import saved_cards
 import member_task_requests
+import appointments
 import scheduled_tasks
 import day_cards
 import message_cards
@@ -164,7 +165,7 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # "Login required" (Site settings): while it is on, only these work for a visitor who is not logged in: the
 # sign-in and account pages, what the page frame needs (the title, the icons), the links in our emails and
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
-OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request"}
+OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal"}
 OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
@@ -1055,6 +1056,167 @@ def withdraw_scheduled_task(scheduled_id: int, request: Request, background: Bac
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   background.add_task(member_task_requests.tell_leaders, removed["notice"])
   return scheduled_tasks.member_tasks(user["id"])
+
+
+# --- Appointments (the members' scheduler, appointments.py) -------------------------------------------------
+
+
+class AppointmentRequest(BaseModel):
+  title: str = Field(default="", max_length=1000)
+  date: str = Field(default="", max_length=10)
+  time: str = Field(default="", max_length=5)
+  timezone: str = Field(default="", max_length=64)
+  duration_minutes: int = 60
+  reminder_minutes: int | None = None
+  # From the editor: {"html": ...}.
+  note: dict | None = None
+  # [{"id", "required"}] each.
+  people: list[dict] = Field(default_factory=list, max_length=500)
+  groups: list[dict] = Field(default_factory=list, max_length=100)
+
+
+class AppointmentAnswer(BaseModel):
+  confirm: bool
+
+
+class AppointmentProposal(BaseModel):
+  date: str = Field(default="", max_length=10)
+  time: str = Field(default="", max_length=5)
+  timezone: str = Field(default="", max_length=64)
+  message: str = Field(default="", max_length=2000)
+
+
+class ProposalAnswer(BaseModel):
+  accept: bool
+
+
+def _appointment_problem(problem: "appointments.AppointmentProblem"):
+  return HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.get("/appointments")
+def appointments_list(request: Request):
+  """The logged-in member's appointments (organized, invited, past), the people and groups they may invite."""
+  user = require_user(request, "Please log in to see your appointments.")
+  return {
+    **appointments.overview(user["id"]),
+    "people": appointments.people(user["id"]),
+    "groups": appointments.groups(user["id"]),
+  }
+
+
+@app.post("/appointments")
+def appointments_create(body: AppointmentRequest, request: Request, background: BackgroundTasks):
+  """Makes an appointment; everyone invited is told after the answer."""
+  user = require_user(request, "Please log in to make an appointment.")
+  try:
+    appointment_id = appointments.create(user["id"], body.model_dump())
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+  background.add_task(appointments.send_invitations, appointment_id)
+  return {"id": appointment_id, **appointments.overview(user["id"])}
+
+
+@app.delete("/appointments/{appointment_id}")
+def appointments_cancel(appointment_id: int, request: Request, background: BackgroundTasks):
+  """The organizer cancels one of their coming appointments; everyone who had not declined is told."""
+  user = require_user(request, "Please log in to change your appointments.")
+  try:
+    appointments.cancel(user["id"], appointment_id)
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+  background.add_task(appointments.tell_cancelled, appointment_id)
+  return appointments.overview(user["id"])
+
+
+@app.put("/appointment-invitations/{invitation_id}")
+def appointments_answer(invitation_id: int, body: AppointmentAnswer, request: Request, background: BackgroundTasks):
+  """The member confirms or declines one of their invitations; the organizer is told when the answer changed."""
+  user = require_user(request, "Please log in to answer.")
+  try:
+    result = appointments.answer(user["id"], invitation_id, body.confirm)
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+  if result["changed"]:
+    background.add_task(appointments.tell_organizer, invitation_id)
+  return appointments.overview(user["id"])
+
+
+@app.post("/appointment-invitations/{invitation_id}/proposals")
+def appointments_propose(invitation_id: int, body: AppointmentProposal, request: Request, background: BackgroundTasks):
+  """An invitee proposes another time; the organizer is told, with Accept and Decline links."""
+  user = require_user(request, "Please log in to propose another time.")
+  try:
+    proposal_id = appointments.propose(user["id"], invitation_id, body.model_dump())
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+  background.add_task(appointments.tell_proposal, proposal_id)
+  return appointments.overview(user["id"])
+
+
+@app.put("/appointment-proposals/{proposal_id}")
+def appointments_answer_proposal(proposal_id: int, body: ProposalAnswer, request: Request, background: BackgroundTasks):
+  """The organizer accepts or declines a proposed time on the page."""
+  user = require_user(request, "Please log in to answer.")
+  try:
+    appointments.answer_proposal(user["id"], proposal_id, body.accept)
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+  background.add_task(appointments.tell_proposal_answer, proposal_id)
+  return appointments.overview(user["id"])
+
+
+# The links in the emails and texts (no login; open while Login required is on). A GET only shows a small page with a
+# button, because mail scanners open every link; the button's POST answers. The token is in the address, so the page
+# is kept from caches and from the Referer of any link on it.
+_LINK_PAGE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+
+
+def _link_page(make_page, status_code: int = 200) -> HTMLResponse:
+  try:
+    content = make_page()
+  except appointments.AppointmentProblem as problem:
+    return HTMLResponse(appointments.problem_page(problem), status_code=problem.status_code, headers=_LINK_PAGE_HEADERS)
+  return HTMLResponse(content, status_code=status_code, headers=_LINK_PAGE_HEADERS)
+
+
+@app.get("/appointment-answer")
+def appointment_answer_page(token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  chosen = answer if answer in ("confirm", "decline") else None
+  return _link_page(lambda: appointments.invitation_page(token, chosen))
+
+
+@app.post("/appointment-answer")
+def appointment_answer_by_link(background: BackgroundTasks, token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  if answer not in ("confirm", "decline"):
+    return _link_page(lambda: appointments.invitation_page(token, None))
+
+  def answer_it():
+    result = appointments.answer_by_token(token, answer == "confirm")
+    if result["changed"]:
+      background.add_task(appointments.tell_organizer, result["invitation_id"])
+    return appointments.invitation_answered_page(result, token)
+
+  return _link_page(answer_it)
+
+
+@app.get("/appointment-proposal")
+def appointment_proposal_page(token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  chosen = answer if answer in ("accept", "decline") else None
+  return _link_page(lambda: appointments.proposal_page(token, chosen))
+
+
+@app.post("/appointment-proposal")
+def appointment_proposal_by_link(background: BackgroundTasks, token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  if answer not in ("accept", "decline"):
+    return _link_page(lambda: appointments.proposal_page(token, None))
+
+  def answer_it():
+    result = appointments.answer_proposal_by_token(token, answer == "accept")
+    background.add_task(appointments.tell_proposal_answer, result["proposal_id"])
+    return appointments.proposal_answered_page(result)
+
+  return _link_page(answer_it)
 
 
 @app.get("/saved-cards")

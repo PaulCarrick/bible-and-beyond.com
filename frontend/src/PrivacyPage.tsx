@@ -60,7 +60,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 3, 2026</p>
+      <p className="privacy-updated">Last updated: December 4, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -126,6 +126,15 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           date (and whether it is confirmed), they keep that with your account; you see your own on My schedule,
           and the people who set the tasks see them. When you ask for a task or take yourself off one there, your
           group leader is emailed with your name, email address and phone number, so they can reply.
+        </li>
+        <li>
+          <strong>Appointments.</strong> When you make an appointment on the Appointments page, its title, time, note
+          and reminder, who you invited and each person&rsquo;s answer are kept with your account. Everyone invited
+          sees the title, time, note, who made it and the names (never the addresses) of the others invited and their
+          answers; only the one who made it sees how each invitation reached them. Members you can invite are listed by
+          name only. Invitations, answers, new times and reminders go by email or text, the way each person chose. A
+          link in them answers without a login, so anyone who has the message can use it. Appointments over a month
+          old drop off the page but are kept until the account is deleted.
         </li>
         <li>
           <strong>Your notes, pins and routes on the maps,</strong> if an administrator has let your account add them:

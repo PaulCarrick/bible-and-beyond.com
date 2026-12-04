@@ -13,6 +13,7 @@ interface AccountMenuProps {
   onShowLists: () => void
   onShowCards: () => void
   onShowTasks: () => void
+  onShowAppointments: () => void
   // My messages (MyMessagesPage.tsx): the administrators' messages to this member.
   onShowMessages: () => void
   onLogIn: () => void
@@ -43,9 +44,9 @@ function displayName(user: AccountUser): string {
 
 // The account icon at the far top right (added 2026-11-23 at the owner's request, in place of the row of links): the
 // member's head shot, or the outline of a head and shoulders. Hovering over it with a mouse, or clicking it, opens a
-// menu: Account settings, My notes, My lists, My cards, My schedule (only for a member of a group) and Log out, or Log in and Set up account for a visitor. Escape, a click
+// menu: Account settings, My notes, My lists, My cards, My appointments, My schedule (only for a member of a group) and Log out, or Log in and Set up account for a visitor. Escape, a click
 // elsewhere or choosing an entry closes it.
-function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShowLists, onShowCards, onShowTasks, onShowMessages, onLogIn, onSetUpAccount, onLogOut }: AccountMenuProps) {
+function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShowLists, onShowCards, onShowTasks, onShowAppointments, onShowMessages, onLogIn, onSetUpAccount, onLogOut }: AccountMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   // The picture address that would not load (then the outline shows instead).
   const [failedPicture, setFailedPicture] = useState<string | null>(null)
@@ -160,6 +161,9 @@ function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShow
                 </li>
                 <li>
                   <button type="button" onClick={choose(onShowCards)}>My cards</button>
+                </li>
+                <li>
+                  <button type="button" onClick={choose(onShowAppointments)}>My appointments</button>
                 </li>
                 {user.in_a_group && (
                   <li>

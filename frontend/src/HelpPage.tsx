@@ -164,17 +164,27 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           emblem to return to the <PageLink onNavigate={onNavigate} view="welcome">Welcome</PageLink> page. At the far top
           right is the <strong>account icon</strong> (a circle with a head and shoulders, or your own picture): point at it
           or click it for its menu, <em>Log in</em> and <em>Set up account</em>, or once you are logged in{' '}
-          <em>Account settings</em>, <em>My messages</em> (messages from the site&rsquo;s administrators: each new one shows once in a banner at the top of the Welcome page when you next open it, green for a notification, yellow for a warning and red for something important; <em>Show all</em> on the banner, or this entry, lists them all), <em>My notes</em>, <em>My lists</em>, <em>My cards</em> and <em>Log out</em>, and{' '}
+          <em>Account settings</em>, <em>My messages</em> (messages from the site&rsquo;s administrators: each new one shows once in a banner at the top of the Welcome page when you next open it, green for a notification, yellow for a warning and red for something important; <em>Show all</em> on the banner, or this entry, lists them all), <em>My notes</em>, <em>My lists</em>, <em>My cards</em>, <em>My appointments</em> and <em>Log out</em>, and{' '}
           <em>My schedule</em> if you are in a group (such as your church&rsquo;s greeters): it lists the tasks
           you are scheduled for, each with its date, whether it is confirmed, what it involves and any note for you.
           <em>Edit</em> beside a coming task lets you change its note (for your group leader to read, too). There,{' '}
           <em>Add a task</em> lists the next two months date by date, with a box for each of your group&rsquo;s tasks
           still free that day (only tasks that belong to one of your groups are offered): tick the ones you would like, add a note to your group leader in the box that opens under each if you want, and press <em>Save</em> (each shows as not confirmed until
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
-          <em>Remove</em> takes you off a coming one. Your group leader is emailed either way. On the left is the{' '}
+          <em>Remove</em> takes you off a coming one. Your group leader is emailed either way.{' '}
+          <strong>Appointments</strong> (in the menu under Members, and <em>My appointments</em> in the account menu;
+          for members with an account) lets you set a time with other members or with a group you are in: give it a
+          title, a date, a time and time zone, how long it lasts, a note if you like and a reminder (none, or a time
+          before), then choose members by name or a group (everyone in it with an account is invited), each marked
+          required or optional. Each person is told the way they chose on their account, by email, text or both, and
+          answers for themselves: the <em>Confirm</em> and <em>Decline</em> links in the message open a small page with a
+          button and need no login. <em>Propose another time</em> opens the Appointments page (after you log in); the
+          person who made the appointment decides, and if they accept it moves and everyone is asked about the new
+          time. They are told of each answer, can cancel the appointment, and the reminder goes to them and to everyone
+          who has not declined. If you are in a group, your coming scheduled tasks are listed there too. On the left is the{' '}
           <strong>menu</strong>: Welcome, How are you? and Search everything at the top, then groups for the Bible, the commentaries,
           the devotionals, the other resources, Christian media, maps, questions (the FAQ), today (Verse of the day and
-          Devotional of the day), members (Conversations, the Prayer Wall and Public lists) and about (this Help page,
+          Devotional of the day), members (Conversations, the Prayer Wall, Public lists and, once you are logged in, Appointments) and about (this Help page,
           the tutorial video, Contact, Privacy, the text message terms and the posting policy). When the site&rsquo;s
           administrators list other websites they use, an <em>External sites</em> group links to them (each opens in a
           new tab). The groups start closed to

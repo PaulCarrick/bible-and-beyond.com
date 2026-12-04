@@ -1,0 +1,284 @@
+"""Tests for the members' scheduler (appointments.py): inviting members by name and groups one is in, required and
+optional, answers on the page and through the no-login links (a GET never answers), proposals the organizer accepts
+or declines, cancelling, and reminders. Mail is faked; real tables, their own @appointments-test.example accounts."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+import accounts
+import appointments
+from main import app
+from search import connect
+import pii_sql
+
+PASSWORD = "correct horse battery"
+DOMAIN = "appointments-test.example"
+client = TestClient(app)
+SETTINGS = {"smtp_host": "x", "smtp_port": 25, "from_address": "site@example.test", "to_address": "o@example.test", "subject": "s"}
+ZONE = "America/Chicago"
+
+
+@pytest.fixture(autouse=True)
+def mailbox(monkeypatch):
+  sent = []
+  monkeypatch.setattr(accounts, "send_plain_message", lambda address, subject, text: None)
+  monkeypatch.setattr(appointments, "load_mail_settings", lambda: SETTINGS)
+  monkeypatch.setattr(appointments, "send_email", lambda settings, email, recipients=None: sent.append(email))
+  monkeypatch.setattr(appointments, "PAUSE_SECONDS", 0)
+  monkeypatch.setenv("PUBLIC_API_URL", "https://example.test/api")
+
+  def clear():
+    with connect() as connection:
+      connection.execute("DELETE FROM member_groups WHERE name LIKE 'Appointments test %'")
+      pii_sql.delete_users(connection, f"%@{DOMAIN}")
+
+  clear()
+  client.cookies.clear()
+  yield sent
+  clear()
+
+
+def sign_up(name, confirmed=True, last_name="Test"):
+  client.cookies.clear()
+  response = client.post(
+    "/account/register",
+    json={"email": f"{name}@{DOMAIN}", "password": PASSWORD, "password_confirmation": PASSWORD, "first_name": name.title(), "last_name": last_name},
+  )
+  user_id = response.json()["user"]["id"]
+  if confirmed:
+    with connect() as connection:
+      connection.execute("UPDATE users SET email_verified_at = now() WHERE id = %s", (user_id,))
+  return user_id
+
+
+def log_in(name):
+  client.cookies.clear()
+  assert client.post("/account/login", json={"email": f"{name}@{DOMAIN}", "password": PASSWORD}).status_code == 200
+
+
+def make_group(name, user_ids):
+  with connect() as connection:
+    group_id = connection.execute(
+      "INSERT INTO member_groups (name, owner_uid, owner_name) VALUES (%s, 9999, 'Leader') RETURNING id", (f"Appointments test {name}",)
+    ).fetchone()[0]
+    for user_id in user_ids:
+      connection.execute(
+        "INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, %s)", (group_id, user_id, f"appt-{group_id}-{user_id}")
+      )
+  return group_id
+
+
+def soon(days=3):
+  day = (datetime.now(timezone.utc) + timedelta(days=days)).date()
+  return {"date": day.isoformat(), "time": "09:30", "timezone": ZONE}
+
+
+def new_appointment(people=(), groups=(), **more):
+  return client.post("/appointments", json={
+    "title": "Coffee", "duration_minutes": 60, **soon(), "people": list(people), "groups": list(groups), **more,
+  })
+
+
+def addressed_to(sent, name):
+  return [email for email in sent if email["To"] == f"{name}@{DOMAIN}"]
+
+
+def token_of(user_id):
+  with connect() as connection:
+    return connection.execute("SELECT token FROM appointment_invitations WHERE user_id = %s", (user_id,)).fetchone()[0]
+
+
+def test_members_and_groups_are_invited_and_told(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  closed = sign_up("closed")
+  unconfirmed = sign_up("new", confirmed=False)
+  paul = sign_up("paul")
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (closed,))
+  group = make_group("Deacons", [paul, sam, closed, unconfirmed])
+  sign_up("stranger")
+  outside = make_group("Others", [ruth])
+  log_in("paul")
+  listed = client.get("/appointments").json()
+  assert {"id": ruth, "name": "Ruth Test"} in listed["people"]
+  assert all(person["id"] not in (paul, closed) for person in listed["people"])
+  assert all("@" not in person["name"] for person in listed["people"])
+  assert [each["name"] for each in listed["groups"]] == ["Appointments test Deacons"] and listed["groups"][0]["member_count"] == 2
+  # A group one is not in is refused; so is nobody at all, and a time that has passed.
+  assert new_appointment(groups=[{"id": outside, "required": True}]).status_code == 422
+  assert new_appointment().status_code == 422
+  assert new_appointment(people=[{"id": ruth}], date="2020-01-01").status_code == 422
+  made = new_appointment(people=[{"id": ruth, "required": False}], groups=[{"id": group, "required": True}], reminder_minutes=60,
+                         note={"html": "<p>Bring <strong>cups</strong><script>x()</script></p>"})
+  assert made.status_code == 200, made.text
+  appointment = made.json()["organized"][0]
+  assert appointment["note_html"] == "<p>Bring <strong>cups</strong></p>" and appointment["reminder"] == "1 hour before"
+  invited = {each["name"]: each for each in appointment["invitations"]}
+  assert set(invited) == {"Ruth Test", "Sam Test", "New Test"}  # never the closed account, never the organizer
+  assert invited["Ruth Test"]["required"] is False and invited["Sam Test"]["group"] == "Appointments test Deacons"
+  # Told by email, only to confirmed addresses; the links answer through the API, the reschedule one opens the page.
+  ruths = addressed_to(mailbox, "ruth")
+  assert len(ruths) == 1 and "You are optional." in ruths[0].get_content()
+  assert f"https://example.test/api/appointment-answer?token={token_of(ruth)}&answer=confirm" in ruths[0].get_content()
+  assert "/appointments?invitation=" in ruths[0].get_content()
+  assert addressed_to(mailbox, "new") == []
+  reloaded = {each["name"]: each for each in client.get("/appointments").json()["organized"][0]["invitations"]}
+  assert reloaded["Ruth Test"]["notice"] == "Told by email."
+  assert reloaded["New Test"]["notice"].startswith("Not told")
+  # Ruth sees the invitation with the others' names (never addresses) and no delivery notes.
+  log_in("ruth")
+  mine = client.get("/appointments").json()["invited"][0]
+  assert mine["my_invitation"]["required"] is False and mine["organizer"] == "Paul Test"
+  assert all("notice" not in each for each in mine["invitations"])
+
+
+def test_a_link_shows_a_page_and_only_its_button_answers(mailbox):
+  ruth = sign_up("ruth")
+  sign_up("paul")
+  log_in("paul")
+  new_appointment(people=[{"id": ruth}])
+  token = token_of(ruth)
+  client.cookies.clear()
+  # Opening the link (as a mail scanner would) changes nothing.
+  page = client.get(f"/appointment-answer?token={token}&answer=confirm")
+  assert page.status_code == 200 and "Confirm: I will come" in page.text and "Decline: I cannot come" not in page.text
+  assert page.headers["cache-control"] == "no-store" and page.headers["referrer-policy"] == "no-referrer"
+  with connect() as connection:
+    assert connection.execute("SELECT status FROM appointment_invitations WHERE token = %s", (token,)).fetchone()[0] == "waiting"
+  before = len(mailbox)
+  done = client.post(f"/appointment-answer?token={token}&answer=confirm")
+  assert done.status_code == 200 and "You confirmed" in done.text
+  told = mailbox[before:]
+  assert [email["To"] for email in told] == [f"paul@{DOMAIN}"] and "Ruth Test confirmed" in told[0]["Subject"]
+  # The same answer again tells nobody; a change does.
+  client.post(f"/appointment-answer?token={token}&answer=confirm")
+  assert len(mailbox) == before + 1
+  client.post(f"/appointment-answer?token={token}&answer=decline")
+  assert "Ruth Test declined" in mailbox[-1]["Subject"]
+  # A bad token is a page that says so; the page is escaped.
+  bad = client.get("/appointment-answer?token=nothing")
+  assert bad.status_code == 404 and "not valid" in bad.text
+
+
+def test_the_links_work_while_login_is_required(mailbox, monkeypatch):
+  ruth = sign_up("ruth")
+  sign_up("paul")
+  log_in("paul")
+  new_appointment(people=[{"id": ruth}], title="<b>Tea</b>")
+  import main
+  monkeypatch.setattr(main, "login_is_required", lambda: True)
+  client.cookies.clear()
+  page = client.get(f"/appointment-answer?token={token_of(ruth)}")
+  assert page.status_code == 200 and "&lt;b&gt;Tea&lt;/b&gt;" in page.text and "<b>Tea</b>" not in page.text
+  assert client.get("/appointments").status_code == 401
+
+
+def test_a_proposed_time_is_accepted_by_the_organizer_and_everyone_is_asked_again(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  sign_up("paul")
+  log_in("paul")
+  new_appointment(people=[{"id": ruth}, {"id": sam, "required": False}])
+  log_in("sam")
+  sam_invitation = client.get("/appointments").json()["invited"][0]["my_invitation"]["id"]
+  assert client.put(f"/appointment-invitations/{sam_invitation}", json={"confirm": True}).status_code == 200
+  log_in("ruth")
+  invitation = client.get("/appointments").json()["invited"][0]["my_invitation"]["id"]
+  # Another member cannot answer or propose for Ruth.
+  log_in("sam")
+  assert client.post(f"/appointment-invitations/{invitation}/proposals", json={**soon(5)}).status_code == 404
+  log_in("ruth")
+  before = len(mailbox)
+  proposed = client.post(f"/appointment-invitations/{invitation}/proposals", json={**soon(5), "time": "14:00", "message": "Afternoon is better"})
+  assert proposed.status_code == 200 and proposed.json()["invited"][0]["my_proposals"][0]["message"] == "Afternoon is better"
+  to_paul = mailbox[before:]
+  assert [email["To"] for email in to_paul] == [f"paul@{DOMAIN}"] and "Afternoon is better" in to_paul[0].get_content()
+  with connect() as connection:
+    proposal_token = connection.execute("SELECT token FROM appointment_proposals WHERE invitation_id = %s", (invitation,)).fetchone()[0]
+  assert f"appointment-proposal?token={proposal_token}&answer=accept" in to_paul[0].get_content()
+  client.cookies.clear()
+  assert "Accept: move it to this time" in client.get(f"/appointment-proposal?token={proposal_token}&answer=accept").text
+  before = len(mailbox)
+  accepted = client.post(f"/appointment-proposal?token={proposal_token}&answer=accept")
+  assert accepted.status_code == 200 and "moved" in accepted.text
+  # Ruth is told it was accepted (and is confirmed); Sam, who had confirmed the old time, is asked again.
+  assert {email["To"] for email in mailbox[before:]} == {f"ruth@{DOMAIN}", f"sam@{DOMAIN}"}
+  assert any(email["Subject"] == "New time: Coffee" for email in addressed_to(mailbox[before:], "sam"))
+  log_in("paul")
+  appointment = client.get("/appointments").json()["organized"][0]
+  assert "2:00 PM" in appointment["when"] and appointment["proposals"] == []
+  statuses = {each["name"]: each["status"] for each in appointment["invitations"]}
+  assert statuses == {"Ruth Test": "confirmed", "Sam Test": "waiting"}
+  # The link cannot be used twice.
+  client.cookies.clear()
+  assert client.post(f"/appointment-proposal?token={proposal_token}&answer=decline").status_code == 409
+
+
+def test_cancelling_tells_everyone_who_had_not_declined(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  sign_up("paul")
+  log_in("paul")
+  appointment_id = new_appointment(people=[{"id": ruth}, {"id": sam}]).json()["id"]
+  client.cookies.clear()
+  client.post(f"/appointment-answer?token={token_of(sam)}&answer=decline")
+  log_in("ruth")
+  assert client.delete(f"/appointments/{appointment_id}").status_code == 404  # only the organizer
+  log_in("paul")
+  before = len(mailbox)
+  listed = client.delete(f"/appointments/{appointment_id}")
+  assert listed.status_code == 200 and listed.json()["organized"][0]["cancelled"] is True
+  assert [email["To"] for email in mailbox[before:]] == [f"ruth@{DOMAIN}"]
+  client.cookies.clear()
+  assert client.post(f"/appointment-answer?token={token_of(ruth)}&answer=confirm").status_code == 409
+
+
+def test_the_reminder_goes_once_to_the_organizer_and_those_who_did_not_decline(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  sign_up("paul")
+  log_in("paul")
+  appointment_id = new_appointment(people=[{"id": ruth}, {"id": sam}], reminder_minutes=1440).json()["id"]
+  client.cookies.clear()
+  client.post(f"/appointment-answer?token={token_of(sam)}&answer=decline")
+  with connect() as connection:
+    starts_at = connection.execute("SELECT starts_at FROM appointments WHERE id = %s", (appointment_id,)).fetchone()[0]
+  before = len(mailbox)
+  assert appointments.send_due(starts_at - timedelta(days=2))["sent"] == 0
+  result = appointments.send_due(starts_at - timedelta(hours=23))
+  assert result["sent"] == 2
+  reminders = mailbox[before:]
+  assert {email["To"] for email in reminders} == {f"paul@{DOMAIN}", f"ruth@{DOMAIN}"}
+  assert "You have not answered yet." in addressed_to(reminders, "ruth")[0].get_content()
+  assert appointments.send_due(starts_at - timedelta(hours=22))["sent"] == 0
+
+
+def test_a_reminder_already_due_when_made_is_not_sent(mailbox):
+  ruth = sign_up("ruth")
+  sign_up("paul")
+  log_in("paul")
+  tomorrow = soon(1)
+  appointment_id = new_appointment(people=[{"id": ruth}], reminder_minutes=10080, **tomorrow).json()["id"]
+  before = len(mailbox)
+  assert appointments.send_due()["skipped"] >= 1
+  assert len(mailbox) == before
+  with connect() as connection:
+    assert connection.execute("SELECT reminder_sent_at IS NOT NULL FROM appointments WHERE id = %s", (appointment_id,)).fetchone()[0]
+
+
+def test_logged_out_visitors_get_nothing():
+  client.cookies.clear()
+  assert client.get("/appointments").status_code == 401
+  assert client.post("/appointments", json={}).status_code == 401
+
+
+def test_an_email_never_holds_another_members_address(mailbox):
+  ruth = sign_up("ruth")
+  sign_up("paul")
+  log_in("paul")
+  new_appointment(people=[{"id": ruth}])
+  for email in mailbox:
+    assert f"paul@{DOMAIN}" not in email.get_content()

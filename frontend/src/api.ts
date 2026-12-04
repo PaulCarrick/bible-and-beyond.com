@@ -1721,3 +1721,127 @@ export async function copyPublicList(id: number): Promise<SavedList> {
 export async function copyListToNote(id: number): Promise<Note> {
   return (await listRequest<{ note: Note }>(`/${id}/note`, 'POST')).note
 }
+
+// --- Appointments (the members' scheduler) ---------------------------------------------------------------
+
+export type AppointmentStatus = 'waiting' | 'confirmed' | 'declined'
+
+export interface AppointmentInvitation {
+  id: number
+  user_id: number
+  name: string
+  required: boolean
+  status: AppointmentStatus
+  // How the invitation reached them (only for the organizer).
+  notice?: string
+  group: string | null
+}
+
+export interface AppointmentProposal {
+  id: number
+  invitation_id: number
+  by: string
+  starts_at: string
+  timezone: string
+  when: string
+  message: string
+}
+
+export interface Appointment {
+  id: number
+  organizer_id: number
+  organizer: string
+  title: string
+  starts_at: string
+  timezone: string
+  when: string
+  duration_minutes: number
+  length: string
+  note_html: string
+  reminder_minutes: number | null
+  reminder: string
+  cancelled: boolean
+  is_past: boolean
+  invitations: AppointmentInvitation[]
+  // The organizer's: proposals waiting for their answer.
+  proposals?: AppointmentProposal[]
+  // An invitee's own invitation and their waiting proposal.
+  my_invitation?: { id: number; required: boolean; status: AppointmentStatus }
+  my_proposals?: AppointmentProposal[]
+}
+
+export interface AppointmentLists {
+  organized: Appointment[]
+  invited: Appointment[]
+  past: Appointment[]
+}
+
+export interface AppointmentChoices extends AppointmentLists {
+  people: { id: number; name: string }[]
+  groups: { id: number; name: string; member_count: number }[]
+}
+
+export interface NewAppointment {
+  title: string
+  date: string
+  time: string
+  timezone: string
+  duration_minutes: number
+  reminder_minutes: number | null
+  note: { html: string }
+  people: { id: number; required: boolean }[]
+  groups: { id: number; required: boolean }[]
+}
+
+export async function fetchAppointments(): Promise<AppointmentChoices> {
+  const response = await fetch(`${mlServiceUrl}/appointments`, { credentials: 'include' })
+  return readJson<AppointmentChoices>(response)
+}
+
+export async function createAppointment(appointment: NewAppointment): Promise<AppointmentLists> {
+  const response = await fetch(`${mlServiceUrl}/appointments`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(appointment),
+  })
+  return readJson<AppointmentLists>(response)
+}
+
+export async function cancelAppointment(id: number): Promise<AppointmentLists> {
+  const response = await fetch(`${mlServiceUrl}/appointments/${id}`, { method: 'DELETE', credentials: 'include' })
+  return readJson<AppointmentLists>(response)
+}
+
+export async function answerAppointment(invitationId: number, confirm: boolean): Promise<AppointmentLists> {
+  const response = await fetch(`${mlServiceUrl}/appointment-invitations/${invitationId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm }),
+  })
+  return readJson<AppointmentLists>(response)
+}
+
+export async function proposeAppointmentTime(
+  invitationId: number,
+  proposal: { date: string; time: string; timezone: string; message: string },
+): Promise<AppointmentLists> {
+  const response = await fetch(`${mlServiceUrl}/appointment-invitations/${invitationId}/proposals`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(proposal),
+  })
+  return readJson<AppointmentLists>(response)
+}
+
+export async function answerAppointmentProposal(proposalId: number, accept: boolean): Promise<AppointmentLists> {
+  const response = await fetch(`${mlServiceUrl}/appointment-proposals/${proposalId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accept }),
+  })
+  return readJson<AppointmentLists>(response)
+}

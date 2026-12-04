@@ -4815,3 +4815,75 @@ div.welcome-lead > p {
 .page-disclaimer p:last-child {
   margin-bottom: 0;
 }
+
+/* Appointments (AppointmentsPage.tsx); built on My schedule's styles. */
+.appointments-page > .primary-button {
+  margin: 0.5rem 0 1rem;
+}
+
+.appointment-title-field {
+  flex-basis: 100% !important;
+}
+
+.appointment-form input[type='text'],
+.appointment-form input[type='search'],
+.appointment-form input[type='date'],
+.appointment-form input[type='time'],
+.appointment-propose input {
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+}
+
+.appointment-form .my-task-add-fields,
+.appointment-propose .my-task-add-fields {
+  margin-bottom: 0.75rem;
+}
+
+.appointment-who-heading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.appointment-chosen {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.appointment-chosen li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.appointment-chosen li span {
+  flex: 1 1 12rem;
+}
+
+.appointment-people {
+  margin-top: 0.6rem;
+}
+
+.appointment-people ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.appointment-proposals .my-task-note,
+.appointment-propose {
+  margin-top: 0.75rem;
+}
+
+.appointment-propose {
+  border-top: 1px solid rgba(128, 128, 128, 0.35);
+  padding-top: 0.75rem;
+}
+
+.my-task-status.is-cancelled {
+  border-color: #8a96a3;
+  color: #6a7580;
+}

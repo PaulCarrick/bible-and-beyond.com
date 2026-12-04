@@ -1,0 +1,590 @@
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  answerAppointment,
+  answerAppointmentProposal,
+  cancelAppointment,
+  createAppointment,
+  fetchAppointments,
+  fetchMyScheduledTasks,
+  proposeAppointmentTime,
+} from './api'
+import type { Appointment, AppointmentChoices, AppointmentLists, MemberScheduledTask } from './api'
+import { AccountContext } from './AccountContext'
+import RichTextEditor from './RichTextEditor'
+import type { RichTextEditorHandle } from './RichTextEditor'
+import { allTimeZones, ownTimeZone } from './timeZones'
+
+// The invitation a "Propose another time" link names (/appointments?invitation=12), kept in the tab until the
+// page uses it, so it survives logging in (App.tsx saves it).
+export const INVITATION_FOCUS_KEY = 'appointmentInvitation'
+
+const durations: [number, string][] = [
+  [15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1 hour 30 minutes'],
+  [120, '2 hours'], [180, '3 hours'], [240, '4 hours'], [480, '8 hours'],
+]
+const reminders: [number, string][] = [
+  [0, 'No reminder'], [15, '15 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [2880, '2 days before'],
+  [10080, '1 week before'],
+]
+const statusWords = { waiting: 'Not answered yet', confirmed: 'Coming', declined: 'Not coming' }
+
+// "Sunday, November 29, 2026" for a date written 2026-11-29.
+function dayLabel(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(undefined, {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
+  })
+}
+
+// The time in the visitor's own zone, when the appointment was made in another one.
+function localTime(appointment: { starts_at: string; timezone: string }): string {
+  if (appointment.timezone === ownTimeZone()) {
+    return ''
+  }
+  return new Date(appointment.starts_at).toLocaleString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  })
+}
+
+function tomorrow(): string {
+  const day = new Date(Date.now() + 86400000)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+}
+
+interface WhenFieldsProps {
+  date: string
+  time: string
+  zone: string
+  onDate: (value: string) => void
+  onTime: (value: string) => void
+  onZone: (value: string) => void
+}
+
+function WhenFields({ date, time, zone, onDate, onTime, onZone }: WhenFieldsProps) {
+  const zones = useMemo(() => allTimeZones(), [])
+  return (
+    <>
+      <label>
+        Date
+        <input type="date" value={date} onChange={(event) => onDate(event.target.value)} />
+      </label>
+      <label>
+        Time
+        <input type="time" value={time} onChange={(event) => onTime(event.target.value)} />
+      </label>
+      <label>
+        Time zone
+        <select value={zone} onChange={(event) => onZone(event.target.value)}>
+          {zones.map((name) => (
+            <option key={name} value={name}>{name.replace(/_/g, ' ')}</option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
+}
+
+interface NewAppointmentFormProps {
+  choices: AppointmentChoices
+  onMade: (lists: AppointmentLists) => void
+  onCancel: () => void
+}
+
+type Chosen = { kind: 'person' | 'group'; id: number; name: string; required: boolean }
+
+function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormProps) {
+  const [title, setTitle] = useState('')
+  const [date, setDate] = useState(tomorrow())
+  const [time, setTime] = useState('10:00')
+  const [zone, setZone] = useState(ownTimeZone())
+  const [duration, setDuration] = useState(60)
+  const [reminder, setReminder] = useState(1440)
+  const [filter, setFilter] = useState('')
+  const [personId, setPersonId] = useState(0)
+  const [groupId, setGroupId] = useState(0)
+  const [chosen, setChosen] = useState<Chosen[]>([])
+  const [problem, setProblem] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const editorReference = useRef<RichTextEditorHandle>(null)
+  const noteLabel = useId()
+
+  const shownPeople = filter.trim()
+    ? choices.people.filter((person) => person.name.toLowerCase().includes(filter.trim().toLowerCase()))
+    : choices.people
+  const has = (kind: Chosen['kind'], id: number) => chosen.some((each) => each.kind === kind && each.id === id)
+
+  function add(kind: Chosen['kind'], id: number) {
+    const found = kind === 'person' ? choices.people.find((each) => each.id === id) : choices.groups.find((each) => each.id === id)
+    if (!found || has(kind, id)) {
+      return
+    }
+    setChosen([...chosen, { kind, id, name: found.name, required: true }])
+    if (kind === 'person') {
+      setPersonId(0)
+    } else {
+      setGroupId(0)
+    }
+  }
+
+  async function save() {
+    setProblem('')
+    if (!title.trim()) {
+      setProblem('Give the appointment a title.')
+      return
+    }
+    if (chosen.length === 0) {
+      setProblem('Add someone to invite: a member or a group.')
+      return
+    }
+    setIsSaving(true)
+    try {
+      const editor = editorReference.current
+      const lists = await createAppointment({
+        title,
+        date,
+        time,
+        timezone: zone,
+        duration_minutes: duration,
+        reminder_minutes: reminder || null,
+        note: { html: editor && !editor.isEmpty() ? editor.getHtml() : '' },
+        people: chosen.filter((each) => each.kind === 'person').map(({ id, required }) => ({ id, required })),
+        groups: chosen.filter((each) => each.kind === 'group').map(({ id, required }) => ({ id, required })),
+      })
+      onMade(lists)
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <div className="my-task-add appointment-form">
+      <h2>Make an appointment</h2>
+      <div className="my-task-add-fields">
+        <label className="appointment-title-field">
+          Title
+          <input type="text" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
+        </label>
+      </div>
+      <div className="my-task-add-fields">
+        <WhenFields date={date} time={time} zone={zone} onDate={setDate} onTime={setTime} onZone={setZone} />
+      </div>
+      <div className="my-task-add-fields">
+        <label>
+          How long
+          <select value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
+            {durations.map(([minutes, words]) => <option key={minutes} value={minutes}>{words}</option>)}
+          </select>
+        </label>
+        <label>
+          Reminder
+          <select value={reminder} onChange={(event) => setReminder(Number(event.target.value))}>
+            {reminders.map(([minutes, words]) => <option key={minutes} value={minutes}>{words}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="field-hint">The reminder goes to you and to everyone who has not declined, the way each of them chose.</p>
+      <strong id={noteLabel}>Note (optional)</strong>
+      <RichTextEditor ref={editorReference} placeholder="Where, what to bring, anything they should know" labelledBy={noteLabel} />
+      <h3 className="appointment-who-heading">Who</h3>
+      <div className="my-task-add-fields">
+        {choices.people.length > 10 && (
+          <label>
+            Find a member
+            <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          </label>
+        )}
+        <label>
+          A member
+          <select value={personId} onChange={(event) => add('person', Number(event.target.value))}>
+            <option value={0}>Choose a member…</option>
+            {shownPeople.filter((person) => !has('person', person.id)).map((person) => (
+              <option key={person.id} value={person.id}>{person.name}</option>
+            ))}
+          </select>
+        </label>
+        {choices.groups.length > 0 && (
+          <label>
+            A group you are in
+            <select value={groupId} onChange={(event) => add('group', Number(event.target.value))}>
+              <option value={0}>Choose a group…</option>
+              {choices.groups.filter((group) => !has('group', group.id)).map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name} ({group.member_count} {group.member_count === 1 ? 'member' : 'members'})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {chosen.length > 0 && (
+        <ul className="appointment-chosen">
+          {chosen.map((each, index) => (
+            <li key={`${each.kind}-${each.id}`}>
+              <span>{each.kind === 'group' ? `${each.name} (everyone in the group)` : each.name}</span>
+              <select
+                aria-label={`Required or optional: ${each.name}`}
+                value={each.required ? 'required' : 'optional'}
+                onChange={(event) => setChosen(chosen.map((other, place) => (place === index ? { ...other, required: event.target.value === 'required' } : other)))}
+              >
+                <option value="required">Required</option>
+                <option value="optional">Optional</option>
+              </select>
+              <button
+                type="button"
+                className="secondary-button small-button"
+                aria-label={`Take ${each.name} off`}
+                onClick={() => setChosen(chosen.filter((_, place) => place !== index))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="field-hint">
+        Members are chosen by name. A group invites everyone in it who has an account. Each person is told the way they chose on
+        their account (email, text or both) and can confirm or decline from the message without logging in.
+      </p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      <div className="my-task-add-buttons">
+        <button type="button" className="primary-button" disabled={isSaving} onClick={save}>
+          {isSaving ? 'Sending…' : 'Make it and send the invitations'}
+        </button>
+        <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+interface ProposeFormProps {
+  appointment: Appointment
+  onDone: (lists: AppointmentLists) => void
+  onCancel: () => void
+}
+
+function ProposeForm({ appointment, onDone, onCancel }: ProposeFormProps) {
+  const start = new Date(appointment.starts_at)
+  const [date, setDate] = useState(appointment.starts_at.slice(0, 10))
+  const [time, setTime] = useState(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`)
+  const [zone, setZone] = useState(ownTimeZone())
+  const [message, setMessage] = useState('')
+  const [problem, setProblem] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+
+  async function send() {
+    setProblem('')
+    setIsSaving(true)
+    try {
+      onDone(await proposeAppointmentTime(appointment.my_invitation!.id, { date, time, timezone: zone, message }))
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <div className="appointment-propose">
+      <strong>Propose another time</strong>
+      <div className="my-task-add-fields">
+        <WhenFields date={date} time={time} zone={zone} onDate={setDate} onTime={setTime} onZone={setZone} />
+      </div>
+      <div className="my-task-add-fields">
+        <label className="appointment-title-field">
+          A message for {appointment.organizer} (optional)
+          <input type="text" value={message} maxLength={500} onChange={(event) => setMessage(event.target.value)} />
+        </label>
+      </div>
+      <p className="field-hint">{appointment.organizer} decides. If they accept, the appointment moves and everyone is asked to confirm the new time.</p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      <div className="my-task-add-buttons">
+        <button type="button" className="primary-button" disabled={isSaving} onClick={send}>
+          {isSaving ? 'Sending…' : 'Send the proposal'}
+        </button>
+        <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+interface AppointmentItemProps {
+  appointment: Appointment
+  isMine: boolean
+  isFocused: boolean
+  onChange: (lists: AppointmentLists) => void
+}
+
+function AppointmentItem({ appointment, isMine, isFocused, onChange }: AppointmentItemProps) {
+  const [isBusy, setIsBusy] = useState(false)
+  const [isConfirmingCancel, setIsConfirmingCancel] = useState(false)
+  const [isProposing, setIsProposing] = useState(isFocused)
+  const [problem, setProblem] = useState('')
+  const itemReference = useRef<HTMLLIElement>(null)
+  const mine = appointment.my_invitation
+  const localWhen = localTime(appointment)
+  const coming = !appointment.is_past && !appointment.cancelled
+
+  useEffect(() => {
+    if (isFocused) {
+      itemReference.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    }
+  }, [isFocused])
+
+  async function act(action: () => Promise<AppointmentLists>) {
+    setIsBusy(true)
+    setProblem('')
+    try {
+      onChange(await action())
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  const status = appointment.cancelled ? 'Cancelled' : isMine ? 'You organized it' : mine ? statusWords[mine.status] : ''
+  return (
+    <li className="my-task appointment" ref={itemReference}>
+      <div className="my-task-heading">
+        <h3>{appointment.title}</h3>
+        <span className={`my-task-status${appointment.cancelled ? ' is-cancelled' : mine?.status === 'confirmed' || isMine ? ' is-confirmed' : ''}`}>
+          {status}
+        </span>
+      </div>
+      <p className="my-task-date">
+        {appointment.when}
+        <span className="my-task-owner"> · {appointment.length}{isMine ? '' : ` · with ${appointment.organizer}`}</span>
+      </p>
+      {localWhen && <p className="field-hint">Your time: {localWhen}</p>}
+      {mine && <p className="field-hint">You are {mine.required ? 'required' : 'optional'}.</p>}
+      {isMine && appointment.reminder_minutes ? <p className="field-hint">Reminder: {appointment.reminder}</p> : null}
+      {/* Cleaned on the server with the site's allowlist, like the other editor text. */}
+      {appointment.note_html && <div className="my-task-note" dangerouslySetInnerHTML={{ __html: appointment.note_html }} />}
+      <details className="appointment-people">
+        <summary>
+          Invited ({appointment.invitations.filter((each) => each.status === 'confirmed').length} coming,{' '}
+          {appointment.invitations.filter((each) => each.status === 'declined').length} not coming,{' '}
+          {appointment.invitations.filter((each) => each.status === 'waiting').length} not answered)
+        </summary>
+        <ul>
+          {appointment.invitations.map((each) => (
+            <li key={each.id}>
+              <strong>{each.name}</strong> · {each.required ? 'required' : 'optional'} · {statusWords[each.status]}
+              {each.group && <span className="my-task-owner"> · through {each.group}</span>}
+              {isMine && each.notice && <span className="my-task-owner"> · {each.notice}</span>}
+            </li>
+          ))}
+        </ul>
+      </details>
+      {isMine && coming && appointment.proposals && appointment.proposals.length > 0 && (
+        <div className="appointment-proposals">
+          {appointment.proposals.map((proposal) => (
+            <div key={proposal.id} className="my-task-note">
+              <p>
+                <strong>{proposal.by}</strong> proposed another time: <strong>{proposal.when}</strong>
+              </p>
+              {proposal.message && <p>“{proposal.message}”</p>}
+              <div className="my-task-actions">
+                <button type="button" className="primary-button small-button" disabled={isBusy} onClick={() => act(() => answerAppointmentProposal(proposal.id, true))}>
+                  Accept the new time
+                </button>
+                <button type="button" className="secondary-button small-button" disabled={isBusy} onClick={() => act(() => answerAppointmentProposal(proposal.id, false))}>
+                  Keep the old time
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!isMine && mine && coming && appointment.my_proposals?.map((proposal) => (
+        <p key={proposal.id} className="field-hint">
+          You proposed {proposal.when}; waiting for {appointment.organizer} to answer.
+        </p>
+      ))}
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {coming && !isProposing && (
+        <div className="my-task-actions">
+          {isMine && (isConfirmingCancel ? (
+            <>
+              <span>Cancel this appointment? Everyone who has not declined will be told.</span>
+              <button type="button" className="secondary-button small-button danger-button" disabled={isBusy} onClick={() => act(() => cancelAppointment(appointment.id))}>
+                Yes, cancel it
+              </button>
+              <button type="button" className="secondary-button small-button" disabled={isBusy} onClick={() => setIsConfirmingCancel(false)}>
+                No, keep it
+              </button>
+            </>
+          ) : (
+            <button type="button" className="secondary-button small-button" onClick={() => setIsConfirmingCancel(true)}>
+              Cancel the appointment
+            </button>
+          ))}
+          {mine && (
+            <>
+              <button type="button" className="secondary-button small-button" disabled={isBusy || mine.status === 'confirmed'} onClick={() => act(() => answerAppointment(mine.id, true))}>
+                Confirm
+              </button>
+              <button type="button" className="secondary-button small-button" disabled={isBusy || mine.status === 'declined'} onClick={() => act(() => answerAppointment(mine.id, false))}>
+                Decline
+              </button>
+              <button type="button" className="secondary-button small-button" disabled={isBusy} onClick={() => setIsProposing(true)}>
+                Propose another time
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {coming && mine && isProposing && (
+        <ProposeForm
+          appointment={appointment}
+          onDone={(lists) => {
+            setIsProposing(false)
+            onChange(lists)
+          }}
+          onCancel={() => setIsProposing(false)}
+        />
+      )}
+    </li>
+  )
+}
+
+function AppointmentsPage() {
+  const { user, onNavigate } = useContext(AccountContext)
+  const [choices, setChoices] = useState<AppointmentChoices | null>(null)
+  const [tasks, setTasks] = useState<MemberScheduledTask[]>([])
+  const [problem, setProblem] = useState('')
+  const [isMaking, setIsMaking] = useState(false)
+  const [message, setMessage] = useState('')
+  const [focus] = useState<number | null>(() => {
+    const saved = Number(sessionStorage.getItem(INVITATION_FOCUS_KEY) ?? '')
+    return Number.isInteger(saved) && saved > 0 ? saved : null
+  })
+
+  useEffect(() => {
+    if (!user) {
+      return
+    }
+    sessionStorage.removeItem(INVITATION_FOCUS_KEY)
+    fetchAppointments()
+      .then(setChoices)
+      .catch((error: Error) => setProblem(error.message))
+    if (user.in_a_group) {
+      fetchMyScheduledTasks()
+        .then((lists) => setTasks(lists.upcoming))
+        .catch(() => setTasks([]))
+    }
+  }, [user])
+
+  if (!user) {
+    return (
+      <section className="my-tasks-page">
+        <h1>Appointments</h1>
+        <p>Appointments are for members with an account. Please log in to make appointments and answer your invitations.</p>
+        <button type="button" className="primary-button" onClick={() => onNavigate('login')}>Log in</button>
+      </section>
+    )
+  }
+
+  function update(lists: AppointmentLists) {
+    setChoices((old) => (old ? { ...old, ...lists } : old))
+  }
+
+  const nothing = choices && choices.organized.length === 0 && choices.invited.length === 0
+  return (
+    <section className="my-tasks-page appointments-page">
+      <h1>Appointments</h1>
+      <p>
+        Make an appointment with other members or with a group you are in, and answer the invitations you get. Everyone answers
+        for themselves; anyone invited can propose another time, and you decide whether to move it.
+      </p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {message && <p className="my-task-message" role="status">{message}</p>}
+      {choices && !isMaking && (
+        <button type="button" className="primary-button" onClick={() => { setIsMaking(true); setMessage('') }}>
+          Make an appointment
+        </button>
+      )}
+      {choices && isMaking && (
+        <NewAppointmentForm
+          choices={choices}
+          onMade={(lists) => {
+            update(lists)
+            setIsMaking(false)
+            setMessage('Your appointment was made. The invitations are on their way.')
+          }}
+          onCancel={() => setIsMaking(false)}
+        />
+      )}
+      {!choices && !problem && <p>Loading…</p>}
+      {nothing && !isMaking && <p>You have no coming appointments.</p>}
+      {choices && choices.invited.length > 0 && (
+        <>
+          <h2>Invitations to you</h2>
+          <ul className="my-tasks-list">
+            {choices.invited.map((appointment) => (
+              <AppointmentItem
+                key={`invited-${appointment.id}`}
+                appointment={appointment}
+                isMine={false}
+                isFocused={appointment.my_invitation?.id === focus}
+                onChange={update}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+      {choices && choices.organized.length > 0 && (
+        <>
+          <h2>Appointments you made</h2>
+          <ul className="my-tasks-list">
+            {choices.organized.map((appointment) => (
+              <AppointmentItem key={`organized-${appointment.id}`} appointment={appointment} isMine isFocused={false} onChange={update} />
+            ))}
+          </ul>
+        </>
+      )}
+      {tasks.length > 0 && (
+        <>
+          <h2>Your scheduled tasks</h2>
+          <ul className="my-tasks-list">
+            {tasks.map((task) => (
+              <li key={task.id} className="my-task">
+                <div className="my-task-heading">
+                  <h3>{task.task_name}</h3>
+                  <span className={`my-task-status${task.confirmed ? ' is-confirmed' : ''}`}>
+                    {task.confirmed ? 'Confirmed' : 'Not confirmed yet'}
+                  </span>
+                </div>
+                <p className="my-task-date">
+                  {dayLabel(task.on_date)}
+                  {task.owner_name && <span className="my-task-owner"> · set by {task.owner_name}</span>}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="secondary-button" onClick={() => onNavigate('tasks')}>Open My schedule</button>
+        </>
+      )}
+      {choices && choices.past.length > 0 && (
+        <details className="my-tasks-earlier">
+          <summary>Earlier ({choices.past.length})</summary>
+          <ul className="my-tasks-list">
+            {choices.past.map((appointment) => (
+              <AppointmentItem
+                key={`past-${appointment.id}`}
+                appointment={appointment}
+                isMine={appointment.organizer_id === user.id}
+                isFocused={false}
+                onChange={update}
+              />
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+export default AppointmentsPage
