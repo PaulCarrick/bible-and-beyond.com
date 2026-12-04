@@ -4938,7 +4938,7 @@ div.welcome-lead > p {
 /* The site-help chatbot (SiteHelpChat.tsx): a round button at the bottom right, and a popup that can be moved.
    Back to top moves left to make room for the button. */
 .back-to-top {
-  right: 4.75rem;
+  right: 5.25rem;
 }
 
 .site-help-chat-button {
@@ -4946,21 +4946,65 @@ div.welcome-lead > p {
   right: 1rem;
   bottom: 1rem;
   z-index: 40;
-  width: 3rem;
-  height: 3rem;
+  width: 3.6rem;
+  height: 3.6rem;
+  padding: 0.2rem;
   border-radius: 50%;
   border: 2px solid #1a6ebd;
   background: #fff;
-  color: #1a6ebd;
-  font-size: 1.5rem;
-  font-weight: bold;
-  line-height: 1;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
 }
 
 .site-help-chat-button:hover {
   background: #eef4fb;
+  transform: scale(1.08);
+}
+
+.helper-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* It floats gently, blinks now and then, and its antenna light glows. */
+.helper-icon-body {
+  animation: helper-float 3s ease-in-out infinite;
+}
+
+.helper-icon-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: helper-blink 4.5s infinite;
+}
+
+.helper-icon-light {
+  animation: helper-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes helper-float {
+  0%, 100% { transform: translateY(1.5px); }
+  50% { transform: translateY(-1.5px); }
+}
+
+@keyframes helper-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes helper-glow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helper-icon-body,
+  .helper-icon-eyes,
+  .helper-icon-light {
+    animation: none;
+  }
 }
 
 .site-help-chat {

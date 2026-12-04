@@ -33,6 +33,33 @@ function savedPlace(): Place | null {
   }
 }
 
+// The chat's helper: a small round robot in the site's blue and gold that floats, blinks and has a glowing antenna
+// (the owner's request, 2026-12-04). It stands still for visitors who ask for less motion (App.css).
+function HelperIcon() {
+  return (
+    <svg className="helper-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <g className="helper-icon-body">
+        <line x1="32" y1="14" x2="32" y2="7" stroke="#1a6ebd" strokeWidth="2.5" strokeLinecap="round" />
+        <circle className="helper-icon-light" cx="32" cy="6" r="3.5" fill="#e0a526" />
+        <rect x="11" y="14" width="42" height="34" rx="15" fill="#1a6ebd" />
+        <rect x="16" y="20" width="32" height="22" rx="10" fill="#eef4fb" />
+        <g className="helper-icon-eyes">
+          <ellipse cx="25" cy="30" rx="3.2" ry="4" fill="#1d2733" />
+          <ellipse cx="39" cy="30" rx="3.2" ry="4" fill="#1d2733" />
+          <circle cx="26.2" cy="28.6" r="1.1" fill="#fff" />
+          <circle cx="40.2" cy="28.6" r="1.1" fill="#fff" />
+        </g>
+        <path d="M27 36.5 Q32 40.5 37 36.5" fill="none" stroke="#1d2733" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="20" cy="36" r="2" fill="#f2a7a7" opacity="0.8" />
+        <circle cx="44" cy="36" r="2" fill="#f2a7a7" opacity="0.8" />
+        <rect x="6" y="26" width="5" height="10" rx="2.5" fill="#e0a526" />
+        <rect x="53" y="26" width="5" height="10" rx="2.5" fill="#e0a526" />
+        <path d="M24 48 h16 l-3 6 h-10 z" fill="#1a6ebd" />
+      </g>
+    </svg>
+  )
+}
+
 // The site-help chatbot (the owner's request, 2026-12-04): a small round button at the bottom right of every page
 // opens a popup that can be dragged anywhere by its title bar. It answers only questions about using the site, from
 // the Help page (ml-service/site_help_chat.py). The conversation stays while moving between pages; nothing is kept
@@ -131,11 +158,11 @@ function SiteHelpChat() {
         ref={openButton}
         type="button"
         className="site-help-chat-button"
-        aria-label="Questions about using this site? Open the help chat"
-        title="Questions about using this site? Ask the help chat."
+        aria-label="How can I help? Open the help chat about using this site"
+        title="How can I help? Ask me about using this site."
         onClick={() => setIsOpen(true)}
       >
-        ?
+        <HelperIcon />
       </button>
     )
   }
