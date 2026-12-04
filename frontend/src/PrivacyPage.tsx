@@ -13,9 +13,9 @@ const outsideServices: { service: string; whatIsSent: ReactNode; when: string }[
   {
     service: 'Google Gemini (AI)',
     whatIsSent:
-      'The words of the question or search, or of a post or reply being checked: never your name or email address',
+      'The words of the question or search (for the help chat, your question and the chat so far, with the Help page), or of a post or reply being checked: never your name or email address',
     when:
-      'When you open an FAQ answer, ask your own question or use an AI search, and, when the site checks posts, when you post or reply in Conversations or on the Prayer Wall',
+      'When you open an FAQ answer, ask your own question, ask the help chat or use an AI search, and, when the site checks posts, when you post or reply in Conversations or on the Prayer Wall',
   },
   {
     service: 'Google reCAPTCHA',

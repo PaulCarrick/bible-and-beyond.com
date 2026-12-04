@@ -1898,3 +1898,14 @@ export function appointmentCalendarAddress(appointmentId: number): string {
 export function appointmentFileAddress(appointmentId: number, fileId: number): string {
   return `${mlServiceUrl}/appointments/${appointmentId}/files/${fileId}`
 }
+
+// The site-help chatbot: answers questions about using the site, from the Help page (Gemini).
+export async function askSiteHelp(question: string, history: { role: 'visitor' | 'assistant'; text: string }[]): Promise<string> {
+  const response = await fetch(`${mlServiceUrl}/site-help-chat`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, history }),
+  })
+  return (await readJson<{ answer: string }>(response)).answer
+}

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/make-page-files.mjs",
+    "build": "tsc -b && vite build && node scripts/make-page-files.mjs && node scripts/make-help-text.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

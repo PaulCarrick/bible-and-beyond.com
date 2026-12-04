@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { askSiteHelp } from './api'
+import MarkdownText from './MarkdownText'
+
+type Turn = { role: 'visitor' | 'assistant'; text: string }
+type Place = { left: number; top: number }
+
+// Where the popup was dragged to, kept for the tab (it opens at the bottom right until it is moved).
+const PLACE_KEY = 'siteHelpChatPlace'
+const MARGIN = 8
+
+const opening: Turn = {
+  role: 'assistant',
+  text: 'Hello! Ask me how to use this site. For example: *How do I make a prayer request?* or *How do I see the original words of a verse?*',
+}
+
+function keptInside(place: Place, box: HTMLElement | null): Place {
+  const width = box?.offsetWidth ?? 320
+  const height = box?.offsetHeight ?? 420
+  return {
+    left: Math.min(Math.max(MARGIN, place.left), Math.max(MARGIN, window.innerWidth - width - MARGIN)),
+    top: Math.min(Math.max(MARGIN, place.top), Math.max(MARGIN, window.innerHeight - height - MARGIN)),
+  }
+}
+
+function savedPlace(): Place | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? 'null')
+    return saved && typeof saved.left === 'number' && typeof saved.top === 'number' ? saved : null
+  } catch {
+    return null
+  }
+}
+
+// The site-help chatbot (the owner's request, 2026-12-04): a small round button at the bottom right of every page
+// opens a popup that can be dragged anywhere by its title bar. It answers only questions about using the site, from
+// the Help page (ml-service/site_help_chat.py). The conversation stays while moving between pages; nothing is kept
+// on the server.
+function SiteHelpChat() {
+  const [isOpen, setIsOpen] = useState(false)
+  const [turns, setTurns] = useState<Turn[]>([opening])
+  const [question, setQuestion] = useState('')
+  const [isAsking, setIsAsking] = useState(false)
+  const [problem, setProblem] = useState('')
+  // null: the bottom right (the start); else where it was dragged.
+  const [place, setPlace] = useState<Place | null>(savedPlace)
+  const panel = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const openButton = useRef<HTMLButtonElement>(null)
+  const messages = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ dx: number; dy: number } | null>(null)
+
+  useEffect(() => {
+    if (isOpen) {
+      input.current?.focus()
+    }
+  }, [isOpen])
+
+  useEffect(() => {
+    messages.current?.scrollTo({ top: messages.current.scrollHeight })
+  }, [turns, isAsking, isOpen])
+
+  // A smaller window (a phone turned, a window resized) keeps a moved popup on the screen.
+  useEffect(() => {
+    if (!place) {
+      return
+    }
+    const keep = () => setPlace((current) => (current ? keptInside(current, panel.current) : current))
+    window.addEventListener('resize', keep)
+    return () => window.removeEventListener('resize', keep)
+  }, [place])
+
+  function close() {
+    setIsOpen(false)
+    openButton.current?.focus()
+  }
+
+  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest('button') || !panel.current) {
+      return
+    }
+    const box = panel.current.getBoundingClientRect()
+    drag.current = { dx: event.clientX - box.left, dy: event.clientY - box.top }
+    const move = (moved: PointerEvent) => {
+      if (drag.current) {
+        setPlace(keptInside({ left: moved.clientX - drag.current.dx, top: moved.clientY - drag.current.dy }, panel.current))
+      }
+    }
+    const stop = () => {
+      drag.current = null
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      setPlace((current) => {
+        if (current) {
+          sessionStorage.setItem(PLACE_KEY, JSON.stringify(current))
+        }
+        return current
+      })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    event.preventDefault()
+  }
+
+  async function ask(event: FormEvent) {
+    event.preventDefault()
+    const words = question.trim()
+    if (!words || isAsking) {
+      return
+    }
+    setProblem('')
+    setQuestion('')
+    const history = turns.slice(1)
+    setTurns([...turns, { role: 'visitor', text: words }])
+    setIsAsking(true)
+    try {
+      const answer = await askSiteHelp(words, history)
+      setTurns((current) => [...current, { role: 'assistant', text: answer }])
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsAsking(false)
+      input.current?.focus()
+    }
+  }
+
+  if (!isOpen) {
+    return (
+      <button
+        ref={openButton}
+        type="button"
+        className="site-help-chat-button"
+        aria-label="Questions about using this site? Open the help chat"
+        title="Questions about using this site? Ask the help chat."
+        onClick={() => setIsOpen(true)}
+      >
+        ?
+      </button>
+    )
+  }
+
+  return (
+    <div
+      ref={panel}
+      className="site-help-chat"
+      role="dialog"
+      aria-label="Help chat"
+      style={place ? { left: place.left, top: place.top, right: 'auto', bottom: 'auto' } : undefined}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          close()
+        }
+      }}
+    >
+      <div className="site-help-chat-title" onPointerDown={startDrag}>
+        <strong>Help chat</strong>
+        <span className="site-help-chat-hint">drag to move</span>
+        <button type="button" className="site-help-chat-close" aria-label="Close the help chat" onClick={close}>
+          ×
+        </button>
+      </div>
+      <div className="site-help-chat-messages" ref={messages} aria-live="polite">
+        {turns.map((turn, index) => (
+          <div key={index} className={`site-help-chat-turn is-${turn.role}`}>
+            {turn.role === 'assistant' ? <MarkdownText markdown={turn.text} /> : <p>{turn.text}</p>}
+          </div>
+        ))}
+        {isAsking && <div className="site-help-chat-turn is-assistant is-waiting">Thinking…</div>}
+        {problem && <p className="error" role="alert">{problem}</p>}
+      </div>
+      <form className="site-help-chat-form" onSubmit={ask}>
+        <input
+          ref={input}
+          type="text"
+          value={question}
+          maxLength={500}
+          placeholder="Ask about using this site"
+          aria-label="Your question about using this site"
+          onChange={(event) => setQuestion(event.target.value)}
+        />
+        <button type="submit" className="primary-button small-button" disabled={isAsking || !question.trim()}>
+          Ask
+        </button>
+      </form>
+      <div className="site-help-chat-foot">
+        <span>Answers come from an AI that reads the Help page, and may be wrong.</span>
+        {turns.length > 1 && (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              setTurns([opening])
+              setProblem('')
+            }}
+          >
+            Start over
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default SiteHelpChat

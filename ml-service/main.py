@@ -38,6 +38,7 @@ import custom_cards
 import saved_cards
 import member_task_requests
 import appointments
+import site_help_chat
 import scheduled_tasks
 import day_cards
 import message_cards
@@ -1118,6 +1119,28 @@ def appointments_create(body: AppointmentRequest, request: Request, background: 
     raise _appointment_problem(problem)
   background.add_task(appointments.send_invitations, appointment_id)
   return {"id": appointment_id, **appointments.overview(user["id"])}
+
+
+# --- The site-help chatbot (site_help_chat.py) -----------------------------------------------------------
+
+
+class SiteHelpQuestion(BaseModel):
+  question: str = Field(default="", max_length=2000)
+  # The conversation so far, from the page: [{"role": "visitor" | "assistant", "text"}].
+  history: list[dict] = Field(default_factory=list, max_length=20)
+
+
+@app.post("/site-help-chat")
+def site_help_chat_answer(body: SiteHelpQuestion, request: Request):
+  """Answers a question about using the site, and nothing else, from the Help page (Gemini). Anyone may ask, up to
+  a daily limit (their account, else their address)."""
+  user = user_for_token(request.cookies.get(SESSION_COOKIE))
+  forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+  visitor = f"user:{user['id']}" if user else f"address:{forwarded or (request.client.host if request.client else 'unknown')}"
+  try:
+    return {"answer": site_help_chat.answer(body.question, body.history, visitor)}
+  except site_help_chat.ChatProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
 
 @app.post("/appointment-uploads")

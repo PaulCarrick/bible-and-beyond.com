@@ -4934,3 +4934,158 @@ div.welcome-lead > p {
 .appointment-files {
   margin: 0.6rem 0 0;
 }
+
+/* The site-help chatbot (SiteHelpChat.tsx): a round button at the bottom right, and a popup that can be moved.
+   Back to top moves left to make room for the button. */
+.back-to-top {
+  right: 4.75rem;
+}
+
+.site-help-chat-button {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  border: 2px solid #1a6ebd;
+  background: #fff;
+  color: #1a6ebd;
+  font-size: 1.5rem;
+  font-weight: bold;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.site-help-chat-button:hover {
+  background: #eef4fb;
+}
+
+.site-help-chat {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  width: min(22rem, calc(100vw - 1rem));
+  height: min(30rem, calc(100vh - 2rem));
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #1d2733;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.site-help-chat-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+  background: #1a6ebd;
+  color: #fff;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.site-help-chat-hint {
+  flex: 1;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.site-help-chat-close {
+  border: none;
+  background: none;
+  color: #fff;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.3rem;
+}
+
+.site-help-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.site-help-chat-turn {
+  max-width: 90%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+
+.site-help-chat-turn p,
+.site-help-chat-turn ul,
+.site-help-chat-turn ol {
+  margin: 0 0 0.4em;
+}
+
+.site-help-chat-turn > :last-child,
+.site-help-chat-turn > * > :last-child {
+  margin-bottom: 0;
+}
+
+.site-help-chat-turn.is-assistant {
+  align-self: flex-start;
+  background: rgba(26, 110, 189, 0.08);
+}
+
+.site-help-chat-turn.is-visitor {
+  align-self: flex-end;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.site-help-chat-turn.is-waiting {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.site-help-chat-form {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  border-top: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.site-help-chat-form input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+}
+
+.site-help-chat-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.6rem 0.5rem;
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+@media (prefers-color-scheme: dark) {
+  .site-help-chat-button,
+  .site-help-chat {
+    background: #1e2630;
+    color: #e6e9ed;
+  }
+
+  .site-help-chat-button {
+    border-color: #6aa9e6;
+    color: #6aa9e6;
+  }
+
+  .site-help-chat-button:hover {
+    background: #263445;
+  }
+}

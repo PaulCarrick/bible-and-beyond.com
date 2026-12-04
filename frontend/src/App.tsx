@@ -27,6 +27,7 @@ import NotesPage from './NotesPage'
 import MyListsPage from './MyListsPage'
 import MyCardsPage from './MyCardsPage'
 import MyTasksPage from './MyTasksPage'
+import SiteHelpChat from './SiteHelpChat'
 import AppointmentsPage, { INVITATION_FOCUS_KEY } from './AppointmentsPage'
 import PublicListsPage from './PublicListsPage'
 import type { SavedListEntry } from './api'
@@ -885,6 +886,8 @@ function App() {
           </div>
         </div>
       </div>
+      {/* The site-help chatbot, on every page (not while Login required keeps a visitor to the sign-in pages). */}
+      {areSettingsLoaded && isAccountKnown && !isLockedOut && <SiteHelpChat />}
       <SiteTooltip />
     </AccountContext.Provider>
   )

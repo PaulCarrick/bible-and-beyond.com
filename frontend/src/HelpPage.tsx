@@ -160,6 +160,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
       <section id="help-getting-around" tabIndex={-1} className="help-section">
         <h2>Finding your way around</h2>
         <p>
+          <strong>The help chat.</strong> The round <strong>?</strong> button at the bottom right of every page opens a
+          small chat that answers questions about using this site, such as how to make a prayer request or how to see
+          the original words of a verse. It answers from this Help page, with an AI (Google Gemini), and only about the
+          site; for questions about the faith, use the FAQ page. Drag its title bar to move it anywhere on the screen.
+          Each visitor can ask 30 questions a day, and nothing you ask is kept.
+        </p>
+        <p>
           Every page has the same three parts. At the top is the <strong>header</strong>: click the name or the round
           emblem to return to the <PageLink onNavigate={onNavigate} view="welcome">Welcome</PageLink> page. At the far top
           right is the <strong>account icon</strong> (a circle with a head and shoulders, or your own picture): point at it
