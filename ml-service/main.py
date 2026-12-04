@@ -165,7 +165,7 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # "Login required" (Site settings): while it is on, only these work for a visitor who is not logged in: the
 # sign-in and account pages, what the page frame needs (the title, the icons), the links in our emails and
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
-OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal"}
+OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal", "/appointment-file"}
 OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
@@ -1073,6 +1073,8 @@ class AppointmentRequest(BaseModel):
   # [{"id", "required"}] each.
   people: list[dict] = Field(default_factory=list, max_length=500)
   groups: list[dict] = Field(default_factory=list, max_length=100)
+  # The files sent first through /appointment-uploads: [{"upload", "name"}].
+  files: list[dict] = Field(default_factory=list, max_length=10)
 
 
 class AppointmentAnswer(BaseModel):
@@ -1115,6 +1117,44 @@ def appointments_create(body: AppointmentRequest, request: Request, background: 
     raise _appointment_problem(problem)
   background.add_task(appointments.send_invitations, appointment_id)
   return {"id": appointment_id, **appointments.overview(user["id"])}
+
+
+@app.post("/appointment-uploads")
+async def appointment_upload(request: Request, upload: str = Query("", max_length=40), part: int = Query(0, ge=0, le=100)):
+  """One part of a file to attach to an appointment (the page sends each file in parts under nginx's 1 MB limit).
+  Answers {"upload", "size"}; the appointment then names the upload."""
+  user = await run_in_threadpool(require_user, request, "Please log in to attach files.")
+  data = await request.body()
+  try:
+    return await run_in_threadpool(appointments.upload_part, user["id"], upload, part, data)
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+
+
+def _attached_file(found: dict) -> FileResponse:
+  return FileResponse(
+    found["path"], media_type=found["media_type"], filename=found["name"],
+    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"},
+  )
+
+
+@app.get("/appointments/{appointment_id}/files/{file_id}")
+def appointment_file(appointment_id: int, file_id: int, request: Request):
+  """A file attached to an appointment, for its organizer and the people invited."""
+  user = require_user(request, "Please log in to open the file.")
+  try:
+    return _attached_file(appointments.file_for_member(user["id"], appointment_id, file_id))
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+
+
+@app.get("/appointment-file")
+def appointment_file_by_link(token: str = Query("", max_length=100), file: int = Query(0)):
+  """A file attached to an appointment, through an invitation's link (no login; that invitation's files only)."""
+  try:
+    return _attached_file(appointments.file_by_token(token, file))
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
 
 
 @app.post("/appointments/availability")

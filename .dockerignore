@@ -12,6 +12,7 @@ ml-service/data/kindle-covers/
 ml-service/data/head-shots/
 ml-service/data/saved-cards/
 ml-service/data/message-files/
+ml-service/data/appointment-files/
 # The pictures of documents uploaded on this site.
 ml-service/data/library-images/
 ml-service/data/library-pages/

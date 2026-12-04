@@ -1763,6 +1763,8 @@ export interface Appointment {
   cancelled: boolean
   is_past: boolean
   invitations: AppointmentInvitation[]
+  // Files attached to it (opened with appointmentFileAddress).
+  files: { id: number; name: string; media_type: string; size: number }[]
   // The organizer's: proposals waiting for their answer.
   proposals?: AppointmentProposal[]
   // An invitee's own invitation and their waiting proposal.
@@ -1793,6 +1795,8 @@ export interface NewAppointment {
   people: { id: number; required: boolean }[]
   // members: only these are invited, each as chosen; left out, everyone in the group as required says.
   groups: { id: number; required: boolean; members?: { id: number; required: boolean }[] }[]
+  // Files sent first with uploadAppointmentFile.
+  files?: { upload: string; name: string }[]
 }
 
 export async function fetchAppointments(): Promise<AppointmentChoices> {
@@ -1864,4 +1868,25 @@ export async function checkAppointmentAvailability(appointment: NewAppointment):
     body: JSON.stringify(appointment),
   })
   return readJson<AppointmentAvailability>(response)
+}
+
+// The site takes at most 1 MB in one request, so a file is sent in parts (the server's UPLOAD_PART_BYTES).
+const appointmentUploadPartBytes = 900_000
+
+export async function uploadAppointmentFile(file: File): Promise<{ upload: string; name: string }> {
+  let upload = ''
+  let part = 0
+  for (let start = 0; start < file.size || part === 0; start += appointmentUploadPartBytes) {
+    const response = await fetch(
+      `${mlServiceUrl}/appointment-uploads?part=${part}${upload ? `&upload=${encodeURIComponent(upload)}` : ''}`,
+      { method: 'POST', credentials: 'include', body: file.slice(start, start + appointmentUploadPartBytes) },
+    )
+    upload = (await readJson<{ upload: string }>(response)).upload
+    part += 1
+  }
+  return { upload, name: file.name }
+}
+
+export function appointmentFileAddress(appointmentId: number, fileId: number): string {
+  return `${mlServiceUrl}/appointments/${appointmentId}/files/${fileId}`
 }

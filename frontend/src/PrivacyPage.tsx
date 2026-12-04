@@ -134,8 +134,9 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           answers; only the one who made it sees how each invitation reached them. Members you can invite are listed by
           name only. While someone makes an appointment, the form tells them if a person they chose already has another
           appointment at that time or a scheduled task that day, but never what it is. Invitations, answers, new times and reminders go by email or text, the way each person chose. A
-          link in them answers without a login, so anyone who has the message can use it. Appointments over a month
-          old drop off the page but are kept until the account is deleted.
+          link in them answers without a login, so anyone who has the message can use it. Files attached to an appointment are kept on the site's server (not in a database) for the organizer and the
+          people invited, sent with the emailed invitations, and deleted a month after the appointment. Appointments over
+          a month old drop off the page but are kept until the account is deleted.
         </li>
         <li>
           <strong>Your notes, pins and routes on the maps,</strong> if an administrator has let your account add them:

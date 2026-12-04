@@ -8,6 +8,8 @@ import {
   fetchAppointments,
   fetchMyScheduledTasks,
   proposeAppointmentTime,
+  uploadAppointmentFile,
+  appointmentFileAddress,
 } from './api'
 import type { Appointment, AppointmentAvailability, AppointmentChoices, AppointmentLists, MemberScheduledTask } from './api'
 import { AccountContext } from './AccountContext'
@@ -27,6 +29,15 @@ const reminders: [number, string][] = [
   [0, 'No reminder'], [15, '15 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [2880, '2 days before'],
   [10080, '1 week before'],
 ]
+// Attachments: the Message a day rules (the server checks again, by each file's contents).
+const attachmentTypes = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.pptx,.txt'
+const mostFiles = 5
+const mostFileBytes = 10 * 1024 * 1024
+
+function sizeLabel(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 const statusWords = { waiting: 'Not answered yet', confirmed: 'Coming', declined: 'Not coming' }
 
 // "Sunday, November 29, 2026" for a date written 2026-11-29.
@@ -119,6 +130,27 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
   const [problem, setProblem] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [availability, setAvailability] = useState<AppointmentAvailability | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const [savingWhat, setSavingWhat] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  function addFiles(list: FileList | null) {
+    if (!list) {
+      return
+    }
+    const more = [...files, ...[...list].filter((file) => !files.some((one) => one.name === file.name && one.size === file.size))]
+    if (more.length > mostFiles) {
+      setProblem(`Attach at most ${mostFiles} files.`)
+    } else if (more.reduce((total, file) => total + file.size, 0) > mostFileBytes) {
+      setProblem('The files can be at most 10 MB together.')
+    } else {
+      setProblem('')
+      setFiles(more)
+    }
+    if (fileInput.current) {
+      fileInput.current.value = ''
+    }
+  }
   const editorReference = useRef<RichTextEditorHandle>(null)
   const noteLabel = useId()
 
@@ -172,7 +204,14 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
     setIsSaving(true)
     try {
       const editor = editorReference.current
+      const sent = []
+      for (const [index, file] of files.entries()) {
+        setSavingWhat(`Sending ${file.name} (${index + 1} of ${files.length})…`)
+        sent.push(await uploadAppointmentFile(file))
+      }
+      setSavingWhat('')
       const lists = await createAppointment({
+        files: sent,
         title,
         date,
         time,
@@ -187,6 +226,7 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
       setProblem((error as Error).message)
     } finally {
       setIsSaving(false)
+      setSavingWhat('')
     }
   }
 
@@ -219,6 +259,40 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
       <p className="field-hint">The reminder goes to you and to everyone who has not declined, the way each of them chose.</p>
       <strong id={noteLabel}>Note (optional)</strong>
       <RichTextEditor ref={editorReference} placeholder="Where, what to bring, anything they should know" labelledBy={noteLabel} />
+      <h3 className="appointment-who-heading">Attachments (optional)</h3>
+      <div className="appointment-files-choose">
+        <input
+          ref={fileInput}
+          id={`${noteLabel}-files`}
+          type="file"
+          multiple
+          accept={attachmentTypes}
+          className="visually-hidden-file"
+          onChange={(event) => addFiles(event.target.files)}
+        />
+        <button type="button" className="secondary-button" disabled={isSaving || files.length >= mostFiles} onClick={() => fileInput.current?.click()}>
+          Choose files…
+        </button>
+        <span className="field-hint">PDF, pictures, Word, Excel, PowerPoint or plain text; up to 5 files, 10 MB together.</span>
+      </div>
+      {files.length > 0 && (
+        <ul className="appointment-chosen">
+          {files.map((file, index) => (
+            <li key={`${file.name}-${file.size}`} className="appointment-chosen-row">
+              <span>{file.name} ({sizeLabel(file.size)})</span>
+              <button
+                type="button"
+                className="secondary-button small-button"
+                aria-label={`Remove ${file.name}`}
+                disabled={isSaving}
+                onClick={() => setFiles(files.filter((_, place) => place !== index))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <h3 className="appointment-who-heading">Who</h3>
       <div className="my-task-add-fields">
         {choices.people.length > 10 && (
@@ -337,7 +411,7 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="my-task-add-buttons">
         <button type="button" className="primary-button" disabled={isSaving || Boolean(availability?.blocked)} onClick={save}>
-          {isSaving ? 'Sending…' : 'Make it and send the invitations'}
+          {isSaving ? savingWhat || 'Sending…' : 'Make it and send the invitations'}
         </button>
         <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>Cancel</button>
       </div>
@@ -449,6 +523,17 @@ function AppointmentItem({ appointment, isMine, isFocused, onChange }: Appointme
       {isMine && appointment.reminder_minutes ? <p className="field-hint">Reminder: {appointment.reminder}</p> : null}
       {/* Cleaned on the server with the site's allowlist, like the other editor text. */}
       {appointment.note_html && <div className="my-task-note" dangerouslySetInnerHTML={{ __html: appointment.note_html }} />}
+      {appointment.files.length > 0 && (
+        <p className="appointment-files">
+          Attached:{' '}
+          {appointment.files.map((file, index) => (
+            <span key={file.id}>
+              {index > 0 && ', '}
+              <a href={appointmentFileAddress(appointment.id, file.id)}>{file.name}</a> ({sizeLabel(file.size)})
+            </span>
+          ))}
+        </p>
+      )}
       <details className="appointment-people">
         <summary>
           Invited ({appointment.invitations.filter((each) => each.status === 'confirmed').length} coming,{' '}

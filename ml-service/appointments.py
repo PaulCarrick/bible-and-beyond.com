@@ -23,13 +23,17 @@ for the member. "Propose another time" opens the Appointments page, which needs 
 
 import logging
 import os
+import re
 import secrets
+import shutil
 import time
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 from email.message import EmailMessage
 from html import escape
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import message_files
 import pii
 import sms
 from contact import ContactProblem, MailUnavailable, check_rich_text, load_mail_settings, send_email
@@ -56,6 +60,13 @@ DURATIONS = (15, 30, 45, 60, 90, 120, 180, 240, 480)
 REMINDERS = (15, 60, 1440, 2880, 10080)
 # Past appointments stay listed this long.
 PAST_DAYS = 30
+# Attachments (the owner's request, 2026-12-04): the Message a day rules (message_files: PDF, pictures, Word, Excel,
+# PowerPoint, plain text; at most 5 files and 10 MB together, each checked by its first bytes). The page sends each
+# file in parts under nginx's 1 MB request limit; they wait in pending/ until the appointment is made.
+UPLOAD_PART_BYTES = 900_000
+UPLOAD_KEY = re.compile(r"^[A-Za-z0-9_-]{22}$")
+# Kept until this many days after the appointment; waiting uploads for a day.
+FILE_KEEP_DAYS = 30
 # A pause between members when many are told at once.
 PAUSE_SECONDS = 0.3
 
@@ -113,6 +124,157 @@ def reminder_label(minutes: int | None) -> str:
 
 def _site_title() -> str:
   return get_public_settings()["title"]
+
+
+# --- attachments ----------------------------------------------------------------------------------------
+
+
+def files_folder() -> Path:
+  """Where attached files are kept (APPOINTMENT_FILES_FOLDER overrides it; git- and docker-ignored with data/; not
+  in the backups)."""
+  return Path(os.environ.get("APPOINTMENT_FILES_FOLDER", Path(__file__).resolve().parent / "data" / "appointment-files"))
+
+
+def _pending_path(user_id: int, upload: str) -> Path:
+  if not UPLOAD_KEY.match(str(upload or "")):
+    raise AppointmentProblem("That file upload was not found. Please choose the file again.")
+  return files_folder() / "pending" / f"{int(user_id)}-{upload}"
+
+
+def upload_part(user_id: int, upload: str, part: int, data: bytes) -> dict:
+  """Takes one part of a file being attached (part 0 starts it and makes its key). Answers {"upload", "size"}."""
+  if len(data) > UPLOAD_PART_BYTES:
+    raise AppointmentProblem("That part of the file is too large.", 413)
+  if part == 0:
+    remove_old_uploads()
+    upload = secrets.token_urlsafe(16)
+    path = _pending_path(user_id, upload)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+  else:
+    path = _pending_path(user_id, upload)
+    if not path.is_file():
+      raise AppointmentProblem("That file upload was not found. Please choose the file again.", 404)
+    if path.stat().st_size + len(data) > message_files.MAX_TOTAL_BYTES:
+      path.unlink(missing_ok=True)
+      raise AppointmentProblem(f"The files can be at most {message_files.MAX_TOTAL_BYTES // (1024 * 1024)} MB together.", 413)
+    with path.open("ab") as file:
+      file.write(data)
+  return {"upload": upload, "size": path.stat().st_size}
+
+
+def _checked_files(user_id: int, chosen) -> list[dict]:
+  """The uploads chosen for a new appointment ([{"upload", "name"}]), checked: each the user's own, of a kind that
+  may be attached, MAX_FILES at most and MAX_TOTAL_BYTES together."""
+  if not chosen:
+    return []
+  if not isinstance(chosen, list) or len(chosen) > message_files.MAX_FILES:
+    raise AppointmentProblem(f"Attach at most {message_files.MAX_FILES} files.")
+  checked, total = [], 0
+  for each in chosen:
+    path = _pending_path(user_id, (each or {}).get("upload"))
+    name = message_files._safe_name((each or {}).get("name"))
+    if not path.is_file():
+      raise AppointmentProblem(f"“{name}” was not uploaded. Please choose it again.")
+    try:
+      media_type = message_files._check(path, name)
+    except message_files.AttachmentProblem as problem:
+      raise AppointmentProblem(str(problem))
+    total += path.stat().st_size
+    checked.append({"path": path, "name": name, "media_type": media_type, "size": path.stat().st_size})
+  if total > message_files.MAX_TOTAL_BYTES:
+    raise AppointmentProblem(f"The files can be at most {message_files.MAX_TOTAL_BYTES // (1024 * 1024)} MB together.")
+  return checked
+
+
+def _keep_files(connection, appointment_id: int, checked: list[dict]) -> None:
+  target = files_folder() / str(appointment_id)
+  target.mkdir(parents=True, exist_ok=True)
+  for each in checked:
+    stored = secrets.token_urlsafe(16)
+    shutil.move(str(each["path"]), target / stored)
+    connection.execute(
+      "INSERT INTO appointment_files (appointment_id, name, media_type, size_bytes, stored_name) VALUES (%s, %s, %s, %s, %s)",
+      (appointment_id, each["name"], each["media_type"], each["size"], stored),
+    )
+
+
+def _files(connection, appointment_id: int) -> list[dict]:
+  rows = connection.execute(
+    "SELECT id, name, media_type, size_bytes, stored_name FROM appointment_files WHERE appointment_id = %s ORDER BY id",
+    (appointment_id,),
+  ).fetchall()
+  return [{"id": row[0], "name": row[1], "media_type": row[2], "size": row[3], "_stored": row[4]} for row in rows]
+
+
+def _public_files(files: list[dict]) -> list[dict]:
+  return [{key: value for key, value in each.items() if not key.startswith("_")} for each in files]
+
+
+def _file_path(appointment_id: int, file: dict) -> Path:
+  return files_folder() / str(appointment_id) / file["_stored"]
+
+
+def file_for_member(user_id: int, appointment_id: int, file_id: int) -> dict:
+  """An attached file for its organizer or someone invited (the page). Answers {path, name, media_type}."""
+  with connect() as connection:
+    allowed = connection.execute(
+      """SELECT 1 FROM appointments a WHERE a.id = %s AND (a.organizer_id = %s OR EXISTS (
+        SELECT 1 FROM appointment_invitations i WHERE i.appointment_id = a.id AND i.user_id = %s))""",
+      (appointment_id, user_id, user_id),
+    ).fetchone()
+    files = _files(connection, appointment_id) if allowed else []
+  return _found_file(appointment_id, files, file_id)
+
+
+def file_by_token(token: str, file_id: int) -> dict:
+  """An attached file through an invitation's link (no login): only that invitation's appointment's files."""
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT i.appointment_id FROM appointment_invitations i JOIN users u ON u.id = i.user_id
+      WHERE i.token = %s AND u.disabled_at IS NULL""",
+      (token or "",),
+    ).fetchone()
+    files = _files(connection, row[0]) if row else []
+  return _found_file(row[0] if row else 0, files, file_id)
+
+
+def _found_file(appointment_id: int, files: list[dict], file_id: int) -> dict:
+  file = next((each for each in files if each["id"] == file_id), None)
+  path = _file_path(appointment_id, file) if file else None
+  if path is None or not path.is_file():
+    raise AppointmentProblem("That file was not found. It may have been removed after the appointment.", 404)
+  return {"path": path, "name": file["name"], "media_type": file["media_type"]}
+
+
+def remove_old_uploads(now: float | None = None) -> None:
+  """Deletes uploads left waiting over a day (a form never sent)."""
+  now = now or time.time()
+  for path in (files_folder() / "pending").glob("*"):
+    if path.is_file() and now - path.stat().st_mtime > 86400:
+      path.unlink(missing_ok=True)
+
+
+def remove_old_files(now: datetime | None = None) -> int:
+  """Deletes the files (and rows) of appointments over FILE_KEEP_DAYS past, and folders of appointments that no
+  longer exist (a deleted account). Returns how many folders went."""
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    connection.execute(
+      """DELETE FROM appointment_files f USING appointments a
+      WHERE a.id = f.appointment_id AND a.starts_at < %s""",
+      (now - timedelta(days=FILE_KEEP_DAYS),),
+    )
+    keep = {row[0] for row in connection.execute("SELECT DISTINCT appointment_id FROM appointment_files").fetchall()}
+  removed = 0
+  root = files_folder()
+  if root.is_dir():
+    for folder in root.iterdir():
+      if folder.is_dir() and folder.name.isdigit() and int(folder.name) not in keep:
+        shutil.rmtree(folder, ignore_errors=True)
+        removed += 1
+  remove_old_uploads()
+  return removed
 
 
 # --- reading what was chosen -------------------------------------------------------------------------------
@@ -287,6 +449,7 @@ def create(organizer_id: int, details: dict, now: datetime | None = None) -> int
   if reminder is not None and reminder not in REMINDERS:
     raise AppointmentProblem("Choose when to send the reminder.")
   note = _note(details.get("note"))
+  files = _checked_files(organizer_id, details.get("files"))
   with connect() as connection:
     coming = connection.execute(
       "SELECT count(*) FROM appointments WHERE organizer_id = %s AND cancelled_at IS NULL AND starts_at > %s",
@@ -309,6 +472,8 @@ def create(organizer_id: int, details: dict, now: datetime | None = None) -> int
         VALUES (%s, %s, %s, %s, %s)""",
         (appointment_id, user_id, invitee["group_id"], invitee["required"], secrets.token_urlsafe(24)),
       )
+    if files:
+      _keep_files(connection, appointment_id, files)
   return appointment_id
 
 
@@ -443,6 +608,7 @@ def overview(user_id: int, now: datetime | None = None) -> dict:
     for row in organized_rows:
       appointment = _appointment(row)
       appointment["invitations"] = _invitations(connection, appointment["id"], with_delivery=True)
+      appointment["files"] = _public_files(_files(connection, appointment["id"]))
       appointment["proposals"] = _proposals(connection, appointment["id"])
       organized.append(appointment)
     invited_rows = connection.execute(
@@ -455,6 +621,7 @@ def overview(user_id: int, now: datetime | None = None) -> dict:
     for row in invited_rows:
       appointment = _appointment(row[:11])
       appointment["my_invitation"] = {"id": row[11], "required": row[12], "status": row[13]}
+      appointment["files"] = _public_files(_files(connection, appointment["id"]))
       appointment["invitations"] = [
         each for each in _invitations(connection, appointment["id"], with_delivery=False) if not each["closed"]
       ]
@@ -546,6 +713,8 @@ def invitation_by_token(token: str) -> dict:
     raise AppointmentProblem("This link is not valid. It may be old, or the account was closed.", 404)
   appointment = _appointment(row[:11])
   appointment.update({"invitation_id": row[11], "required": row[12], "status": row[13], "first_name": row[14]})
+  with connect() as connection:
+    appointment["files"] = _public_files(_files(connection, appointment["id"]))
   return appointment
 
 
@@ -686,7 +855,7 @@ def answer_proposal_by_token(token: str, accept: bool, now: datetime | None = No
 # --- telling people ----------------------------------------------------------------------------------------
 
 
-def _deliver(user_id: int, subject: str, lines: list[str], words: str, link: str) -> dict:
+def _deliver(user_id: int, subject: str, lines: list[str], words: str, link: str, attachments: list[dict] | None = None) -> dict:
   """An email (to a confirmed address of an open account) or a text, or both, as the member chose (sms.deliver).
   Raises when nothing reached them."""
 
@@ -705,6 +874,10 @@ def _deliver(user_id: int, subject: str, lines: list[str], words: str, link: str
     email["From"] = settings["from_address"]
     email["To"] = pii.decrypt(row[0])
     email.set_content("\n".join([*lines, "", "--", f"Sent by {_site_title()}: {sms.site_address('/')}"]) + "\n")
+    # The appointment's files, each as itself (the invitations; a text cannot carry them, so its link page lists them).
+    for attachment in attachments or []:
+      main_type, _, sub_type = attachment["media_type"].partition("/")
+      email.add_attachment(attachment["path"].read_bytes(), maintype=main_type, subtype=sub_type, filename=attachment["name"])
     send_email(settings, email)
 
   return sms.deliver(user_id, send_the_email, words, link)
@@ -719,6 +892,8 @@ def _details_lines(appointment: dict) -> list[str]:
   lines = [f"When: {appointment['when']}", f"How long: {appointment['length']}"]
   if appointment["note_text"]:
     lines += ["", appointment["note_text"].strip()]
+  if appointment.get("files"):
+    lines += ["", "Attached: " + ", ".join(each["name"] for each in appointment["files"])]
   return lines
 
 
@@ -726,7 +901,11 @@ def _load(connection, appointment_id: int) -> dict | None:
   row = connection.execute(
     f"SELECT {_APPOINTMENT} FROM appointments a JOIN users o ON o.id = a.organizer_id WHERE a.id = %s", (appointment_id,)
   ).fetchone()
-  return _appointment(row) if row else None
+  if row is None:
+    return None
+  appointment = _appointment(row)
+  appointment["files"] = _files(connection, appointment_id)
+  return appointment
 
 
 def send_invitations(appointment_id: int, again: bool = False) -> dict:
@@ -748,6 +927,10 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       f"SELECT id, {_NAME.format(table='users')} FROM users WHERE id = ANY(%s)", ([row[1] for row in rows],)
     ).fetchall()) if rows else {}
   told = []
+  attachments = [
+    {"path": _file_path(appointment_id, each), "name": each["name"], "media_type": each["media_type"]}
+    for each in appointment["files"] if _file_path(appointment_id, each).is_file()
+  ]
   for index, (invitation_id, user_id, token, required) in enumerate(rows):
     if index:
       time.sleep(PAUSE_SECONDS)
@@ -765,9 +948,9 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       f"Decline: {answer_link}&answer=decline",
       f"Propose another time: {answer_link}&answer=reschedule",
     ]
-    words = f"{opening} {appointment['when']}. Confirm, decline or propose another time:"
+    words = f"{opening} {appointment['when']}." + (" Files are attached." if appointment["files"] else "") + " Confirm, decline or propose another time:"
     try:
-      sent = _deliver(user_id, subject, lines, words, answer_link)
+      sent = _deliver(user_id, subject, lines, words, answer_link, attachments)
       outcome = _how(sent)
       result["sent"] += 1
     except Exception as problem:
@@ -904,6 +1087,10 @@ def send_due(now: datetime | None = None) -> dict:
   was made or moved is not sent (they were just told)."""
   now = now or datetime.now(timezone.utc)
   result = {"sent": 0, "failed": 0, "skipped": 0, "already_running": False}
+  try:
+    remove_old_files(now)
+  except Exception:
+    logger.exception("Old appointment files were not removed.")
   with connect() as lock_connection:
     if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
       result["already_running"] = True
@@ -1002,9 +1189,16 @@ def invitation_page(token: str, chosen: str | None) -> str:
   other = "decline" if chosen == "confirm" else "confirm" if chosen == "decline" else None
   extra = f'<p><a href="{escape(base)}">Answer differently</a></p>' if other else ""
   greeting = f"Hello {escape(invitation['first_name'])}," if invitation["first_name"] else "Hello,"
+  files = ""
+  if invitation["files"]:
+    links = "".join(
+      f'<li><a href="{escape(api_address(f"/appointment-file?token={token}&file={each['id']}"))}">{escape(each["name"])}</a></li>'
+      for each in invitation["files"]
+    )
+    files = f"<p><strong>Attached</strong></p><ul>{links}</ul>"
   return _page(
     "Your invitation",
-    f"<p>{greeting}</p>{details}<p>{escape(answered)}</p>{''.join(buttons)}{extra}"
+    f"<p>{greeting}</p>{details}{files}<p>{escape(answered)}</p>{''.join(buttons)}{extra}"
     f"<p><a href=\"{escape(base)}&amp;answer=reschedule\">Propose another time</a></p>",
   )
 

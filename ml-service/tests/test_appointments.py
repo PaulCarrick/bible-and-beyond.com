@@ -21,13 +21,14 @@ ZONE = "America/Chicago"
 
 
 @pytest.fixture(autouse=True)
-def mailbox(monkeypatch):
+def mailbox(monkeypatch, tmp_path):
   sent = []
   monkeypatch.setattr(accounts, "send_plain_message", lambda address, subject, text: None)
   monkeypatch.setattr(appointments, "load_mail_settings", lambda: SETTINGS)
   monkeypatch.setattr(appointments, "send_email", lambda settings, email, recipients=None: sent.append(email))
   monkeypatch.setattr(appointments, "PAUSE_SECONDS", 0)
   monkeypatch.setenv("PUBLIC_API_URL", "https://example.test/api")
+  monkeypatch.setenv("APPOINTMENT_FILES_FOLDER", str(tmp_path / "appointment-files"))
 
   def clear():
     with connect() as connection:
@@ -396,3 +397,59 @@ def test_a_new_time_can_be_proposed_from_the_link_without_a_login(mailbox, monke
   assert waiting == 1
   # A bad token proposes nothing.
   assert client.post("/appointment-answer?token=nothing&answer=reschedule", data=soon()).status_code == 404
+
+
+PDF = b"%PDF-1.4\n" + b"x" * 1_500_000  # sent in two parts
+
+
+def upload(data, name):
+  first = client.post(f"/appointment-uploads?part=0", content=data[:appointments.UPLOAD_PART_BYTES])
+  assert first.status_code == 200, first.text
+  key = first.json()["upload"]
+  part = 1
+  for start in range(appointments.UPLOAD_PART_BYTES, len(data), appointments.UPLOAD_PART_BYTES):
+    assert client.post(f"/appointment-uploads?upload={key}&part={part}", content=data[start:start + appointments.UPLOAD_PART_BYTES]).status_code == 200
+    part += 1
+  return {"upload": key, "name": name}
+
+
+def test_files_are_attached_to_the_invitations_and_only_the_invited_can_open_them(mailbox):
+  ruth = sign_up("ruth")
+  sign_up("stranger")
+  sign_up("paul")
+  client.cookies.clear()
+  assert client.post("/appointment-uploads?part=0", content=b"x").status_code == 401
+  log_in("paul")
+  # A file that is not what its name says is refused, and so is a part that is too large.
+  fake = upload(b"not a pdf at all", "agenda.pdf")
+  refused = new_appointment(people=[{"id": ruth}], files=[fake])
+  assert refused.status_code == 422 and "not really a PDF" in refused.json()["detail"]
+  assert client.post("/appointment-uploads?part=0", content=b"x" * (appointments.UPLOAD_PART_BYTES + 1)).status_code == 413
+  made = new_appointment(people=[{"id": ruth}], files=[upload(PDF, "Agenda for Sunday.pdf")])
+  assert made.status_code == 200, made.text
+  appointment = made.json()["organized"][0]
+  assert appointment["files"] == [{"id": appointment["files"][0]["id"], "name": "Agenda for Sunday.pdf", "media_type": "application/pdf", "size": len(PDF)}]
+  file_id = appointment["files"][0]["id"]
+  # Ruth's invitation email carries it; her link page lists it; the link opens it with no login.
+  invitation = addressed_to(mailbox, "ruth")[0]
+  attachment = next(invitation.iter_attachments())
+  assert attachment.get_filename() == "Agenda for Sunday.pdf" and attachment.get_content() == PDF
+  assert "Attached: Agenda for Sunday.pdf" in invitation.get_body(("plain",)).get_content()
+  token = token_of(ruth)
+  client.cookies.clear()
+  assert f"appointment-file?token={token}&amp;file={file_id}" in client.get(f"/appointment-answer?token={token}").text
+  by_link = client.get(f"/appointment-file?token={token}&file={file_id}")
+  assert by_link.status_code == 200 and by_link.content == PDF and "attachment" in by_link.headers["content-disposition"]
+  assert client.get(f"/appointment-file?token=nothing&file={file_id}").status_code == 404
+  # On the page: the organizer and Ruth may open it; someone else may not.
+  address = f"/appointments/{appointment['id']}/files/{file_id}"
+  log_in("ruth")
+  assert client.get(address).content == PDF
+  log_in("stranger")
+  assert client.get(address).status_code == 404
+  # A month after the appointment, the file is deleted.
+  with connect() as connection:
+    starts_at = connection.execute("SELECT starts_at FROM appointments WHERE id = %s", (appointment["id"],)).fetchone()[0]
+  appointments.remove_old_files(starts_at + timedelta(days=31))
+  log_in("paul")
+  assert client.get(address).status_code == 404

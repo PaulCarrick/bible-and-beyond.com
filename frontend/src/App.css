@@ -4914,3 +4914,23 @@ div.welcome-lead > p {
 .appointment-busy p {
   margin: 0.3rem 0 0;
 }
+
+.appointment-files-choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* The file chooser is opened by its button. */
+.visually-hidden-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.appointment-files {
+  margin: 0.6rem 0 0;
+}
