@@ -37,12 +37,13 @@ GEMINI_SECONDS = 40
 CACHE_KIND = "churches"
 
 # Groups outside historic Protestant orthodoxy, and the Catholic and Orthodox churches, matched in the name or the
-# denomination (lower case). "orthodox" is not dropped when it is the Orthodox Presbyterian Church.
+# denomination (lower case). "orthodox" is not dropped when it is the Orthodox Presbyterian Church. Whole words
+# where a pattern could sit inside another word ("Unity Church" inside "Community Church", found 2026-12-04).
 EXCLUDED = [
   r"latter[- ]?day", r"\blds\b", r"mormon", r"community of christ", r"reorganized church of jesus",
   r"jehovah", r"kingdom hall", r"watch ?tower",
   r"christian science", r"church of christ,? scientist", r"\bscientist\b", r"religious science",
-  r"science of mind", r"scientology", r"unity church", r"unity of ",
+  r"science of mind", r"scientology", r"\bunity church", r"\bunity of ",
   r"unitarian", r"universalist",
   r"oneness", r"united pentecostal", r"\bupci\b", r"apostolic", r"jesus name", r"jesus only",
   r"iglesia ni cristo", r"la luz del mundo",
@@ -51,7 +52,7 @@ EXCLUDED = [
   r"christadelphian", r"swedenborg", r"spiritualist",
   r"world mission society", r"shincheonji", r"international churches? of christ", r"the way international",
   r"children of god", r"two by twos", r"branch davidian", r"philadelphia church of god", r"living church of god",
-  r"united church of god", r"worldwide church of god", r"universal church of the kingdom", r"bah[aá]'?[ií]",
+  r"united church of god", r"worldwide church of god", r"universal church of the kingdom", r"\bbah[aá]'?[ií]\b",
   r"\bmosque\b", r"\bsynagogue\b",
 ]
 _EXCLUDED = re.compile("|".join(EXCLUDED))
