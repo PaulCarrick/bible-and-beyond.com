@@ -144,10 +144,10 @@ function WelcomePage({ siteTitle, welcomeHtml, translations, commentaries, devot
             </p>
             <div className="welcome-buttons">
               <button type="button" className="primary-button" onClick={() => onNavigate('books')}>
-                Read other resources
+                Read resources
               </button>
               <button type="button" className="primary-button" onClick={() => onNavigate('searchBooks')}>
-                Search other resources
+                Search resources
               </button>
             </div>
           </section>
