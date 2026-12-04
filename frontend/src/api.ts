@@ -1172,6 +1172,7 @@ export async function saveConversationPost(
       share_with: options.shareWith ?? null,
       share_group_id: options.shareGroupId ?? null,
       recipient_id: options.recipientId ?? null,
+      to_group_id: options.toGroupId ?? null,
     }),
   })
   return (await readJson<{ post: ConversationPost }>(response)).post

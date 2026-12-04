@@ -72,14 +72,20 @@ _COLUMNS = f"""
   conversation_posts.shared_at, conversation_posts.recipient_id,
   (SELECT COALESCE(NULLIF(concat_ws(' ', r.first_name, r.last_name), ''), 'A member') FROM users r WHERE r.id = conversation_posts.recipient_id),
   (SELECT mp.status FROM message_permissions mp
-   WHERE mp.sender_id = conversation_posts.user_id AND mp.recipient_id = conversation_posts.recipient_id)
+   WHERE mp.sender_id = conversation_posts.user_id AND mp.recipient_id = conversation_posts.recipient_id),
+  conversation_posts.to_group_id, (SELECT name FROM member_groups WHERE id = conversation_posts.to_group_id)
 """
 # What a viewer may see: every post but the private ones of others; a post to one member (direct_posts.py) only by
-# its author, and by that member once they have accepted posts from the author.
+# its author, and by that member once they have accepted posts from the author; a post to a group (to_group_id) only
+# by its author and the group's members with a site account.
 _VISIBLE = """(
   (NOT conversation_posts.is_private OR conversation_posts.user_id = %(viewer)s)
   AND (
-    conversation_posts.recipient_id IS NULL OR conversation_posts.user_id = %(viewer)s
+    (conversation_posts.recipient_id IS NULL AND conversation_posts.to_group_id IS NULL)
+    OR conversation_posts.user_id = %(viewer)s
+    OR (conversation_posts.to_group_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM group_members gm WHERE gm.group_id = conversation_posts.to_group_id AND gm.user_id = %(viewer)s
+    ))
     OR (conversation_posts.recipient_id = %(viewer)s AND EXISTS (
       SELECT 1 FROM message_permissions mp
       WHERE mp.sender_id = conversation_posts.user_id AND mp.recipient_id = %(viewer)s AND mp.status = 'accepted'
@@ -131,6 +137,8 @@ def _row_to_post(row, viewer_id: int) -> dict:
     # accepted posts from them: "pending", "accepted" or "declined".
     "recipient": {"id": row[17], "name": row[18], "is_me": row[17] == viewer_id} if row[17] else None,
     "delivery": row[19] if row[17] and row[1] == viewer_id else None,
+    # A post to one of the author's groups: only the author and the group's members see it.
+    "to_group": {"id": row[20], "name": row[21]} if row[20] else None,
     "replies": [],
   }
 
@@ -272,8 +280,11 @@ def create_post(
   share_with: str | None = None,
   share_group_id: int | None = None,
   recipient_id: int | None = None,
+  to_group_id: int | None = None,
 ) -> dict:
   board = _checked_board(board)
+  if to_group_id is not None and (board != "conversations" or recipient_id is not None):
+    raise ConversationProblem("Only a Conversations post can be sent to a group, and not to one member as well.")
   if recipient_id is not None and board != "conversations":
     raise ConversationProblem("Only a Conversations post can be sent to one member.")
   if share_with:
@@ -283,7 +294,7 @@ def create_post(
   email_replies = _checked_email_replies(board, email_replies)
   title = _checked_title(title)
   cleaned = _cleaned(body, POST_HTML_LIMIT, POST_TEXT_LIMIT, "post")
-  if not is_private and recipient_id is None:  # a private prayer request or a post to one member is not checked
+  if not is_private and recipient_id is None and to_group_id is None:  # private ones (a prayer request, to one member or a group) are not checked
     _moderated(cleaned["text"], title, board, "post")
   with connect() as connection:
     if recipient_id is not None:
@@ -291,6 +302,12 @@ def create_post(
         recipient_id = direct_posts.check_recipient(connection, user_id, recipient_id)
       except direct_posts.DirectPostProblem as problem:
         raise ConversationProblem(str(problem), problem.status_code) from problem
+    if to_group_id is not None:
+      found = connection.execute(
+        "SELECT 1 FROM group_members WHERE group_id = %s AND user_id = %s", (to_group_id, user_id)
+      ).fetchone() if isinstance(to_group_id, int) and not isinstance(to_group_id, bool) else None
+      if found is None:
+        raise ConversationProblem("You can only send a post to a group you are in.")
     count = connection.execute("SELECT count(*) FROM conversation_posts WHERE user_id = %s", (user_id,)).fetchone()[0]
     if count >= MAX_POSTS_PER_USER:
       raise ConversationProblem(f"You have reached the limit of {MAX_POSTS_PER_USER} posts. Please delete some first.")
@@ -299,13 +316,13 @@ def create_post(
       """
       INSERT INTO conversation_posts
         (user_id, title, body, body_text, board, is_anonymous, is_private, email_to_prayer_list, listed_at,
-         email_replies, reply_email_token, share_with, share_group_id, recipient_id)
-      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CASE WHEN %s THEN now() END, %s, CASE WHEN %s THEN %s END, %s, %s, %s) RETURNING id
+         email_replies, reply_email_token, share_with, share_group_id, recipient_id, to_group_id)
+      VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CASE WHEN %s THEN now() END, %s, CASE WHEN %s THEN %s END, %s, %s, %s, %s) RETURNING id
       """,
       (
         user_id, title, cleaned["html"], cleaned["text"], board, is_anonymous, is_private, email_to_prayer_list,
         email_to_prayer_list or is_private, email_replies, email_replies, secrets.token_urlsafe(24),
-        share_with, share_group_id, recipient_id,
+        share_with, share_group_id, recipient_id, to_group_id,
       ),
     ).fetchone()[0]
     return _get(connection, post_id, user_id)
@@ -515,7 +532,7 @@ def create_reply(user_id: int, post_id: int, body: str) -> dict:
   with connect() as connection:
     # A private post is "not found" to anyone but its author.
     post = connection.execute(
-      f"SELECT board, is_private OR recipient_id IS NOT NULL FROM conversation_posts WHERE id = %(post)s AND {_VISIBLE}",
+      f"SELECT board, is_private OR recipient_id IS NOT NULL OR to_group_id IS NOT NULL FROM conversation_posts WHERE id = %(post)s AND {_VISIBLE}",
       {"post": post_id, "viewer": user_id},
     ).fetchone()
   if post is None:
@@ -692,7 +709,7 @@ def send_new_post_emails(post_id: int) -> int:
       row = connection.execute(
         f"SELECT conversation_posts.user_id, conversation_posts.title, conversation_posts.body_text, {_AUTHOR} "
         f"FROM {_FROM} WHERE conversation_posts.id = %s AND conversation_posts.board = 'conversations' "
-        "AND conversation_posts.recipient_id IS NULL",
+        "AND conversation_posts.recipient_id IS NULL AND conversation_posts.to_group_id IS NULL",
         (post_id,),
       ).fetchone()
       if row is None:
@@ -718,6 +735,7 @@ def send_new_reply_emails(reply_id: int) -> int:
         FROM {_REPLY_FROM}
         JOIN conversation_posts posts ON posts.id = conversation_replies.post_id
         WHERE conversation_replies.id = %s AND posts.board = 'conversations' AND posts.recipient_id IS NULL
+          AND posts.to_group_id IS NULL
         """,
         (reply_id,),
       ).fetchone()
@@ -757,7 +775,7 @@ def update_reply(user_id: int, reply_id: int, body: str) -> dict:
   cleaned = _cleaned(body, REPLY_HTML_LIMIT, REPLY_TEXT_LIMIT, "reply")
   with connect() as connection:
     found = connection.execute(
-      "SELECT posts.board, posts.is_private OR posts.recipient_id IS NOT NULL FROM conversation_replies JOIN conversation_posts posts ON posts.id = conversation_replies.post_id "
+      "SELECT posts.board, posts.is_private OR posts.recipient_id IS NOT NULL OR posts.to_group_id IS NOT NULL FROM conversation_replies JOIN conversation_posts posts ON posts.id = conversation_replies.post_id "
       "WHERE conversation_replies.id = %s AND conversation_replies.user_id = %s",
       (reply_id, user_id),
     ).fetchone()
@@ -813,6 +831,8 @@ def _admin_post(row) -> dict:
     # Sent to one member (direct_posts.py): their name and address, or None.
     "recipient": row[14],
     "recipient_email": pii.decrypt(row[15]),
+    # Sent to one of the author's groups: its name, or None.
+    "to_group": row[16],
   }
 
 
@@ -823,7 +843,8 @@ _ADMIN_COLUMNS = f"""
   conversation_posts.board, conversation_posts.is_anonymous, conversation_posts.is_private,
   conversation_posts.email_to_prayer_list, conversation_posts.answered_at,
   (SELECT COALESCE(NULLIF(concat_ws(' ', r.first_name, r.last_name), ''), 'A member') FROM users r WHERE r.id = conversation_posts.recipient_id),
-  (SELECT COALESCE(r.email, r.phone) FROM users r WHERE r.id = conversation_posts.recipient_id)
+  (SELECT COALESCE(r.email, r.phone) FROM users r WHERE r.id = conversation_posts.recipient_id),
+  (SELECT name FROM member_groups WHERE id = conversation_posts.to_group_id)
 """
 _ADMIN_REPLY_COLUMNS = f"""
   conversation_replies.id, conversation_replies.post_id, conversation_replies.body, conversation_replies.body_text,
@@ -907,3 +928,46 @@ def admin_delete_reply(reply_id: int) -> dict:
   with connect() as connection:
     connection.execute("DELETE FROM conversation_replies WHERE id = %s", (reply_id,))
   return reply
+
+
+def notify_group_post(post_id: int, pause_seconds: float = 0.3) -> int:
+  """After a post to a group (a background task): each member of the group with an open account, other than the
+  author and those who stopped the group's messages, is told the way they chose (email, text or both). Returns how
+  many were told. A failure is logged and never stops the others."""
+  try:
+    with connect() as connection:
+      row = connection.execute(
+        f"""SELECT conversation_posts.user_id, conversation_posts.title, conversation_posts.body_text, {_AUTHOR}, g.name, g.id
+        FROM {_FROM} JOIN member_groups g ON g.id = conversation_posts.to_group_id WHERE conversation_posts.id = %s""",
+        (post_id,),
+      ).fetchone()
+      if row is None:
+        return 0
+      author_id, title, text, author, group_name, group_id = row
+      members = [each[0] for each in connection.execute(
+        """SELECT m.user_id FROM group_members m JOIN users u ON u.id = m.user_id
+        WHERE m.group_id = %s AND m.user_id <> %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL""",
+        (group_id, author_id),
+      ).fetchall()]
+  except Exception as problem:
+    logger.error("Group post %s notices not sent: %s", post_id, type(problem).__name__)
+    return 0
+
+  link = sms.site_address("/conversations")
+  told = 0
+  for index, user_id in enumerate(members):
+    if index:
+      time.sleep(pause_seconds)
+    try:
+      direct_posts._deliver(
+        user_id,
+        f"New post to {group_name} from {author}: “{title}”",
+        [f"{author} posted to the group “{group_name}” in Conversations:", "", title, "", text.strip(), "",
+         f"Read it and reply: {link}", "", "Only the members of the group see it."],
+        f"{author} posted to {group_name} in Conversations: {title}",
+        link,
+      )
+      told += 1
+    except Exception as problem:
+      logger.error("Group post %s notice to member %s not sent: %s", post_id, user_id, type(problem).__name__)
+  return told

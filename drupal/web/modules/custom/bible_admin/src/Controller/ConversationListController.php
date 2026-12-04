@@ -128,6 +128,8 @@ class ConversationListController extends ControllerBase {
     $options = array_filter([
       // A post to one member (2026-11-23): only the two of them (and administrators) see it.
       !empty($post['recipient']) ? (string) t('private, to @name (@address) only', ['@name' => $post['recipient'], '@address' => $post['recipient_email'] ?? '']) : '',
+      // A post to one of the author's groups (2026-12-04): only its members (and administrators) see it.
+      !empty($post['to_group']) ? (string) t('private, to the group @group only', ['@group' => $post['to_group']]) : '',
       !empty($post['is_private']) ? (string) t('private') : '',
       !empty($post['is_anonymous']) ? (string) t('anonymous') : '',
       !empty($post['email_to_prayer_list']) ? (string) t('emailed to the prayer list') : '',

@@ -46,8 +46,11 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
   // The groups the member is in, for the "Email <group>" choices (empty when in none).
   const [groups, setGroups] = useState<{ id: number; name: string }[]>([])
   const [emailReplies, setEmailReplies] = useState(post?.email_replies ?? false)
-  // Conversations, a new post: everyone ('') or one member, chosen from the members by name (2026-11-23).
-  const [recipientId, setRecipientId] = useState('')
+  // Conversations, a new post: everyone (''), one member ('member:12', chosen by name, 2026-11-23) or one of the
+  // member's groups ('group:3', 2026-12-04).
+  const [sendTo, setSendTo] = useState('')
+  const recipientId = sendTo.startsWith('member:') ? sendTo.slice(7) : ''
+  const toGroupId = sendTo.startsWith('group:') ? Number(sendTo.slice(6)) : null
   const [members, setMembers] = useState<{ id: number; name: string }[]>([])
   const [memberFilter, setMemberFilter] = useState('')
   const canChooseRecipient = !isPrayer && !post
@@ -57,7 +60,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
   const labelId = useId()
 
   useEffect(() => {
-    if (!isPrayer) {
+    if (!isPrayer && !canChooseRecipient) {
       return
     }
     const controller = new AbortController()
@@ -65,7 +68,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
       .then(setGroups)
       .catch(() => setGroups([]))
     return () => controller.abort()
-  }, [isPrayer])
+  }, [isPrayer, canChooseRecipient])
 
   useEffect(() => {
     if (!canChooseRecipient) {
@@ -79,6 +82,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
   }, [canChooseRecipient])
 
   const recipient = members.find((member) => String(member.id) === recipientId)
+  const toGroup = groups.find((group) => group.id === toGroupId)
   const shownMembers = members.filter(
     (member) => String(member.id) === recipientId || member.name.toLowerCase().includes(memberFilter.trim().toLowerCase()),
   )
@@ -115,6 +119,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
         emailToPrayerList: isPrayer && sharing === 'prayer_list',
         emailReplies: !isPrayer && !recipientId && !post?.recipient && emailReplies,
         recipientId: canChooseRecipient && recipientId ? Number(recipientId) : null,
+        toGroupId: canChooseRecipient && toGroupId ? toGroupId : null,
         shareWith: sharesWithGroup ? (kind as 'group' | 'leader') : null,
         shareGroupId: sharesWithGroup ? Number(groupId) : null,
       })
@@ -122,7 +127,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
         setTitle('')
         setSharing('public')
         setEmailReplies(false)
-        setRecipientId('')
+        setSendTo('')
         setMemberFilter('')
         editor.clear()
       }
@@ -144,7 +149,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
         {post ? `The text of your post ${post.title}` : 'The text of your post'}
       </span>
       <RichTextEditor ref={editorReference} placeholder="Write your post" labelledBy={labelId} />
-      {canChooseRecipient && members.length > 0 && (
+      {canChooseRecipient && (members.length > 0 || groups.length > 0) && (
         <div className="prayer-options">
           {members.length > 10 && (
             <label className="contact-field">
@@ -159,15 +164,34 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
           )}
           <label className="contact-field">
             Send to
-            <select value={recipientId} onChange={(event) => setRecipientId(event.target.value)}>
+            <select value={sendTo} onChange={(event) => setSendTo(event.target.value)}>
               <option value="">Everyone (posted on Conversations)</option>
-              {shownMembers.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name} only
-                </option>
-              ))}
+              {groups.length > 0 && (
+                <optgroup label="Your groups">
+                  {groups.map((group) => (
+                    <option key={group.id} value={`group:${group.id}`}>
+                      {group.name} only
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {shownMembers.length > 0 && (
+                <optgroup label="One member">
+                  {shownMembers.map((member) => (
+                    <option key={member.id} value={`member:${member.id}`}>
+                      {member.name} only
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
+          {toGroup && (
+            <small className="prayer-sharing-note">
+              Only you and the members of {toGroup.name} will see it and its replies (and the site’s administrators). Each
+              member is told the way they chose on their account.
+            </small>
+          )}
           {recipient && (
             <small className="prayer-sharing-note">
               Only you and {recipient.name} will see it (and the site’s administrators). The first time you send to{' '}
@@ -179,6 +203,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
       {post?.recipient && (
         <p className="prayer-sharing-note">Sent to {post.recipient.is_me ? 'you' : post.recipient.name} only.</p>
       )}
+      {post?.to_group && <p className="prayer-sharing-note">Sent to {post.to_group.name} only.</p>}
       {/* Email me replies: not for an account with no email address (it logs in with its phone, 2026-11-17), nor a
           post to one member (each of the two is told of the other's replies). */}
       {!isPrayer && hasEmail && !recipientId && !post?.recipient && (
@@ -224,7 +249,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
       )}
       <div className="note-actions">
         <button type="submit" className="primary-button" disabled={isSaving}>
-          {isSaving ? 'Saving…' : post ? 'Save changes' : recipient ? `Send to ${recipient.name}` : 'Post it'}
+          {isSaving ? 'Saving…' : post ? 'Save changes' : recipient ? `Send to ${recipient.name}` : toGroup ? `Send to ${toGroup.name}` : 'Post it'}
         </button>
         <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>
           Cancel

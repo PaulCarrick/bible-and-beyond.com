@@ -56,7 +56,7 @@ function PostingPolicyPage({ onNavigate, siteTitle }: PostingPolicyPageProps) {
         automatically before it is published. Its title and text (never your name or email address) are sent to{' '}
         <strong>Google&rsquo;s Gemini artificial-intelligence service</strong>, which judges whether it meets section 1.
         A post it finds unsuitable is not published, and you are told why so that you can change it.{' '}
-        <strong>Private prayer requests, posts sent to one member, and replies to them, are never sent for review.</strong>
+        <strong>Private prayer requests, posts sent to one member or to a group, and replies to them, are never sent for review.</strong>
       </p>
       <p>
         <strong>
@@ -87,7 +87,8 @@ function PostingPolicyPage({ onNavigate, siteTitle }: PostingPolicyPageProps) {
         <li>A private prayer request is seen only by you and the site&rsquo;s administrators.</li>
         <li>
           A Conversations post sent to one member is seen only by you, that member and the site&rsquo;s administrators,
-          and only once that member has accepted posts from you. These posts are not sent for automated review.
+          and only once that member has accepted posts from you. A post sent to one of your groups is seen only by you,
+          the group&rsquo;s members and the site&rsquo;s administrators. These posts are not sent for automated review.
         </li>
         <li>
           Posts may also be <strong>sent by email or text message</strong>: replies to the author who asked for them;

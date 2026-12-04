@@ -173,7 +173,9 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           <strong>A Conversations post sent to one member</strong> is seen only by you, that member and the site
           owner and administrators. The first time you send to someone, they are told your name and asked whether to
           accept posts from you (by email or text, as they chose); nothing you wrote is shown to them until they
-          accept. We keep their answer, and they can change it on their My account page.
+          accept. We keep their answer, and they can change it on their My account page. <strong>A post sent to one of
+          your groups</strong> is seen only by you, the group&rsquo;s members with an account and the site owner and
+          administrators; its members are told of it by email or text, as each chose.
         </li>
         <li>
           <strong>A verse card you send</strong> (Make your own card, on Verse of the day) shows the person who gets it
@@ -225,7 +227,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
         <strong>About AI queries:</strong> we never put your name or email address in an AI request, and we do not
         log what you typed. We keep a copy of AI answers so we do not have to ask again, but the search itself is
         stored only as a scrambled code, not as words. Please do not type personal details into a question. When
-        the site checks posts, each new or changed post or reply (but never a private prayer request or a post sent to one member) is sent to
+        the site checks posts, each new or changed post or reply (but never a private prayer request or a post sent to one member or a group) is sent to
         Gemini only to be checked for profanity, political messages and ads; we keep nothing of that check. The
         rules for posts are in our{' '}
         <button type="button" className="link-button" onClick={() => onNavigate('postingPolicy')}>

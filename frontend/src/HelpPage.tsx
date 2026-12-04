@@ -1199,6 +1199,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             told of the other&rsquo;s replies.
           </li>
           <li>
+            <strong>Sending a post to one of your groups.</strong> <em>Send to</em> also lists the groups you are in
+            (under <em>Your groups</em>). Choose one and only you and the group&rsquo;s members see the post and its
+            replies (and the site&rsquo;s administrators); each member is told of it the way they chose on their account
+            (email, text or both), unless they stopped the group&rsquo;s messages.
+          </li>
+          <li>
             <strong>What not to post.</strong> Posts and replies should not contain profanity, political messages or
             advertising; the line above the <em>Post it</em> and <em>Post reply</em> buttons says so, and posting means
             you agree to the <PageLink onNavigate={onNavigate} view="postingPolicy">Posting policy</PageLink>. If the

@@ -108,6 +108,10 @@ function ConversationPostCard({ post, onChanged, onDeleted, highlightTerms, canR
                 : 'Private: sent to you only'}
             </p>
           )}
+          {/* A post to one of the author's groups (2026-12-04): only they and the group's members see it. */}
+          {post.to_group && (
+            <p className="prayer-post-options conversation-direct">Private: to {post.to_group.name} only</p>
+          )}
           {/* Only the author's own posts say how they were shared (others see "Anonymous" and never a private post). */}
           {post.is_mine && (post.is_anonymous || post.is_private || post.email_to_prayer_list || post.email_replies) && (
             <p className="prayer-post-options">

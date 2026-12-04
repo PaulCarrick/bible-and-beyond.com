@@ -601,6 +601,8 @@ export interface ConversationPost {
   recipient?: { id: number; name: string; is_me: boolean } | null
   // For its author only: whether the member has accepted posts from them yet.
   delivery?: 'pending' | 'accepted' | 'declined' | null
+  // A post to one of the author's groups: only the author and the group's members see it (2026-12-04).
+  to_group?: { id: number; name: string } | null
   // Members' replies to it, oldest first.
   replies: ConversationReply[]
 }
@@ -665,6 +667,8 @@ export interface PostOptions {
   shareGroupId?: number | null
   // Conversations, a new post only: send it to this member alone (2026-11-23).
   recipientId?: number | null
+  // Conversations, a new post only: send it to one of the member's groups (2026-12-04).
+  toGroupId?: number | null
 }
 
 export interface DevotionalSubscription {

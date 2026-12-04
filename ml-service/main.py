@@ -98,6 +98,7 @@ from subscriptions import (
 )
 import prayer_list
 from conversations import (
+  notify_group_post,
   ConversationProblem,
   create_post,
   create_reply,
@@ -2148,6 +2149,8 @@ class ConversationPostRequest(BaseModel):
   share_group_id: int | None = None
   # Conversations: a post to one member (direct_posts.py) instead of everyone; ignored on a change (it never moves).
   recipient_id: int | None = None
+  # Conversations: a post to one of the member's groups (only its members see it); ignored on a change.
+  to_group_id: int | None = None
 
 
 def conversations_account(request: Request) -> dict:
@@ -2253,7 +2256,7 @@ def conversations_create(body: ConversationPostRequest, request: Request, backgr
   try:
     post = create_post(
       user["id"], body.title, body.body, body.board, body.is_anonymous, body.is_private, body.email_to_prayer_list,
-      body.email_replies, body.share_with, body.share_group_id, body.recipient_id,
+      body.email_replies, body.share_with, body.share_group_id, body.recipient_id, body.to_group_id,
     )
   except ConversationProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -2263,6 +2266,9 @@ def conversations_create(body: ConversationPostRequest, request: Request, backgr
   if post["recipient"]:
     # A post to one member: the first time, their request to accept or decline; once accepted, a note it came.
     background.add_task(direct_posts.notify_post, post["id"])
+  elif post["to_group"]:
+    # A post to a group: its members are told the way each chose (never Get Conversation Posts).
+    background.add_task(notify_group_post, post["id"])
   else:
     # Accounts with Get Conversation Posts are emailed a new Conversations post (never a Prayer Wall one).
     background.add_task(send_new_post_emails, post["id"])
