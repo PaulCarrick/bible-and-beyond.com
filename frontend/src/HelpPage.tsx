@@ -1022,10 +1022,11 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           picture) under it, and the card changes to match. To write your own words instead of the verse's,
           tick <em>Add my own message</em> and write in the box that opens; the Bible and verse choices are then
           hidden, as a card with your own message has no verse on it (no reference on the card, in the email or the
-          text). A new line in it starts a new line on the card (up to 1,000 characters; a long message is written
-          smaller). Bold, italics and links show in the email. <em>Font</em> chooses how the words are written on the
-          card (the flowing script to start, or a serif or plain type) and <em>Alignment</em> lines them up in the
-          middle, on the left or on the right. <em>Download the card</em> saves it. When you are
+          text). The card shows your message just as the editor does: its toolbar has the font (the flowing script to
+          start, serif, sans serif or monospace), size, headings, bold, italics, underline, strikethrough, text and
+          highlight colours, raised and lowered text, quotes, code, numbered, bulleted and check lists, indents,
+          alignment (it starts centred) and links. Up to 1,000 characters; a long message is written smaller. The
+          email shows the same formatting. <em>Download the card</em> saves it. When you are
           logged in you can also send it: to someone on this site, chosen by name (they get it the way they chose on
           their account, by email, text or both), or to any email address you type. The email says it is from you,
           and replies go to your own email address. You can send up to 20 cards a day. When you are logged in,

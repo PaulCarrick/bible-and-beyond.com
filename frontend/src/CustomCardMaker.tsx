@@ -82,9 +82,6 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   const [problem, setProblem] = useState('')
   // "Add my own message": whether it is ticked, and the message as HTML from the editor ('' while it is empty).
   const [hasOwnMessage, setHasOwnMessage] = useState(Boolean(editing?.message_html))
-  // The card's font and how its words are lined up (the owner's request, 2026-12-04): the script face and centred to start.
-  const [face, setFace] = useState(editing?.face ?? 'script')
-  const [align, setAlign] = useState(editing?.align ?? 'center')
   const [messageHtml, setMessageHtml] = useState(editing?.message_html ?? '')
   const messageEditorReference = useRef<RichTextEditorHandle>(null)
   const messageLabelId = useId()
@@ -98,8 +95,9 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
 
   // When the editor opens, it starts with the message written so far (or the saved card's, when editing).
   useEffect(() => {
-    if (hasOwnMessage && messageHtml) {
-      messageEditorReference.current?.setHtml(messageHtml)
+    if (hasOwnMessage) {
+      // A new message starts centred, as cards were before; the toolbar changes it (the card follows the editor).
+      messageEditorReference.current?.setHtml(messageHtml || '<p class="ql-align-center"><br></p>')
     }
     // Only when the box is ticked: while typing, the editor holds the message itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,7 +167,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, face, align }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -202,7 +200,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, chosen?.face, chosen?.align, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<boolean> {
@@ -395,22 +393,6 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
               ))}
           </select>
         </label>
-        <label>
-          Font
-          <select value={face} onChange={(event) => setFace(event.target.value)}>
-            <option value="script">Script (as before)</option>
-            <option value="serif">Serif</option>
-            <option value="plain">Plain</option>
-          </select>
-        </label>
-        <label>
-          Alignment
-          <select value={align} onChange={(event) => setAlign(event.target.value)}>
-            <option value="center">Centred</option>
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-          </select>
-        </label>
         <label className="custom-card-own-message">
           <input
             type="checkbox"
@@ -424,11 +406,12 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {hasOwnMessage && (
         <div className="custom-card-message">
           <p id={messageLabelId} className="field-hint">
-            Your message takes the place of the verse on the card (nothing of the verse is shown). Up to {MESSAGE_LIMIT.toLocaleString()}
-            characters ({messageLength.toLocaleString()} now); a long one is written smaller. A new line in your message
-            starts a new line on the card.
+            Your message takes the place of the verse on the card (nothing of the verse is shown). Up to {MESSAGE_LIMIT.toLocaleString()}{' '}
+            characters ({messageLength.toLocaleString()} now); a long one is written smaller. The card shows it as the
+            editor does: its fonts, sizes, bold and italics, colours, alignment, lists and new lines.
           </p>
           <RichTextEditor
+            full
             ref={messageEditorReference}
             placeholder="Write your message here"
             labelledBy={messageLabelId}

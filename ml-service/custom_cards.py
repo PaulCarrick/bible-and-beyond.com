@@ -11,9 +11,9 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
 - The card is saved like a picture message's (message_cards.save_card: a random name, deleted after a week), as
   an email carries it inline and a text fetches it from its address.
 - "Add my own message" (added 2026-11-28 at the owner's request): the member's own words, written in the rich text
-  editor, take the place of the verse's words on the card (the reference stays under them). The HTML is cleaned
-  with the contact form's allowlist (contact.check_rich_text); the card shows its text, line by line, and the email
-  shows the cleaned HTML with its formatting.
+  editor, take the place of the verse's words on the card (the reference stays under them). Since 2026-12-04 the
+  card shows it as the editor does (card_text.py: fonts, sizes, bold, italics, colours, alignment, lists...); the
+  HTML is read and rebuilt there, keeping only what it understands, and the email shows it with inline styles.
 """
 
 import base64
@@ -28,7 +28,8 @@ import saved_cards
 import sms
 import verse_images
 from accounts import site_link
-from contact import EMAIL_LIMIT, EMAIL_PATTERN, ContactProblem, MailUnavailable, check_rich_text, load_mail_settings, send_email
+import card_text
+from contact import EMAIL_LIMIT, EMAIL_PATTERN, MailUnavailable, load_mail_settings, send_email
 import pii
 from search import connect
 from site_settings import get_public_settings
@@ -39,7 +40,7 @@ PLAIN = "plain"
 SENDS_PER_DAY = 20
 # A member's own message: the most HTML taken from the editor, and the most words (as plain text) that still fit the
 # card at a size that reads (past that the card would cut it with "…").
-MESSAGE_HTML_LIMIT = 20000
+MESSAGE_HTML_LIMIT = 60000
 MESSAGE_TEXT_LIMIT = 1000
 _sends: dict[int, list[float]] = {}
 
@@ -98,8 +99,8 @@ def clean_message(message_html: str | None) -> dict | None:
   if message_html is None:
     return None
   try:
-    return check_rich_text(message_html, MESSAGE_HTML_LIMIT, MESSAGE_TEXT_LIMIT, "message")
-  except ContactProblem as problem:
+    return card_text.clean(message_html, MESSAGE_HTML_LIMIT, MESSAGE_TEXT_LIMIT)
+  except card_text.MessageProblem as problem:
     raise CardProblem(str(problem))
 
 
@@ -134,7 +135,7 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
   found["align"] = align
   card = message_cards.render(
     _background(background_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
-    face=face, align=align,
+    face=face, align=align, message_html=found["message_html"],
   )
   return found, card
 
@@ -219,7 +220,7 @@ def compose_email(settings: dict, address: str, found: dict, card, sender: dict)
     email.set_content(
       "\n".join([found["text"], "", f"{name} made this card for you on {title}.", "", "--", message_cards.created_by()]) + "\n"
     )
-    lead_html = f'<div style="max-width:640px;font-size:18px;line-height:1.5;">{found["message_html"]}</div>'
+    lead_html = f'<div style="max-width:640px;font-size:18px;line-height:1.5;">{card_text.email_html(found["message_html"])}</div>'
     message_cards.attach_to_email(
       email, card, found["text"], link=None, linked_lines=len(found["text"].split("\n")), lead_html=lead_html,
     )

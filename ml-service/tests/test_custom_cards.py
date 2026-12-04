@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import accounts
+import card_text
 import custom_cards
 import message_cards
 import sms
@@ -195,7 +196,7 @@ MESSAGE = (
   '<p>Love, <em>Ann</em> <a href="javascript:alert(1)">click</a></p>'
   "<script>alert('no')</script><img src=x onerror=alert(1)>"
 )
-MESSAGE_TEXT = "Happy birthday, Ruth!\n\nLove, Ann click"
+MESSAGE_TEXT = "Happy birthday, Ruth!\nLove, Ann click"
 
 
 def test_the_card_keeps_the_line_breaks_of_a_message_and_runs_a_verse_on():
@@ -225,7 +226,7 @@ def test_an_empty_or_too_long_message_is_refused():
   empty = client.post("/day-card/custom", json=card(message="<p><br></p>"))
   assert empty.status_code == 422 and "write something" in empty.json()["detail"]
   long = client.post("/day-card/custom", json=card(message="<p>" + "word " * 250 + "</p>"))
-  assert long.status_code == 422 and str(custom_cards.MESSAGE_TEXT_LIMIT) in long.json()["detail"]
+  assert long.status_code == 422 and f"{custom_cards.MESSAGE_TEXT_LIMIT:,}" in long.json()["detail"]
 
 
 def test_a_card_with_a_message_is_emailed_with_its_formatting_and_nothing_unsafe(outbox):
@@ -321,15 +322,34 @@ def test_a_card_can_be_a_range_of_verses_and_carry_a_youversion_bibles_copyright
   assert verse_text.short_copyright("PUBLIC DOMAIN") == ""
 
 
-def test_a_card_can_have_its_font_and_alignment_and_a_long_message():
-  for face in ("script", "serif", "plain"):
-    for align in ("center", "left", "right"):
-      assert client.get("/day-card/custom", params={**JOHN_3_16, "background": "plain", "face": face, "align": align}).status_code == 200
-  assert client.get("/day-card/custom", params={**JOHN_3_16, "background": "plain", "face": "comic"}).status_code == 422
-  assert client.get("/day-card/custom", params={**JOHN_3_16, "background": "plain", "align": "middle"}).status_code == 422
+def test_a_long_message_fits_and_is_drawn_as_the_editor_wrote_it():
   # Up to 1,000 characters of the member's own message fit on the card (drawn smaller), none cut off.
   words = " ".join(["Grace"] * 166)
-  answer = client.post("/day-card/custom", json=card(message=f"<p>{words}</p>", face="plain", align="left"))
+  answer = client.post("/day-card/custom", json=card(message=f"<p>{words}</p>"))
   assert answer.status_code == 200 and answer.json()["words"] == words
-  size, lines = custom_cards.message_cards.fit_text(words, 900, 1000, True, "plain", custom_cards.message_cards.SMALLEST_MESSAGE_SIZE)
-  assert "…" not in " ".join(lines)
+  _, lines = card_text.fit(card_text.parse(f"<p>{words}</p>"), 900, 1000, 112, 26)
+  assert not any(piece.text == "…" for line in lines for _, piece in line["pieces"])
+  # The editor's formatting is kept (and only what is understood), the card is drawn with it, and the email has it.
+  message = (
+    '<p class="ql-align-center" onclick="x"><strong><em>Bold italic</em></strong> <span class="ql-font-serif">serif</span> '
+    '<span class="ql-size-large" style="color: rgb(230, 0, 0); position: fixed;">red</span> x<sup>2</sup></p>'
+    '<ol><li data-list="bullet"><span class="ql-ui"></span>one</li><li data-list="ordered" class="ql-indent-1">two</li></ol>'
+    '<blockquote>quoted</blockquote><div class="ql-code-block-container"><div class="ql-code-block">code</div></div>'
+    '<script>alert(1)</script><p class="ql-align-justify ql-evil"><a href="javascript:alert(1)">bad</a> <a href="https://example.org">good</a></p>'
+  )
+  cleaned = custom_cards.clean_message(message)
+  html = cleaned["html"]
+  assert '<p class="ql-align-center"><strong><em>Bold italic</em></strong> <span class="ql-font-serif">serif</span>' in html
+  assert '<span class="ql-size-large" style="color:#e60000">red</span>' in html and "<sup>2</sup>" in html
+  assert '<li data-list="bullet">one</li><li data-list="ordered" class="ql-indent-1">two</li>' in html
+  assert "<blockquote>quoted</blockquote>" in html and '<div class="ql-code-block">code</div>' in html
+  assert "script" not in html and "alert" not in html and "onclick" not in html and "fixed" not in html and "ql-evil" not in html
+  assert '<a href="https://example.org"' in html and "bad" in html
+  assert cleaned["text"].splitlines()[:3] == ["Bold italic serif red x2", "• one", "  1. two"]
+  # Cleaning it again changes nothing (what is kept goes back into the editor as it was).
+  assert custom_cards.clean_message(html)["html"] == html
+  email = card_text.email_html(html)
+  assert "text-align:center" in email and "color:#e60000" in email and "font-size:1.5em" in email and "•" in email
+  answer = client.post("/day-card/custom", json=card(message=message))
+  assert answer.status_code == 200 and answer.json()["image"].startswith("data:image/jpeg")
+  assert client.post("/day-card/custom", json=card(message="<p><br></p>")).status_code == 422

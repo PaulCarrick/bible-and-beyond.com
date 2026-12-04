@@ -5179,3 +5179,68 @@ div.welcome-lead > p {
   font-weight: normal;
   max-width: 100%;
 }
+
+/* The verse card maker's editor (RichTextEditor with the full toolbar), shown as the card is drawn
+   (ml-service/card_text.py): the script face by default (Dancing Script, SIL Open Font License, public/fonts/OFL.txt)
+   at the same weights, white words on the card's deep blue. */
+@font-face {
+  font-family: 'Dancing Script';
+  src: url('/fonts/DancingScript.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+.card-editor .ql-container.ql-snow .ql-editor {
+  font-family: 'Dancing Script', cursive;
+  font-weight: 500;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  color: #fff;
+  background: linear-gradient(#36548c, #0e1834);
+  min-height: 12rem;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
+}
+
+.card-editor .ql-editor strong {
+  font-weight: 700;
+}
+
+.card-editor .ql-editor.ql-blank::before {
+  color: rgb(255 255 255 / 65%);
+}
+
+.card-editor .ql-editor .ql-font-sans {
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item::before {
+  content: 'Script';
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='serif']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='serif']::before {
+  content: 'Serif';
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='sans']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='sans']::before {
+  content: 'Sans Serif';
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='monospace']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='monospace']::before {
+  content: 'Monospace';
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='serif']::before {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='sans']::before {
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item:not([data-value])::before {
+  font-family: 'Dancing Script', cursive;
+}
