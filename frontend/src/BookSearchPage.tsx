@@ -109,9 +109,9 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
 
   return (
     <div className="welcome book-search" hidden={isHidden}>
-      <h1>Search the other books</h1>
+      <h1>Search the other resources</h1>
       <p>
-        Find words or a phrase in the other books. Words are found in any form (<em>love</em> also finds{' '}
+        Find words or a phrase in the other resources. Words are found in any form (<em>love</em> also finds{' '}
         <em>loved</em> and <em>loving</em>); put a phrase in quotation marks to keep it together.
       </p>
 
@@ -128,7 +128,7 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
             placeholder={effectiveMatchMode === 'ai' ? 'Example: pride and humility' : 'Example "grace of God" or humility'}
           />
           <button type="submit" className="primary-button" disabled={query.trim() === '' || isSearching}>
-            {effectiveMatchMode === 'ai' ? 'Find passages with AI' : effectiveMatchMode === 'archive' ? 'Search the Internet Archive' : 'Search the other books'}
+            {effectiveMatchMode === 'ai' ? 'Find passages with AI' : effectiveMatchMode === 'archive' ? 'Search the Internet Archive' : 'Search the other resources'}
           </button>
         </div>
         <div className="book-search-options">
@@ -145,7 +145,7 @@ function BookSearchPage({ books, isHidden, onOpen }: BookSearchPageProps) {
           <label hidden={effectiveMatchMode === 'archive'}>
             In{' '}
             <select value={book} onChange={(event) => chooseBook(event.target.value)}>
-              <option value="">All books{response ? ` (${allCount})` : ''}</option>
+              <option value="">All resources{response ? ` (${allCount})` : ''}</option>
               {books.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}

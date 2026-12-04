@@ -219,7 +219,7 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
   return (
     <>
       <LibraryList
-        heading={isBooks ? 'Read other books' : 'Read the devotionals'}
+        heading={isBooks ? 'Read other resources' : 'Read the devotionals'}
         intro={
           isBooks
             ? 'Choose a book, a part and a chapter, and press Read. In the reader you can scroll on from chapter to chapter and come back to this list.'
@@ -234,12 +234,12 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
       <div className="browse-tab" hidden={isHidden || showList}>
         <div className="browse-controls" hidden={windowIsOpen}>
           <button type="button" className="secondary-button browse-list-link" onClick={backToList}>
-            {isBooks ? '← All books' : '← All devotionals'}
+            {isBooks ? '← All resources' : '← All devotionals'}
           </button>
           <label className="inline-label">
-            {isBooks ? 'Book' : 'Devotional'}
+            {isBooks ? 'Resource' : 'Devotional'}
             <select
-              aria-label={isBooks ? 'Book' : 'Devotional'}
+              aria-label={isBooks ? 'Resource' : 'Devotional'}
               value={devotionalId}
               disabled={devotionalId === ''}
               onChange={(event) => changeDevotional(event.target.value)}

@@ -40,7 +40,7 @@ const groupTitles: Record<SiteSearchKind, string> = {
   bible: 'Bible verses',
   commentary: 'Commentaries',
   devotional: 'Devotionals',
-  book: 'Other books',
+  book: 'Other resources',
   music: 'Christian media',
   map: 'Maps',
   faq: 'FAQ',
@@ -301,7 +301,7 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
       ) : (
         <>
       {isPage ? <h1 id={`${queryId}-heading`}>Search everything</h1> : <h2 id={`${queryId}-heading`}>Search everything</h2>}
-      <p>Search the Bible, the commentaries, the devotionals, the other books, the Christian media, the maps and the FAQ at once.</p>
+      <p>Search the Bible, the commentaries, the devotionals, the other resources, the Christian media, the maps and the FAQ at once.</p>
       <form className="book-search-form" onSubmit={handleSubmit}>
         <label htmlFor={queryId} className="visually-hidden">
           Words to search for
@@ -340,7 +340,7 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
         {effectiveMatchMode === 'ai' && (
           <p className="option-note">
             AI finds what is closest in meaning to what you type, even in other words: an AI (Google&rsquo;s Gemini)
-            suggests the Bible verses, and the commentaries, devotionals, other books and songs are those nearest in
+            suggests the Bible verses, and the commentaries, devotionals, other resources and songs are those nearest in
             meaning, closest first. It can be wrong, so read each one in its place.
           </p>
         )}

@@ -137,17 +137,17 @@ function WelcomePage({ siteTitle, welcomeHtml, translations, commentaries, devot
         )}
         {otherBooks.length > 0 && (
           <section className="welcome-card">
-            <h3>Other books</h3>
+            <h3>Other resources</h3>
             {/* Only the count: the list of titles grew too long for the card. */}
             <p>
-              {otherBooks.length === 1 ? 'A book' : `${otherBooks.length} books`} to read a chapter at a time.
+              {otherBooks.length === 1 ? 'A resource' : `${otherBooks.length} resources`} to read a chapter at a time.
             </p>
             <div className="welcome-buttons">
               <button type="button" className="primary-button" onClick={() => onNavigate('books')}>
-                Read other books
+                Read other resources
               </button>
               <button type="button" className="primary-button" onClick={() => onNavigate('searchBooks')}>
-                Search other books
+                Search other resources
               </button>
             </div>
           </section>

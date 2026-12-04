@@ -475,10 +475,10 @@ function App() {
     ...(otherBooks.length > 0 || kindleOtherBooks.length > 0
       ? [
           {
-            heading: 'Other books',
+            heading: 'Other resources',
             entries: [
-              { view: 'books' as View, label: 'Read other books' },
-              ...(otherBooks.length > 0 ? [{ view: 'searchBooks' as View, label: 'Search other books' }] : []),
+              { view: 'books' as View, label: 'Read other resources' },
+              ...(otherBooks.length > 0 ? [{ view: 'searchBooks' as View, label: 'Search other resources' }] : []),
             ],
           },
         ]
@@ -831,7 +831,7 @@ function App() {
                 />
               )}
               {otherBooks.length === 0 && (
-                <KindleShelf books={kindleOtherBooks} isHidden={activeView !== 'books'} pageHeading="Read other books" />
+                <KindleShelf books={kindleOtherBooks} isHidden={activeView !== 'books'} pageHeading="Read other resources" />
               )}
               {otherBooks.length > 0 && (
                 <BookSearchPage

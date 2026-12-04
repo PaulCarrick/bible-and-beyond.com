@@ -21,7 +21,7 @@
     "path": "/search-all",
     "title": "Search everything",
     "description": "One search over the Bible, classic commentaries, devotionals, Christian books, music, maps and the Bible FAQ.",
-    "summary": "One search box over the Bible, the commentaries, the devotionals, the other books, the Christian media, the maps and the FAQ, with the best matches of each listed together."
+    "summary": "One search box over the Bible, the commentaries, the devotionals, the other resources, the Christian media, the maps and the FAQ, with the best matches of each listed together."
   },
   "howAreYou": {
     "path": "/how-are-you",
@@ -61,13 +61,13 @@
   },
   "books": {
     "path": "/books",
-    "title": "Read other books",
+    "title": "Read other resources",
     "description": "Read classic Christian books free, a chapter at a time: Augustine's Confessions, Chesterton's Orthodoxy, Tozer's The Pursuit of God, Wesley's sermons and more.",
     "summary": "Classic Christian books to read a chapter at a time, such as Augustine's Confessions, Chesterton's Orthodoxy, Tozer's The Pursuit of God, Bunyan's Grace Abounding and Wesley's sermons."
   },
   "searchBooks": {
     "path": "/search-books",
-    "title": "Search other books",
+    "title": "Search other resources",
     "description": "Search classic Christian books by words or an exact phrase and open the chapter where they are found.",
     "summary": "Search every classic Christian book on the site, or one of them, and open the chapter where the words are found."
   },

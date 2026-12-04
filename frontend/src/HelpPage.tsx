@@ -22,7 +22,7 @@ const sections = [
   { id: 'help-search-bible', title: 'Searching the Bible' },
   { id: 'help-commentaries', title: 'Commentaries' },
   { id: 'help-devotionals', title: 'Devotionals and daily emails' },
-  { id: 'help-other-books', title: 'Other books' },
+  { id: 'help-other-books', title: 'Other resources' },
   { id: 'help-music', title: 'Christian media' },
   { id: 'help-maps', title: 'Maps' },
   { id: 'help-faq', title: 'FAQ: questions about the faith' },
@@ -173,7 +173,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way. On the left is the{' '}
           <strong>menu</strong>: Welcome, How are you? and Search everything at the top, then groups for the Bible, the commentaries,
-          the devotionals, the other books, Christian media, maps, questions (the FAQ), today (Verse of the day and
+          the devotionals, the other resources, Christian media, maps, questions (the FAQ), today (Verse of the day and
           Devotional of the day), members (Conversations, the Prayer Wall and Public lists) and about (this Help page,
           the tutorial video, Contact, Privacy, the text message terms and the posting policy). When the site&rsquo;s
           administrators list other websites they use, an <em>External sites</em> group links to them (each opens in a
@@ -184,7 +184,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         </p>
         <p>
           The Welcome page has a card for each part of the site, listing what is on it now (the Bibles, the
-          commentaries, the devotionals, the other books, the media and the maps), with buttons that open it, and below
+          commentaries, the devotionals, the other resources, the media and the maps), with buttons that open it, and below
           them the latest post in Conversations. Each page has its own address,
           so you can bookmark it or share it, and the browser&rsquo;s Back button takes you back to where you were. A
           page keeps what you typed and how far you scrolled while you look at another one.
@@ -193,7 +193,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           name="welcome"
           width={1152}
           height={1560}
-          alt="The Welcome page with the menu on the left, its groups closed, cards for the Bible, the commentaries, the devotionals, the other books, Christian media and the maps, and the latest Conversations post"
+          alt="The Welcome page with the menu on the left, its groups closed, cards for the Bible, the commentaries, the devotionals, the other resources, Christian media and the maps, and the latest Conversations post"
           caption="The Welcome page: the header, the menu on the left (click a group to open it), and a card for each part of the site."
         />
         <Screenshot
@@ -230,12 +230,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         <h2>Search everything</h2>
         <p>
           <PageLink onNavigate={onNavigate} view="searchAll">Search everything</PageLink> (in the menu, and under the cards on the Welcome page)
-          looks for your words in the Bible, the commentaries, the devotionals, the other books, the Christian media, the maps and the FAQ at once. Type a word
+          looks for your words in the Bible, the commentaries, the devotionals, the other resources, the Christian media, the maps and the FAQ at once. Type a word
           or a phrase, choose whether to match <em>all the words</em>, <em>any word</em> or the <em>exact phrase</em>,
           and press <em>Search</em>.
         </p>
         <p>
-          The results come in sections (Bible verses, Commentaries, Devotionals, Other books, Christian media, Maps,
+          The results come in sections (Bible verses, Commentaries, Devotionals, Other resources, Christian media, Maps,
           FAQ), each with its count. The Bible verses are open and the others closed: click a section&rsquo;s heading
           to open or close it. An open section shows the first five; press <em>Show more verses</em> (or
           notes, readings, passages, songs, questions) to see the next ones; a song is found by its title, its author or its words, and <em>Play this song</em> opens it; an FAQ question is found by its own words, the site owner&rsquo;s note under it or its answer, and <em>Show the answer</em> opens it on the FAQ page. In the Bible group the search finds whole words, so
@@ -248,8 +248,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <em>Use AI to find related passages</em>. It finds what is closest in <em>meaning</em> to your words, even
           when the words differ: a search for &ldquo;the beatitudes&rdquo; finds commentary notes and readings on
           &ldquo;Blessed are the poor in spirit&rdquo;, which never use the word. An AI suggests the Bible verses; the
-          commentaries, devotionals, other books and songs are those nearest in meaning, closest first. The same
-          choice is on <em>Search the commentaries</em>, <em>Search other books</em> and <em>Search the media</em>. The
+          commentaries, devotionals, other resources and songs are those nearest in meaning, closest first. The same
+          choice is on <em>Search the commentaries</em>, <em>Search other resources</em> and <em>Search the media</em>. The
           AI can be wrong, so read each result where it was found.
         </p>
         <p>
@@ -275,14 +275,14 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <PageLink onNavigate={onNavigate} view="howAreYou">How are you?</PageLink> (in the menu, just
           under Welcome): click it and a list of feelings opens under it in the menu (happy, joyful, grateful, serene,
           hopeful, awe, sad, depressed, fearful, angry and frustrated). Choose one and the whole site is searched for it with AI, for anyone, with no account needed: an AI
-          suggests Bible verses for that feeling, and the commentaries, devotionals, other books and songs nearest to it
+          suggests Bible verses for that feeling, and the commentaries, devotionals, other resources and songs nearest to it
           in meaning are listed as in Search everything.
         </p>
         <Screenshot
           name="how-are-you"
           width={1152}
           height={1330}
-          alt="How are you? with Hopeful chosen in the list under it in the menu: Bible verses on hope, and closed sections of commentaries, devotionals, other books and songs"
+          alt="How are you? with Hopeful chosen in the list under it in the menu: Bible verses on hope, and closed sections of commentaries, devotionals, other resources and songs"
           caption="How are you?: choose a feeling in the list under it in the menu, and the site finds verses, readings and songs for it."
         />
       </section>
@@ -592,17 +592,17 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
       </section>
 
       <section id="help-other-books" tabIndex={-1} className="help-section">
-        <h2>Other books</h2>
+        <h2>Other resources</h2>
         <p>
-          <PageLink onNavigate={onNavigate} view="books">Read other books</PageLink> lists classic Christian books to read a chapter at a time,
+          <PageLink onNavigate={onNavigate} view="books">Read other resources</PageLink> lists classic Christian books to read a chapter at a time,
           from Augustine and Aquinas to Bunyan, Wesley, Edwards, Chesterton and Tozer. Choose a part and a chapter and
           press <em>Read</em>. The reader works like the devotionals: scroll on through the chapters, follow the
-          Scripture references, and use <em>Notes</em> on any chapter. <em>All books</em> returns to the list. A book
+          Scripture references, and use <em>Notes</em> on any chapter. <em>All resources</em> returns to the list. A book
           with an audio book has <em>Play audio book</em> and a player beside its <em>Read</em> button: press play to
           listen, and drag along the bar to skip ahead or back.
         </p>
         <p>
-          Under the list of devotionals or of other books there may be books <em>On Kindle</em>. These are not kept on
+          Under the list of devotionals or of other resources there may be books <em>On Kindle</em>. These are not kept on
           this site: <em>Open in Kindle</em> opens them in Amazon&rsquo;s Kindle reader in a new window, where you sign in
           with your own Amazon account, and a book opens if it is in your Kindle library. Their words cannot be searched
           here.
@@ -611,8 +611,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           name="other-books"
           width={1152}
           height={1700}
-          alt="The list of other books, each with part and chapter choosers and a Read button"
-          caption="Read other books: every book with its parts and chapters."
+          alt="The list of other resources, each with part and chapter choosers and a Read button"
+          caption="Read other resources: every book with its parts and chapters."
         />
         <Screenshot
           name="other-books-open"
@@ -622,7 +622,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           caption="Reading The Pursuit of God by A. W. Tozer."
         />
         <p>
-          <PageLink onNavigate={onNavigate} view="searchBooks">Search other books</PageLink> finds words or a phrase in all of the books or in
+          <PageLink onNavigate={onNavigate} view="searchBooks">Search other resources</PageLink> finds words or a phrase in all of the books or in
           one. Words match in any form. Choose the best matches first or the order of the books, and press{' '}
           <em>Read this chapter</em> on a result to open it there.
         </p>
@@ -630,8 +630,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           name="other-books-search"
           width={1152}
           height={1520}
-          alt="Search results for love in the other books, each with Read this chapter"
-          caption="Searching the other books for “love”: 376 passages."
+          alt="Search results for love in the other resources, each with Read this chapter"
+          caption="Searching the other resources for “love”: 376 passages."
         />
         {hasApostlesCreed && (
           <>
@@ -1067,7 +1067,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
         <h2>Your notes</h2>
         <p>
           When you are logged in, you can write notes on a Bible verse, a commentary note, a devotional reading or a
-          chapter of one of the other books. Choose <em>Notes</em> in the verse menu, under a search result, beside a
+          chapter of one of the other resources. Choose <em>Notes</em> in the verse menu, under a search result, beside a
           commentary note or under the heading of a reading or chapter, or click a verse number in Show in Context. Write
           in the box (with bold, italic, headings, lists, quotations and links) and press <em>Save note</em>. Your
           earlier notes on the same item are listed below it. A note on a verse shows whichever Bible you are reading.
@@ -1101,7 +1101,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
       <section id="help-lists" tabIndex={-1} className="help-section">
         <h2>My lists</h2>
         <p>
-          When you are logged in, every search (Search everything, the Bible, the commentaries, the other books, the
+          When you are logged in, every search (Search everything, the Bible, the commentaries, the other resources, the
           media and the maps) has a checkbox at the right of each result. Tick the ones you want to keep, such as the
           verses for a lesson or a hard week; a box appears under the results. Choose <em>A new list</em> and give it a
           name, or choose one of your lists to add to, and press <em>Save</em> (<em>Cancel</em> clears the ticks). An
@@ -1332,7 +1332,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           </li>
           <li>
             <strong>Search tips.</strong> Put a phrase in quotation marks to keep its words together. In the
-            commentaries, the devotionals and the other books, words match in any form. In Search the Bible, a
+            commentaries, the devotionals and the other resources, words match in any form. In Search the Bible, a
             Strong&rsquo;s number such as G25 or H7225 finds every verse that uses that Hebrew or Greek word.
           </li>
         </ul>
@@ -1341,7 +1341,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
       <section id="help-texts" tabIndex={-1} className="help-section">
         <h2>About the texts</h2>
         <p>
-          The Bibles you can read here, the commentaries, the devotionals and the other books are in the public domain
+          The Bibles you can read here, the commentaries, the devotionals and the other resources are in the public domain
           (except the modern English wording of the Apostles’ Creed, whose credit is shown with it).
           {licensed.length > 0
             ? ` The ${joinList(licensed)} are licensed to us through API.Bible; they can be searched but not read a chapter at a time.`
@@ -1386,7 +1386,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
             CC BY 4.0
           </a>
-          ). The other Bibles, the commentaries, the devotionals and the other books are in the public domain (except the
+          ). The other Bibles, the commentaries, the devotionals and the other resources are in the public domain (except the
           modern wording of the Apostles’ Creed).{hasMaps ? ' Maps from Biblica® Open Color Bible Maps™ (Biblica, Inc., CC BY-SA 4.0).' : ''} The full
           credits and notices are on the <PageLink onNavigate={onNavigate} view="copyright">Bible copyright notices</PageLink> page.
         </p>

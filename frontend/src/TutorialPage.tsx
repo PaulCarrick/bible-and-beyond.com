@@ -20,7 +20,7 @@ function TutorialPage({ onNavigate, siteTitle }: TutorialPageProps) {
         {media.description ?? (
           <>
             A seventeen-minute tour of {siteTitle}: reading, searching and listening to the Bible (Bibles from YouVersion
-            too), the commentaries, the devotionals, the other books, the media and the maps, How are you?, searching the Internet Archive, the FAQ, the verse and
+            too), the commentaries, the devotionals, the other resources, the media and the maps, How are you?, searching the Internet Archive, the FAQ, the verse and
             devotional of the day and making your own verse cards, and what a free account adds (set up with an email
             address or a cell phone number): notes, lists of search results, daily emails, a verse a day, text messages,
             playlists, My cards, My schedule, My messages and Account settings (with your picture), and on request sharing lists
