@@ -662,6 +662,7 @@ export function registerAccount(account: NewAccount) {
     verse_time: account.verseTime,
     verse_book_start: account.verseBookStart,
     verse_book_end: account.verseBookEnd,
+    verse_bible: account.verseBible ?? '',
     timezone: account.timezone,
   })
 }
@@ -678,8 +679,9 @@ export interface DayCard {
   reading?: { devotional: string; name: string; section: number; unit: number; title: string; heading: string }
 }
 
-export async function fetchDayCard(kind: 'verse' | 'devotional', signal: AbortSignal): Promise<DayCard> {
-  let query = ''
+// bible: the Verse of the day in that Bible (the site's or a YouVersion one; '' the verse a day's own, the BSB).
+export async function fetchDayCard(kind: 'verse' | 'devotional', signal: AbortSignal, bible = ''): Promise<DayCard> {
+  let query = kind === 'verse' && bible ? `?bible=${encodeURIComponent(bible)}` : ''
   if (kind === 'devotional') {
     const now = new Date()
     const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
@@ -908,12 +910,13 @@ export async function saveVerseSubscription(
   timezone: string,
   bookStart: number,
   bookEnd: number,
+  bible = '',
 ): Promise<VerseSubscription> {
   const response = await fetch(`${mlServiceUrl}/verse-subscription`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ send_time: sendTime, timezone, book_start: bookStart, book_end: bookEnd }),
+    body: JSON.stringify({ send_time: sendTime, timezone, book_start: bookStart, book_end: bookEnd, bible }),
   })
   return (await readJson<{ subscription: VerseSubscription }>(response)).subscription
 }

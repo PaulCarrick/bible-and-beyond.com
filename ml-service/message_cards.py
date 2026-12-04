@@ -257,7 +257,7 @@ def created_by() -> str:
   return f"Created by {get_public_settings()['title']} ({site_address('')})"
 
 
-def make_card(text: str, caption: str = "", chooser=None, plain_if_none: bool = False) -> MessageCard | None:
+def make_card(text: str, caption: str = "", chooser=None, plain_if_none: bool = False, copyright: str = "") -> MessageCard | None:
   """Draws a card over a picture chosen at random and saves it. None when there is no picture in use (unless
   plain_if_none: then on the plain deep-blue background) or the drawing fails (logged; the message then goes
   without a picture)."""
@@ -266,7 +266,7 @@ def make_card(text: str, caption: str = "", chooser=None, plain_if_none: bool = 
     if chosen is None and not plain_if_none:
       return None
     background = chosen[1] if chosen else plain_background()
-    return save_card(render(background, text, caption))
+    return save_card(render(background, text, caption, copyright=copyright))
   except Exception as problem:
     logger.error("Message card not made: %s", type(problem).__name__)
     return None

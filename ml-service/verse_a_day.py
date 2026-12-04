@@ -37,14 +37,41 @@ PREFERRED_TRANSLATION = "BSB"
 
 
 def _row_to_subscription(row) -> dict:
-  send_time, zone, last_sent_on, book_start, book_end = row
+  send_time, zone, last_sent_on, book_start, book_end, bible = row
   return {
     "send_time": send_time.strftime("%H:%M"),
     "timezone": zone,
     "last_sent_on": last_sent_on.isoformat() if last_sent_on else None,
     "book_start": book_start,
     "book_end": book_end,
+    # The Bible its verse comes in ('' for the site's own, the BSB).
+    "bible": bible or "",
   }
+
+
+def check_bible(bible: str | None) -> str | None:
+  """The Bible a member chose for their verse (None for the site's own): a published Bible of this site or one of the
+  YouVersion Bibles the site offers (added 2026-12-04)."""
+  code = (bible or "").strip().upper()
+  if not code or code == PREFERRED_TRANSLATION:
+    return None
+  import youversion_reader
+
+  if youversion_reader.is_youversion_code(code):
+    try:
+      offered = {each["code"] for each in youversion_reader.reader_bibles()}
+    except Exception:
+      offered = set()
+    if code not in offered:
+      raise SubscriptionProblem("That Bible is not available just now. Please choose another.")
+    return code
+  with connect() as connection:
+    found = connection.execute(
+      "SELECT code FROM translations WHERE is_published AND upper(code) = %s", (code,)
+    ).fetchone()
+  if found is None:
+    raise SubscriptionProblem("Please choose the Bible from the list.")
+  return found[0]
 
 
 def check_book_range(book_start: int | None, book_end: int | None) -> tuple[int, int]:
@@ -60,14 +87,14 @@ def check_book_range(book_start: int | None, book_end: int | None) -> tuple[int,
 def get_subscription(user_id: int) -> dict | None:
   with connect() as connection:
     row = connection.execute(
-      "SELECT send_time, timezone, last_sent_on, book_start, book_end FROM verse_subscriptions WHERE user_id = %s", (user_id,)
+      "SELECT send_time, timezone, last_sent_on, book_start, book_end, bible FROM verse_subscriptions WHERE user_id = %s", (user_id,)
     ).fetchone()
   return _row_to_subscription(row) if row else None
 
 
 def save_subscription(
   user_id: int, send_time_text: str, timezone_name: str, now: datetime | None = None,
-  book_start: int | None = None, book_end: int | None = None,
+  book_start: int | None = None, book_end: int | None = None, bible: str | None = None,
 ) -> dict:
   """Starts the verse a day, or changes its time or where its verses come from (the whole Bible when no books are
   given). If today's time has already gone by, the first comes tomorrow. It can be chosen before the address is
@@ -75,26 +102,28 @@ def save_subscription(
   send_time = parse_time(send_time_text)
   zone = check_timezone(timezone_name)
   book_start, book_end = check_book_range(book_start, book_end)
+  bible = check_bible(bible)
   local = (now or datetime.now(timezone.utc)).astimezone(zone)
   has_passed = local.time() >= send_time
   with connect() as connection:
     row = connection.execute(
       """
-      INSERT INTO verse_subscriptions (user_id, send_time, timezone, last_sent_on, unsubscribe_token, book_start, book_end)
-      VALUES (%s, %s, %s, %s, %s, %s, %s)
+      INSERT INTO verse_subscriptions (user_id, send_time, timezone, last_sent_on, unsubscribe_token, book_start, book_end, bible)
+      VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
       ON CONFLICT (user_id) DO UPDATE SET
         send_time = EXCLUDED.send_time,
         timezone = EXCLUDED.timezone,
         book_start = EXCLUDED.book_start,
         book_end = EXCLUDED.book_end,
+        bible = EXCLUDED.bible,
         last_sent_on = CASE WHEN %s THEN %s ELSE verse_subscriptions.last_sent_on END,
         attempts_on = NULL, attempts = 0,
         updated_at = now()
-      RETURNING send_time, timezone, last_sent_on, book_start, book_end
+      RETURNING send_time, timezone, last_sent_on, book_start, book_end, bible
       """,
       (
         user_id, send_time, timezone_name, local.date() if has_passed else None, secrets.token_urlsafe(24),
-        book_start, book_end, has_passed, local.date(),
+        book_start, book_end, bible, has_passed, local.date(),
       ),
     ).fetchone()
   return _row_to_subscription(row)
@@ -165,6 +194,24 @@ def pick_verse(connection, pool: list[tuple[int, int, int]], avoid: str | None =
   return None
 
 
+def in_bible(verse: dict, bible: str | None) -> dict:
+  """The verse picked (in the site's own Bible) in the member's chosen Bible, with "caption" and "copyright"; the site's
+  own when none was chosen, or when that Bible lacks the verse or cannot be reached just now."""
+  verse = {**verse, "caption": f"{verse['reference']} ({verse['translation']})", "copyright": ""}
+  if not bible or bible.upper() == verse["translation"].upper():
+    return verse
+  import verse_text
+
+  try:
+    found = verse_text.passage(bible, verse["book"], verse["chapter"], verse["verse"])
+  except verse_text.PassageProblem:
+    found = None
+  if found is None:
+    return verse
+  return {**verse, "text": found["text"], "caption": found["caption"], "copyright": found["copyright"],
+          "translation": found["verse"]["translation"]}
+
+
 def verse_link(verse: dict) -> str:
   """The address that opens the Bible reader at the verse."""
   return site_link(f"read={verse['translation']}&book={verse['book']}&chapter={verse['chapter']}&verse={verse['verse']}")
@@ -187,7 +234,9 @@ def compose_email(settings: dict, address: str, verse: dict, token: str, card=No
       [
         # No quotation marks of our own: many verses begin or end inside a quotation already.
         verse["text"],
-        f"{verse['reference']} ({verse['translation']})",
+        verse.get("caption") or f"{verse['reference']} ({verse['translation']})",
+        # A YouVersion Bible's copyright line (verse_text.py); none for the site's own Bibles.
+        *([verse["copyright"]] if verse.get("copyright") else []),
         "",
         f"Read it in context: {verse_link(verse)}",
         "",
@@ -218,7 +267,7 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS, c
       rows = connection.execute(
         """
         SELECT s.id, s.send_time, s.timezone, s.last_sent_on, s.last_verse, s.attempts_on, s.attempts,
-               s.unsubscribe_token, u.email, u.id, u.send_multimedia, s.book_start, s.book_end
+               s.unsubscribe_token, u.email, u.id, u.send_multimedia, s.book_start, s.book_end, s.bible
         FROM verse_subscriptions s JOIN users u ON u.id = s.user_id
         WHERE (u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL) AND u.disabled_at IS NULL
         ORDER BY s.id
@@ -229,7 +278,7 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS, c
     settings = None
     for (
       sub_id, send_time, zone_name, last_sent_on, last_verse, attempts_on, attempts, token, address, user_id, multimedia,
-      book_start, book_end,
+      book_start, book_end, bible,
     ) in rows:
       address = pii.decrypt(address)
       if result["sent"] + result["failed"] >= EMAILS_PER_RUN:
@@ -258,8 +307,9 @@ def send_due(now: datetime | None = None, pause: float = PAUSE_BETWEEN_EMAILS, c
         ).fetchone()
       if claimed is None:
         continue
+      verse = in_bible(verse, bible)
       # Send Multimedia Messages: the verse over a picture, in the email and with the text (None without pictures).
-      card = message_cards.make_card(verse["text"], f"{verse['reference']} ({verse['translation']})") if multimedia else None
+      card = message_cards.make_card(verse["text"], verse["caption"], copyright=verse["copyright"]) if multimedia else None
 
       def send_the_email():
         nonlocal settings

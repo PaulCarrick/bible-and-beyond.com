@@ -518,6 +518,8 @@ export interface NewAccount {
   verseTime: string
   verseBookStart: number
   verseBookEnd: number
+  // The verse a day's Bible ('' for the site's own).
+  verseBible?: string
   timezone: string
 }
 
@@ -529,6 +531,8 @@ export interface VerseSubscription {
   // The books its verses come from (1 to 66 for the whole Bible).
   book_start: number
   book_end: number
+  // The Bible it comes in ('' for the site's own, the BSB; a YouVersion code too; 2026-12-04).
+  bible: string
 }
 
 // A note a logged-in visitor wrote about a verse, a commentary note or a devotional reading.

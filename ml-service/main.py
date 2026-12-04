@@ -883,13 +883,15 @@ def day_card_verse(
   book: int | None = Query(default=None, ge=1, le=66),
   chapter: int | None = Query(default=None, ge=1, le=150),
   verse: int | None = Query(default=None, ge=1, le=176),
+  bible: str | None = Query(default=None, max_length=20),
 ):
-  """Verse of the day: a random well-known verse as a picture (day_cards.py), made anew each time, inline. With
-  translation, book, chapter and verse, that verse instead ("Download Card" under a search result)."""
+  """Verse of the day: a random well-known verse as a picture (day_cards.py), made anew each time, inline; bible: in
+  that Bible (the site's or a YouVersion one). With translation, book, chapter and verse, that verse instead
+  ("Download Card" under a search result)."""
   try:
     if translation and book and chapter and verse:
       return day_cards.chosen_verse_card(translation, book, chapter, verse)
-    return day_cards.verse_card()
+    return day_cards.verse_card(bible=bible)
   except day_cards.DayCardProblem as problem:
     raise HTTPException(status_code=404, detail=str(problem))
 
@@ -1627,6 +1629,7 @@ class RegisterRequest(BaseModel):
   # The books its verses come from (the whole Bible when not given).
   verse_book_start: int | None = None
   verse_book_end: int | None = None
+  verse_bible: str | None = Field(default=None, max_length=20)
   timezone: str = "UTC"
 
 
@@ -1681,6 +1684,7 @@ def account_register(body: RegisterRequest, request: Request, response: Response
       parse_time(body.verse_time)
       check_timezone(body.timezone)
       verse_a_day.check_book_range(body.verse_book_start, body.verse_book_end)
+      verse_a_day.check_bible(body.verse_bible)
     except SubscriptionProblem as problem:
       raise HTTPException(status_code=problem.status_code, detail=str(problem))
   try:
@@ -1703,6 +1707,7 @@ def account_register(body: RegisterRequest, request: Request, response: Response
   if body.verse_a_day:
     verse_a_day.save_subscription(
       created["id"], body.verse_time, body.timezone, book_start=body.verse_book_start, book_end=body.verse_book_end,
+      bible=body.verse_bible,
     )
   # The administrators chosen on Site users are emailed about it (new_account_emails; 2026-12-03).
   background.add_task(new_account_emails.notify, created["id"])
@@ -1776,6 +1781,8 @@ class VerseSubscriptionRequest(BaseModel):
   # The books its verses come from, 1 to 66 (the whole Bible when not given).
   book_start: int | None = None
   book_end: int | None = None
+  # The Bible it comes in: a site Bible's or a YouVersion Bible's code ('' or left out: the site's own, the BSB).
+  bible: str | None = Field(default=None, max_length=20)
 
 
 @app.get("/verse-subscription")
@@ -1791,7 +1798,7 @@ def verse_subscription_save(body: VerseSubscriptionRequest, request: Request):
   user = require_user(request, "Please log in to change your account.")
   try:
     return {"subscription": verse_a_day.save_subscription(
-      user["id"], body.send_time, body.timezone, book_start=body.book_start, book_end=body.book_end,
+      user["id"], body.send_time, body.timezone, book_start=body.book_start, book_end=body.book_end, bible=body.bible,
     )}
   except SubscriptionProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useBibleChoices } from './bibleChoices'
 import { bookGroups } from './bookGroups'
 import { allTimeZones } from './timeZones'
 import type { Book } from './types'
@@ -12,6 +13,9 @@ interface VerseADayChoiceProps {
   bookStart: number
   bookEnd: number
   onBookRangeChange: (bookStart: number, bookEnd: number) => void
+  // The Bible the verse comes in ('' for the site's own, the BSB; a YouVersion Bible too; 2026-12-04).
+  bible: string
+  onBibleChange: (bible: string) => void
   onIsOnChange: (value: boolean) => void
   onSendTimeChange: (value: string) => void
   onTimeZoneChange: (value: string) => void
@@ -22,8 +26,10 @@ interface VerseADayChoiceProps {
 // should we send you messages?" (verse_a_day.py, sms.deliver). "Verses from" (the owner's request, 2026-12-02)
 // keeps them to part of the Bible: the whole Bible, one of the search pages' parts (bookGroups) or one book.
 function VerseADayChoice({
-  isOn, sendTime, timeZone, books, bookStart, bookEnd, onBookRangeChange, onIsOnChange, onSendTimeChange, onTimeZoneChange,
+  isOn, sendTime, timeZone, books, bookStart, bookEnd, onBookRangeChange, bible, onBibleChange, onIsOnChange, onSendTimeChange,
+  onTimeZoneChange,
 }: VerseADayChoiceProps) {
+  const bibleChoices = useBibleChoices()
   const zones = useMemo(() => allTimeZones(), [])
   const chosen = `${bookStart}-${bookEnd}`
   // A saved range that is none of the choices (it cannot be made here now) is still shown as it is.
@@ -81,6 +87,24 @@ function VerseADayChoice({
               )}
             </select>
           </label>
+          {(bibleChoices.local.length > 1 || bibleChoices.youVersion.length > 0) && (
+            <label className="contact-field">
+              Bible
+              <select value={bible} onChange={(event) => onBibleChange(event.target.value)}>
+                <option value="">The site&rsquo;s own (BSB)</option>
+                {bibleChoices.local.filter((each) => each.code !== 'BSB').map((each) => (
+                  <option key={each.code} value={each.code}>{each.name} ({each.code})</option>
+                ))}
+                {bibleChoices.youVersion.length > 0 && (
+                  <optgroup label="From YouVersion">
+                    {bibleChoices.youVersion.map((each) => (
+                      <option key={each.code} value={each.code}>{each.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+          )}
           <label className="contact-field">
             Time zone
             <select value={timeZone} onChange={(event) => onTimeZoneChange(event.target.value)}>

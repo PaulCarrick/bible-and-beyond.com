@@ -22,6 +22,7 @@ from functools import lru_cache
 import message_cards
 import verse_images
 import verse_a_day
+import verse_text
 from devotionals import get_unit
 from search import connect
 
@@ -39,28 +40,40 @@ def _pool() -> tuple:
     return tuple(verse_a_day.verse_pool(connection))
 
 
-def _picture(words: str, caption: str, chooser) -> str:
-  """The card as a data: address (a JPEG)."""
+def _picture(words: str, caption: str, chooser, copyright: str = "") -> str:
+  """The card as a data: address (a JPEG); copyright: a YouVersion Bible's line, printed small."""
   chosen = verse_images.random_image(chooser)
   background = chosen[1] if chosen else message_cards.plain_background()
-  card = message_cards.render(background, words, caption)
+  card = message_cards.render(background, words, caption, copyright=copyright)
   buffer = io.BytesIO()
   card.save(buffer, "JPEG", quality=message_cards.JPEG_QUALITY, optimize=True, progressive=True)
   return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-def verse_card(chooser=random) -> dict:
-  """A random well-known verse on a random picture."""
+def verse_card(chooser=random, bible: str | None = None) -> dict:
+  """A random well-known verse on a random picture; with bible, in that Bible (one of the site's or a YouVersion
+  Bible, chosen on the Verse of the day page; added 2026-12-04), else the verse a day's Bible (the BSB)."""
   with connect() as connection:
     verse = verse_a_day.pick_verse(connection, list(_pool()), chooser=chooser)
   if verse is None:
     raise DayCardProblem("There is no verse to show yet.")
-  caption = f"{verse['reference']} ({verse['translation']})"
+  words, caption, copyright = verse["text"], f"{verse['reference']} ({verse['translation']})", ""
+  place = {key: verse[key] for key in ("translation", "book", "chapter", "verse")}
+  if bible and bible.upper() != verse["translation"].upper():
+    try:
+      found = verse_text.passage(bible, verse["book"], verse["chapter"], verse["verse"])
+    except verse_text.PassageProblem:
+      found = None
+    # A Bible that lacks the verse (or cannot be reached just now) gives way to the verse a day's own.
+    if found is not None:
+      words, caption, copyright = found["text"], found["caption"], found["copyright"]
+      place["translation"] = found["verse"]["translation"]
   return {
-    "words": verse["text"],
+    "words": words,
     "caption": caption,
-    "image": _picture(verse["text"], caption, chooser),
-    "verse": {key: verse[key] for key in ("translation", "book", "chapter", "verse")},
+    "copyright": copyright,
+    "image": _picture(words, caption, chooser, copyright),
+    "verse": place,
   }
 
 

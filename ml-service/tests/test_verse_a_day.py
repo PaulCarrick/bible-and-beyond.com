@@ -153,3 +153,26 @@ def test_the_verses_can_come_from_part_of_the_bible(sent):
   for day in range(2, 6):
     assert verse_a_day.send_due(at(day, 7, 1), pause=0, chooser=random.Random(day))["sent"] == 1
   assert all(email["Subject"].startswith("Your verse for today: Psalm") for email in sent["emails"])
+
+
+def test_the_verse_can_come_in_a_chosen_bible_with_its_copyright(monkeypatch):
+  import verse_text
+  import youversion_reader
+
+  monkeypatch.setattr(youversion_reader, "reader_bibles", lambda: [{"code": "YV-111", "name": "New International Version"}])
+  monkeypatch.setattr(verse_text, "passage", lambda bible, book, chapter, verse, end_verse=None: {
+    "text": "The NIV words.", "caption": "John 3:16 (NIV)", "copyright": "NIV® Copyright © 2011 by Biblica, Inc.®",
+    "verse": {"translation": "YV-111", "book": book, "chapter": chapter, "verse": verse, "end_verse": None},
+  })
+  picked = {"text": "The BSB words.", "reference": "John 3:16", "translation": "BSB", "book": 43, "chapter": 3, "verse": 16, "key": "43:3:16"}
+  moved = verse_a_day.in_bible(picked, "YV-111")
+  assert moved["text"] == "The NIV words." and moved["caption"] == "John 3:16 (NIV)" and moved["translation"] == "YV-111"
+  assert verse_a_day.in_bible(picked, None)["caption"] == "John 3:16 (BSB)"
+  assert verse_a_day.check_bible("yv-111") == "YV-111" and verse_a_day.check_bible("") is None and verse_a_day.check_bible("bsb") is None
+  with pytest.raises(verse_a_day.SubscriptionProblem):
+    verse_a_day.check_bible("YV-9999")
+  with pytest.raises(verse_a_day.SubscriptionProblem):
+    verse_a_day.check_bible("NOPE")
+  email = verse_a_day.compose_email({"from_address": "site@example.test"}, "a@example.test", moved, "token")
+  words = email.get_body(("plain",)).get_content()
+  assert "John 3:16 (NIV)" in words and "NIV® Copyright © 2011 by Biblica" in words

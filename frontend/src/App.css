@@ -5165,3 +5165,17 @@ div.welcome-lead > p {
   margin: 1rem 0 0.4rem;
   font-size: 1rem;
 }
+
+.day-card-bible {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0.6rem;
+  font-weight: 600;
+}
+
+.day-card-bible select {
+  font: inherit;
+  font-weight: normal;
+  max-width: 100%;
+}

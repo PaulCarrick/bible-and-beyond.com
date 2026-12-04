@@ -48,6 +48,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
   const [verseADay, setVerseADay] = useState(false)
   const [verseTime, setVerseTime] = useState('07:00')
   const [verseBookStart, setVerseBookStart] = useState(1)
+  const [verseBible, setVerseBible] = useState('')
   const [verseBookEnd, setVerseBookEnd] = useState(66)
   const [timeZone, setTimeZone] = useState(ownTimeZone)
   const [isSaving, setIsSaving] = useState(false)
@@ -68,6 +69,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
           setTimeZone(found.timezone)
           setVerseBookStart(found.book_start ?? 1)
           setVerseBookEnd(found.book_end ?? 66)
+          setVerseBible(found.bible ?? '')
         }
         setVerseLoaded(found !== null)
       })
@@ -137,7 +139,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       const choice = deliveryChoice(phone, phoneIsCell, sendViaEmail, sendViaSms, hasEmail)
       let saved = await savePhone(phone, hasPhone && (phoneIsCell || !hasEmail), choice.sendViaEmail, choice.sendViaSms, sendMultimedia)
       if (verseADay) {
-        await saveVerseSubscription(verseTime, timeZone, verseBookStart, verseBookEnd)
+        await saveVerseSubscription(verseTime, timeZone, verseBookStart, verseBookEnd, verseBible)
       } else if (verseLoaded) {
         await deleteVerseSubscription()
       }
@@ -241,6 +243,8 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
               setVerseBookStart(start)
               setVerseBookEnd(end)
             }}
+            bible={verseBible}
+            onBibleChange={setVerseBible}
             onIsOnChange={setVerseADay}
             onSendTimeChange={setVerseTime}
             onTimeZoneChange={setTimeZone}

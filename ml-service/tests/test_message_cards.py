@@ -146,7 +146,7 @@ def at(day, hour, minute=0):
 def test_the_verse_a_day_comes_as_a_picture_by_email_and_mms(outbox, tmp_path, monkeypatch, multimedia):
   add_picture(tmp_path)
   real_make_card = message_cards.make_card
-  monkeypatch.setattr(message_cards, "make_card", lambda text, caption="", chooser=None: real_make_card(text, caption, only_ours()))
+  monkeypatch.setattr(message_cards, "make_card", lambda text, caption="", chooser=None, copyright="": real_make_card(text, caption, only_ours(), copyright=copyright))
   user = register(phone="555 234 5678", phone_is_cell=True, send_via_sms=True, send_multimedia=multimedia)
   outbox["texts"].clear()
   verse_a_day.save_subscription(user["id"], "07:00", "UTC", now=at(1, 12))
@@ -170,7 +170,7 @@ def test_the_verse_a_day_comes_as_a_picture_by_email_and_mms(outbox, tmp_path, m
 
 
 def test_with_no_picture_a_multimedia_member_still_gets_the_plain_verse(outbox, monkeypatch):
-  monkeypatch.setattr(message_cards, "make_card", lambda text, caption="", chooser=None: None)
+  monkeypatch.setattr(message_cards, "make_card", lambda text, caption="", chooser=None, copyright="": None)
   user = register(send_multimedia=True)
   verse_a_day.save_subscription(user["id"], "07:00", "UTC", now=at(1, 12))
   assert verse_a_day.send_due(at(2, 7, 1), pause=0)["sent"] == 1

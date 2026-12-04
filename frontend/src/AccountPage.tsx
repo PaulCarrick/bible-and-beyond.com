@@ -57,6 +57,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
   const [verseADay, setVerseADay] = useState(false)
   const [verseTime, setVerseTime] = useState('07:00')
   const [verseBookStart, setVerseBookStart] = useState(1)
+  const [verseBible, setVerseBible] = useState('')
   const [verseBookEnd, setVerseBookEnd] = useState(66)
   const [timeZone, setTimeZone] = useState(ownTimeZone)
   const [emailAddress, setEmailAddress] = useState('')
@@ -121,6 +122,7 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
                 verseTime,
                 verseBookStart,
                 verseBookEnd,
+                verseBible,
                 timezone: timeZone,
               })
             : null
@@ -273,6 +275,8 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
                 setVerseBookStart(start)
                 setVerseBookEnd(end)
               }}
+              bible={verseBible}
+              onBibleChange={setVerseBible}
               onIsOnChange={setVerseADay}
               onSendTimeChange={setVerseTime}
               onTimeZoneChange={setTimeZone}

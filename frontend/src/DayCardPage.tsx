@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { fetchDayCard } from './api'
+import { useBibleChoices } from './bibleChoices'
 import type { DayCard } from './api'
 import CustomCardMaker from './CustomCardMaker'
 import type { Translation } from './types'
@@ -29,16 +30,22 @@ interface DayCardPageProps {
 // keeps its choices while closed. The page is mounted only while shown, so each visit starts on Verse of the day.
 type VerseSection = 'verse' | 'card' | null
 
+const BIBLE_KEY = 'verseOfTheDayBible'
+
 function DayCardPage({ kind, translations, onOpenVerse, onOpenReading }: DayCardPageProps) {
   const [card, setCard] = useState<DayCard | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [request, setRequest] = useState(0)
   const [openSection, setOpenSection] = useState<VerseSection>('verse')
+  // The Bible the Verse of the day is shown in (added 2026-12-04): '' the site's own (the BSB), or one the visitor
+  // chose, the YouVersion ones too; kept in the browser.
+  const bibleChoices = useBibleChoices()
+  const [bible, setBible] = useState(() => localStorage.getItem(BIBLE_KEY) ?? '')
 
   const load = useCallback(
     (signal: AbortSignal) => {
-      fetchDayCard(kind, signal)
+      fetchDayCard(kind, signal, bible)
         .then((found) => {
           setCard(found)
           setErrorMessage('')
@@ -54,7 +61,7 @@ function DayCardPage({ kind, translations, onOpenVerse, onOpenReading }: DayCard
           }
         })
     },
-    [kind],
+    [kind, bible],
   )
 
   useEffect(() => {
@@ -120,6 +127,32 @@ function DayCardPage({ kind, translations, onOpenVerse, onOpenReading }: DayCard
         </figure>
       )}
       {!card && isLoading && <p>Making the picture…</p>}
+      {kind === 'verse' && (bibleChoices.local.length > 1 || bibleChoices.youVersion.length > 0) && (
+        <label className="day-card-bible">
+          Bible{' '}
+          <select
+            value={bible}
+            onChange={(event) => {
+              setBible(event.target.value)
+              localStorage.setItem(BIBLE_KEY, event.target.value)
+              setIsLoading(true)
+            }}
+          >
+            <option value="">The site&rsquo;s own (BSB)</option>
+            {bibleChoices.local.filter((each) => each.code !== 'BSB').map((each) => (
+              <option key={each.code} value={each.code}>{each.name} ({each.code})</option>
+            ))}
+            {bibleChoices.youVersion.length > 0 && (
+              <optgroup label="From YouVersion">
+                {bibleChoices.youVersion.map((each) => (
+                  <option key={each.code} value={each.code}>{each.name}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
+      )}
+      {card?.copyright && <p className="field-hint">{card.copyright}</p>}
       {card && (
         <div className="note-actions day-card-actions">
           <a className="primary-button" href={card.image} download={fileName}>
