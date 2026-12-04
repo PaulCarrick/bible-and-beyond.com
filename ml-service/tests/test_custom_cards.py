@@ -353,3 +353,17 @@ def test_a_long_message_fits_and_is_drawn_as_the_editor_wrote_it():
   answer = client.post("/day-card/custom", json=card(message=message))
   assert answer.status_code == 200 and answer.json()["image"].startswith("data:image/jpeg")
   assert client.post("/day-card/custom", json=card(message="<p><br></p>")).status_code == 422
+
+
+def test_every_font_of_the_editor_is_kept_and_drawn_in_its_own_face():
+  for name in card_text.FONTS:
+    message = f'<p><span class="ql-font-{name}">Grace <strong>bold</strong> <em>italic</em></span></p>'
+    html = custom_cards.clean_message(message)["html"]
+    assert f'class="ql-font-{name}"' in html
+    assert name in card_text.EMAIL_FONTS
+    for bold in (False, True):
+      for italic in (False, True):
+        font, _, _ = card_text.font_for(name, bold, italic, 60)
+        assert font.getlength("Grace") > 0
+    assert client.post("/day-card/custom", json=card(message=message)).status_code == 200
+  assert 'ql-font-comic' not in custom_cards.clean_message('<p><span class="ql-font-comic">x</span></p>')["html"]

@@ -29,7 +29,34 @@ FONT_FILES = {
 SCRIPT_FILE = "DancingScript.ttf"
 # Dancing Script's weights for ordinary and bold words (the editor shows the same: frontend App.css .card-editor).
 SCRIPT_WEIGHTS = (500, 700)
-FONTS = ("serif", "sans", "monospace")
+# More fonts (added 2026-12-04 at the owner's request), from Google Fonts, each under the SIL Open Font License
+# (fonts/<Name>-OFL.txt): (regular file, italic file or None, whether it is a variable font with a weight axis). A font
+# without an italic is slanted, and one without weights is made bold by thickening its strokes.
+MORE_FONTS = {
+  "great-vibes": ("GreatVibes.ttf", None, False),
+  "pacifico": ("Pacifico.ttf", None, False),
+  "caveat": ("Caveat.ttf", None, True),
+  "playfair": ("PlayfairDisplay.ttf", "PlayfairDisplay-Italic.ttf", True),
+  "lora": ("Lora.ttf", "Lora-Italic.ttf", True),
+  "montserrat": ("Montserrat.ttf", "Montserrat-Italic.ttf", True),
+  "cinzel": ("Cinzel.ttf", None, True),
+  "lobster": ("Lobster.ttf", None, False),
+}
+FONTS = ("serif", "sans", "monospace", *MORE_FONTS)
+# How an email names each font (email programs mostly lack them, so each has a fallback).
+EMAIL_FONTS = {
+  "serif": "Georgia,'Times New Roman',serif",
+  "sans": "Helvetica,Arial,sans-serif",
+  "monospace": "Menlo,Consolas,monospace",
+  "great-vibes": "'Great Vibes',cursive",
+  "pacifico": "Pacifico,cursive",
+  "caveat": "Caveat,cursive",
+  "playfair": "'Playfair Display',Georgia,serif",
+  "lora": "Lora,Georgia,serif",
+  "montserrat": "Montserrat,Helvetica,Arial,sans-serif",
+  "cinzel": "Cinzel,Georgia,serif",
+  "lobster": "Lobster,cursive",
+}
 SIZES = {"small": 0.75, "large": 1.5, "huge": 2.5}
 HEADINGS = {"h1": 2.0, "h2": 1.5, "h3": 1.17}
 ALIGNS = ("center", "right", "justify")
@@ -342,7 +369,7 @@ def _inline_html(runs: list, email: bool) -> str:
     classes, styles = [], []
     if style.font:
       classes.append(f"ql-font-{style.font}")
-      styles.append("font-family:" + {"serif": "Georgia,'Times New Roman',serif", "sans": "Helvetica,Arial,sans-serif", "monospace": "Menlo,Consolas,monospace"}[style.font])
+      styles.append("font-family:" + EMAIL_FONTS[style.font])
     if style.size:
       classes.append(f"ql-size-{style.size}")
       styles.append(f"font-size:{SIZES[style.size]}em")
@@ -437,20 +464,31 @@ def clean(message_html: str, html_limit: int, text_limit: int) -> dict:
 
 # --- drawing ------------------------------------------------------------------------------------------------
 
+def _weighted(font, weight: int):
+  try:
+    font.set_variation_by_axes([weight])
+  except (OSError, AttributeError):  # a FreeType without variable fonts: the font's own weight
+    pass
+  return font
+
+
 @lru_cache(maxsize=256)
 def font_for(face: str | None, bold: bool, italic: bool, size: int):
-  """The Pillow font for a run, and whether its slant must be made (the script face has no italic)."""
+  """The Pillow font for a run, whether its slant must be made (a font with no italic), and how many pixels its
+  strokes must be thickened to look bold (a font with no bold; 0 otherwise)."""
   from PIL import ImageFont
 
   size = max(6, size)
   if face in FONT_FILES:
-    return ImageFont.truetype(str(FONTS_FOLDER / FONT_FILES[face][(bold, italic)]), size), False
+    return ImageFont.truetype(str(FONTS_FOLDER / FONT_FILES[face][(bold, italic)]), size), False, 0
+  if face in MORE_FONTS:
+    regular, italic_file, variable = MORE_FONTS[face]
+    font = ImageFont.truetype(str(FONTS_FOLDER / (italic_file if italic and italic_file else regular)), size)
+    if variable:
+      return _weighted(font, 700 if bold else 400), italic and not italic_file, 0
+    return font, italic and not italic_file, max(1, round(size / 45)) if bold else 0
   font = ImageFont.truetype(str(FONTS_FOLDER / SCRIPT_FILE), size)
-  try:
-    font.set_variation_by_axes([SCRIPT_WEIGHTS[1] if bold else SCRIPT_WEIGHTS[0]])
-  except (OSError, AttributeError):
-    pass
-  return font, italic
+  return _weighted(font, SCRIPT_WEIGHTS[1] if bold else SCRIPT_WEIGHTS[0]), italic, 0
 
 
 @dataclass
@@ -462,14 +500,15 @@ class _Piece:
   size: int
   width: float
   colour: tuple
+  embolden: int = 0
 
 
 def _piece(text: str, style: Style, size: int, block: Block) -> _Piece:
   scale = SIZES.get(style.size, 1.0) * (0.6 if style.script else 1.0)
   face = style.font or ("monospace" if block.kind == "code" else None)
-  font, slant = font_for(face, style.bold, style.italic, round(size * scale))
+  font, slant, embolden = font_for(face, style.bold, style.italic, round(size * scale))
   colour = style.color or (CODE_TEXT if block.kind == "code" else WHITE)
-  return _Piece(text, style, font, slant, round(size * scale), font.getlength(text), colour)
+  return _Piece(text, style, font, slant, round(size * scale), font.getlength(text) + 2 * embolden, colour, embolden)
 
 
 def _layout_block(block: Block, marker: str, base: int, width_room: float) -> list[dict]:
@@ -578,15 +617,25 @@ def fit(blocks: list[Block], width: int, height: int, largest: int, smallest: in
   return smallest, kept
 
 
+def _draw_text(draw, xy, piece: _Piece, outline: tuple, stroke: int) -> None:
+  """The piece's words with their outline; a font with no bold is thickened by drawing its strokes wider."""
+  extra = piece.embolden
+  if not extra:
+    draw.text(xy, piece.text, font=piece.font, anchor="ls", fill=piece.colour + (255,), stroke_width=stroke, stroke_fill=outline + (255,))
+    return
+  draw.text(xy, piece.text, font=piece.font, anchor="ls", fill=outline + (255,), stroke_width=stroke + extra, stroke_fill=outline + (255,))
+  draw.text(xy, piece.text, font=piece.font, anchor="ls", fill=piece.colour + (255,), stroke_width=extra, stroke_fill=piece.colour + (255,))
+
+
 def _text_layer_piece(piece: _Piece, outline: tuple, stroke: int):
   """A slanted (made-italic) piece drawn on its own transparent picture, with the baseline at its 'ascent' row."""
   from PIL import Image, ImageDraw
 
   ascent, descent = piece.font.getmetrics()
-  pad = stroke * 2 + 4
+  pad = (stroke + piece.embolden) * 2 + 4
   lean = int((ascent + descent) * SLANT) + pad
   picture = Image.new("RGBA", (int(piece.width) + lean + 2 * pad, ascent + descent + 2 * pad), (0, 0, 0, 0))
-  ImageDraw.Draw(picture).text((pad, pad + ascent), piece.text, font=piece.font, anchor="ls", fill=piece.colour + (255,), stroke_width=stroke, stroke_fill=outline + (255,))
+  _draw_text(ImageDraw.Draw(picture), (pad, pad + ascent), piece, outline, stroke)
   baseline = pad + ascent
   # Lean the letters right: a row y is moved right by SLANT * (baseline - y).
   leaned = picture.transform(picture.size, Image.Transform.AFFINE, (1, SLANT, -SLANT * baseline, 0, 1, 0), Image.Resampling.BICUBIC)
@@ -659,7 +708,7 @@ def draw(card, lines: list[dict], top: float, left_margin: int, width: int):
     if piece.text.strip() == "":
       continue
     stroke = max(2, round(piece.size / 16))
-    shadow_draw.text((x + 4, baseline + 6), piece.text, font=piece.font, anchor="ls", fill=255, stroke_width=stroke * 2)
+    shadow_draw.text((x + 4, baseline + 6), piece.text, font=piece.font, anchor="ls", fill=255, stroke_width=stroke * 2 + piece.embolden)
   shadow = shadow.filter(ImageFilter.GaussianBlur(10))
   card.paste((0, 0, 0), (0, 0), shadow.point(lambda value: int(value * 0.75)))
   for x, baseline, piece in texts:
@@ -670,7 +719,7 @@ def draw(card, lines: list[dict], top: float, left_margin: int, width: int):
         leaned, pad, piece_baseline = _text_layer_piece(piece, outline, stroke)
         overlay.alpha_composite(leaned, (max(0, int(x - pad)), max(0, int(baseline - piece_baseline))))
       else:
-        text_draw.text((x, baseline), piece.text, font=piece.font, anchor="ls", fill=piece.colour + (255,), stroke_width=stroke, stroke_fill=outline + (255,))
+        _draw_text(text_draw, (x + piece.embolden, baseline), piece, outline, stroke)
     thickness = max(2, round(piece.size / 18))
     for wanted, height in ((piece.style.underline or bool(piece.style.link), 0.12), (piece.style.strike, -0.3)):
       if wanted:

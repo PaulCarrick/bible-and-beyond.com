@@ -1023,7 +1023,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           tick <em>Add my own message</em> and write in the box that opens; the Bible and verse choices are then
           hidden, as a card with your own message has no verse on it (no reference on the card, in the email or the
           text). The card shows your message just as the editor does: its toolbar has the font (the flowing script to
-          start, serif, sans serif or monospace), size, headings, bold, italics, underline, strikethrough, text and
+          start, serif, sans serif, monospace, Great Vibes, Pacifico, Caveat, Playfair Display, Lora, Montserrat,
+          Cinzel or Lobster), size, headings, bold, italics, underline, strikethrough, text and
           highlight colours, raised and lowered text, quotes, code, numbered, bulleted and check lists, indents,
           alignment (it starts centred) and links. Up to 1,000 characters; a long message is written smaller. The
           email shows the same formatting. <em>Download the card</em> saves it. When you are

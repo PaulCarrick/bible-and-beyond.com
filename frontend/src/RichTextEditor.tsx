@@ -4,10 +4,10 @@ import Quill from 'quill'
 import 'quill/dist/quill.snow.css'
 
 // The fonts of the full toolbar (the verse card maker): the default is the card's script face (App.css .card-editor),
-// then serif, sans serif and monospace, kept as classes (ql-font-serif ...) that the card drawing reads
+// then serif, sans serif, monospace and eight Google Fonts (public/fonts, each with its OFL licence), kept as classes (ql-font-serif ...) that the card drawing reads
 // (ml-service/card_text.py). Other editors have no font control, so this changes nothing for them.
 const FontClass = Quill.import('formats/font') as { whitelist: string[] }
-FontClass.whitelist = ['serif', 'sans', 'monospace']
+FontClass.whitelist = ['serif', 'sans', 'monospace', 'great-vibes', 'pacifico', 'caveat', 'playfair', 'lora', 'montserrat', 'cinzel', 'lobster']
 Quill.register(FontClass as never, true)
 
 // What a page can ask of the editor.
@@ -37,7 +37,7 @@ interface RichTextEditorProps {
 // The full toolbar, as Quill expects it (its snow theme draws the icons and fills the empty lists).
 const FULL_TOOLBAR = `
 <span class="ql-formats">
-  <select class="ql-font" aria-label="Font"><option selected></option><option value="serif"></option><option value="sans"></option><option value="monospace"></option></select>
+  <select class="ql-font" aria-label="Font"><option selected></option><option value="serif"></option><option value="sans"></option><option value="monospace"></option><option value="great-vibes"></option><option value="pacifico"></option><option value="caveat"></option><option value="playfair"></option><option value="lora"></option><option value="montserrat"></option><option value="cinzel"></option><option value="lobster"></option></select>
   <select class="ql-size" aria-label="Size"><option value="small"></option><option selected></option><option value="large"></option><option value="huge"></option></select>
   <select class="ql-header" aria-label="Heading"><option value="1"></option><option value="2"></option><option value="3"></option><option selected></option></select>
 </span>

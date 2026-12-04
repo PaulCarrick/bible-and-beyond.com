@@ -5244,3 +5244,191 @@ div.welcome-lead > p {
 .card-editor .ql-snow .ql-picker.ql-font .ql-picker-item:not([data-value])::before {
   font-family: 'Dancing Script', cursive;
 }
+
+/* The card maker's eight more fonts (Google Fonts, SIL Open Font License: public/fonts/<Name>-OFL.txt), loaded only
+   when used; the card is drawn in the same files (ml-service/card_text.py MORE_FONTS). */
+@font-face {
+  font-family: 'Great Vibes';
+  src: url('/fonts/GreatVibes.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Pacifico;
+  src: url('/fonts/Pacifico.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Caveat;
+  src: url('/fonts/Caveat.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Playfair Display';
+  src: url('/fonts/PlayfairDisplay.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Playfair Display';
+  src: url('/fonts/PlayfairDisplay-Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lora;
+  src: url('/fonts/Lora.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lora;
+  src: url('/fonts/Lora-Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url('/fonts/Montserrat.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url('/fonts/Montserrat-Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Cinzel;
+  src: url('/fonts/Cinzel.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lobster;
+  src: url('/fonts/Lobster.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+.card-editor .ql-editor .ql-font-great-vibes,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='great-vibes']::before {
+  font-family: 'Great Vibes', cursive;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='great-vibes']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='great-vibes']::before {
+  content: 'Great Vibes';
+}
+.card-editor .ql-editor .ql-font-pacifico,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='pacifico']::before {
+  font-family: Pacifico, cursive;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='pacifico']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='pacifico']::before {
+  content: 'Pacifico';
+}
+.card-editor .ql-editor .ql-font-caveat,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='caveat']::before {
+  font-family: Caveat, cursive;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='caveat']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='caveat']::before {
+  content: 'Caveat';
+}
+.card-editor .ql-editor .ql-font-playfair,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='playfair']::before {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='playfair']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='playfair']::before {
+  content: 'Playfair Display';
+}
+.card-editor .ql-editor .ql-font-lora,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='lora']::before {
+  font-family: Lora, Georgia, serif;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='lora']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='lora']::before {
+  content: 'Lora';
+}
+.card-editor .ql-editor .ql-font-montserrat,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='montserrat']::before {
+  font-family: Montserrat, Helvetica, sans-serif;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='montserrat']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='montserrat']::before {
+  content: 'Montserrat';
+}
+.card-editor .ql-editor .ql-font-cinzel,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='cinzel']::before {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='cinzel']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='cinzel']::before {
+  content: 'Cinzel';
+}
+.card-editor .ql-editor .ql-font-lobster,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='lobster']::before {
+  font-family: Lobster, cursive;
+  font-weight: 400;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-label[data-value='lobster']::before,
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-item[data-value='lobster']::before {
+  content: 'Lobster';
+}
+.card-editor .ql-editor .ql-font-great-vibes strong,
+.card-editor .ql-editor .ql-font-pacifico strong,
+.card-editor .ql-editor .ql-font-caveat strong,
+.card-editor .ql-editor .ql-font-playfair strong,
+.card-editor .ql-editor .ql-font-lora strong,
+.card-editor .ql-editor .ql-font-montserrat strong,
+.card-editor .ql-editor .ql-font-cinzel strong,
+.card-editor .ql-editor .ql-font-lobster strong,
+.card-editor .ql-editor strong .ql-font-great-vibes,
+.card-editor .ql-editor strong .ql-font-caveat,
+.card-editor .ql-editor strong .ql-font-playfair,
+.card-editor .ql-editor strong .ql-font-lora,
+.card-editor .ql-editor strong .ql-font-montserrat,
+.card-editor .ql-editor strong .ql-font-cinzel,
+.card-editor .ql-editor strong .ql-font-pacifico,
+.card-editor .ql-editor strong .ql-font-lobster {
+  font-weight: 700;
+}
+
+/* A long Font list scrolls. */
+.card-editor .ql-snow .ql-picker.ql-font .ql-picker-options {
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.card-editor .ql-snow .ql-picker.ql-font {
+  width: 9rem;
+}
