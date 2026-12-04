@@ -45,7 +45,7 @@ administer signatures and tasks:
 
 administer connecting:
   title: 'Administer Connecting'
-  description: 'Add, change, order and delete the places listed on the public Connecting page.'
+  description: 'Add, change, order and delete the connections listed on the public Connect page.'
   restrict access: true
 
 use external sites:

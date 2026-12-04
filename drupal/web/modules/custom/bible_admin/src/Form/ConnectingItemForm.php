@@ -13,7 +13,7 @@ use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Adds a place to the Connecting page or changes one: a name, a description in the editor, a link (http or https;
+ * Adds a connection to the Connect page or changes one: a name, a description in the editor, a link (http or https;
  * the ML service checks it) and whether visitors see it.
  */
 class ConnectingItemForm extends FormBase {
@@ -69,10 +69,10 @@ class ConnectingItemForm extends FormBase {
       '#type' => 'checkbox',
       '#title' => $this->t('Show it on the site'),
       '#default_value' => $item['is_shown'] ?? TRUE,
-      '#description' => $this->t('Clear it to keep the place here without showing it to visitors.'),
+      '#description' => $this->t('Clear it to keep the connection here without showing it to visitors.'),
     ];
     $form['actions'] = ['#type' => 'actions'];
-    $form['actions']['submit'] = ['#type' => 'submit', '#value' => $item === NULL ? $this->t('Add the place') : $this->t('Save')];
+    $form['actions']['submit'] = ['#type' => 'submit', '#value' => $item === NULL ? $this->t('Add the connection') : $this->t('Save')];
     $form['actions']['cancel'] = [
       '#type' => 'link',
       '#title' => $this->t('Cancel'),

@@ -26,7 +26,7 @@ const sections = [
   { id: 'help-music', title: 'Christian media' },
   { id: 'help-maps', title: 'Maps' },
   { id: 'help-faq', title: 'FAQ: questions about the faith' },
-  { id: 'help-connecting', title: 'Connecting: help and churches' },
+  { id: 'help-connecting', title: 'Connect and Find a church' },
   { id: 'help-accounts', title: 'Accounts (optional)' },
   { id: 'help-verse-a-day', title: 'A verse a day and text messages' },
   { id: 'help-notes', title: 'Your notes' },
@@ -198,7 +198,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           title, attachments and people stay, and everyone is asked to confirm the new time) or cancel the appointment, and the reminder goes to them and to everyone
           who has not declined. If you are in a group, your coming scheduled tasks are listed there too. On the left is the{' '}
           <strong>menu</strong>: Welcome, How are you? and Search everything at the top, then groups for the Bible, the commentaries,
-          the devotionals, the other resources, Christian media, maps, questions (the FAQ), connecting (places to get help and a church finder), today (Verse of the day and
+          the devotionals, the other resources, Christian media, maps, questions (the FAQ), connecting (Connect, ways to get help or connect with others, and Find a church), today (Verse of the day and
           Devotional of the day), members (Conversations, the Prayer Wall, Public lists and, once you are logged in, Appointments) and about (this Help page,
           the tutorial video, Contact, Privacy, the text message terms and the posting policy). When the site&rsquo;s
           administrators list other websites they use, an <em>External sites</em> group links to them (each opens in a
@@ -891,14 +891,14 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
       </section>
 
       <section id="help-connecting" tabIndex={-1} className="help-section">
-        <h2>Connecting: help and churches</h2>
+        <h2>Connect and Find a church</h2>
         <p>
-          <PageLink onNavigate={onNavigate} view="connecting">Connecting</PageLink> lists places where you can get help
-          or connect with other Christians, chosen by the people who run this site: each with a few words about it and a
-          link that opens in a new tab.
+          <PageLink onNavigate={onNavigate} view="connect">Connect</PageLink> lists ways to get help or to connect with
+          other Christians (such as a recovery group or a ministry), chosen by the people who run this site: each with a
+          few words about it and a link that opens in a new tab.
         </p>
         <p>
-          Under the list, <em>Find a church near you</em> suggests churches near a place: type a city (such as
+          <PageLink onNavigate={onNavigate} view="findChurch">Find a church</PageLink> suggests churches near a place: type a city (such as
           “Tacoma, WA”) or a ZIP code and press <em>Find churches</em>. The suggestions are written by an AI (Google
           Gemini), which looks the place up with Google Search first, and only mainstream Protestant churches are listed (such as Baptist, Methodist, Presbyterian,
           Lutheran, Anglican, Pentecostal and non-denominational churches). An AI can be out of date or wrong, so check

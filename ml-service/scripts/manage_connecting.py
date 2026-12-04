@@ -1,4 +1,4 @@
-"""List, add, change, move and delete the places on the Connecting page (connecting.py). Used by the Drupal
+"""List, add, change, move and delete the connections on the Connect page (connecting.py). Used by the Drupal
 "Connecting" page.
 
 Every command prints one JSON object. On success it has "ok": true. On failure it has "ok": false and an
@@ -41,9 +41,9 @@ def read_details() -> dict:
   try:
     details = json.loads(sys.stdin.read())
   except json.JSONDecodeError as error:
-    raise ConnectingProblem("The place could not be read.") from error
+    raise ConnectingProblem("The connection could not be read.") from error
   if not isinstance(details, dict):
-    raise ConnectingProblem("The place could not be read.")
+    raise ConnectingProblem("The connection could not be read.")
   return details
 
 

@@ -224,7 +224,7 @@ function bible_admin_update_11009(): string {
 }
 
 /**
- * Lets the Website administrator role manage the Connecting page (2026-12-04). New sites get it from config/install.
+ * Lets the Website administrator role manage the connections of the Connect page (2026-12-04). New sites get it from config/install.
  */
 function bible_admin_update_11010(): string {
   $role = Role::load('website_administrator');

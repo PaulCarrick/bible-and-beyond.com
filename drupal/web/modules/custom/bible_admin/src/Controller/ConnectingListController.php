@@ -13,8 +13,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 
 /**
- * Connecting (2026-12-04): the places listed for visitors on the public Connecting page, in their order, each with
- * Up, Down, Edit and Delete. The page also has the AI church finder, which needs nothing here.
+ * Connecting (2026-12-04): the connections listed for visitors on the public Connect page, in their order, each with
+ * Up, Down, Edit and Delete. The AI church finder (its own page, Find a church) needs nothing here.
  */
 class ConnectingListController extends ControllerBase {
 
@@ -30,7 +30,7 @@ class ConnectingListController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('The places where visitors can get help or connect, listed in this order on the site’s <em>Connecting</em> page: each with its name, its description and a link that opens in a new tab. Use Up and Down to change the order. A place marked <em>Hidden</em> is kept here but not shown. Under the list, the page also has a church finder: visitors type a city or ZIP code and an AI suggests mainstream Protestant churches near it.'),
+        '#value' => $this->t('Ways visitors can get help or connect with others (a recovery group, a crisis line, a church, a ministry, a website), listed in this order on the site’s <em>Connect</em> page: each with its name, its description and a link that opens in a new tab. Use Up and Down to change the order. A connection marked <em>Hidden</em> is kept here but not shown. (The church finder is a page of its own, <em>Find a church</em>, and needs nothing here.)'),
       ],
     ];
     try {
@@ -69,13 +69,13 @@ class ConnectingListController extends ControllerBase {
       '#type' => 'table',
       '#header' => [$this->t('Name'), $this->t('Description'), $this->t('Link'), $this->t('On the site'), $this->t('Operations')],
       '#rows' => $rows,
-      '#empty' => $this->t('There are no places yet. Use Add a place, for example a recovery group, a crisis line or your church.'),
+      '#empty' => $this->t('There are no connections yet. Use Add a connection, for example Celebrate Recovery, a crisis line or your church.'),
     ];
     return $build;
   }
 
   /**
-   * Up or Down: one place in the list, then back to it.
+   * Up or Down: one step in the list, then back to it.
    */
   public function move(string $item_id, string $direction): RedirectResponse {
     try {

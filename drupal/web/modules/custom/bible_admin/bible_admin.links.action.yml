@@ -91,6 +91,6 @@ bible_admin.external_site_add_action:
 
 bible_admin.connecting_add_action:
   route_name: bible_admin.connecting_add
-  title: 'Add a place'
+  title: 'Add a connection'
   appears_on:
     - bible_admin.connecting

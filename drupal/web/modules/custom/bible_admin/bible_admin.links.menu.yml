@@ -128,7 +128,7 @@ bible_admin.scheduled_tasks:
 
 bible_admin.connecting:
   title: 'Connecting'
-  description: 'The places where visitors can get help or connect, listed on the site''s Connecting page.'
+  description: 'Ways visitors can get help or connect with others, listed on the site''s Connect page.'
   route_name: bible_admin.connecting
   parent: system.admin
 

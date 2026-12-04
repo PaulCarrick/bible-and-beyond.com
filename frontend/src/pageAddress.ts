@@ -21,7 +21,8 @@ const addresses: Record<View, string> = {
   searchAll: '/search-all',
   howAreYou: '/how-are-you',
   externalSites: '/external-sites',
-  connecting: '/connecting',
+  connect: '/connect',
+  findChurch: '/find-a-church',
   verseOfTheDay: '/verse-of-the-day',
   devotionalOfTheDay: '/devotional-of-the-day',
   faq: '/faq',
@@ -59,6 +60,10 @@ export function addressFor(view: View): string {
 // The page an address names; the welcome page for "/" or an address the site does not have.
 export function viewForAddress(pathname: string): View {
   const path = pathname.replace(/\/+$/, '') || '/'
+  // The first address of the Connect page (2026-12-04, before the church finder had a page of its own).
+  if (path === '/connecting') {
+    return 'connect'
+  }
   const found = (Object.keys(addresses) as View[]).find((view) => addresses[view] === path && path !== '/')
   return found ?? 'welcome'
 }

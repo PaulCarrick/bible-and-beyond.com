@@ -12,7 +12,7 @@ use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Asks before taking a place off the Connecting page.
+ * Asks before taking a connection off the Connect page.
  */
 class DeleteConnectingItemForm extends ConfirmFormBase {
 
@@ -43,7 +43,7 @@ class DeleteConnectingItemForm extends ConfirmFormBase {
   }
 
   public function getQuestion() {
-    return $this->t('Delete “@name” from the Connecting page?', ['@name' => $this->item['name'] ?? '']);
+    return $this->t('Delete “@name” from the Connect page?', ['@name' => $this->item['name'] ?? '']);
   }
 
   public function getDescription() {

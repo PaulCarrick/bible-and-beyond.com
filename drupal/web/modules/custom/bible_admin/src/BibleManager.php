@@ -1907,7 +1907,7 @@ class BibleManager {
   }
 
   /**
-   * The places of the Connecting page (connecting.py), in order: id, name, description_html, description_text,
+   * The connections of the Connect page (connecting.py), in order: id, name, description_html, description_text,
    * address, position, is_shown, created_by, created_at, updated_at.
    */
   public function listConnectingItems(): array {
@@ -1919,7 +1919,7 @@ class BibleManager {
   }
 
   /**
-   * Adds a place (at the foot of the list) or changes one. $description is GroupEditor::value(): ['html' => ...] or
+   * Adds a connection (at the foot of the list) or changes one. $description is GroupEditor::value(): ['html' => ...] or
    * ['text' => ...]; the ML service cleans it and checks the link (http or https only).
    */
   public function saveConnectingItem(?int $itemId, string $name, array $description, string $address, bool $isShown): array {
@@ -1944,7 +1944,7 @@ class BibleManager {
   }
 
   private function logConnectingItem(string $change, array $item): void {
-    $this->logger->notice('@user @change the Connecting place “@name” (@id).', [
+    $this->logger->notice('@user @change the connection “@name” (@id).', [
       '@user' => $this->currentUser->getAccountName(),
       '@change' => $change,
       '@name' => $item['name'],

@@ -95,11 +95,17 @@
     "description": "Answers to common questions about the Bible and the Christian faith: salvation, grace, prayer, suffering, the end times and more.",
     "summary": "Answers to common questions about the Bible and the Christian faith, such as salvation by grace, prayer, suffering, divorce, science and the end times, with links to the verses they cite."
   },
-  "connecting": {
-    "path": "/connecting",
-    "title": "Connecting",
-    "description": "Places to get help or connect, and a finder for mainstream Protestant churches near you.",
-    "summary": "Places where you can get help or connect with others, and a church finder: type a city or ZIP code to see mainstream Protestant churches near you, suggested by an AI."
+  "connect": {
+    "path": "/connect",
+    "title": "Connect",
+    "description": "Ways to get help or connect with other Christians: recovery groups, ministries and more.",
+    "summary": "Ways to get help, or to connect with other Christians, such as recovery groups and ministries, each with a link."
+  },
+  "findChurch": {
+    "path": "/find-a-church",
+    "title": "Find a church",
+    "description": "Find mainstream Protestant churches near a city or ZIP code.",
+    "summary": "Type a city or ZIP code to see mainstream Protestant churches near you, suggested by an AI that searches the web."
   },
   "help": {
     "path": "/help",
