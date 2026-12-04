@@ -169,6 +169,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           site; for questions about the faith, use the FAQ page. Drag the robot, or the chat's title bar, to move it anywhere on the screen.
           Each visitor can ask 30 questions a day, and nothing you ask is kept.
         </p>
+        <Screenshot
+          name="help-chat"
+          width={1152}
+          height={880}
+          alt="The Welcome page with the help chat open at the bottom right: the question “How do I save a verse card?” and its answer in numbered steps"
+          caption="The help chat, opened with the little robot at the bottom right of every page."
+        />
         <p>
           Every page has the same three parts. At the top is the <strong>header</strong>: click the name or the round
           emblem to return to the <PageLink onNavigate={onNavigate} view="welcome">Welcome</PageLink> page. At the far top
@@ -209,6 +216,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           it and see its pages (the arrow turns down), and click it again to close it. The group of the page you are on
           opens by itself. On a phone the menu is hidden behind the menu button in the header.
         </p>
+        <Screenshot
+          name="appointments"
+          width={1152}
+          height={1500}
+          alt="The Appointments page: Make an appointment, an invitation to you with Confirm, Decline and Propose another time, an appointment you made with Change the time and Cancel the appointment, and your scheduled tasks"
+          caption="Appointments: invitations to you, the ones you made, and your scheduled tasks."
+        />
         <p>
           The Welcome page has a card for each part of the site, listing what is on it now (the Bibles, the
           commentaries, the devotionals, the other resources, the media and the maps), with buttons that open it, and below
@@ -414,6 +428,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             ).
           </li>
         </ul>
+        <Screenshot
+          name="context-youversion"
+          width={1152}
+          height={1000}
+          alt="Show in Context over Psalm 23 in the New International Version, with the Bible list at the top of the window and the NIV copyright notice under the passage"
+          caption="Show in Context in a Bible from YouVersion (here the NIV), with its copyright notice."
+        />
         <p>
           Each of these opens in a window in place of the reading. <em>Back</em> returns to the window before, and the X
           or the Escape key closes them all and puts you back where you were reading. In Show in Context and Full
@@ -593,6 +614,13 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           them or an exact phrase, best match first or in their order. Each passage found has a link that opens the
           reader at that day or chapter.
         </p>
+        <Screenshot
+          name="search-devotionals"
+          width={1152}
+          height={1150}
+          alt="Search the devotionals with the words “still waters”: the passages found, each with its devotional, day and Read this reading"
+          caption="Search the devotionals."
+        />
         <Screenshot
           name="devotionals"
           width={1152}
@@ -899,7 +927,15 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           other Christians (such as a recovery group or a ministry), chosen by the people who run this site: each with a
           few words about it and a link that opens in a new tab.
         </p>
+        <Screenshot
+          name="connect"
+          width={1152}
+          height={1300}
+          alt="The Connect page: each connection with its name as a link and a few words about it"
+          caption="Connect: ways to get help or connect, chosen by the people who run the site."
+        />
         {hasChurchFinder && (
+          <>
           <p>
             <PageLink onNavigate={onNavigate} view="findChurch">Find a church</PageLink> suggests churches near a place: type a city (such as
             “Tacoma, WA”) or a ZIP code and press <em>Find churches</em>. The suggestions are written by an AI (Google
@@ -910,6 +946,14 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             to a Google search for it (marked “search”). Up to 25 churches are listed: in a big city, type a neighborhood or ZIP code to see
             those closest to you. Type only a town or ZIP code, never your street address.
           </p>
+          <Screenshot
+            name="find-a-church"
+            width={1152}
+            height={1400}
+            alt="Find a church with “Seattle, WA” typed in: a list of churches, each with its denomination and address, the names linked to their websites"
+            caption="Find a church: the churches near the place you type."
+          />
+          </>
         )}
       </section>
 
