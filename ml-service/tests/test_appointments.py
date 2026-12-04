@@ -513,3 +513,40 @@ def test_the_messages_and_pages_offer_the_appointment_for_a_calendar(mailbox):
   client.delete(f"/appointments/{made['id']}")
   cancelled = next(part for part in addressed_to(mailbox, "ruth")[-1].iter_attachments() if part.get_filename() == "appointment.ics").get_content()
   assert "STATUS:CANCELLED" in cancelled and int(cancelled.split("SEQUENCE:")[1].split()[0]) >= first_sequence
+
+
+def test_the_organizer_changes_the_time_and_everyone_is_asked_again_with_the_files(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  sign_up("paul")
+  log_in("paul")
+  made = new_appointment(people=[{"id": ruth}, {"id": sam, "required": False}], note={"html": "<p>Bring cups</p>"},
+                         files=[upload(PDF, "Agenda.pdf")]).json()["organized"][0]
+  client.cookies.clear()
+  client.post(f"/appointment-answer?token={token_of(ruth)}&answer=confirm")
+  log_in("ruth")
+  invitation = client.get("/appointments").json()["invited"][0]["my_invitation"]["id"]
+  client.post(f"/appointment-invitations/{invitation}/proposals", json=soon(6))
+  # Only the organizer may change it, and not to the time it has.
+  assert client.put(f"/appointments/{made['id']}/time", json=soon(5)).status_code == 404
+  log_in("paul")
+  assert client.put(f"/appointments/{made['id']}/time", json=soon()).status_code == 422
+  before = len(mailbox)
+  changed = client.put(f"/appointments/{made['id']}/time", json={**soon(5), "time": "15:00"})
+  assert changed.status_code == 200, changed.text
+  appointment = changed.json()["organized"][0]
+  assert "3:00 PM" in appointment["when"] and appointment["note_html"] == "<p>Bring cups</p>" and appointment["files"][0]["name"] == "Agenda.pdf"
+  assert {each["status"] for each in appointment["invitations"]} == {"waiting"} and appointment["proposals"] == []
+  # Everyone gets a "New time" invitation with the file and the calendar file; the organizer gets their copy.
+  new_time = [email for email in mailbox[before:] if email["Subject"] == "New time: Coffee"]
+  assert sorted(email["To"] for email in new_time) == sorted([f"ruth@{DOMAIN}", f"sam@{DOMAIN}", f"paul@{DOMAIN}"])
+  for email in new_time:
+    assert sorted(part.get_filename() for part in email.iter_attachments()) == ["Agenda.pdf", "appointment.ics"]
+    assert "Bring cups" in body(email)
+  # A required person busy at the new time blocks it (this appointment itself does not count).
+  log_in("ruth")
+  new_appointment(people=[{"id": sam}], title="Ruth's own", **{**soon(9), "time": "09:00"})
+  log_in("paul")
+  refused = client.put(f"/appointments/{made['id']}/time", json={**soon(9), "time": "09:30"})
+  assert refused.status_code == 409 and "Ruth Test" in refused.json()["detail"]
+  assert client.put(f"/appointments/{made['id']}/time", json={**soon(5), "time": "15:30"}).status_code == 200

@@ -496,7 +496,8 @@ def create(organizer_id: int, details: dict, now: datetime | None = None) -> int
   return appointment_id
 
 
-def _busy(connection, organizer_id: int, invitees: dict, starts_at: datetime, zone_name: str, duration: int) -> list[dict]:
+def _busy(connection, organizer_id: int, invitees: dict, starts_at: datetime, zone_name: str, duration: int,
+          leave_out: int = 0) -> list[dict]:
   """Who, of the organizer and the invitees, already has something then: another appointment that overlaps (one they
   made, or were invited to and did not decline; cancelled ones do not count) or a scheduled task on that day (tasks
   have a date but no time, so the whole day counts). Each {"user_id", "name", "required", "reasons"}; the organizer
@@ -511,9 +512,9 @@ def _busy(connection, organizer_id: int, invitees: dict, starts_at: datetime, zo
       UNION ALL
       SELECT i.user_id FROM appointment_invitations i WHERE i.appointment_id = a.id AND i.status <> 'declined'
     ) person ON true
-    WHERE a.cancelled_at IS NULL AND person.user_id = ANY(%s)
+    WHERE a.cancelled_at IS NULL AND person.user_id = ANY(%s) AND a.id <> %s
       AND a.starts_at < %s AND a.starts_at + a.duration_minutes * interval '1 minute' > %s""",
-    (user_ids, ends_at, starts_at),
+    (user_ids, leave_out, ends_at, starts_at),
   ).fetchall()}
   with_task = {row[0] for row in connection.execute(
     "SELECT DISTINCT user_id FROM admin_scheduled_tasks WHERE user_id = ANY(%s) AND on_date = %s", (user_ids, local_day)
@@ -674,6 +675,47 @@ def cancel(organizer_id: int, appointment_id: int, now: datetime | None = None) 
     connection.execute(
       "UPDATE appointment_proposals SET status = 'declined', answered_at = %s WHERE appointment_id = %s AND status = 'waiting'",
       (now, appointment_id),
+    )
+
+
+def change_time(organizer_id: int, appointment_id: int, details: dict, now: datetime | None = None) -> None:
+  """The organizer moves one of their coming appointments to a new date and time (the owner's request, 2026-12-04).
+  The title, note, attachments and people stay; everyone is asked again (statuses back to waiting, a "New time"
+  invitation from send_invitations after answering), waiting proposals are set aside, and the reminder goes again.
+  A busy required person (or the organizer) blocks it, as when it was made (this appointment itself not counted)."""
+  now = now or datetime.now(timezone.utc)
+  starts_at, zone_name = _moment(details.get("date"), details.get("time"), details.get("timezone"), now)
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT starts_at, timezone, duration_minutes FROM appointments
+      WHERE id = %s AND organizer_id = %s AND cancelled_at IS NULL AND starts_at > %s""",
+      (appointment_id, organizer_id, now),
+    ).fetchone()
+    if row is None:
+      raise AppointmentProblem("That appointment was not found among your coming ones.", 404)
+    if row[0] == starts_at and row[1] == zone_name:
+      raise AppointmentProblem("That is the time it has already. Choose a new date or time.")
+    invitees = {
+      user_id: {"required": required}
+      for user_id, required in connection.execute(
+        "SELECT user_id, required FROM appointment_invitations WHERE appointment_id = %s", (appointment_id,)
+      ).fetchall()
+    }
+    blocked = _blocking_problem(_busy(connection, organizer_id, invitees, starts_at, zone_name, row[2], leave_out=appointment_id))
+    if blocked:
+      raise AppointmentProblem(blocked, 409)
+    connection.execute(
+      "UPDATE appointments SET starts_at = %s, timezone = %s, reminder_sent_at = NULL, updated_at = %s WHERE id = %s",
+      (starts_at, zone_name, now, appointment_id),
+    )
+    connection.execute(
+      "UPDATE appointment_proposals SET status = 'replaced', answered_at = %s WHERE appointment_id = %s AND status = 'waiting'",
+      (now, appointment_id),
+    )
+    connection.execute(
+      """UPDATE appointment_invitations SET status = 'waiting', answered_at = NULL, notified_at = NULL, notice_result = ''
+      WHERE appointment_id = %s""",
+      (appointment_id,),
     )
 
 

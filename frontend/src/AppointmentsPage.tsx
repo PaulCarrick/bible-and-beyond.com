@@ -3,6 +3,7 @@ import {
   answerAppointment,
   answerAppointmentProposal,
   cancelAppointment,
+  changeAppointmentTime,
   checkAppointmentAvailability,
   createAppointment,
   fetchAppointments,
@@ -471,6 +472,56 @@ function ProposeForm({ appointment, onDone, onCancel }: ProposeFormProps) {
   )
 }
 
+interface ChangeTimeFormProps {
+  appointment: Appointment
+  onDone: (lists: AppointmentLists) => void
+  onCancel: () => void
+}
+
+// The organizer moves the appointment: the title, note, attachments and people stay, and everyone is asked again.
+function ChangeTimeForm({ appointment, onDone, onCancel }: ChangeTimeFormProps) {
+  const start = new Date(appointment.starts_at)
+  const [date, setDate] = useState(
+    `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
+  )
+  const [time, setTime] = useState(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`)
+  const [zone, setZone] = useState(ownTimeZone())
+  const [problem, setProblem] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+
+  async function save() {
+    setProblem('')
+    setIsSaving(true)
+    try {
+      onDone(await changeAppointmentTime(appointment.id, { date, time, timezone: zone }))
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <div className="appointment-propose">
+      <strong>Change the time</strong>
+      <div className="my-task-add-fields">
+        <WhenFields date={date} time={time} zone={zone} onDate={setDate} onTime={setTime} onZone={setZone} />
+      </div>
+      <p className="field-hint">
+        The title, note, attachments and people stay the same. Everyone is sent the new time (with the attachments) and asked to
+        confirm it again, and you get your copy.
+      </p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      <div className="my-task-add-buttons">
+        <button type="button" className="primary-button" disabled={isSaving} onClick={save}>
+          {isSaving ? 'Sending…' : 'Send the new time'}
+        </button>
+        <button type="button" className="secondary-button" disabled={isSaving} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
 interface AppointmentItemProps {
   appointment: Appointment
   isMine: boolean
@@ -482,6 +533,7 @@ function AppointmentItem({ appointment, isMine, isFocused, onChange }: Appointme
   const [isBusy, setIsBusy] = useState(false)
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false)
   const [isProposing, setIsProposing] = useState(isFocused)
+  const [isChangingTime, setIsChangingTime] = useState(false)
   const [problem, setProblem] = useState('')
   const itemReference = useRef<HTMLLIElement>(null)
   const mine = appointment.my_invitation
@@ -588,7 +640,17 @@ function AppointmentItem({ appointment, isMine, isFocused, onChange }: Appointme
         </p>
       ))}
       {problem && <p className="error" role="alert">{problem}</p>}
-      {coming && !isProposing && (
+      {coming && isMine && isChangingTime && (
+        <ChangeTimeForm
+          appointment={appointment}
+          onDone={(lists) => {
+            setIsChangingTime(false)
+            onChange(lists)
+          }}
+          onCancel={() => setIsChangingTime(false)}
+        />
+      )}
+      {coming && !isProposing && !isChangingTime && (
         <div className="my-task-actions">
           {isMine && (isConfirmingCancel ? (
             <>
@@ -601,9 +663,14 @@ function AppointmentItem({ appointment, isMine, isFocused, onChange }: Appointme
               </button>
             </>
           ) : (
-            <button type="button" className="secondary-button small-button" onClick={() => setIsConfirmingCancel(true)}>
-              Cancel the appointment
-            </button>
+            <>
+              <button type="button" className="secondary-button small-button" onClick={() => setIsChangingTime(true)}>
+                Change the time
+              </button>
+              <button type="button" className="secondary-button small-button" onClick={() => setIsConfirmingCancel(true)}>
+                Cancel the appointment
+              </button>
+            </>
           ))}
           {mine && (
             <>

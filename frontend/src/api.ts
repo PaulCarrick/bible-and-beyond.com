@@ -1909,3 +1909,14 @@ export async function askSiteHelp(question: string, history: { role: 'visitor' |
   })
   return (await readJson<{ answer: string }>(response)).answer
 }
+
+// The organizer moves one of their appointments; everyone is asked about the new time.
+export async function changeAppointmentTime(appointmentId: number, when: { date: string; time: string; timezone: string }): Promise<AppointmentLists> {
+  const response = await fetch(`${mlServiceUrl}/appointments/${appointmentId}/time`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(when),
+  })
+  return readJson<AppointmentLists>(response)
+}

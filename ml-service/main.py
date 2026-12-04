@@ -1228,6 +1228,24 @@ def appointments_cancel(appointment_id: int, request: Request, background: Backg
   return appointments.overview(user["id"])
 
 
+class AppointmentNewTime(BaseModel):
+  date: str = Field(default="", max_length=10)
+  time: str = Field(default="", max_length=5)
+  timezone: str = Field(default="", max_length=64)
+
+
+@app.put("/appointments/{appointment_id}/time")
+def appointments_change_time(appointment_id: int, body: AppointmentNewTime, request: Request, background: BackgroundTasks):
+  """The organizer moves one of their coming appointments; everyone is asked about the new time (after answering)."""
+  user = require_user(request, "Please log in to change your appointments.")
+  try:
+    appointments.change_time(user["id"], appointment_id, body.model_dump())
+  except appointments.AppointmentProblem as problem:
+    raise _appointment_problem(problem)
+  background.add_task(appointments.send_invitations, appointment_id, True)
+  return appointments.overview(user["id"])
+
+
 @app.put("/appointment-invitations/{invitation_id}")
 def appointments_answer(invitation_id: int, body: AppointmentAnswer, request: Request, background: BackgroundTasks):
   """The member confirms or declines one of their invitations; the organizer is told when the answer changed."""

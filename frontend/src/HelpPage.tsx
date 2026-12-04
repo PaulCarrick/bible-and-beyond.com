@@ -193,7 +193,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           Apple Calendar, Outlook and others; if the time moves or it is cancelled, the new file updates the same entry. You get a copy of the invitation, saying who it went to and how each person was told. <em>Propose another time</em> in the message opens a small form for a new date, time and a message, also with no
           login (on the Appointments page it is a button beside your invitation); the
           person who made the appointment decides, and if they accept it moves and everyone is asked about the new
-          time. They are told of each answer, can cancel the appointment, and the reminder goes to them and to everyone
+          time. They are told of each answer, can change the time (<em>Change the time</em>: the title, note, attachments
+          and people stay, and everyone is asked to confirm the new time) or cancel the appointment, and the reminder goes to them and to everyone
           who has not declined. If you are in a group, your coming scheduled tasks are listed there too. On the left is the{' '}
           <strong>menu</strong>: Welcome, How are you? and Search everything at the top, then groups for the Bible, the commentaries,
           the devotionals, the other resources, Christian media, maps, questions (the FAQ), today (Verse of the day and
