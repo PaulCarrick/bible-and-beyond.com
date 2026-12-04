@@ -23,6 +23,8 @@ import pii_sql
 PASSWORD = "correct horse battery"
 DOMAIN = "custom-cards-test.example"
 JOHN_3_16 = {"translation": "BSB", "book": 43, "chapter": 3, "verse": 16}
+# The verse as an answer gives it (a range has its last verse; one verse None).
+JOHN_3_16_FOUND = {**JOHN_3_16, "end_verse": None}
 client = TestClient(app)
 
 
@@ -96,7 +98,7 @@ def test_the_preview_is_the_chosen_verse_on_the_chosen_background(tmp_path):
     answer = client.get("/day-card/custom", params=card(background))
     assert answer.status_code == 200, answer.text
     body = answer.json()
-    assert body["caption"] == "John 3:16 (BSB)" and body["verse"] == JOHN_3_16
+    assert body["caption"] == "John 3:16 (BSB)" and body["verse"] == JOHN_3_16_FOUND
     assert body["image"].startswith("data:image/jpeg;base64,")
     assert base64.b64decode(body["image"].split(",", 1)[1])[:3] == b"\xff\xd8\xff"
   assert client.get("/day-card/custom", params=card("test-cc-nothing")).status_code == 422
@@ -212,7 +214,7 @@ def test_the_preview_shows_the_message_cleaned_in_place_of_the_verse():
   body = answer.json()
   assert body["words"] == MESSAGE_TEXT
   # Nothing of the verse is shown on a card with a message (the verse is still sent back, as the card's place).
-  assert body["caption"] == "" and body["verse"] == JOHN_3_16
+  assert body["caption"] == "" and body["verse"] == JOHN_3_16_FOUND
   assert body["image"].startswith("data:image/jpeg;base64,")
   # Without a message the card is the verse, as before (and the GET preview is unchanged).
   assert client.post("/day-card/custom", json=card()).json()["words"].startswith("For God so loved the world")
@@ -284,3 +286,36 @@ def test_my_cards_keep_one_card_for_each_message(outbox):
   assert "<em>belated</em>" in email.get_body(("html",)).get_content()
   assert "John 3:16" not in email.get_body(("html",)).get_content()
   assert "John 3:16" not in email.get_body(("plain",)).get_content()
+
+
+def test_a_card_can_be_a_range_of_verses_and_carry_a_youversion_bibles_copyright(monkeypatch):
+  import verse_text
+  import youversion_reader
+
+  background = "plain"
+  # A range in the site's own Bible.
+  body = client.get("/day-card/custom", params={**JOHN_3_16, "end_verse": 17, "background": background}).json()
+  assert body["caption"] == "John 3:16–17 (BSB)" and body["verse"]["end_verse"] == 17 and body["copyright"] == ""
+  assert body["words"].startswith("For God so loved the world") and "to condemn the world" in body["words"]
+  assert client.get("/day-card/custom", params={**JOHN_3_16, "end_verse": 40, "background": background}).status_code == 422
+  # A YouVersion Bible (faked): its words, its short name and its copyright line, on the card and in the answer.
+  chapter = {
+    "translation": {"code": "YV-111", "abbreviation": "NIV11"}, "book_name": "John",
+    "verses": [{"verse": 16, "label": "16", "text": "For God so loved the world..."}, {"verse": 17, "label": "17", "text": "For God did not send..."}],
+    "copyright": "The Holy Bible, New International Version® NIV®\nCopyright © 1973, 1978, 1984, 2011 by Biblica, Inc.®\nUsed by permission.",
+    "publisher_link": None,
+  }
+  monkeypatch.setattr(youversion_reader, "get_chapter", lambda code, book, number: chapter)
+  drawn = {}
+  real_render = custom_cards.message_cards.render
+
+  def render(*arguments, **keywords):
+    drawn.update(keywords)
+    return real_render(*arguments, **keywords)
+
+  monkeypatch.setattr(custom_cards.message_cards, "render", render)
+  body = client.get("/day-card/custom", params={**JOHN_3_16, "translation": "YV-111", "end_verse": 17, "background": background}).json()
+  assert body["caption"] == "John 3:16–17 (NIV)"
+  assert body["copyright"] == "The Holy Bible, New International Version® NIV® Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc.®"
+  assert drawn["copyright"] == body["copyright"]
+  assert verse_text.short_copyright("PUBLIC DOMAIN") == ""

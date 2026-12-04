@@ -907,10 +907,12 @@ def day_card_custom(
   chapter: int = Query(ge=1, le=150),
   verse: int = Query(ge=1, le=176),
   background: str = Query(max_length=60),
+  end_verse: int | None = Query(default=None, ge=1, le=176),
 ):
-  """The card of a verse the visitor chose, on the background they chose, inline (a data: address)."""
+  """The card of a verse (or a range, to end_verse) the visitor chose, on the background they chose, inline (a data:
+  address). The Bible may be one of the site's or a YouVersion Bible (verse_text.py)."""
   try:
-    return custom_cards.preview(translation, book, chapter, verse, background)
+    return custom_cards.preview(translation, book, chapter, verse, background, end_verse=end_verse)
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
@@ -924,6 +926,8 @@ class CardPreviewRequest(BaseModel):
   book: int = Field(ge=1, le=66)
   chapter: int = Field(ge=1, le=150)
   verse: int = Field(ge=1, le=176)
+  # The last verse of a range (in the same chapter); None for one verse.
+  end_verse: int | None = Field(default=None, ge=1, le=176)
   background: str = Field(max_length=60)
   # "Add my own message": its words take the place of the verse's on the card.
   message: str | None = MESSAGE_FIELD
@@ -933,7 +937,7 @@ class CardPreviewRequest(BaseModel):
 def day_card_custom_with_message(body: CardPreviewRequest):
   """The card with the visitor's own message in place of the verse's words (too long for a query string)."""
   try:
-    return custom_cards.preview(body.translation, body.book, body.chapter, body.verse, body.background, body.message)
+    return custom_cards.preview(body.translation, body.book, body.chapter, body.verse, body.background, body.message, body.end_verse)
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
@@ -951,6 +955,7 @@ class CardSendRequest(BaseModel):
   book: int | None = Field(default=None, ge=1, le=66)
   chapter: int | None = Field(default=None, ge=1, le=150)
   verse: int | None = Field(default=None, ge=1, le=176)
+  end_verse: int | None = Field(default=None, ge=1, le=176)
   background: str | None = Field(default=None, max_length=60)
   recipient_id: int | None = None
   email: str | None = Field(default=None, max_length=320)
@@ -971,7 +976,7 @@ def day_card_send(body: CardSendRequest, request: Request):
     return custom_cards.send(
       user, body.translation, body.book, body.chapter, body.verse, body.background,
       recipient_id=body.recipient_id, email_address=body.email,
-      saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message,
+      saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message, end_verse=body.end_verse,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -985,6 +990,8 @@ class CardSaveRequest(BaseModel):
   book: int = Field(ge=1, le=66)
   chapter: int = Field(ge=1, le=150)
   verse: int = Field(ge=1, le=176)
+  # The last verse of a range (in the same chapter); None for one verse.
+  end_verse: int | None = Field(default=None, ge=1, le=176)
   background: str = Field(max_length=60)
   card_id: int | None = None
   message: str | None = MESSAGE_FIELD
@@ -998,7 +1005,8 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
   try:
     return {
       "card": custom_cards.save(
-        user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message
+        user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message,
+        body.end_verse,
       )
     }
   except custom_cards.CardProblem as problem:

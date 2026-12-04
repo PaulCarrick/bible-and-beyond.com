@@ -25,7 +25,7 @@ from search import connect
 
 MAX_CARDS = 500
 THUMBNAIL = 240
-_FIELDS = "id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, created_at, message_html"
+_FIELDS = "id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, created_at, message_html, end_verse, copyright"
 
 
 class SavedCardProblem(Exception):
@@ -66,6 +66,9 @@ def _describe(row) -> dict:
     "created_at": row[10].isoformat(),
     # The member's own message as cleaned HTML (it is the card's words), or None for the verse's own words.
     "message_html": row[11],
+    # The last verse of a range (None for one verse), and the Bible's copyright line drawn on the card.
+    "end_verse": row[12],
+    "copyright": row[13],
   }
 
 
@@ -95,6 +98,9 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
   verse = found["verse"]
   message_html = found.get("message_html")
   key = (verse["translation"], verse["book"], verse["chapter"], verse["verse"], background_id)
+  end_verse = verse.get("end_verse")
+  # A YouVersion Bible's words are not kept in the database (CLAUDE.md), only the picture that carries them.
+  words = "" if found.get("is_youversion") and not message_html else found["text"]
   name = _write_files(picture)
   old_files = []
   try:
@@ -107,8 +113,9 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
       # Another card of the same verse, background and message goes: the member keeps one of each.
       clash = connection.execute(
         """SELECT id, file_name FROM saved_cards WHERE user_id = %s AND translation = %s AND book = %s AND chapter = %s
-           AND verse = %s AND background_id = %s AND message_html IS NOT DISTINCT FROM %s""",
-        (user_id, *key, message_html),
+           AND verse = %s AND background_id = %s AND message_html IS NOT DISTINCT FROM %s
+           AND coalesce(end_verse, verse) = coalesce(%s, verse)""",
+        (user_id, *key, message_html, end_verse),
       ).fetchone()
       if clash and clash[0] != card_id:
         if card_id is None:
@@ -116,17 +123,17 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
         else:
           connection.execute("DELETE FROM saved_cards WHERE id = %s", (clash[0],))
         old_files.append(clash[1])
-      values = (*key, found["reference"], found["caption"], found["text"], name, message_html)
+      values = (*key, found["reference"], found["caption"], words, name, message_html, end_verse, found.get("copyright") or "")
       if card_id is None:
         row = connection.execute(
-          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html)
-              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
+          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright)
+              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
           (user_id, *values),
         ).fetchone()
       else:
         row = connection.execute(
           f"""UPDATE saved_cards SET translation = %s, book = %s, chapter = %s, verse = %s, background_id = %s,
-              reference = %s, caption = %s, words = %s, file_name = %s, message_html = %s, created_at = now()
+              reference = %s, caption = %s, words = %s, file_name = %s, message_html = %s, end_verse = %s, copyright = %s, created_at = now()
               WHERE id = %s AND user_id = %s RETURNING {_FIELDS}""",
           (*values, card_id, user_id),
         ).fetchone()

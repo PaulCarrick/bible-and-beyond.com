@@ -23,12 +23,12 @@ import time
 from email.message import EmailMessage
 
 import message_cards
+import verse_text
 import saved_cards
 import sms
 import verse_images
 from accounts import site_link
 from contact import EMAIL_LIMIT, EMAIL_PATTERN, ContactProblem, MailUnavailable, check_rich_text, load_mail_settings, send_email
-from day_cards import find_verse
 import pii
 from search import connect
 from site_settings import get_public_settings
@@ -103,31 +103,46 @@ def clean_message(message_html: str | None) -> dict | None:
     raise CardProblem(str(problem))
 
 
-def _draw(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None):
+def _find(translation: str, book: int, chapter: int, verse: int, end_verse: int | None = None) -> dict:
+  """The verse or verses (verse to end_verse, in one chapter), in a Bible of this site or a YouVersion Bible
+  (verse_text.py; added 2026-12-04 at the owner's request), with the Bible's copyright line."""
+  try:
+    found = verse_text.passage(translation, book, chapter, verse, end_verse)
+  except verse_text.PassageProblem as problem:
+    raise CardProblem(str(problem), problem.status_code) from problem
+  if found is None:
+    raise CardProblem("That verse was not found in that Bible.", 404)
+  return found
+
+
+def _draw(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
+          end_verse: int | None = None):
   """The verse (with "text" the words on the card: the member's own message when there is one, and "message_html"
   that message cleaned, else None) and the card drawn."""
-  found = find_verse(translation, book, chapter, verse)
-  if found is None:
-    raise CardProblem("That verse was not found in a Bible on this site.", 404)
+  found = _find(translation, book, chapter, verse, end_verse)
   message = clean_message(message_html)
   found = {**found, "message_html": None}
   if message:
     # A card with the member's own message carries nothing of the verse (the owner's rule, 2026-11-28): no caption
     # on the card, in the email or the text. The verse is still kept (the saved card's place), never shown.
-    found.update(text=message["text"], message_html=message["html"], caption="")
-  card = message_cards.render(_background(background_id), found["text"], found["caption"], keep_line_breaks=bool(message))
+    found.update(text=message["text"], message_html=message["html"], caption="", copyright="")
+  card = message_cards.render(
+    _background(background_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
+  )
   return found, card
 
 
-def preview(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None) -> dict:
+def preview(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
+            end_verse: int | None = None) -> dict:
   """The card as it will look, inline (a data: address), with its words (the verse's, or the member's own message)
   and caption."""
-  found, card = _draw(translation, book, chapter, verse, background_id, message_html)
+  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse)
   buffer = io.BytesIO()
   card.save(buffer, "JPEG", quality=message_cards.JPEG_QUALITY, optimize=True, progressive=True)
   return {
     "words": found["text"],
     "caption": found["caption"],
+    "copyright": found["copyright"],
     "image": "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode(),
     "verse": found["verse"],
   }
@@ -207,6 +222,7 @@ def compose_email(settings: dict, address: str, found: dict, card, sender: dict)
       [
         found["text"],
         found["caption"],
+        *([found["copyright"]] if found.get("copyright") else []),
         "",
         f"{name} made this card for you on {title}.",
         "",
@@ -231,11 +247,12 @@ def save(
   background_id: str,
   card_id: int | None = None,
   message_html: str | None = None,
+  end_verse: int | None = None,
 ) -> dict:
   """Draws the card (with the member's own message when given) and keeps it on the member's My cards
   (saved_cards.py); card_id: the saved card being edited. The page calls it when a logged-in member downloads a
   card."""
-  found, picture = _draw(translation, book, chapter, verse, background_id, message_html)
+  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse)
   try:
     return saved_cards.keep(user_id, found, background_id, picture, card_id)
   except saved_cards.SavedCardProblem as problem:
@@ -254,6 +271,7 @@ def send(
   saved_card_id: int | None = None,
   editing_card_id: int | None = None,
   message_html: str | None = None,
+  end_verse: int | None = None,
 ) -> dict:
   """Sends the card to a site user (recipient_id) or an email address: the one drawn from the verse and background
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
@@ -277,13 +295,19 @@ def send(
     except saved_cards.SavedCardProblem as problem:
       raise CardProblem(str(problem), problem.status_code)
     found = {
-      "text": kept["words"], "caption": kept["caption"], "reference": kept["reference"],
-      "verse": {key: kept[key] for key in ("translation", "book", "chapter", "verse")},
+      "text": kept["words"], "caption": kept["caption"], "reference": kept["reference"], "copyright": kept["copyright"],
+      "verse": {key: kept[key] for key in ("translation", "book", "chapter", "verse", "end_verse")},
       "message_html": kept["message_html"],
     }
+    if not found["text"] and not found["message_html"]:
+      # A YouVersion card keeps no words (only its picture): they are fetched again for the email and the text.
+      try:
+        found["text"] = _find(kept["translation"], kept["book"], kept["chapter"], kept["verse"], kept["end_verse"])["text"]
+      except CardProblem:
+        found["text"] = ""
     picture = None
   else:
-    found, picture = _draw(translation, book, chapter, verse, background_id, message_html)
+    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse)
     card = message_cards.save_card(picture)
   try:
     settings = load_mail_settings()

@@ -3,6 +3,7 @@ import {
   cardBackgroundAddress,
   fetchBibleChapter,
   fetchBibleContents,
+  fetchYouVersionBibles,
   fetchCardBackgrounds,
   fetchCardRecipients,
   fetchCustomCard,
@@ -13,7 +14,7 @@ import type { CardBackground, CardToSend, CardVerse, DayCard, SavedCard } from '
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
-import type { BibleContents, BibleVerse, Translation } from './types'
+import type { BibleContents, BibleVerse, ReaderTranslation, Translation } from './types'
 
 interface CustomCardMakerProps {
   translations: Translation[]
@@ -30,6 +31,8 @@ interface CustomCardMakerProps {
 
 // Where the maker starts: John 3:16 in the BSB (else the first Bible stored here).
 const STARTING_VERSE = { book: 43, chapter: 3, verse: 16 }
+// The most verses one card may have (the server's verse_text.MOST_VERSES).
+const MOST_RANGE_VERSES = 12
 const PLAIN = 'plain'
 
 // Make your own card (added 2026-11-26 at the owner's request), the second section of the Verse of the day page: choose
@@ -43,6 +46,16 @@ const PLAIN = 'plain'
 function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading = true }: CustomCardMakerProps) {
   const { user, onNavigate } = useContext(AccountContext)
   const bibles = useMemo(() => translations.filter((translation) => translation.source === 'local'), [translations])
+  // The YouVersion Bibles licensed to the site's app (added 2026-12-04): their words come from YouVersion and the card
+  // carries each one's copyright line. Empty without an App Key.
+  const [youVersionBibles, setYouVersionBibles] = useState<ReaderTranslation[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchYouVersionBibles(controller.signal)
+      .then(setYouVersionBibles)
+      .catch(() => setYouVersionBibles([]))
+    return () => controller.abort()
+  }, [])
   // The Bible chosen; until one is, the BSB when it is here, else the first one.
   const [pickedTranslation, setTranslation] = useState(editing?.translation ?? '')
   const translation = pickedTranslation || (bibles.find((bible) => bible.code === 'BSB') ?? bibles[0])?.code || ''
@@ -51,6 +64,12 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   const [chapter, setChapter] = useState(editing?.chapter ?? STARTING_VERSE.chapter)
   const [verses, setVerses] = useState<BibleVerse[]>([])
   const [verse, setVerse] = useState(editing?.verse ?? STARTING_VERSE.verse)
+  // The last verse of a range (0: just the one verse; the owner's request, 2026-12-04).
+  const [endVerse, setEndVerse] = useState(editing?.end_verse ?? 0)
+  const chooseVerse = (number: number) => {
+    setVerse(number)
+    setEndVerse((last) => (last > number && last - number < MOST_RANGE_VERSES ? last : 0))
+  }
   const [backgrounds, setBackgrounds] = useState<CardBackground[]>([])
   const [background, setBackground] = useState(editing?.background ?? PLAIN)
   // What happened to the card on My cards ("Kept on My cards."), and whether it is being saved.
@@ -126,6 +145,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
         setVerses(found.verses)
         if (!found.verses.some((entry) => entry.verse === verse)) {
           setVerse(found.verses[0]?.verse ?? 1)
+          setEndVerse(0)
         }
       })
       .catch((error: Error) => {
@@ -139,7 +159,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -172,7 +192,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<boolean> {
@@ -228,6 +248,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
         <figure className={isDrawing ? 'day-card is-loading' : 'day-card'}>
           <img src={card.image} alt={`${card.words} ${card.caption}`.trim()} width={540} height={675} />
           {card.caption && <figcaption>{card.caption}</figcaption>}
+          {card.copyright && <p className="field-hint custom-card-copyright">{card.copyright}</p>}
         </figure>
       )}
       {!card && isDrawing && <p>Making the card…</p>}
@@ -294,6 +315,15 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
                 {bible.name} ({bible.code})
               </option>
             ))}
+            {youVersionBibles.length > 0 && (
+              <optgroup label="From YouVersion">
+                {youVersionBibles.map((bible) => (
+                  <option key={bible.code} value={bible.code}>
+                    {bible.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         <label hidden={hasOwnMessage}>
@@ -305,6 +335,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
               setBook(number)
               setChapter(books.find((entry) => entry.number === number)?.chapters[0] ?? 1)
               setVerse(1)
+              setEndVerse(0)
             }}
           >
             {books.map((entry) => (
@@ -321,6 +352,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             onChange={(event) => {
               setChapter(Number(event.target.value))
               setVerse(1)
+              setEndVerse(0)
             }}
           >
             {chapters.map((number) => (
@@ -332,12 +364,25 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
         </label>
         <label className="custom-card-verse" hidden={hasOwnMessage}>
           Verse
-          <select value={verse} onChange={(event) => setVerse(Number(event.target.value))}>
+          <select value={verse} onChange={(event) => chooseVerse(Number(event.target.value))}>
             {verses.map((entry) => (
               <option key={entry.verse} value={entry.verse}>
                 {entry.verse}: {entry.text.length > 70 ? `${entry.text.slice(0, 70)}…` : entry.text}
               </option>
             ))}
+          </select>
+        </label>
+        <label hidden={hasOwnMessage}>
+          To verse
+          <select value={endVerse > verse ? endVerse : 0} onChange={(event) => setEndVerse(Number(event.target.value))}>
+            <option value={0}>Just this verse</option>
+            {verses
+              .filter((entry) => entry.verse > verse && entry.verse < verse + MOST_RANGE_VERSES)
+              .map((entry) => (
+                <option key={entry.verse} value={entry.verse}>
+                  {entry.verse}
+                </option>
+              ))}
           </select>
         </label>
         <label className="custom-card-own-message">

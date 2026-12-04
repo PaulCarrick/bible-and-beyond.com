@@ -665,7 +665,9 @@ export interface DayCard {
   words: string
   caption: string
   image: string
-  verse?: { translation: string; book: number; chapter: number; verse: number }
+  verse?: { translation: string; book: number; chapter: number; verse: number; end_verse?: number | null }
+  // A YouVersion Bible's copyright line (drawn on the card too); '' for the site's own Bibles.
+  copyright?: string
   reading?: { devotional: string; name: string; section: number; unit: number; title: string; heading: string }
 }
 
@@ -704,6 +706,8 @@ export interface CardVerse {
   book: number
   chapter: number
   verse: number
+  // The last verse of a range in the same chapter (added 2026-12-04); null or left out for one verse.
+  end_verse?: number | null
 }
 
 export async function fetchCardBackgrounds(): Promise<CardBackground[]> {
@@ -738,6 +742,9 @@ export async function fetchCustomCard(
     verse: String(verse.verse),
     background,
   })
+  if (verse.end_verse) {
+    parameters.set('end_verse', String(verse.end_verse))
+  }
   return readJson<DayCard>(await fetch(`${mlServiceUrl}/day-card/custom?${parameters}`, { signal }))
 }
 

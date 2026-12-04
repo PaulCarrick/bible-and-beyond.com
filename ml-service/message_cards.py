@@ -27,6 +27,11 @@ import verse_images
 logger = logging.getLogger("message_cards")
 
 WIDTH, HEIGHT = 1080, 1350
+# A plain face for a Bible's copyright line (DejaVu Sans, fonts/DejaVu-LICENSE.txt: free to use and pass on), which has
+# the ® and © the notices use.
+NOTICE_FONT_PATH = Path(__file__).resolve().parent / "fonts" / "DejaVuSans.ttf"
+# As small as it can be drawn (the owner's request, 2026-12-04: "as small as possible in plain script", "I don't even care if it's readable").
+NOTICE_SIZE, NOTICE_LINE = 12, 16
 MARGIN = 90
 FONT_PATH = Path(__file__).resolve().parent / "fonts" / "DancingScript.ttf"
 # The words start large and shrink until they fit; below the smallest they are cut with "…".
@@ -170,12 +175,13 @@ def plain_background():
   return column.resize((WIDTH, HEIGHT))
 
 
-def render(background, text: str, caption: str = "", keep_line_breaks: bool = False):
+def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = ""):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
-  the words run on as one paragraph."""
-  from PIL import Image
+  the words run on as one paragraph. copyright: the Bible's copyright line (a YouVersion Bible's, verse_text.py),
+  drawn small in a plain face above the site's name."""
+  from PIL import Image, ImageFont
 
   if isinstance(background, Image.Image):
     card = _cover(background, WIDTH, HEIGHT)
@@ -189,17 +195,23 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   caption_font = _font(64)
   footer_font = _font(40, bold=False)
   caption_height = round(64 * 1.6) if caption else 0
-  room = HEIGHT - 2 * MARGIN - caption_height - 80
+  # The copyright line, in a plain small face (a script face is hard to read that small), wrapped to the card.
+  notice_font = ImageFont.truetype(str(NOTICE_FONT_PATH), NOTICE_SIZE) if copyright else None
+  notice_lines = _wrap(copyright.split(), notice_font, WIDTH - 2 * MARGIN)[:3] if copyright else []
+  notice_height = len(notice_lines) * NOTICE_LINE + (12 if notice_lines else 0)
+  room = HEIGHT - 2 * MARGIN - caption_height - 80 - notice_height
   size, lines = fit_text(text, WIDTH - 2 * MARGIN, room, keep_line_breaks)
   font = _font(size)
   line_height = round(size * LINE_SPACING)
   block = len(lines) * line_height + caption_height
-  top = max(MARGIN, (HEIGHT - 80 - block) // 2)
+  top = max(MARGIN, (HEIGHT - 80 - notice_height - block) // 2)
   drawn = [(line, font, line_height) for line in lines]
   if caption:
     drawn.append(("", caption_font, round(64 * 0.6)))
     drawn.append((caption, caption_font, 64))
   _draw_lines(card, drawn, top)
+  if notice_lines:
+    _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], HEIGHT - MARGIN - 40 - notice_height)
   _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], HEIGHT - MARGIN + 10 - 40)
   return card
 
