@@ -18,7 +18,7 @@ const mainSite: SiteMedia = {
   helpFolder: '/help',
   tutorial: 'bible-and-beyond-feature-tour',
   poster: 'poster',
-  version: '2026-12-03',
+  version: '2026-12-04',
   description: null,
 }
 
@@ -27,13 +27,13 @@ const ownMedia: Record<string, SiteMedia> = {
     helpFolder: '/help/cr',
     tutorial: 'cr-feature-tour',
     poster: 'cr-poster',
-    version: '2026-12-03',
+    version: '2026-12-04',
     description:
-      'A thirteen-minute tour of this site: logging in, reading, searching and listening to the Bible (Bibles from ' +
+      'A fifteen-minute tour of this site: logging in, reading, searching and listening to the Bible (Bibles from ' +
       'YouVersion too), How are you?, the devotionals, the Celebrate Recovery lessons and guides, the lesson videos, ' +
       'testimonies and songs, the FAQ, the verse and devotional of the day and making your own verse cards, and your ' +
       'account: your picture, messages from the leaders, notes, lists of search results, daily emails and texts, ' +
-      'playlists, My cards, My schedule, Conversations and the Prayer Wall.',
+      'playlists, My cards, My schedule, Appointments, Conversations and the Prayer Wall.',
   },
 }
 
