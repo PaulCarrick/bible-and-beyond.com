@@ -30,7 +30,7 @@ class LibraryListController extends ControllerBase {
    * The collections whose list is put in order by dragging (LibraryOrderForm): add 'devotionals' or 'commentaries'
    * to give them the same.
    */
-  public const ORDERED = ['books'];
+  public const ORDERED = ['books', 'devotionals'];
 
   public function __construct(protected BibleManager $manager) {}
 
