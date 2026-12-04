@@ -390,6 +390,8 @@ sections:
       <strong>Save the order</strong>; until then the page says the changes are not saved. <em>Show row weights</em>
       lets you type numbers instead. Edit and Delete are in each connection's Operations. Clear <em>Show it on the
       site</em> to keep a connection here without showing it.</p>
+      <figure><img data-guide="connecting" alt="The Connecting page: Add a connection, the Search for churches box with Save, and three connections with drag handles, each with its description, link and whether it is shown, then Save the order"><figcaption>Connecting: drag the connections into order, then Save the order.</figcaption></figure>
+      <figure><img data-guide="connecting-edit" alt="Change a connection: its name, the description in the editor, the link and Show it on the site"><figcaption>Adding or changing a connection.</figcaption></figure>
       <p><strong>The church finder.</strong> The site's <em>Find a church</em> page (also under Connecting) has a box where a visitor types a city
       or ZIP code, and Google's Gemini AI looks it up with Google Search and suggests churches near it. It suggests <strong>only mainstream Protestant
       churches</strong> (Baptist, Methodist, Presbyterian, Lutheran, Anglican and Episcopal, Reformed, Evangelical
