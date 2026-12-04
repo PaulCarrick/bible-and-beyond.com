@@ -134,10 +134,25 @@ def test_members_and_groups_are_invited_and_told(mailbox):
   assert addressed_to(mailbox, "new") == []
   # The organizer gets one copy: who it went to and how, with no answer links.
   copies = addressed_to(mailbox, "paul")
-  assert len(copies) == 1 and copies[0]["Subject"] == "Your copy: Coffee"
+  assert len(copies) == 1 and copies[0]["Subject"] == "Paul Test invited you: Coffee"
   copy = body(copies[0])
-  assert "went to 3 people" in copy and "Ruth Test (optional): Told by email." in copy and "New Test (required): Not told" in copy
-  assert "appointment-answer" not in copy
+  assert "This is your copy, as it went to 3 people" in copy and "Paul Test invited you to “Coffee”" in copy and "Google Calendar:" in copy and "Ruth Test (optional): Told by email." in copy and "New Test (required): Not told" in copy
+  # Its links are real and open the same pages, through the organizer's own code, but answer for nobody.
+  with connect() as connection:
+    organizer_token = connection.execute("SELECT organizer_token FROM appointments WHERE title = 'Coffee'").fetchone()[0]
+  assert f"Confirm: https://example.test/api/appointment-answer?token={organizer_token}&answer=confirm" in copy
+  client.cookies.clear()
+  assert "Confirm: I will come" in client.get(f"/appointment-answer?token={organizer_token}&answer=confirm").text
+  assert 'name="date"' in client.get(f"/appointment-answer?token={organizer_token}&answer=reschedule").text
+  before = len(mailbox)
+  for answer in ("confirm", "decline", "reschedule"):
+    assert "nothing was answered" in client.post(f"/appointment-answer?token={organizer_token}&answer={answer}", data=soon(5)).text
+  assert len(mailbox) == before
+  with connect() as connection:
+    assert connection.execute("SELECT count(*) FROM appointment_invitations i JOIN appointments a ON a.id = i.appointment_id WHERE a.title = 'Coffee' AND i.status <> 'waiting'").fetchone()[0] == 0
+    assert connection.execute("SELECT count(*) FROM appointment_proposals p JOIN appointments a ON a.id = p.appointment_id WHERE a.title = 'Coffee'").fetchone()[0] == 0
+  assert "BEGIN:VCALENDAR" in client.get(f"/appointment-calendar?token={organizer_token}").text
+  log_in("paul")
   reloaded = {each["name"]: each for each in client.get("/appointments").json()["organized"][0]["invitations"]}
   assert reloaded["Ruth Test"]["notice"] == "Told by email."
   assert reloaded["New Test"]["notice"].startswith("Not told")
@@ -219,7 +234,7 @@ def test_a_proposed_time_is_accepted_by_the_organizer_and_everyone_is_asked_agai
   assert accepted.status_code == 200 and "moved" in accepted.text
   # Ruth is told it was accepted (and is confirmed); Sam, who had confirmed the old time, is asked again.
   assert {email["To"] for email in mailbox[before:]} == {f"ruth@{DOMAIN}", f"sam@{DOMAIN}", f"paul@{DOMAIN}"}
-  assert any(email["Subject"] == "Your copy: new time for Coffee" and "1 person was asked" in body(email) for email in addressed_to(mailbox[before:], "paul"))
+  assert any(email["Subject"] == "New time: Coffee" and "as it went to 1 person." in body(email) for email in addressed_to(mailbox[before:], "paul"))
   assert any(email["Subject"] == "New time: Coffee" for email in addressed_to(mailbox[before:], "sam"))
   log_in("paul")
   appointment = client.get("/appointments").json()["organized"][0]

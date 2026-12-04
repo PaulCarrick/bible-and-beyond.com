@@ -228,16 +228,34 @@ def file_for_member(user_id: int, appointment_id: int, file_id: int) -> dict:
   return _found_file(appointment_id, files, file_id)
 
 
-def file_by_token(token: str, file_id: int) -> dict:
-  """An attached file through an invitation's link (no login): only that invitation's appointment's files."""
+def _appointment_of_token(connection, token: str) -> int | None:
+  """The appointment a link's token belongs to: an invitee's (appointment_invitations.token) or the organizer's own
+  copy (appointments.organizer_token, which shows the same pages but answers for nobody); None for a link that is no
+  good or a closed account's."""
+  row = connection.execute(
+    """SELECT i.appointment_id FROM appointment_invitations i JOIN users u ON u.id = i.user_id
+    WHERE i.token = %s AND u.disabled_at IS NULL
+    UNION ALL
+    SELECT a.id FROM appointments a JOIN users o ON o.id = a.organizer_id
+    WHERE a.organizer_token = %s AND o.disabled_at IS NULL
+    LIMIT 1""",
+    (token or "", token or ""),
+  ).fetchone()
+  return row[0] if row else None
+
+
+def is_organizer_token(token: str) -> bool:
+  """Whether a link is from the organizer's copy (its buttons answer for nobody)."""
   with connect() as connection:
-    row = connection.execute(
-      """SELECT i.appointment_id FROM appointment_invitations i JOIN users u ON u.id = i.user_id
-      WHERE i.token = %s AND u.disabled_at IS NULL""",
-      (token or "",),
-    ).fetchone()
-    files = _files(connection, row[0]) if row else []
-  return _found_file(row[0] if row else 0, files, file_id)
+    return connection.execute("SELECT 1 FROM appointments WHERE organizer_token = %s", (token or "",)).fetchone() is not None
+
+
+def file_by_token(token: str, file_id: int) -> dict:
+  """An attached file through an invitation's link, or the organizer's copy (no login): that appointment's files only."""
+  with connect() as connection:
+    appointment_id = _appointment_of_token(connection, token)
+    files = _files(connection, appointment_id) if appointment_id else []
+  return _found_file(appointment_id or 0, files, file_id)
 
 
 def _found_file(appointment_id: int, files: list[dict], file_id: int) -> dict:
@@ -464,8 +482,8 @@ def create(organizer_id: int, details: dict, now: datetime | None = None) -> int
       raise AppointmentProblem(blocked, 409)
     appointment_id = connection.execute(
       """INSERT INTO appointments (organizer_id, title, starts_at, timezone, duration_minutes, note_html, note_text,
-      reminder_minutes, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-      (organizer_id, title, starts_at, zone_name, duration, note["html"], note["text"], reminder, now, now),
+      reminder_minutes, created_at, updated_at, organizer_token) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+      (organizer_id, title, starts_at, zone_name, duration, note["html"], note["text"], reminder, now, now, secrets.token_urlsafe(24)),
     ).fetchone()[0]
     for user_id, invitee in invitees.items():
       connection.execute(
@@ -711,13 +729,36 @@ def invitation_by_token(token: str) -> dict:
       WHERE i.token = %s""",
       (token or "",),
     ).fetchone()
+  if row is None:
+    # The organizer's copy: the same page, for nobody's invitation.
+    with connect() as connection:
+      found = connection.execute(
+        f"""SELECT {_APPOINTMENT}, 0, true, 'waiting', COALESCE(o.first_name, ''), o.disabled_at
+        FROM appointments a JOIN users o ON o.id = a.organizer_id WHERE a.organizer_token = %s""",
+        (token or "",),
+      ).fetchone()
+    if found is not None:
+      row = found
   if row is None or row[15] is not None:
     raise AppointmentProblem("This link is not valid. It may be old, or the account was closed.", 404)
   appointment = _appointment(row[:11])
-  appointment.update({"invitation_id": row[11], "required": row[12], "status": row[13], "first_name": row[14]})
+  appointment.update({"invitation_id": row[11], "required": row[12], "status": row[13], "first_name": row[14],
+                      "is_organizer_copy": row[11] == 0})
   with connect() as connection:
     appointment["files"] = _public_files(_files(connection, appointment["id"]))
   return appointment
+
+
+def organizer_copy_page(token: str) -> str:
+  """What a button on the organizer's copy does: nothing, and says so."""
+  invitation = invitation_by_token(token)
+  return _page(
+    "This is your copy",
+    "<p class=done>This is your copy of the invitation, so nothing was answered or changed.</p>"
+    "<p>The people you invited answer with the same buttons in their own emails. You are told as each one answers.</p>"
+    f"<div class=details><p><strong>{escape(invitation['title'])}</strong><br>{escape(invitation['when'])}</p></div>"
+    f"<p><a href=\"{escape(page_address())}\">See their answers on the Appointments page</a></p>",
+  )
 
 
 def answer_by_token(token: str, confirm: bool, now: datetime | None = None) -> dict:
@@ -911,7 +952,9 @@ def _load(connection, appointment_id: int) -> dict | None:
     return None
   appointment = _appointment(row)
   appointment["files"] = _files(connection, appointment_id)
-  appointment["_updated_at"] = connection.execute("SELECT updated_at FROM appointments WHERE id = %s", (appointment_id,)).fetchone()[0]
+  appointment["_updated_at"], appointment["_organizer_token"] = connection.execute(
+    "SELECT updated_at, organizer_token FROM appointments WHERE id = %s", (appointment_id,)
+  ).fetchone()
   return appointment
 
 
@@ -1021,12 +1064,8 @@ def calendar_for_member(user_id: int, appointment_id: int) -> dict:
 def calendar_by_token(token: str) -> dict:
   """The calendar file through an invitation's link (no login; that invitation's appointment only)."""
   with connect() as connection:
-    row = connection.execute(
-      """SELECT i.appointment_id FROM appointment_invitations i JOIN users u ON u.id = i.user_id
-      WHERE i.token = %s AND u.disabled_at IS NULL""",
-      (token or "",),
-    ).fetchone()
-    appointment = _load(connection, row[0]) if row else None
+    appointment_id = _appointment_of_token(connection, token)
+    appointment = _load(connection, appointment_id) if appointment_id else None
   if appointment is None:
     raise AppointmentProblem("This link is not valid. It may be old, or the account was closed.", 404)
   return {"text": calendar_file(appointment), "name": "appointment.ics"}
@@ -1060,19 +1099,11 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
       time.sleep(PAUSE_SECONDS)
     answer_link = api_address(f"/appointment-answer?token={token}")
     kind = "required" if required else "optional"
-    if again:
-      subject = f"New time: {appointment['title']}"
-      opening = f"{appointment['organizer']} moved “{appointment['title']}” to a new time. Can you come?"
-    else:
-      subject = f"{appointment['organizer']} invited you: {appointment['title']}"
-      opening = f"{appointment['organizer']} invited you to “{appointment['title']}” on {_site_title()}."
-    lines = [
-      opening, "", *_details_lines(appointment), f"You are {kind}.", "",
+    subject, opening, lines = _invitation_text(appointment, again, f"You are {kind}.", [
       f"Confirm: {answer_link}&answer=confirm",
       f"Decline: {answer_link}&answer=decline",
       f"Propose another time: {answer_link}&answer=reschedule",
-      "", *_calendar_lines(appointment),
-    ]
+    ])
     words = f"{opening} {appointment['when']}." + (" Files are attached." if appointment["files"] else "") + " Confirm, decline or propose another time:"
     try:
       sent = _deliver(user_id, subject, lines, words, answer_link, attachments)
@@ -1090,26 +1121,41 @@ def send_invitations(appointment_id: int, again: bool = False) -> dict:
   return result
 
 
+def _invitation_text(appointment: dict, again: bool, kind_line: str, answer_lines: list[str]) -> tuple[str, str, list[str]]:
+  """An invitation's subject, opening and lines (the invitees' and, with stand-in answer lines, the organizer's copy,
+  so the two read alike)."""
+  if again:
+    subject = f"New time: {appointment['title']}"
+    opening = f"{appointment['organizer']} moved “{appointment['title']}” to a new time. Can you come?"
+  else:
+    subject = f"{appointment['organizer']} invited you: {appointment['title']}"
+    opening = f"{appointment['organizer']} invited you to “{appointment['title']}” on {_site_title()}."
+  lines = [opening, "", *_details_lines(appointment), kind_line, "", *answer_lines, "", *_calendar_lines(appointment)]
+  return subject, opening, lines
+
+
 def _copy_organizer(appointment: dict, told: list[str], again: bool, attachments: list[dict]) -> bool:
-  """The organizer's copy of the invitations just sent: what they said and how each person was told, with the same
-  attachments (the appointment's files and its calendar file) as the invitations."""
+  """The organizer's copy of the invitations just sent (the owner's request, 2026-12-04: "I want to see exactly what
+  they see"): the same email, subject and attachments (the appointment's files and the calendar file), with real
+  links that open the same pages, through the organizer's own code (organizer_token), so a button there answers for
+  nobody (organizer_copy_page). Below it, who it went to and how each was told."""
+  token = appointment.get("_organizer_token") or ""
+  answer_link = api_address(f"/appointment-answer?token={token}")
+  everyone_optional = all("(optional)" in line for line in told)
+  subject, opening, lines = _invitation_text(appointment, again, f"You are {'optional' if everyone_optional else 'required'}.", [
+    f"Confirm: {answer_link}&answer=confirm",
+    f"Decline: {answer_link}&answer=decline",
+    f"Propose another time: {answer_link}&answer=reschedule",
+  ])
   count = len(told)
   people = "1 person" if count == 1 else f"{count} people"
-  if again:
-    subject = f"Your copy: new time for {appointment['title']}"
-    opening = f"Your appointment “{appointment['title']}” moved to a new time, and {people} were asked to confirm it."
-  else:
-    subject = f"Your copy: {appointment['title']}"
-    opening = f"Your invitation to “{appointment['title']}” went to {people}."
-  opening = opening.replace("1 person were", "1 person was")
   link = page_address()
   lines = [
-    opening, "", *_details_lines(appointment), "", "Who it went to:", *told, "",
-    f"You will be told as each person answers. See their answers on the Appointments page: {link}",
-    "", *_calendar_lines(appointment),
+    *lines, "", "-----", f"This is your copy, as it went to {people}. Its links show you what they see but answer for nobody.",
+    "", "Who it went to:", *told, "", f"You will be told as each person answers. See their answers on the Appointments page: {link}",
   ]
-  return _tell(appointment["organizer_id"], subject, lines, f"{opening} {appointment['when']}. See the answers:", link, "organizer's copy",
-               attachments)
+  return _tell(appointment["organizer_id"], subject, lines, f"Your copy: {opening} {appointment['when']}.", answer_link,
+               "organizer's copy", attachments)
 
 
 def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, what: str, attachments: list[dict] | None = None) -> bool:

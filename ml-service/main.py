@@ -1289,6 +1289,9 @@ def appointment_answer_page(token: str = Query("", max_length=100), answer: str 
 
 @app.post("/appointment-answer")
 async def appointment_answer_by_link(request: Request, background: BackgroundTasks, token: str = Query("", max_length=100), answer: str = Query("", max_length=10)):
+  if answer in ("confirm", "decline", "reschedule") and await run_in_threadpool(appointments.is_organizer_token, token):
+    # The organizer's copy: the same pages, but its buttons answer for nobody.
+    return await run_in_threadpool(_link_page, lambda: appointments.organizer_copy_page(token))
   if answer == "reschedule":
     # The proposal form's fields (application/x-www-form-urlencoded), read here so no form package is needed.
     from urllib.parse import parse_qs
