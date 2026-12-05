@@ -1114,3 +1114,22 @@ bible_admin.connecting_move:
     _csrf_token: 'TRUE'
     item_id: '\d+'
     direction: 'up|down'
+
+# The members' appointments (the site's Appointments page; 2026-12-05): list them, record an answer for someone who
+# replied to the email instead of pressing its buttons, add and remove people.
+bible_admin.appointments:
+  path: '/admin/appointments'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\AppointmentListController::list'
+    _title: 'Appointments'
+  requirements:
+    _permission: 'administer site users'
+
+bible_admin.appointment_edit:
+  path: '/admin/appointments/{appointment_id}'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\AppointmentForm'
+    _title: 'Appointment'
+  requirements:
+    _permission: 'administer site users'
+    appointment_id: '\d+'

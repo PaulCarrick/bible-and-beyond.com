@@ -555,3 +555,47 @@ def test_the_organizer_changes_the_time_and_everyone_is_asked_again_with_the_fil
   # An empty note clears it.
   cleared = client.put(f"/appointments/{made['id']}/time", json={**soon(5), "time": "16:00", "note": {"html": "<p><br></p>"}})
   assert cleared.json()["organized"][0]["note_html"] == ""
+
+
+def test_an_administrator_records_answers_and_adds_and_removes_people(mailbox):
+  ruth = sign_up("ruth")
+  sam = sign_up("sam")
+  naomi = sign_up("naomi")
+  sign_up("paul")
+  log_in("paul")
+  appointment = new_appointment(people=[{"id": ruth}, {"id": sam}]).json()["organized"][0]
+  invitations = {each["user_id"]: each["id"] for each in appointment["invitations"]}
+  mailbox.clear()
+  seen = appointments.admin_get(appointment["id"])
+  assert {each["id"] for each in seen["can_invite"]} >= {naomi} and not {ruth, sam} & {each["id"] for each in seen["can_invite"]}
+  # Ruth replied "yes" to the email: recorded for her; Sam is taken off; Naomi is added (optional).
+  result = appointments.admin_change(
+    appointment["id"],
+    {"answers": {str(invitations[ruth]): "confirmed"}, "remove": [invitations[sam]], "add": [{"user_id": naomi, "required": False}]},
+    "Pat Admin",
+  )
+  assert result == {"answered": [invitations[ruth]], "added": 1, "removed": [sam]}
+  told = appointments.admin_tell(appointment["id"], result, "Pat Admin", True)
+  assert told == {"invited": 1, "organizer": 2, "removed": 1}
+  seen = {each["name"]: each for each in appointments.admin_get(appointment["id"])["invitations"]}
+  assert set(seen) == {"Ruth Test", "Naomi Test"}
+  assert seen["Ruth Test"]["status"] == "confirmed" and seen["Ruth Test"]["answered_by"] == "Pat Admin"
+  assert seen["Naomi Test"]["required"] is False
+  assert "Recorded for them by Pat Admin" in body([each for each in addressed_to(mailbox, "paul") if "confirmed" in each["Subject"]][0])
+  assert "You are optional." in body(addressed_to(mailbox, "naomi")[0])
+  assert "no longer invited" in body(addressed_to(mailbox, "sam")[0])
+  # Her own answer later replaces it (and who recorded it).
+  log_in("ruth")
+  assert client.put(f"/appointment-invitations/{invitations[ruth]}", json={"confirm": False}).status_code == 200
+  assert {each["name"]: each for each in appointments.admin_get(appointment["id"])["invitations"]}["Ruth Test"]["answered_by"] is None
+  # Back to waiting; a wrong answer or someone not invited is refused; a cancelled appointment cannot be changed.
+  appointments.admin_change(appointment["id"], {"answers": {str(invitations[ruth]): "waiting"}}, "Pat Admin")
+  with pytest.raises(appointments.AppointmentProblem):
+    appointments.admin_change(appointment["id"], {"answers": {str(invitations[ruth]): "maybe"}}, "Pat Admin")
+  with pytest.raises(appointments.AppointmentProblem):
+    appointments.admin_change(appointment["id"], {"answers": {"999999999": "confirmed"}}, "Pat Admin")
+  with connect() as connection:
+    connection.execute("UPDATE appointments SET cancelled_at = now() WHERE id = %s", (appointment["id"],))
+  with pytest.raises(appointments.AppointmentProblem, match="cancelled"):
+    appointments.admin_change(appointment["id"], {"answers": {str(invitations[ruth]): "confirmed"}}, "Pat Admin")
+  assert appointment["id"] in {each["id"] for each in appointments.admin_list()}

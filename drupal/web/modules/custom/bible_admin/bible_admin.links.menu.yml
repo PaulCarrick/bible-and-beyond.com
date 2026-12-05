@@ -143,3 +143,9 @@ bible_admin.voicemail:
   description: 'Messages left by people who called the site''s number when no one answered: play them, call back, delete.'
   route_name: bible_admin.voicemail
   parent: system.admin
+
+bible_admin.appointments:
+  title: 'Appointments'
+  description: 'The members'' appointments: record an answer for someone who replied to the email, add or remove people.'
+  route_name: bible_admin.appointments
+  parent: system.admin

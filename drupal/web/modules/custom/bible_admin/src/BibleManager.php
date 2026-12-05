@@ -563,6 +563,39 @@ class BibleManager {
     $this->logger->notice('@user disconnected site account @id from Planning Center.', ['@user' => $this->currentUser->getDisplayName(), '@id' => $userId]);
   }
 
+  /**
+   * The members' appointments from now on (and the past 30 days with $past), soonest first (appointments.admin_list).
+   */
+  public function listAppointments(bool $past = FALSE): array {
+    return $this->run($past ? ['list', '--past'] : ['list'], 'manage_appointments.py')['appointments'];
+  }
+
+  public function getAppointment(int $appointmentId): array {
+    return $this->run(['get', '--id=' . $appointmentId], 'manage_appointments.py')['appointment'];
+  }
+
+  /**
+   * Records answers, adds and removes people on a coming appointment ($changes: answers {invitation id: status},
+   * add [{user_id, required}], remove [invitation ids]). The people added get their invitation; with $tell the
+   * organizer and those removed are told. Logged without names.
+   */
+  public function changeAppointment(int $appointmentId, array $changes, bool $tell): array {
+    $result = $this->run(
+      ['change', '--id=' . $appointmentId, '--by=' . $this->currentUser->getDisplayName(), '--tell=' . ($tell ? 'yes' : 'no')],
+      'manage_appointments.py',
+      json_encode($changes),
+      300,
+    );
+    $this->logger->notice('@user changed appointment @id: @answered answers recorded, @added added, @removed removed.', [
+      '@user' => $this->currentUser->getDisplayName(),
+      '@id' => $appointmentId,
+      '@answered' => $result['answered'],
+      '@added' => $result['added'],
+      '@removed' => $result['removed'],
+    ]);
+    return $result;
+  }
+
   public function getSiteUser(int $userId): array {
     return $this->run(['get', '--id=' . $userId], 'manage_users.py')['user'];
   }

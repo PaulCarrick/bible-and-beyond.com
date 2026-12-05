@@ -361,14 +361,18 @@ def _whole_number(value):
 
 def people(viewer_id: int) -> list[dict]:
   """The members one may invite by name: the other open accounts that have a name ({id, name}; never an address)."""
-  name = _NAME.format(table="users")
   with connect() as connection:
-    rows = connection.execute(
-      f"""SELECT id, {name} FROM users
-      WHERE disabled_at IS NULL AND id <> %s AND NULLIF(concat_ws(' ', first_name, last_name), '') IS NOT NULL
-      ORDER BY lower({name}), id""",
-      (viewer_id,),
-    ).fetchall()
+    return _people_for(connection, viewer_id)
+
+
+def _people_for(connection, viewer_id: int) -> list[dict]:
+  name = _NAME.format(table="users")
+  rows = connection.execute(
+    f"""SELECT id, {name} FROM users
+    WHERE disabled_at IS NULL AND id <> %s AND NULLIF(concat_ws(' ', first_name, last_name), '') IS NOT NULL
+    ORDER BY lower({name}), id""",
+    (viewer_id,),
+  ).fetchall()
   return [{"id": row[0], "name": row[1]} for row in rows]
 
 
@@ -750,7 +754,7 @@ def _answer(connection, invitation_row, confirm: bool, now: datetime) -> dict:
   changed = invitation_row[2] != status
   if changed:
     connection.execute(
-      "UPDATE appointment_invitations SET status = %s, answered_at = %s WHERE id = %s", (status, now, invitation_row[0])
+      "UPDATE appointment_invitations SET status = %s, answered_at = %s, answered_by = NULL WHERE id = %s", (status, now, invitation_row[0])
     )
   return {"invitation_id": invitation_row[0], "status": status, "changed": changed}
 
@@ -1216,10 +1220,10 @@ def _tell(user_id: int, subject: str, lines: list[str], words: str, link: str, w
 
 
 def tell_organizer(invitation_id: int) -> bool:
-  """Tells the organizer how an invitee answered (after the answer)."""
+  """Tells the organizer how an invitee answered (after the answer), and who set it when an administrator did."""
   with connect() as connection:
     row = connection.execute(
-      f"SELECT i.appointment_id, i.status, i.required, {_NAME.format(table='u')} FROM appointment_invitations i JOIN users u ON u.id = i.user_id WHERE i.id = %s",
+      f"SELECT i.appointment_id, i.status, i.required, {_NAME.format(table='u')}, i.answered_by FROM appointment_invitations i JOIN users u ON u.id = i.user_id WHERE i.id = %s",
       (invitation_id,),
     ).fetchone()
     if row is None:
@@ -1230,6 +1234,8 @@ def tell_organizer(invitation_id: int) -> bool:
   done = "will come to" if row[1] == "confirmed" else "cannot come to"
   kind = "required" if row[2] else "optional"
   words = f"{row[3]} ({kind}) {done} “{appointment['title']}” on {appointment['when']}."
+  if row[4]:
+    words += f" (Recorded for them by {row[4]}, one of the site's administrators.)"
   link = page_address()
   return _tell(appointment["organizer_id"], f"{row[3]} {'confirmed' if row[1] == 'confirmed' else 'declined'}: {appointment['title']}",
                [words, "", f"See everyone's answers: {link}"], words, link, "answer")
@@ -1526,3 +1532,156 @@ def proposal_page(token: str, chosen: str | None) -> str:
 def proposal_answered_page(result: dict) -> str:
   words = "The appointment was moved. Everyone is being asked about the new time." if result["accepted"] else "You kept the old time. They will be told."
   return _page("Thank you", f"<p class=done>{escape(words)}</p><p><a href=\"{escape(page_address())}\">Open the Appointments page</a></p>")
+
+
+# --- the Drupal Appointments page (administrators; added 2026-12-05 at the owner's request) ---------------------
+# An invitee who answered by replying to the email (not with its buttons) can have their answer recorded for them.
+
+ADMIN_STATUSES = ("waiting", "confirmed", "declined")
+
+
+def admin_list(include_past: bool = False, now: datetime | None = None) -> list[dict]:
+  """Every appointment from now on (and the past PAST_DAYS days with include_past), soonest first, with its
+  organizer and how many confirmed, declined and have not answered. Names only."""
+  now = now or datetime.now(timezone.utc)
+  since = now - timedelta(days=PAST_DAYS) if include_past else now
+  with connect() as connection:
+    rows = connection.execute(
+      f"""SELECT {_APPOINTMENT},
+        count(i.id) FILTER (WHERE i.status = 'confirmed'), count(i.id) FILTER (WHERE i.status = 'declined'),
+        count(i.id) FILTER (WHERE i.status = 'waiting')
+      FROM appointments a JOIN users o ON o.id = a.organizer_id LEFT JOIN appointment_invitations i ON i.appointment_id = a.id
+      WHERE a.starts_at >= %s GROUP BY a.id, o.id ORDER BY a.starts_at, a.id""",
+      (since,),
+    ).fetchall()
+  listed = []
+  for row in rows:
+    appointment = _appointment(row[:11])
+    appointment["is_past"] = appointment.pop("_starts_at") <= now
+    appointment.update({"confirmed": row[11], "declined": row[12], "waiting": row[13]})
+    listed.append(appointment)
+  return listed
+
+
+def admin_get(appointment_id: int, now: datetime | None = None) -> dict:
+  """One appointment with everyone invited (name, required, answer, who recorded it if an administrator did, how
+  the invitation reached them) and its attachments' names."""
+  now = now or datetime.now(timezone.utc)
+  with connect() as connection:
+    appointment = _load(connection, appointment_id)
+    if appointment is None:
+      raise AppointmentProblem("That appointment was not found.", 404)
+    invitations = _invitations(connection, appointment_id, with_delivery=True)
+    recorded = dict(connection.execute(
+      "SELECT id, answered_by FROM appointment_invitations WHERE appointment_id = %s", (appointment_id,)
+    ).fetchall())
+  for invitation in invitations:
+    invitation["answered_by"] = recorded.get(invitation["id"])
+  starts_at = appointment.pop("_starts_at")
+  for key in [key for key in appointment if key.startswith("_")]:
+    appointment.pop(key)
+  appointment["files"] = [each["name"] for each in appointment["files"]]
+  appointment["is_past"] = starts_at <= now
+  appointment["invitations"] = invitations
+  invited = {each["user_id"] for each in invitations}
+  with connect() as connection:
+    appointment["can_invite"] = [each for each in _people_for(connection, appointment["organizer_id"]) if each["id"] not in invited]
+  return appointment
+
+
+def admin_change(appointment_id: int, changes: dict, by: str, now: datetime | None = None) -> dict:
+  """An administrator's changes to a coming appointment that is not cancelled, as `by` (their name):
+  changes["answers"] {invitation id: "waiting" | "confirmed" | "declined"} records answers for invitees (who replied to
+  the email instead of pressing its buttons); changes["add"] [{user_id, required}] invites more members (open accounts
+  with a name; not checked for being busy); changes["remove"] [invitation ids] takes people off it. All in one
+  transaction. Returns {"answered": invitation ids now confirmed or declined that changed, "added": how many,
+  "removed": [user ids]}, for admin_tell."""
+  now = now or datetime.now(timezone.utc)
+  by = " ".join(str(by or "").split())[:100] or "an administrator"
+  answered, removed, added = [], [], 0
+  with connect() as connection:
+    row = connection.execute(
+      "SELECT cancelled_at, starts_at, organizer_id FROM appointments WHERE id = %s FOR UPDATE", (appointment_id,)
+    ).fetchone()
+    if row is None:
+      raise AppointmentProblem("That appointment was not found.", 404)
+    if row[0] is not None:
+      raise AppointmentProblem("This appointment was cancelled, so it cannot be changed.", 409)
+    if row[1] <= now:
+      raise AppointmentProblem("This appointment has already happened, so it cannot be changed.", 409)
+    organizer_id = row[2]
+    current = {each[0]: (each[1], each[2]) for each in connection.execute(
+      "SELECT id, status, user_id FROM appointment_invitations WHERE appointment_id = %s", (appointment_id,)
+    ).fetchall()}
+    remove = {int(each) for each in changes.get("remove") or []}
+    for invitation_id in remove:
+      if invitation_id not in current:
+        raise AppointmentProblem("That person is not invited to this appointment.", 404)
+    for key, status in (changes.get("answers") or {}).items():
+      invitation_id = int(key)
+      if invitation_id in remove:
+        continue
+      if invitation_id not in current:
+        raise AppointmentProblem("That person is not invited to this appointment.", 404)
+      if status not in ADMIN_STATUSES:
+        raise AppointmentProblem("An answer must be waiting, confirmed or declined.")
+      if current[invitation_id][0] == status:
+        continue
+      connection.execute(
+        """UPDATE appointment_invitations SET status = %s, answered_at = CASE WHEN %s = 'waiting' THEN NULL ELSE %s END,
+        answered_by = CASE WHEN %s = 'waiting' THEN NULL ELSE %s END WHERE id = %s""",
+        (status, status, now, status, by, invitation_id),
+      )
+      if status != "waiting":
+        answered.append(invitation_id)
+    if remove:
+      removed = [current[each][1] for each in remove]
+      connection.execute("DELETE FROM appointment_invitations WHERE id = ANY(%s)", (list(remove),))
+    invited = {user_id for invitation_id, (status, user_id) in current.items() if invitation_id not in remove}
+    allowed = {each["id"] for each in _people_for(connection, organizer_id)}
+    for each in changes.get("add") or []:
+      user_id = int(each.get("user_id") or 0)
+      if user_id in invited:
+        continue
+      if user_id not in allowed:
+        raise AppointmentProblem("Only members with an open account and a name can be invited.")
+      if len(invited) >= MAX_INVITEES:
+        raise AppointmentProblem(f"An appointment can have {MAX_INVITEES} people at most.")
+      connection.execute(
+        "INSERT INTO appointment_invitations (appointment_id, user_id, required, token) VALUES (%s, %s, %s, %s)",
+        (appointment_id, user_id, bool(each.get("required", True)), secrets.token_urlsafe(24)),
+      )
+      invited.add(user_id)
+      added += 1
+    if added or remove:
+      connection.execute("UPDATE appointments SET updated_at = %s WHERE id = %s", (now, appointment_id))
+  return {"answered": answered, "added": added, "removed": removed}
+
+
+def admin_tell(appointment_id: int, result: dict, by: str, tell: bool) -> dict:
+  """After admin_change: invitations go to the people added (always: they cannot answer without one), and, with
+  tell, the organizer hears of each answer recorded and of the people taken off, and those people are told."""
+  told = {"invited": 0, "organizer": 0, "removed": 0}
+  if result["added"]:
+    told["invited"] = send_invitations(appointment_id)["sent"]
+  if not tell:
+    return told
+  for invitation_id in result["answered"]:
+    told["organizer"] += 1 if tell_organizer(invitation_id) else 0
+  if not result["removed"]:
+    return told
+  with connect() as connection:
+    appointment = _load(connection, appointment_id)
+    names = dict(connection.execute(
+      f"SELECT id, {_NAME.format(table='users')} FROM users WHERE id = ANY(%s)", (result["removed"],)
+    ).fetchall())
+  if appointment is None:
+    return told
+  by = " ".join(str(by or "").split()) or "one of the site's administrators"
+  for user_id in result["removed"]:
+    words = f"You are no longer invited to “{appointment['title']}” on {appointment['when']} (changed by {by})."
+    told["removed"] += 1 if _tell(user_id, f"No longer invited: {appointment['title']}", [words], words, page_address(), "removed") else 0
+  people_removed = ", ".join(names.get(each, "A member") for each in result["removed"])
+  words = f"{people_removed} {'was' if len(result['removed']) == 1 else 'were'} taken off “{appointment['title']}” on {appointment['when']} by {by}, one of the site's administrators."
+  told["organizer"] += 1 if _tell(appointment["organizer_id"], f"Changed: {appointment['title']}", [words, "", f"See everyone's answers: {page_address()}"], words, page_address(), "removed") else 0
+  return told

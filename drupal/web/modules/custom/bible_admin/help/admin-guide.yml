@@ -621,6 +621,28 @@ sections:
       <figure><img data-guide="sign-up-sheet-pdf" alt="The sign-up sheet PDF: the title, then a block for each Sunday with Greeter and Communion rows, the people scheduled filled in with their email and phone, blank rows to fill, and the notes at the foot"><figcaption>The sign-up sheet it makes, ready to print.</figcaption></figure>
       <figure><img data-guide="scheduled-tasks" alt="Scheduled tasks: Greeter for Daniel Example and Communion for Ruth Example, with the Reminders column: Communion's first reminder Sent and its second not sent yet"><figcaption>Scheduled tasks, with how each reminder went.</figcaption></figure>
 
+  - id: appointments
+    title: Appointments
+    permissions: ['administer site users']
+    body: |
+      <p>The appointments members make on the site's <em>Appointments</em> page, coming ones soonest first (<em>Show
+      the past 30 days too</em> adds recent ones), with who made each and how many have confirmed, declined or not
+      answered. <strong>Open</strong> one to see its details and everyone invited, with how the invitation reached
+      them.</p>
+      <ul>
+        <li><strong>Answer</strong>: someone who replied "yes" (or "no") to the email instead of pressing its button
+        can have their answer recorded for them: choose <em>Confirmed</em> or <em>Declined</em> beside their name (or
+        <em>Not answered</em> to undo it). It shows "Recorded by" your name; if they answer themselves later, their
+        own answer replaces it.</li>
+        <li><strong>Take off</strong>: tick it to remove someone from the appointment.</li>
+        <li><strong>Invite more people</strong>: choose members (Ctrl or Cmd for several) and whether they are
+        required or optional. They get the invitation the way they chose (email, text or both). Whether they are
+        busy then is not checked.</li>
+        <li><strong>Tell people about these changes</strong> (ticked to start): the organizer is told of each answer
+        you record (saying an administrator recorded it) and of anyone taken off, and those taken off are told.</li>
+      </ul>
+      <p>Then press <strong>Save</strong>. A cancelled appointment, or one that has already happened, is shown
+      only.</p>
   - id: site-users
     title: Site users
     permissions: ['administer site users']
