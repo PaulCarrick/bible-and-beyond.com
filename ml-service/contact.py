@@ -99,6 +99,8 @@ ALLOWED_TAGS = {
 }
 DROPPED_WITH_CONTENT = {"script", "style", "iframe", "object", "embed", "template", "noscript"}
 SAFE_LINK = re.compile(r"^(https?://|mailto:)", re.IGNORECASE)
+# A page of this site written short: "/" then no second "/" (that would be another site) and no backslash or spaces.
+SITE_PATH = re.compile(r"^/(?![/\\])[^\s\\]*$")
 
 
 class _Cleaner(HTMLParser):
@@ -243,6 +245,12 @@ class FormattedCleaner(_Cleaner):
       style = safe_font_style(attributes.get("style") or "")
       # A span with nothing allowed is dropped and its words kept (as for an unsafe link).
       return f'<span style="{escape(style, quote=True)}">' if style else None
+    if tag == "a":
+      # A link to a page of this site written short ("/faq") is kept as the site's full address (2026-12-05, the
+      # owner's request), so it works in emails too, where a short one cannot.
+      address = (attributes.get("href") or "").strip()
+      if SITE_PATH.match(address):
+        attributes = {**attributes, "href": os.environ.get("SITE_URL", "https://freestudy.bible").rstrip("/") + address}
     return super().opening(tag, attributes)
 
 

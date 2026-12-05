@@ -265,3 +265,16 @@ def test_the_admin_cleaner_keeps_only_the_offered_fonts_sizes_and_colours():
     '<h4>Notes</h4><p>x<sup>2</sup> H<sub>2</sub>O <s>old</s> <code>c</code></p>'
   )
   assert clean_message_html('<p>x<sup>2</sup></p>') == "<p>x2</p>"
+
+
+def test_the_admin_editors_keep_a_short_link_to_this_site_as_its_full_address(monkeypatch):
+  from contact import FormattedCleaner, clean_message_html
+
+  monkeypatch.setenv("SITE_URL", "https://cr.example.org/")
+  html = '<p><a href="/faq">FAQ</a> <a href="/tutorial#start">video</a> <a href="//elsewhere.example/x">no</a> <a href="/\\evil">no</a></p>'
+  assert clean_message_html(html, FormattedCleaner) == (
+    '<p><a href="https://cr.example.org/faq" rel="noopener noreferrer">FAQ</a> '
+    '<a href="https://cr.example.org/tutorial#start" rel="noopener noreferrer">video</a> no no</p>'
+  )
+  # Visitors' text still keeps only full addresses.
+  assert clean_message_html('<p><a href="/faq">FAQ</a></p>') == "<p>FAQ</p>"
