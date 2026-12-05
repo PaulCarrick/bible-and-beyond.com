@@ -271,6 +271,29 @@ def test_the_admin_cleaner_keeps_only_the_offered_fonts_sizes_and_colours():
   )
 
 
+def test_a_paragraph_whose_words_all_have_one_size_gets_that_size_for_its_line_spacing():
+  from contact import FormattedCleaner, clean_message_html
+
+  html = (
+    '<p><span style="font-size:11px">All small, </span><a href="https://x.org"><span style="font-size:11px">a link</span></a>'
+    '<br><span style="font-size:11px">more.</span></p>'
+    '<p><span style="font-size:11px">Mixed</span> plain</p>'
+    '<p><span style="font-size:11px">Two</span><span style="font-size:18px">sizes</span></p>'
+    '<ul><li><span style="font-size:10px">point</span></li></ul><p>Plain &amp; simple</p>'
+  )
+  assert clean_message_html(html, FormattedCleaner) == (
+    '<p style="font-size:11px"><span style="font-size:11px">All small, </span><a href="https://x.org" rel="noopener noreferrer">'
+    '<span style="font-size:11px">a link</span></a><br><span style="font-size:11px">more.</span></p>'
+    '<p><span style="font-size:11px">Mixed</span> plain</p>'
+    '<p><span style="font-size:11px">Two</span><span style="font-size:18px">sizes</span></p>'
+    '<ul><li style="font-size:10px"><span style="font-size:10px">point</span></li></ul><p>Plain &amp; simple</p>'
+  )
+  # Cleaned again (an edit, a resend), the same; a paragraph's own style is never taken from what is typed.
+  once = clean_message_html(html, FormattedCleaner)
+  assert clean_message_html(once, FormattedCleaner) == once
+  assert clean_message_html('<p style="font-size:99px;color:red">x</p>', FormattedCleaner) == "<p>x</p>"
+
+
 def test_the_admin_editors_keep_a_short_link_to_this_site_as_its_full_address(monkeypatch):
   from contact import FormattedCleaner, clean_message_html
 

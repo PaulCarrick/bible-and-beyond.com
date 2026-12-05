@@ -240,6 +240,8 @@ class FormattedCleaner(_Cleaner):
   # Superscript, subscript and fourth-level headings since 2026-12-05, when the admin editors got the FAQ notes'
   # full toolbar (with Source).
   allowed_tags = ALLOWED_TAGS | {"span", "sup", "sub", "h4"}
+  # A paragraph whose words all have one size gets it too, so its line spacing matches (_sized_blocks).
+  sizes_blocks = True
 
   def opening(self, tag: str, attributes: dict) -> str | None:
     if tag == "span":
@@ -259,7 +261,48 @@ def clean_message_html(html: str, cleaner_class: type[_Cleaner] = _Cleaner) -> s
   cleaner = cleaner_class()
   cleaner.feed(html)
   cleaner.close()
-  return "".join(cleaner.parts)
+  cleaned = "".join(cleaner.parts)
+  return _sized_blocks(cleaned) if getattr(cleaner_class, "sizes_blocks", False) else cleaned
+
+
+SIZE_IN_STYLE = re.compile(r"font-size:(\d+px)")
+
+
+def _sized_blocks(html: str) -> str:
+  """Gives a paragraph or list point the font size all its words have (2026-12-05, the owner's request: words
+  set to 11px in a 14px paragraph kept the 14px line spacing, which only the paragraph's own size changes).
+  A block whose words have different sizes, or some none, is left alone. The rest of the HTML is unchanged."""
+  if "font-size" not in html:
+    return html
+  from bs4 import BeautifulSoup
+
+  soup = BeautifulSoup(html, "html.parser")
+  changed = False
+  for block in soup.find_all(["p", "li"]):
+    sizes = set()
+    for text in block.find_all(string=True):
+      if not text.strip():
+        continue
+      size = None
+      for parent in text.parents:
+        if parent is block:
+          break
+        if parent.name == "span":
+          found = SIZE_IN_STYLE.search(parent.get("style") or "")
+          if found:
+            size = found[1]
+            break
+      sizes.add(size)
+    if len(sizes) == 1 and None not in sizes:
+      block["style"] = f"font-size:{sizes.pop()}"
+      changed = True
+  if not changed:
+    return html
+  from bs4.dammit import EntitySubstitution
+  from bs4.formatter import HTMLFormatter
+
+  # Escaped as the cleaner escapes (&amp; &lt; &gt;, quotes in attributes), with <br> rather than <br/>.
+  return soup.decode(formatter=HTMLFormatter(entity_substitution=EntitySubstitution.substitute_xml, void_element_close_prefix=""))
 
 
 class _TextExtractor(HTMLParser):
