@@ -138,6 +138,12 @@ def run(arguments) -> dict:
       import planning_center_login
 
       user["planning_center_connected"] = planning_center_login.connect_imported(user["id"], arguments.planning_center_person_id)
+    elif user.get("email"):
+      # Not from Import: connect it when exactly one person in Planning Center has its full name and its email
+      # address (planning_center_auto_connect; the owner's request, 2026-12-05). The administrator typed the address.
+      import planning_center_auto_connect
+
+      user["planning_center_auto"] = planning_center_auto_connect.try_connect(user["id"])
     import new_account_emails
 
     new_account_emails.notify_later(user["id"], arguments.added_by or "an administrator")

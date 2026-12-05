@@ -275,6 +275,17 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
               time). A device can be remembered so it does not ask again.
             </small>
           </label>
+          {/* Shown, not chosen (the owner's request, 2026-12-05): ticked when the account is connected to a person in
+              Planning Center (by an administrator, when the email address is confirmed, or with Connect Planning Center). */}
+          <label className="inline-label">
+            <input type="checkbox" checked={user.planning_center === true} disabled readOnly />
+            Connected to Planning Center
+            <small>
+              {user.planning_center
+                ? 'Your account is linked to you in your church’s Planning Center, so you can import your schedule and your groups’ events.'
+                : 'Your account is not linked to Planning Center yet. An administrator can connect it.'}
+            </small>
+          </label>
         </div>
         {errorMessage && (
           <p className="error" role="alert">
@@ -290,7 +301,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       </form>
       <MessagePermissionsSection />
       <ChangePasswordSection />
-      {(offersPlanningCenter || user.planning_center) && (
+      {offersPlanningCenter && (
         <PlanningCenterSection user={user} onUserChanged={onUserChanged} result={planningCenterResult} />
       )}
       <CloseAccountSection onClosed={onAccountClosed} />

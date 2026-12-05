@@ -212,6 +212,17 @@ class SiteUserForm extends FormBase {
         '#description' => $this->t('They can use Log in with Planning Center. Untick to disconnect it, for example if it was connected to the wrong Planning Center person; they can connect again on My account.'),
       ];
     }
+    elseif ($user !== NULL) {
+      // Not connected: shown unticked and read only (the owner's request, 2026-12-05); connect it with Site users,
+      // Find in Planning Center, Connect.
+      $form['planning_center_status'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Connected to Planning Center'),
+        '#default_value' => FALSE,
+        '#disabled' => TRUE,
+        '#description' => $this->t('Not connected. To connect it, use Find in Planning Center on Site users and choose Connect.'),
+      ];
+    }
     // The Drupal administrator account this site account belongs to (added 2026-11-26): the administrator's
     // saved verse cards (My cards) are offered on a group's Send a message. Without one chosen, a Drupal account
     // is matched to the site account with the same email address.
@@ -348,6 +359,10 @@ class SiteUserForm extends FormBase {
           $this->messenger()->addStatus(!empty($user['planning_center_connected'])
             ? $this->t('It is connected to their Planning Center person, so they can use Log in with Planning Center.')
             : $this->t('It could not be connected to their Planning Center person (the Planning Center token is needed for that); they can connect it themselves on My account.'));
+        }
+        elseif (($user['planning_center_auto'] ?? '') === 'connected') {
+          // Found by its full name and email address in Planning Center (planning_center_auto_connect.py).
+          $this->messenger()->addStatus($this->t('It was connected to Planning Center: one person there has this full name and email address.'));
         }
       }
       else {

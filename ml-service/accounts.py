@@ -492,7 +492,8 @@ def start_verification(user_id: int) -> tuple[str, str] | None:
   return (pii.decrypt(row[0]), token) if token else None
 
 
-def verify_email(token: str) -> None:
+def verify_email(token: str) -> int:
+  """Confirms the account's email address; answers the account's id."""
   with connect() as connection:
     user_id = _use_token(connection, token, "verify")
     connection.execute("UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = %s", (user_id,))
@@ -500,6 +501,7 @@ def verify_email(token: str) -> None:
     import groups
 
     groups.claim_contacts(connection, user_id)
+  return user_id
 
 
 def start_password_reset(email: str) -> tuple[str, str, str] | None:

@@ -122,6 +122,17 @@ class SiteUserListController extends ControllerBase {
         ['data' => ['#plain_text' => !empty($user['use_maps']) ? $this->t('Yes (@count marks)', ['@count' => number_format((int) ($user['map_mark_count'] ?? 0))]) : $this->t('No')]],
         ['data' => ['#plain_text' => !empty($user['share_lists']) ? $this->t('Yes (@count shared)', ['@count' => number_format((int) ($user['shared_list_count'] ?? 0))]) : $this->t('No')]],
         ['data' => ['#plain_text' => !empty($user['sms_opt_in']) ? $this->t('Yes') : (!empty($user['sms_stopped']) ? $this->t('Stopped') : $this->t('No'))]],
+        // Connected to Planning Center: a read-only checkbox, as on the account's Edit (the owner's request, 2026-12-05).
+        ['data' => [
+          '#type' => 'html_tag',
+          '#tag' => 'input',
+          '#attributes' => array_filter([
+            'type' => 'checkbox',
+            'disabled' => 'disabled',
+            'checked' => !empty($user['planning_center']) ? 'checked' : NULL,
+            'aria-label' => !empty($user['planning_center']) ? $this->t('Connected to Planning Center') : $this->t('Not connected to Planning Center'),
+          ]),
+        ]],
         ['data' => ['#plain_text' => number_format((int) $user['note_count'])]],
         ['data' => ['#plain_text' => $this->formatDate($user['created_at'])]],
         ['data' => ['#plain_text' => $user['last_login_at'] ? $this->formatDate($user['last_login_at']) : $this->t('Never')]],
@@ -143,6 +154,7 @@ class SiteUserListController extends ControllerBase {
         $this->t('Maps'),
         $this->t('Share lists'),
         $this->t('Texts'),
+        $this->t('Planning Center'),
         $this->t('Notes'),
         $this->t('Set up'),
         $this->t('Last login'),

@@ -148,6 +148,7 @@ import accounts
 import head_shots
 import two_step
 import planning_center_login
+import planning_center_auto_connect
 import planning_center_group_events
 import planning_center_schedule
 import message_files
@@ -2204,12 +2205,15 @@ class ResetRequest(BaseModel):
 
 
 @app.post("/account/verify")
-def account_verify(body: TokenRequest):
-  """The link in the verification email."""
+def account_verify(body: TokenRequest, background: BackgroundTasks):
+  """The link in the verification email. Now that the address is shown to be the member's, the account is connected
+  to Planning Center when exactly one person there has its full name and this email address
+  (planning_center_auto_connect; the owner's request, 2026-12-05)."""
   try:
-    verify_email(body.token)
+    user_id = verify_email(body.token)
   except AccountProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  background.add_task(planning_center_auto_connect.try_connect, user_id)
   return {"verified": True}
 
 
