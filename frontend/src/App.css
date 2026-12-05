@@ -837,8 +837,10 @@ select:disabled {
   line-height: 1.65;
 }
 
+/* 14px since 2026-12-05 (the owner's request: they had set 12px words in the editor, and the 17px paragraphs
+   around them kept 17px line spacing, which the editor cannot change). */
 .welcome-lead {
-  font-size: 17px;
+  font-size: 14px;
 }
 
 /* The welcome words from the Site settings editor are paragraphs inside a div: the same spacing as one paragraph. */
