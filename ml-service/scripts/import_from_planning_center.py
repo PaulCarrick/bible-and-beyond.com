@@ -5,7 +5,8 @@ Planning Center" (added 2026-12-05 at the owner's request). Prints one JSON obje
     import_from_planning_center.py show        (the same; Find in Planning Center, which only shows)
 
 show answers {"ok": true, "exact": true if anyone has the full name, "people": [{the fields below, name, can_import,
-existing_user_id}]}: everyone with that full name, else everyone with its last name.
+existing_user_id}]}: everyone with that full name, else everyone with its last name; for one word, everyone whose first or last name
+it is ("one_name": true, "total": how many before the list was cut).
 
 On success: {"ok": true, "person": {first_name, last_name, email, phone, matches}, "existing_user_id": id or null}.
 existing_user_id is the site account that already has that email address or phone, if any. When no one has the
@@ -76,7 +77,8 @@ def look_up(full_name: str) -> dict:
 def show(full_name: str) -> dict:
   found = planning_center.find_matches(full_name)
   return {
-    "ok": True, "exact": found["exact"],
+    "ok": True, "exact": found["exact"], "one_name": found.get("one_name", False),
+    "total": found.get("total", len(found["people"])),
     "people": [
       {
         **{key: each[key] for key in FIELDS}, "name": each["name"], "can_import": each["can_import"],

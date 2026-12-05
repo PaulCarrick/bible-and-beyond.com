@@ -231,3 +231,18 @@ def test_find_shows_everyone_with_the_full_name_else_everyone_with_the_last_name
   assert answer["exact"] is False and [each["first_name"] for each in answer["people"]] == ["Naomi", "Ruth", "Ruth"]
   with pytest.raises(planning_center.NoOneByThatName, match="no one with that last name"):
     tool.show("Ruth Nobody")
+
+
+def test_find_with_one_word_shows_everyone_whose_first_or_last_name_it_is_but_the_import_does_not(monkeypatch):
+  fake_people(monkeypatch, [
+    ("1", "Paul", "Carrick", "paul@example.org", ""), ("2", "Ann", "Paul", "ann@example.org", ""),
+    ("3", "Pauline", "Moab", "pauline@example.org", ""), ("4", "Ruth", "Moab", "ruth@example.org", ""),
+  ])
+  found = planning_center.find_matches("  PAUL ")
+  assert found["one_name"] is True and found["total"] == 2
+  assert [each["first_name"] for each in found["people"]] == ["Ann", "Paul"]
+  with pytest.raises(planning_center.NoOneByThatName, match="first or last name “Zed”"):
+    planning_center.find_matches("Zed")
+  with pytest.raises(planning_center.NoOneByThatName) as raised:
+    planning_center.find_by_full_name("Paul")
+  assert raised.value.suggestions == []

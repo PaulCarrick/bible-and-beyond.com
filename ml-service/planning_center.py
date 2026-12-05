@@ -194,6 +194,8 @@ class NoOneByThatName(PlanningCenterProblem):
 
 # The most people with one last name listed when the full name is not found.
 MOST_SUGGESTIONS = 25
+# The most people listed by Find for one word (a first or last name).
+MOST_ONE_NAME = 50
 
 
 def _one_person(found: list[dict], label: str) -> dict:
@@ -249,11 +251,20 @@ def _exact(full_name: str) -> list[dict]:
 def find_matches(full_name: str) -> dict:
   """Site users' Find in Planning Center (added 2026-12-05 at the owner's request: the import's lookup, only shown):
   {"exact": True, "people": everyone with exactly this full name} or, when no one has it, {"exact": False,
-  "people": everyone with its last name}; records that say the same count as one. Raises NoOneByThatName when
-  neither finds anyone."""
+  "people": everyone with its last name}; records that say the same count as one. One word gives {"exact":
+  False, "one_name": True, "people": everyone whose first or last name it is (MOST_ONE_NAME at most), "total"}.
+  Raises NoOneByThatName when no one is found."""
   label = " ".join(full_name.split())
   if not label:
     raise PlanningCenterProblem("Type the person's full name, as Planning Center has it.")
+  if len(label.split()) == 1:
+    # One word (the owner's request the same day, for Find only): everyone whose first or last name it is.
+    wanted = _name_key(label)
+    found = [each for each in people(label, 500) if wanted in (_name_key(each["first_name"]), _name_key(each["last_name"]))]
+    if not found:
+      raise NoOneByThatName(f"No one with the first or last name “{label}” was found in Planning Center People.")
+    listed = _collapsed(found)
+    return {"exact": False, "one_name": True, "people": listed[:MOST_ONE_NAME], "total": len(listed)}
   found = _exact(full_name)
   if found:
     return {"exact": True, "people": _collapsed(found)}

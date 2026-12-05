@@ -33,11 +33,11 @@ class SiteUserFindForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache'] = ['max-age' => 0];
     $form['intro'] = [
-      '#markup' => '<p>' . $this->t('Type a full name to see who Planning Center People has by that name, with their email address and phone; when no one has it, everyone with that last name is shown. Nothing is imported: use Import from Planning Center for that.') . '</p>',
+      '#markup' => '<p>' . $this->t('Type a full name to see who Planning Center People has by that name, with their email address and phone; when no one has it, everyone with that last name is shown. A single word shows everyone whose first or last name it is. Nothing is imported: use Import from Planning Center for that.') . '</p>',
     ];
     $form['full_name'] = [
       '#type' => 'textfield',
-      '#title' => $this->t('Full name'),
+      '#title' => $this->t('Full name, or a first or last name'),
       '#required' => TRUE,
       '#maxlength' => 200,
       '#attributes' => ['autocomplete' => 'off'],
@@ -75,9 +75,13 @@ class SiteUserFindForm extends FormBase {
       }
       $form['results'] = [
         '#type' => 'table',
-        '#caption' => !empty($found['exact'])
+        '#caption' => !empty($found['one_name'])
+          ? ((int) ($found['total'] ?? 0) > count($people)
+            ? $this->t('@total people in Planning Center People have the first or last name “@name”; the first @count are shown. Type a full name to narrow it.', ['@total' => (int) $found['total'], '@count' => count($people), '@name' => $label])
+            : $this->formatPlural(count($people), 'One person in Planning Center People has the first or last name “@name”.', '@count people in Planning Center People have the first or last name “@name”.', ['@name' => $label]))
+          : (!empty($found['exact'])
           ? $this->formatPlural(count($people), 'One person in Planning Center People is named “@name”.', '@count people in Planning Center People are named “@name”.', ['@name' => $label])
-          : $this->formatPlural(count($people), 'No one is named “@name”; one person has the last name @last.', 'No one is named “@name”; @count people have the last name @last.', ['@name' => $label, '@last' => $last]),
+          : $this->formatPlural(count($people), 'No one is named “@name”; one person has the last name @last.', 'No one is named “@name”; @count people have the last name @last.', ['@name' => $label, '@last' => $last])),
         '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Account on this site')],
         '#rows' => $rows,
         '#weight' => 50,
