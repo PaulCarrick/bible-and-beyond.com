@@ -18,8 +18,10 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "manage_settings.p
 
 GENESIS, JOHN, REVELATION = 1, 43, 66
 # The settings also hold the site title and copyright line; these tests are about the numbers.
-# The settings that are not numbers, at their defaults.
-TEXT = {key: DEFAULTS[key] for key in ("site_title", "copyright_text", "welcome_text", "login_required", "faq_about")}
+# The settings that are not these numbers, at their defaults. Taken from DEFAULTS, so a setting added later (the
+# disclaimers, check_posts and church_finder were, and these tests failed until 2026-12-05) does not break them.
+NUMBERS = ("context_verses_before", "context_verses_after", "related_verses_limit")
+TEXT = {key: value for key, value in DEFAULTS.items() if key not in NUMBERS}
 
 
 @pytest.fixture(autouse=True)
