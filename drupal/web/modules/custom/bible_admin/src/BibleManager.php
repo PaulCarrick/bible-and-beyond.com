@@ -556,6 +556,19 @@ class BibleManager {
   }
 
   /**
+   * Find in Planning Center's Connect: connects an existing site account to a person in Planning Center People. The
+   * tool reads the person again and refuses unless the account has their email address or phone. Logged.
+   */
+  public function connectSiteUserToPlanningCenter(int $userId, string $personId): void {
+    $this->run(['connect'], 'import_from_planning_center.py', json_encode(['user_id' => $userId, 'person_id' => $personId]), 60);
+    $this->logger->notice('@user connected site account @id to Planning Center person @person.', [
+      '@user' => $this->currentUser->getDisplayName(),
+      '@id' => $userId,
+      '@person' => $personId,
+    ]);
+  }
+
+  /**
    * Disconnects a site account from its Planning Center person (Log in with Planning Center stops working for it).
    */
   public function disconnectSiteUserFromPlanningCenter(int $userId): void {

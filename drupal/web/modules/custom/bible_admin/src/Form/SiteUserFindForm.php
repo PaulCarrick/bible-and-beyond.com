@@ -62,15 +62,35 @@ class SiteUserFindForm extends FormBase {
       $last = $people[0]['last_name'] ?? '';
       $rows = [];
       foreach ($people as $each) {
-        $account = empty($each['existing_user_id'])
-          ? $this->t('No')
-          : Link::fromTextAndUrl($this->t('Yes: open it'), Url::fromRoute('bible_admin.site_user_edit', ['user_id' => (int) $each['existing_user_id']]))->toRenderable();
+        $personId = (string) ($each['id'] ?? '');
+        $connectedTo = (string) ($each['existing_connected_to'] ?? '');
+        if (empty($each['existing_user_id'])) {
+          $account = ['#plain_text' => (string) $this->t('No')];
+        }
+        else {
+          $userId = (int) $each['existing_user_id'];
+          $account = ['open' => Link::fromTextAndUrl($this->t('Yes: open it'), Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $userId]))->toRenderable()];
+          if ($connectedTo !== '' && $connectedTo === $personId) {
+            $account['state'] = ['#markup' => ' · ' . $this->t('connected')];
+          }
+          elseif ($connectedTo !== '') {
+            $account['state'] = ['#markup' => ' · ' . $this->t('connected to another person')];
+          }
+          elseif (ctype_digit($personId)) {
+            $account['gap'] = ['#markup' => ' · '];
+            $account['connect'] = Link::fromTextAndUrl(
+              $this->t('Connect'),
+              Url::fromRoute('bible_admin.site_user_planning_center_connect', ['user_id' => $userId, 'person_id' => $personId]),
+            )->toRenderable();
+          }
+        }
         $rows[] = [
           ['data' => ['#plain_text' => trim(($each['first_name'] ?? '') . ' ' . ($each['last_name'] ?? '')) ?: ($each['name'] ?? '')]],
           ['data' => ['#plain_text' => ($each['email'] ?? '') ?: '—']],
           ['data' => ['#plain_text' => ($each['phone'] ?? '') ?: '—']],
           (string) (int) ($each['matches'] ?? 1),
-          ['data' => is_array($account) ? $account : ['#plain_text' => (string) $account]],
+          ['data' => ['#plain_text' => $personId ?: '—']],
+          ['data' => $account],
         ];
       }
       $form['results'] = [
@@ -82,12 +102,12 @@ class SiteUserFindForm extends FormBase {
           : (!empty($found['exact'])
           ? $this->formatPlural(count($people), 'One person in Planning Center People is named “@name”.', '@count people in Planning Center People are named “@name”.', ['@name' => $label])
           : $this->formatPlural(count($people), 'No one is named “@name”; one person has the last name @last.', 'No one is named “@name”; @count people have the last name @last.', ['@name' => $label, '@last' => $last])),
-        '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Account on this site')],
+        '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Planning Center ID'), $this->t('Account on this site')],
         '#rows' => $rows,
         '#weight' => 50,
       ];
       $form['records_note'] = [
-        '#markup' => '<p>' . $this->t('Records: how many Planning Center records say the same (the same names, email address and phone).') . '</p>',
+        '#markup' => '<p>' . $this->t('Records: how many Planning Center records say the same (the same names, email address and phone). Planning Center ID: the number in the person\'s address in Planning Center People (…/people/AC<em>number</em>). <em>Connect</em> links the site account with this person\'s email address or phone to them, so it can import its Planning Center schedule on My schedule (and log in with Planning Center once that is set up).') . '</p>',
         '#weight' => 51,
       ];
     }

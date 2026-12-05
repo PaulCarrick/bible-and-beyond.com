@@ -99,6 +99,16 @@ bible_admin.site_user_find:
   requirements:
     _permission: 'administer site users'
 
+bible_admin.site_user_planning_center_connect:
+  path: '/admin/site-users/{user_id}/planning-center-connect/{person_id}'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\ConnectSiteUserPlanningCenterForm'
+    _title: 'Connect to Planning Center'
+  requirements:
+    _permission: 'administer site users'
+    user_id: '\d+'
+    person_id: '\d+'
+
 bible_admin.site_user_edit:
   path: '/admin/site-users/{user_id}/edit'
   defaults:
