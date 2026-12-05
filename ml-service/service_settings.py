@@ -47,6 +47,10 @@ SETTINGS = {
   # YouVersion (Bible.com) Platform (youversion.py, set up 2026-12-03): the App Key from platform.youversion.com.
   # Not secret: YouVersion's web SDK sends it from the visitor's browser (it is in GET /site-settings).
   "youversion_app_key": ("YOUVERSION_APP_KEY", False, "text", ""),
+  # Planning Center (planning_center.py, set up 2026-12-05): a Personal Access Token from
+  # api.planningcenteronline.com/oauth/applications, its Application ID and Secret.
+  "planning_center_app_id": ("PLANNING_CENTER_APP_ID", False, "text", ""),
+  "planning_center_secret": ("PLANNING_CENTER_SECRET", True, "text", ""),
 }
 
 TEXT_LIMIT = 500

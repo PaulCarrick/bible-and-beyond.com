@@ -1,0 +1,231 @@
+"""Planning Center (planningcenteronline.com) API, read only (set up 2026-12-05 at the owner's request, not used by
+any page yet): People, Groups and Services (who is scheduled). https://developer.planning.center/docs: a JSON:API
+at https://api.planningcenteronline.com, signed in with a Personal Access Token, its Application ID and Secret as
+HTTP Basic (Site settings, Planning Center; service_settings "planning_center_app_id", "planning_center_secret").
+It sees what the account that made the token may see, so make it with a user given only the products and
+permissions the site needs. Limit: about 100 requests every 20 seconds; a 429 says how long to wait. Answers are
+kept in memory for a minute. What comes back is members' personal information: keep it out of logs, and encrypt
+addresses and phones (pii.py) before storing any."""
+
+import threading
+import time
+
+import httpx
+
+from service_settings import get_setting
+
+API_ADDRESS = "https://api.planningcenteronline.com"
+TIMEOUT_SECONDS = 20
+CACHE_SECONDS = 60
+PER_PAGE = 100
+# One more try after a 429 when Planning Center asks to wait no longer than this.
+RETRY_LONGEST_WAIT = 20
+# Planning Center asks every request to name its client.
+USER_AGENT = "Bible and Beyond site (https://github.com/freestudy-bible/freestudy.bible)"
+# A schedule's status letters (Services team members).
+STATUSES = {"C": "confirmed", "U": "unconfirmed", "D": "declined"}
+
+_cache: dict = {}
+_lock = threading.Lock()
+
+
+class PlanningCenterProblem(Exception):
+  """A request could not be answered; the text is fit to show an administrator. status: Planning Center's answer."""
+
+  def __init__(self, message: str, status: int | None = None):
+    super().__init__(message)
+    self.status = status
+
+
+def _credentials() -> tuple[str, str]:
+  return (get_setting("planning_center_app_id") or "").strip(), (get_setting("planning_center_secret") or "").strip()
+
+
+def is_configured() -> bool:
+  return all(_credentials())
+
+
+def get(path: str, params: dict | None = None) -> dict:
+  """GET https://api.planningcenteronline.com/<path> (or a full address of it, such as a next-page link) as
+  JSON, kept a minute."""
+  app_id, secret = _credentials()
+  if not (app_id and secret):
+    raise PlanningCenterProblem("No Planning Center Application ID and Secret are set (Site settings, Planning Center).")
+  if "://" in path and not path.startswith(API_ADDRESS + "/"):
+    raise PlanningCenterProblem("Only Planning Center's own API is asked.")
+  address = path if "://" in path else f"{API_ADDRESS}/{path.lstrip('/')}"
+  wanted = (app_id, address, tuple(sorted((params or {}).items())))
+  with _lock:
+    kept = _cache.get(wanted)
+    if kept and kept[0] > time.monotonic():
+      return kept[1]
+  for attempt in range(2):
+    try:
+      response = httpx.get(
+        address, params=params, auth=(app_id, secret), headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_SECONDS,
+      )
+    except httpx.HTTPError as error:
+      raise PlanningCenterProblem(f"Planning Center could not be reached ({type(error).__name__}).") from error
+    if response.status_code == 429 and attempt == 0:
+      wait = response.headers.get("Retry-After", "")
+      if wait.isdigit() and int(wait) <= RETRY_LONGEST_WAIT:
+        time.sleep(int(wait))
+        continue
+    break
+  if response.status_code != 200:
+    raise PlanningCenterProblem(_explain(response.status_code), response.status_code)
+  answer = response.json()
+  with _lock:
+    if len(_cache) > 500:
+      _cache.clear()
+    _cache[wanted] = (time.monotonic() + CACHE_SECONDS, answer)
+  return answer
+
+
+def _explain(status: int) -> str:
+  return {
+    401: "Planning Center did not accept the Application ID and Secret (check them on Site settings).",
+    403: "Planning Center refused: the account that made the token cannot see that product or item.",
+    404: "Planning Center has no such item (or the church does not use that product).",
+    429: "Planning Center is limiting requests from this site for now; try again in a minute.",
+  }.get(status, f"Planning Center answered {status}.")
+
+
+def _flat(item: dict) -> dict:
+  """A JSON:API item as {id, type, ...attributes, relationships: {name: id or [ids]}}."""
+  relationships = {}
+  for name, related in (item.get("relationships") or {}).items():
+    data = (related or {}).get("data")
+    if isinstance(data, list):
+      relationships[name] = [each.get("id") for each in data]
+    elif isinstance(data, dict):
+      relationships[name] = data.get("id")
+  return {"id": item.get("id"), "type": item.get("type"), **(item.get("attributes") or {}), "relationships": relationships}
+
+
+def get_all(path: str, params: dict | None = None, most: int = 2000) -> tuple[list[dict], dict]:
+  """Every item of a list (following its next-page links, `most` at most), flattened, and the included items by
+  (type, id)."""
+  items, included = [], {}
+  address, query = path, {"per_page": PER_PAGE, **(params or {})}
+  while address and len(items) < most:
+    answer = get(address, query)
+    items += [_flat(item) for item in answer.get("data") or []]
+    for item in answer.get("included") or []:
+      included[(item.get("type"), item.get("id"))] = _flat(item)
+    address, query = (answer.get("links") or {}).get("next"), None
+  return items[:most], included
+
+
+def organization() -> dict:
+  """The church's Planning Center organization: {id, name, ...}. Asking it checks the token."""
+  return _flat(get("people/v2").get("data") or {})
+
+
+# People
+
+def _contact(person: dict, included: dict) -> dict:
+  emails = [included.get(("Email", each), {}) for each in person["relationships"].get("emails") or []]
+  phones = [included.get(("PhoneNumber", each), {}) for each in person["relationships"].get("phone_numbers") or []]
+  primary_email = next((each for each in emails if each.get("primary")), emails[0] if emails else {})
+  primary_phone = next((each for each in phones if each.get("primary")), phones[0] if phones else {})
+  return {
+    "id": person["id"], "first_name": person.get("first_name") or "", "last_name": person.get("last_name") or "",
+    "name": person.get("name") or "", "status": person.get("status") or "",
+    "email": primary_email.get("address") or "", "phone": primary_phone.get("number") or "",
+  }
+
+
+def people(search: str = "", most: int = 2000) -> list[dict]:
+  """People with their main email address and phone; `search` keeps those whose name or address has it."""
+  params = {"include": "emails,phone_numbers", "order": "last_name"}
+  if search.strip():
+    params["where[search_name_or_email]"] = search.strip()
+  found, included = get_all("people/v2/people", params, most)
+  return [_contact(person, included) for person in found]
+
+
+def person(person_id: str) -> dict:
+  answer = get(f"people/v2/people/{int(person_id)}", {"include": "emails,phone_numbers"})
+  included = {(item.get("type"), item.get("id")): _flat(item) for item in answer.get("included") or []}
+  return _contact(_flat(answer.get("data") or {}), included)
+
+
+def find_by_email(address: str) -> list[dict]:
+  """The people one of whose addresses is this one (any case)."""
+  wanted = address.strip().lower()
+  if "@" not in wanted:
+    return []
+  return [each for each in people(wanted, 50) if each["email"].lower() == wanted or _has_address(each["id"], wanted)]
+
+
+def _has_address(person_id: str, wanted: str) -> bool:
+  emails, _ = get_all(f"people/v2/people/{int(person_id)}/emails", most=20)
+  return any((each.get("address") or "").lower() == wanted for each in emails)
+
+
+# Groups
+
+def groups(most: int = 500) -> list[dict]:
+  """The church's groups: id, name, description (plain), members_count, group_type id."""
+  found, _ = get_all("groups/v2/groups", {"order": "name"}, most)
+  return [
+    {
+      "id": each["id"], "name": each.get("name") or "", "description": each.get("description") or "",
+      "members_count": each.get("memberships_count") or 0, "group_type_id": each["relationships"].get("group_type"),
+      "archived": bool(each.get("archived_at")),
+    }
+    for each in found
+  ]
+
+
+def group_members(group_id: str) -> list[dict]:
+  """A group's members: person id, name, role (member or leader), main address and phone (as Groups shows them)."""
+  found, included = get_all(f"groups/v2/groups/{int(group_id)}/memberships", {"include": "person"})
+  members = []
+  for membership in found:
+    person_id = membership["relationships"].get("person")
+    member = included.get(("Person", person_id), {})
+    members.append({
+      "person_id": person_id, "role": membership.get("role") or "member",
+      "first_name": member.get("first_name") or "", "last_name": member.get("last_name") or "",
+      "email": member.get("email_address") or "", "phone": member.get("phone_number") or "",
+      "joined_at": membership.get("joined_at"),
+    })
+  return members
+
+
+# Services (scheduling)
+
+def service_types() -> list[dict]:
+  found, _ = get_all("services/v2/service_types", {"order": "sequence"})
+  return [{"id": each["id"], "name": each.get("name") or ""} for each in found]
+
+
+def upcoming_plans(service_type_id: str, most: int = 12) -> list[dict]:
+  """The coming plans (services) of a service type, soonest first: id, title, dates (as Planning Center writes
+  them) and sort_date (ISO)."""
+  found, _ = get_all(
+    f"services/v2/service_types/{int(service_type_id)}/plans", {"filter": "future", "order": "sort_date"}, most,
+  )
+  return [
+    {"id": each["id"], "title": each.get("title") or "", "dates": each.get("dates") or "", "sort_date": each.get("sort_date")}
+    for each in found
+  ]
+
+
+def plan_team_members(service_type_id: str, plan_id: str) -> list[dict]:
+  """Who is scheduled on a plan: person id, name, team, position and status (confirmed, unconfirmed, declined)."""
+  found, included = get_all(
+    f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/team_members", {"include": "team"},
+  )
+  return [
+    {
+      "person_id": each["relationships"].get("person"), "name": each.get("name") or "",
+      "team": included.get(("Team", each["relationships"].get("team")), {}).get("name") or "",
+      "position": each.get("team_position_name") or "",
+      "status": STATUSES.get(each.get("status") or "", each.get("status") or ""),
+      "decline_reason": each.get("decline_reason") or "",
+    }
+    for each in found
+  ]

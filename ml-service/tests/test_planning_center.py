@@ -1,0 +1,111 @@
+"""The Planning Center client (planning_center.py). Planning Center is faked."""
+
+import httpx
+import pytest
+
+import planning_center
+import service_settings
+
+ROOT = planning_center.API_ADDRESS
+
+
+class Answer:
+  def __init__(self, status, body=None, headers=None):
+    self.status_code = status
+    self._body = body
+    self.headers = headers or {}
+
+  def json(self):
+    return self._body
+
+
+@pytest.fixture(autouse=True)
+def fresh(monkeypatch):
+  planning_center._cache.clear()
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
+  yield
+  planning_center._cache.clear()
+
+
+def person(person_id, first, last, email_ids, phone_ids):
+  return {
+    "type": "Person", "id": person_id, "attributes": {"first_name": first, "last_name": last, "name": f"{first} {last}", "status": "active"},
+    "relationships": {
+      "emails": {"data": [{"type": "Email", "id": each} for each in email_ids]},
+      "phone_numbers": {"data": [{"type": "PhoneNumber", "id": each} for each in phone_ids]},
+    },
+  }
+
+
+def test_people_pages_are_followed_with_the_token_and_contacts_picked(monkeypatch):
+  calls = []
+
+  def fake_get(address, params=None, auth=None, headers=None, timeout=None):
+    calls.append((address, params, auth, headers))
+    if address == f"{ROOT}/people/v2/people":
+      return Answer(200, {
+        "data": [person("1", "Ruth", "Moab", ["e1", "e2"], ["p1"])],
+        "included": [
+          {"type": "Email", "id": "e1", "attributes": {"address": "old@example.org", "primary": False}},
+          {"type": "Email", "id": "e2", "attributes": {"address": "ruth@example.org", "primary": True}},
+          {"type": "PhoneNumber", "id": "p1", "attributes": {"number": "(555) 201-4567", "primary": True}},
+        ],
+        "links": {"next": f"{ROOT}/people/v2/people?offset=100"},
+      })
+    return Answer(200, {"data": [person("2", "Boaz", "Bethlehem", [], [])], "links": {}})
+
+  monkeypatch.setattr(httpx, "get", fake_get)
+  found = planning_center.people("ru")
+  assert [each["name"] for each in found] == ["Ruth Moab", "Boaz Bethlehem"]
+  assert found[0]["email"] == "ruth@example.org" and found[0]["phone"] == "(555) 201-4567" and found[1]["email"] == ""
+  assert calls[0][1]["where[search_name_or_email]"] == "ru" and calls[0][1]["per_page"] == 100
+  assert calls[0][2] == ("test-app", "test-secret") and "User-Agent" in calls[0][3]
+  assert calls[1][0].endswith("offset=100") and calls[1][1] is None
+  count = len(calls)
+  planning_center.people("ru")
+  assert len(calls) == count
+
+
+def test_groups_members_and_schedules(monkeypatch):
+  answers = {
+    f"{ROOT}/groups/v2/groups": {"data": [{"type": "Group", "id": "7", "attributes": {"name": "Greeters", "memberships_count": 2}, "relationships": {"group_type": {"data": {"type": "GroupType", "id": "3"}}}}]},
+    f"{ROOT}/groups/v2/groups/7/memberships": {
+      "data": [{"type": "Membership", "id": "m1", "attributes": {"role": "leader"}, "relationships": {"person": {"data": {"type": "Person", "id": "1"}}}}],
+      "included": [{"type": "Person", "id": "1", "attributes": {"first_name": "Ruth", "last_name": "Moab", "email_address": "ruth@example.org"}}],
+    },
+    f"{ROOT}/services/v2/service_types": {"data": [{"type": "ServiceType", "id": "5", "attributes": {"name": "Sunday"}}]},
+    f"{ROOT}/services/v2/service_types/5/plans": {"data": [{"type": "Plan", "id": "9", "attributes": {"title": "", "dates": "December 7, 2026", "sort_date": "2026-12-07T10:00:00Z"}}]},
+    f"{ROOT}/services/v2/service_types/5/plans/9/team_members": {
+      "data": [
+        {"type": "PlanPerson", "id": "a", "attributes": {"name": "Ruth Moab", "status": "C", "team_position_name": "Greeter"}, "relationships": {"person": {"data": {"type": "Person", "id": "1"}}, "team": {"data": {"type": "Team", "id": "t"}}}},
+        {"type": "PlanPerson", "id": "b", "attributes": {"name": "Boaz Bethlehem", "status": "D", "decline_reason": "Away"}, "relationships": {"person": {"data": {"type": "Person", "id": "2"}}, "team": {"data": {"type": "Team", "id": "t"}}}},
+      ],
+      "included": [{"type": "Team", "id": "t", "attributes": {"name": "Hospitality"}}],
+    },
+  }
+  monkeypatch.setattr(httpx, "get", lambda address, **options: Answer(200, answers[address]))
+  assert planning_center.groups() == [{"id": "7", "name": "Greeters", "description": "", "members_count": 2, "group_type_id": "3", "archived": False}]
+  assert planning_center.group_members("7")[0] | {"joined_at": None} == {
+    "person_id": "1", "role": "leader", "first_name": "Ruth", "last_name": "Moab", "email": "ruth@example.org", "phone": "", "joined_at": None,
+  }
+  assert planning_center.service_types() == [{"id": "5", "name": "Sunday"}]
+  assert planning_center.upcoming_plans("5")[0]["dates"] == "December 7, 2026"
+  scheduled = planning_center.plan_team_members("5", "9")
+  assert [(each["name"], each["team"], each["status"]) for each in scheduled] == [("Ruth Moab", "Hospitality", "confirmed"), ("Boaz Bethlehem", "Hospitality", "declined")]
+  assert scheduled[1]["decline_reason"] == "Away"
+
+
+def test_refusals_are_explained_other_hosts_refused_and_no_token_asks_nothing(monkeypatch):
+  monkeypatch.setattr(httpx, "get", lambda *arguments, **options: Answer(401))
+  with pytest.raises(planning_center.PlanningCenterProblem, match="did not accept") as raised:
+    planning_center.organization()
+  assert raised.value.status == 401
+  with pytest.raises(planning_center.PlanningCenterProblem, match="Only Planning Center"):
+    planning_center.get("https://example.org/steal")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "")
+  monkeypatch.setattr(httpx, "get", lambda *arguments, **options: pytest.fail("Planning Center was asked"))
+  assert not planning_center.is_configured()
+  with pytest.raises(planning_center.PlanningCenterProblem, match="No Planning Center"):
+    planning_center.groups()
+  assert service_settings.SETTINGS["planning_center_secret"][1] is True
