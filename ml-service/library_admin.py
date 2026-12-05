@@ -184,8 +184,16 @@ def get_details(kind: str, item_id: str) -> dict:
     row = connection.execute(
       f"SELECT {', '.join(columns)}, is_published FROM {definition['table']} WHERE id = %s", (item_id,)
     ).fetchone()
+    # How many chapters an Other book or a devotional by chapter has, for the Edit page's "Make it one chapter".
+    chapters = None
+    if kind in ("devotional", "book"):
+      chapters = connection.execute(
+        "SELECT CASE WHEN d.kind = 'chapters' THEN (SELECT count(*) FROM (SELECT DISTINCT section, unit "
+        "FROM devotional_entries WHERE devotional_id = d.id) AS units) END FROM devotionals d WHERE d.id = %s",
+        (item_id,),
+      ).fetchone()[0]
   details = {column: value or "" for column, value in zip(columns, row)}
-  return {"id": item_id, **details, "is_published": row[-1], "refreshable": item_id in definition["known"]}
+  return {"id": item_id, **details, "is_published": row[-1], "refreshable": item_id in definition["known"], "chapters": chapters}
 
 
 def update_details(kind: str, item_id: str, details: dict) -> dict:
@@ -249,6 +257,80 @@ def delete(kind: str, item_id: str) -> dict:
 
     audio_books.delete_files(kind, item_id)
   return {"id": item_id, "deleted_count": count, "deleted_subscriptions": subscriptions}
+
+
+def make_whole(kind: str, item_id: str) -> dict:
+  """Makes an Other book or a devotional by chapter one chapter named after it, its chapters joined in order
+  (2026-12-05, the "Make it one chapter" button of the Edit page: PDFs imported without "Keep as one chapter"
+  had chapter names made of misread headings). The text, the formatting and the original pages are kept: the
+  pages run from the first chapter's first to the last one's last. Visitors' notes on its chapters, and a daily
+  email's place in it, move to the one chapter. The AI search's pieces are made again (embed_later)."""
+  import json
+  from html import escape
+
+  if kind not in ("devotional", "book"):
+    raise LibraryProblem("Only an Other resource or a devotional by chapter can be made one chapter.")
+  with connect() as connection:
+    _existing_id(connection, kind, item_id)
+    name, devotional_kind = connection.execute(
+      "SELECT name, kind FROM devotionals WHERE id = %s", (item_id,)
+    ).fetchone()
+    if devotional_kind != "chapters":
+      raise LibraryProblem(f"{name} has a reading for each day, so it cannot be one chapter.")
+    rows = connection.execute(
+      "SELECT heading, text, html, original_pages FROM devotional_entries WHERE devotional_id = %s "
+      "ORDER BY section, unit, part",
+      (item_id,),
+    ).fetchall()
+    if not rows:
+      raise LibraryProblem(f"{name} has no text.")
+    chapters = connection.execute(
+      "SELECT count(*) FROM (SELECT DISTINCT section, unit FROM devotional_entries WHERE devotional_id = %s) AS units",
+      (item_id,),
+    ).fetchone()[0]
+    texts = [text for _heading, text, _html, _pages in rows if text.strip()]
+    text = "\n\n".join(texts)
+    # Formatting is kept when any part has it; a plain part becomes paragraphs of its own.
+    html = None
+    if any(part_html for _heading, _text, part_html, _pages in rows):
+      html = "".join(
+        part_html or "".join(f"<p>{escape(paragraph)}</p>" for paragraph in part_text.split("\n\n") if paragraph.strip())
+        for _heading, part_text, part_html, _pages in rows
+      )
+    # The original pages, when every part with pages came from the same PDF.
+    pages = [found for *_rest, found in rows if found]
+    documents = {found["document"] for found in pages}
+    original_pages = None
+    if len(documents) == 1:
+      original_pages = json.dumps({
+        "document": documents.pop(),
+        "first": min(found["first"] for found in pages),
+        "last": max(found["last"] for found in pages),
+      })
+    title = name[:200]
+    connection.execute("DELETE FROM devotional_entries WHERE devotional_id = %s", (item_id,))
+    connection.execute("DELETE FROM devotional_sections WHERE devotional_id = %s", (item_id,))
+    connection.execute(
+      "INSERT INTO devotional_sections (devotional_id, number, title) VALUES (%s, 1, %s)", (item_id, title)
+    )
+    connection.execute(
+      "INSERT INTO devotional_entries (devotional_id, section, unit, part, unit_title, heading, text, html, original_pages) "
+      "VALUES (%s, 1, 1, 1, %s, '', %s, %s, %s)",
+      (item_id, title, text, html, original_pages),
+    )
+    moved_notes = connection.execute(
+      "UPDATE notes SET section = 1, unit = 1 WHERE item_type = 'devotional' AND source_code = %s "
+      "AND (section, unit) IS DISTINCT FROM (1, 1)",
+      (item_id,),
+    ).rowcount
+    connection.execute(
+      "UPDATE devotional_subscriptions SET next_section = 1, next_unit = 1 WHERE devotional_id = %s", (item_id,)
+    )
+  import embed_later
+
+  embed_later.start(kind, item_id)
+  return {"id": item_id, "name": name, "chapters_before": chapters, "moved_notes": moved_notes,
+          "original_pages": original_pages is not None}
 
 
 def refresh(kind: str, item_id: str) -> dict:

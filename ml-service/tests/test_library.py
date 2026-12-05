@@ -246,6 +246,47 @@ def test_an_other_book_is_kept_apart_from_the_devotionals_and_has_no_emails(tmp_
   assert library_admin.delete("book", "test-upload-book")["deleted_count"] == 3
 
 
+def test_a_book_is_made_one_chapter_keeping_its_text_its_pages_and_the_notes_on_it(tmp_path, monkeypatch):
+  import json
+  from notes import create_note, list_notes
+
+  started = []
+  monkeypatch.setattr("embed_later.start", lambda kind, item_id: started.append((kind, item_id)) or True)
+  import_file("book", write(tmp_path, BOOK_FILE), BOOK)
+  library_admin.set_published("book", "test-upload-book", True)
+  with connect() as connection:
+    # As a PDF kept with its original pages leaves it: each chapter with the pages it came from, some formatted.
+    for section, unit, first, last in ((0, 1, 1, 2), (1, 1, 3, 5), (1, 2, 6, 9)):
+      connection.execute(
+        "UPDATE devotional_entries SET original_pages = %s WHERE devotional_id = 'test-upload-book' AND section = %s AND unit = %s",
+        (json.dumps({"document": "0123456789abcdef0123", "first": first, "last": last}), section, unit),
+      )
+    connection.execute(
+      "UPDATE devotional_entries SET html = '<p><strong>Chapter</strong> one.</p>' WHERE devotional_id = 'test-upload-book' AND section = 1 AND unit = 1"
+    )
+  user = create_user("whole@library-test.example", "a long enough password", True, False)
+  create_note(user["id"], "devotional", "test-upload-book", None, None, None, 1, 2, "<p>On chapter two.</p>")
+
+  result = library_admin.make_whole("book", "test-upload-book")
+
+  assert result["chapters_before"] == 3 and result["moved_notes"] == 1 and result["original_pages"] is True
+  assert started == [("book", "test-upload-book")]
+  unit = get_unit("test-upload-book", 1, 1)
+  assert unit["title"] == "Test Book" and len(unit["entries"]) == 1
+  entry = unit["entries"][0]
+  assert entry["text"] == "A preface.\n\nChapter one.\n\nChapter two."
+  assert entry["html"] == "<p>A preface.</p><p><strong>Chapter</strong> one.</p><p>Chapter two.</p>"
+  assert entry["original_pages"] == {"document": "0123456789abcdef0123", "first": 1, "last": 9}
+  with connect() as connection:
+    assert connection.execute("SELECT number, title FROM devotional_sections WHERE devotional_id = 'test-upload-book'").fetchall() == [(1, "Test Book")]
+  assert [(note["section"], note["unit"]) for note in list_notes(user["id"])["notes"]] == [(1, 1)]
+  # A daily devotional, a commentary or an unknown id cannot be.
+  with pytest.raises(library_admin.LibraryProblem):
+    library_admin.make_whole("commentary", "test-upload-book")
+  with pytest.raises(library_admin.LibraryProblem):
+    library_admin.make_whole("book", "test-upload-nothing")
+
+
 def test_the_known_books_can_be_loaded_from_the_admin():
   items = {item["id"]: item for item in library_admin.list_items("book")}
   assert {"orthodoxy", "confessions-of-augustine", "summa-theologica-part-1"} <= set(items)

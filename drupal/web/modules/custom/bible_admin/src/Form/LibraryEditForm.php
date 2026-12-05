@@ -160,6 +160,26 @@ class LibraryEditForm extends FormBase {
         ] : [],
       ];
     }
+    // An Other resource or a devotional by chapter can be made one chapter (2026-12-05: PDFs imported without
+    // "Keep as one chapter" had chapter names made of misread headings). It asks first (ChangeLibraryForm).
+    if (($item['chapters'] ?? 0) > 1) {
+      $form['chapters'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Chapters'),
+        '#open' => TRUE,
+        'now' => [
+          '#type' => 'html_tag',
+          '#tag' => 'p',
+          '#value' => $this->t('It has @count chapters. If they were cut up wrongly (for example a PDF whose chapter names are misread headings), it can be made one chapter named after it, with all its text and, if it kept them, all its original pages.', ['@count' => $item['chapters']]),
+        ],
+        'whole' => [
+          '#type' => 'link',
+          '#title' => $this->t('Make it one chapter…'),
+          '#url' => Url::fromRoute('bible_admin.library_change', ['collection' => $collection, 'action' => 'whole', 'item_id' => $item['id']]),
+          '#attributes' => ['class' => ['button']],
+        ],
+      ];
+    }
     $form['actions'] = [
       '#type' => 'actions',
       'submit' => ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'],

@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from library_admin import (  # noqa: E402
-  LibraryProblem, delete, get_details, list_items, refresh, reorder, run_refresh, set_credit, set_published,
+  LibraryProblem, delete, get_details, list_items, make_whole, refresh, reorder, run_refresh, set_credit, set_published,
   update_details,
 )
 from library_upload import UploadProblem, import_file, preview  # noqa: E402
@@ -39,7 +39,7 @@ import audio_books  # noqa: E402
 def parse_arguments():
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   commands = parser.add_subparsers(dest="command", required=True)
-  for name in ("list", "get", "update", "publish", "unpublish", "delete", "refresh", "run-refresh"):
+  for name in ("list", "get", "update", "publish", "unpublish", "delete", "refresh", "run-refresh", "whole"):
     command = commands.add_parser(name)
     command.add_argument("--kind", required=True, choices=["commentary", "devotional", "book"])
     if name != "list":
@@ -112,6 +112,9 @@ def run(arguments) -> dict:
     return {"ok": True, **set_published(kind, arguments.id, command == "publish")}
   if command == "delete":
     return {"ok": True, **delete(kind, arguments.id)}
+  # 2026-12-05: its chapters joined into one named after it (the Edit page's "Make it one chapter").
+  if command == "whole":
+    return {"ok": True, **make_whole(kind, arguments.id)}
   if command == "get":
     item = get_details(kind, arguments.id)
     if kind in ("book", "commentary"):

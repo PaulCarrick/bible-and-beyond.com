@@ -13,7 +13,8 @@ use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Asks before publishing, hiding, deleting or refreshing a commentary or devotional.
+ * Asks before publishing, hiding, deleting or refreshing a commentary or devotional, or making an Other
+ * resource or a devotional by chapter one chapter (the Edit page's "Make it one chapter", 2026-12-05).
  */
 class ChangeLibraryForm extends ConfirmFormBase {
 
@@ -71,11 +72,15 @@ class ChangeLibraryForm extends ConfirmFormBase {
       'publish' => $this->t('Publish @name?', ['@name' => $this->name]),
       'unpublish' => $this->t('Hide @name?', ['@name' => $this->name]),
       'refresh' => $this->t('Refresh @name from its source?', ['@name' => $this->name]),
+      'whole' => $this->t('Make @name one chapter?', ['@name' => $this->name]),
       default => $this->t('Delete @name?', ['@name' => $this->name]),
     };
   }
 
   public function getDescription() {
+    if ($this->action === 'whole') {
+      return $this->t('Its chapters are joined, in order, into one chapter named @name. Its text and formatting stay, and if it kept its original pages, the chapter shows all of them, from the first chapter\'s first page to the last one\'s last. Visitors\' notes on its chapters move to the one chapter. Its AI search is redone in the background. The chapters cannot be put back afterwards except by uploading its file again.', ['@name' => $this->name]);
+    }
     $isDevotional = $this->kind() === 'devotional';
     if ($this->kind() === 'book') {
       return match ($this->action) {
@@ -104,6 +109,7 @@ class ChangeLibraryForm extends ConfirmFormBase {
       'publish' => $this->t('Publish'),
       'unpublish' => $this->t('Hide'),
       'refresh' => $this->t('Refresh'),
+      'whole' => $this->t('Make it one chapter'),
       default => $this->t('Delete'),
     };
   }
@@ -125,6 +131,7 @@ class ChangeLibraryForm extends ConfirmFormBase {
         'publish' => $this->t('@name is now published.', ['@name' => $this->name]),
         'unpublish' => $this->t('@name is now hidden.', ['@name' => $this->name]),
         'refresh' => $this->t('Refreshing @name in the background. This page shows how it is going.', ['@name' => $this->name]),
+        'whole' => $this->t('@name is now one chapter (it had @count).', ['@name' => $this->name, '@count' => number_format((int) $result['chapters_before'])]),
         default => $this->t('Deleted @name (@count entries@subscriptions).', [
           '@name' => $this->name,
           '@count' => number_format((int) $result['deleted_count']),

@@ -193,7 +193,7 @@ bible_admin.library_change:
   requirements:
     _permission: 'administer bibles'
     collection: 'commentaries|devotionals|books'
-    action: 'publish|unpublish|delete|refresh'
+    action: 'publish|unpublish|delete|refresh|whole'
     item_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
 
 # The site owner's notes under the FAQ answers ("A note from the site owner"), kept in the Bible database.

@@ -111,6 +111,12 @@ sections:
       its <strong>Edit</strong> page you can add one later, replace it, or tick <em>Remove the audio book when I
       save</em>. The list marks each one that has an audio book (🎧). A large file takes a while to send: a spinner
       shows how much has gone, so keep the page open.</p>
+      <p><strong>Make it one chapter</strong> (Other resources and devotionals by chapter): when a PDF came in cut
+      into chapters wrongly, for example with chapter names made of misread headings, its <strong>Edit</strong> page
+      has <em>Make it one chapter…</em>. It asks first, then joins the chapters in order into one chapter named after
+      it, keeping its text, formatting and original pages (all of them, first to last); notes on it move with it.
+      The chapters cannot be put back except by uploading the file again. While importing, a spinner under the
+      <em>Import</em> button shows it is working: a large file can take minutes, so keep the page open.</p>
       <figure><img data-guide="library-upload" alt="Upload a devotional: the file format explained, the PDF, Word and ebook notes, and the file field"><figcaption>Upload a devotional. The two boxes at the top explain the file formats.</figcaption></figure>
       <figure><img data-guide="library-edit" alt="Edit the details of a book: name, author, source, credit and keywords"><figcaption>Edit the details, without uploading the text again.</figcaption></figure>
 
