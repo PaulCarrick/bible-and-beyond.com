@@ -177,46 +177,36 @@ def test_the_tool_says_when_the_person_already_has_a_site_account(monkeypatch):
       pii_sql.delete_users(connection, "%@planning-center-test.example")
 
 
-def test_a_misspelt_first_name_suggests_the_one_person_with_that_last_name(monkeypatch):
-  fake_people(monkeypatch, [("1", "Paul", "Carrick", "paul@example.org", ""), ("2", "Ruth", "Moab", "ruth@example.org", "")])
+def test_a_misspelt_first_name_lists_everyone_with_that_last_name(monkeypatch):
+  fake_people(monkeypatch, [
+    ("1", "Virginia", "Carrick", "v@example.org", ""), ("2", "Paul", "Carrick", "paul@example.org", ""),
+    ("3", "paul", "CARRICK", "Paul@Example.org", ""), ("4", "Sam", "Carrick", "", ""), ("5", "Ruth", "Moab", "ruth@example.org", ""),
+  ])
   with pytest.raises(planning_center.NoOneByThatName) as raised:
     planning_center.find_by_full_name("Pual Carrick")
-  assert raised.value.suggestion["first_name"] == "Paul" and raised.value.suggestion["email"] == "paul@example.org"
+  listed = raised.value.suggestions
+  assert [(each["first_name"], each["matches"], each["can_import"]) for each in listed] == [("Paul", 2, True), ("Sam", 1, False), ("Virginia", 1, True)]
   planning_center._cache.clear()
   fake_people(monkeypatch, [("1", "Ann", "van Dyke", "ann@example.org", "")])
   with pytest.raises(planning_center.NoOneByThatName) as raised:
     planning_center.find_by_full_name("Anne Van Dyke")
-  assert raised.value.suggestion["first_name"] == "Ann"
-
-
-def test_no_suggestion_when_several_differ_or_have_nothing_to_import(monkeypatch):
-  fake_people(monkeypatch, [("1", "Paul", "Carrick", "paul@example.org", ""), ("2", "Jane", "Carrick", "jane@example.org", "")])
-  with pytest.raises(planning_center.NoOneByThatName) as raised:
-    planning_center.find_by_full_name("Pual Carrick")
-  assert raised.value.suggestion is None
-  planning_center._cache.clear()
-  fake_people(monkeypatch, [("1", "Paul", "Carrick", "", "")])
-  with pytest.raises(planning_center.NoOneByThatName) as raised:
-    planning_center.find_by_full_name("Pual Carrick")
-  assert raised.value.suggestion is None
-  planning_center._cache.clear()
-  fake_people(monkeypatch, [("1", "Paul", "Carrick", "paul@example.org", "")])
+  assert raised.value.suggestions[0]["first_name"] == "Ann"
   with pytest.raises(planning_center.NoOneByThatName) as raised:
     planning_center.find_by_full_name("Carrick")
-  assert raised.value.suggestion is None
+  assert raised.value.suggestions == []
 
 
-def test_the_tool_offers_the_suggestion(monkeypatch):
+def test_the_tool_offers_the_people_with_that_last_name(monkeypatch):
   import importlib.util
   from pathlib import Path
 
   spec = importlib.util.spec_from_file_location("import_tool", Path(__file__).resolve().parent.parent / "scripts" / "import_from_planning_center.py")
   tool = importlib.util.module_from_spec(spec)
   spec.loader.exec_module(tool)
-  fake_people(monkeypatch, [("1", "Paul", "Carrick", "paul@planning-center-test.example", "")])
+  fake_people(monkeypatch, [("1", "Paul", "Carrick", "paul@planning-center-test.example", ""), ("2", "Jane", "Carrick", "", "")])
   answer = tool.look_up("Pual Carrick")
-  assert answer["person"] is None and answer["suggestion"]["name"] == "Paul Carrick" and answer["existing_user_id"] is None
-  assert "No one named “Pual Carrick”" in answer["message"]
+  assert answer["person"] is None and "No one named “Pual Carrick”" in answer["message"]
+  assert [(each["name"], each["can_import"], each["existing_user_id"]) for each in answer["suggestions"]] == [("Jane Carrick", False, None), ("Paul Carrick", True, None)]
   planning_center._cache.clear()
   fake_people(monkeypatch, [("1", "Ruth", "Moab", "ruth@example.org", "")])
   with pytest.raises(planning_center.NoOneByThatName):

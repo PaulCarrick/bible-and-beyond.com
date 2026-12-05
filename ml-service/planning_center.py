@@ -184,12 +184,16 @@ def _same_record(first: dict, second: dict) -> bool:
 
 
 class NoOneByThatName(PlanningCenterProblem):
-  """No one has the full name typed. `suggestion`: the one person (with an email address or phone) whose last name
-  is the typed name's last name, to offer instead, or None."""
+  """No one has the full name typed. `suggestions`: the people whose last name is the typed name's last name, to
+  offer instead (several records that say the same count as one; each with "matches" and "can_import"), or []."""
 
-  def __init__(self, message: str, suggestion: dict | None = None):
+  def __init__(self, message: str, suggestions: list[dict] | None = None):
     super().__init__(message)
-    self.suggestion = suggestion
+    self.suggestions = suggestions or []
+
+
+# The most people with one last name listed when the full name is not found.
+MOST_SUGGESTIONS = 25
 
 
 def _one_person(found: list[dict], label: str) -> dict:
@@ -206,27 +210,32 @@ def _one_person(found: list[dict], label: str) -> dict:
   return {**person, "matches": len(found)}
 
 
-def _last_name_suggestion(full_name: str) -> dict | None:
-  """When no one has the full name: the one person whose last name is the typed name's last word, or its last words
-  ("Van Dyke"), if exactly one (several that say the same count as one) and they have an email address or phone.
-  Added 2026-12-05 at the owner's request, for a misspelt first name ("Pual Carrick")."""
+def _last_name_suggestions(full_name: str) -> list[dict]:
+  """When no one has the full name: everyone whose last name is the typed name's last word, or its last words
+  ("Van Dyke"), first name A to Z (records that say the same count as one, with "matches"); "can_import" is false
+  for someone with neither an email address nor a phone. None for a one-word name. Added 2026-12-05 at the owner's
+  request, for a misspelt first name ("Pual Carrick"); first only when one person had the last name, then (the
+  owner's choice the same day) all of them."""
   words = full_name.split()
   if len(words) < 2:
-    return None
+    return []
   endings = {_name_key(" ".join(words[start:])) for start in range(1, len(words))}
   found = [each for each in people(words[-1], 200) if _name_key(each["last_name"]) in endings]
-  if not found:
-    return None
-  try:
-    return _one_person(found, found[0]["last_name"])
-  except PlanningCenterProblem:
-    return None
+  kept: list[dict] = []
+  for each in found:
+    same = next((person for person in kept if _same_record(person, each)), None)
+    if same:
+      same["matches"] += 1
+    else:
+      kept.append({**each, "matches": 1, "can_import": bool(each["email"] or each["phone"])})
+  kept.sort(key=lambda each: (_name_key(each["first_name"]), _name_key(each["last_name"]), each["email"].lower()))
+  return kept[:MOST_SUGGESTIONS]
 
 
 def find_by_full_name(full_name: str) -> dict:
   """The one person in People whose full name is exactly this (any case and spacing), with their main email
   address and phone (added 2026-12-05 for Site users' Import from Planning Center). Raises NoOneByThatName when
-  no one has the name (with the one person who has that last name, if there is exactly one, as a suggestion), and
+  no one has the name (with the people who have that last name as suggestions), and
   PlanningCenterProblem when several have it and their records differ (records that say the same, such as a person
   entered twice, count as one) or when the person has neither an email address nor a phone."""
   wanted = _name_key(full_name)
@@ -240,7 +249,7 @@ def find_by_full_name(full_name: str) -> dict:
   if not found:
     raise NoOneByThatName(
       f"No one named “{label}” was found in Planning Center People. Check the spelling, or use the name Planning Center has for them.",
-      _last_name_suggestion(full_name),
+      _last_name_suggestions(full_name),
     )
   return _one_person(found, label)
 

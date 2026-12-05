@@ -5,8 +5,8 @@ Planning Center" (added 2026-12-05 at the owner's request). Prints one JSON obje
 
 On success: {"ok": true, "person": {first_name, last_name, email, phone, matches}, "existing_user_id": id or null}.
 existing_user_id is the site account that already has that email address or phone, if any. When no one has the
-full name but exactly one person has its last name: {"ok": true, "person": null, "message": why, "suggestion":
-{the same fields, and name}, "existing_user_id": theirs}, so the page can ask whether that is the right person. On failure:
+full name but some people have its last name: {"ok": true, "person": null, "message": why, "suggestions": [{the
+same fields, name, can_import, existing_user_id}]}, so the page can ask which, if any, is the right person. On failure:
 {"ok": false, "error": ...} with words for the administrator (no one by that name, several who differ, nothing
 to import, Planning Center not set up or not answering). The name, address and phone are never written to a log
 or given as arguments (they are personal information)."""
@@ -50,13 +50,17 @@ def look_up(full_name: str) -> dict:
   try:
     person = planning_center.find_by_full_name(full_name)
   except planning_center.NoOneByThatName as problem:
-    suggestion = problem.suggestion
-    if not suggestion:
+    if not problem.suggestions:
       raise
     return {
       "ok": True, "person": None, "message": str(problem),
-      "suggestion": {**{key: suggestion[key] for key in FIELDS}, "name": suggestion["name"]},
-      "existing_user_id": existing_user_id(suggestion["email"], suggestion["phone"]),
+      "suggestions": [
+        {
+          **{key: each[key] for key in FIELDS}, "name": each["name"], "can_import": each["can_import"],
+          "existing_user_id": existing_user_id(each["email"], each["phone"]),
+        }
+        for each in problem.suggestions
+      ],
     }
   return {
     "ok": True,

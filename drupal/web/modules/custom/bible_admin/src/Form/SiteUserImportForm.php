@@ -18,9 +18,9 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * Center People by full name and, when exactly one is found (or several whose records say the same) with an email
  * address or phone, opens Add a site user filled in with their name, email and phone. Nothing is saved here: the
  * administrator checks the details, sets a password and adds the account as usual. The details travel to the Add
- * form in this administrator's private temporary store, never in the address. When no one has the name but exactly
- * one person has its last name (a misspelt first name, such as "Pual Carrick"), it shows that person and asks
- * whether they are the right one (added 2026-12-05 at the owner's request).
+ * form in this administrator's private temporary store, never in the address. When no one has the name, it lists
+ * everyone with its last name (a misspelt first name, such as "Pual Carrick") and asks which, if any, is the right
+ * one (added 2026-12-05 at the owner's request).
  */
 class SiteUserImportForm extends FormBase {
 
@@ -50,41 +50,58 @@ class SiteUserImportForm extends FormBase {
       '#maxlength' => 200,
       '#attributes' => ['autocomplete' => 'off'],
     ];
-    $suggestion = $form_state->get('suggestion');
-    if ($suggestion) {
-      $details = array_filter([$suggestion['email'] ?? '', $suggestion['phone'] ?? '']);
-      $name = trim(($suggestion['first_name'] ?? '') . ' ' . ($suggestion['last_name'] ?? '')) ?: ($suggestion['name'] ?? '');
+    $suggestions = $form_state->get('suggestions') ?: [];
+    if ($suggestions) {
+      $options = [];
+      $disabled = [];
+      foreach ($suggestions as $index => $each) {
+        $name = trim(($each['first_name'] ?? '') . ' ' . ($each['last_name'] ?? '')) ?: ($each['name'] ?? '');
+        $details = array_filter([$each['email'] ?? '', $each['phone'] ?? '']);
+        $label = '<strong>' . htmlspecialchars($name) . '</strong>' . ($details ? ' (' . htmlspecialchars(implode(', ', $details)) . ')' : '');
+        if ((int) ($each['matches'] ?? 1) > 1) {
+          $label .= ' ' . $this->t('(@count records that say the same)', ['@count' => (int) $each['matches']]);
+        }
+        if (!empty($each['existing_user_id'])) {
+          $label .= ' ' . $this->t('Already has an account on the site: @link.', [
+            '@link' => Link::fromTextAndUrl($this->t('edit it'), Url::fromRoute('bible_admin.site_user_edit', ['user_id' => (int) $each['existing_user_id']]))->toString(),
+          ]);
+          $disabled[] = $index;
+        }
+        elseif (empty($each['can_import'])) {
+          $label .= ' ' . $this->t('No email address or phone in Planning Center, so nothing to import.');
+          $disabled[] = $index;
+        }
+        $options[$index] = $label;
+      }
+      $last = $suggestions[0]['last_name'] ?? '';
       $form['suggestion'] = [
         '#type' => 'fieldset',
-        '#title' => $this->t('Is this the right person?'),
+        '#title' => count($suggestions) === 1 ? $this->t('Is this the right person?') : $this->t('Is one of these the right person?'),
         'words' => [
-          '#markup' => '<p>' . $this->t('No one has exactly that name, but one person in Planning Center People has the last name %last:', ['%last' => $suggestion['last_name'] ?? '']) . '</p>'
-            . '<p><strong>' . htmlspecialchars($name) . '</strong>' . ($details ? ' (' . htmlspecialchars(implode(', ', $details)) . ')' : '') . '</p>',
+          '#markup' => '<p>' . $this->formatPlural(count($suggestions), 'No one has exactly that name, but one person in Planning Center People has the last name %last:', 'No one has exactly that name, but @count people in Planning Center People have the last name %last:', ['%last' => $last]) . '</p>',
+        ],
+        'choice' => [
+          '#type' => 'radios',
+          '#title' => $this->t('People named @last', ['@last' => $last]),
+          '#title_display' => 'invisible',
+          '#options' => $options,
         ],
       ];
-      if ((int) ($suggestion['matches'] ?? 1) > 1) {
-        $form['suggestion']['duplicates'] = ['#markup' => '<p>' . $this->t('(Planning Center has @count records for them that say the same.)', ['@count' => (int) $suggestion['matches']]) . '</p>'];
+      foreach ($disabled as $index) {
+        $form['suggestion']['choice'][$index]['#disabled'] = TRUE;
       }
-      $existing = $form_state->get('suggestion_user_id');
-      if ($existing) {
-        $form['suggestion']['existing'] = [
-          '#markup' => '<p>' . $this->t('They already have an account on the site (it has the same email address or phone): @link.', [
-            '@link' => Link::fromTextAndUrl($this->t('edit that account'), Url::fromRoute('bible_admin.site_user_edit', ['user_id' => (int) $existing]))->toString(),
-          ]) . '</p>',
-        ];
-      }
-      else {
+      if (count($disabled) < count($suggestions)) {
         $form['suggestion']['yes'] = [
           '#type' => 'submit',
-          '#value' => $this->t('Yes, use @name', ['@name' => $name]),
+          '#value' => $this->t('Use the person chosen'),
           '#submit' => ['::useSuggestion'],
-          '#limit_validation_errors' => [],
+          '#limit_validation_errors' => [['choice']],
           '#button_type' => 'primary',
         ];
       }
       $form['suggestion']['no'] = [
         '#type' => 'submit',
-        '#value' => $this->t('No'),
+        '#value' => $this->t('None of them'),
         '#submit' => ['::forgetSuggestion'],
         '#limit_validation_errors' => [],
       ];
@@ -112,8 +129,7 @@ class SiteUserImportForm extends FormBase {
   }
 
   public function submitForm(array &$form, FormStateInterface $form_state): void {
-    $form_state->set('suggestion', NULL);
-    $form_state->set('suggestion_user_id', NULL);
+    $form_state->set('suggestions', NULL);
     try {
       $found = $this->manager->lookUpPlanningCenterPerson(trim((string) $form_state->getValue('full_name')));
     }
@@ -122,11 +138,10 @@ class SiteUserImportForm extends FormBase {
       $form_state->setRebuild();
       return;
     }
-    if (empty($found['person']) && !empty($found['suggestion'])) {
-      // No one has the name typed, but one person has its last name: ask (buildForm shows them).
+    if (empty($found['person']) && !empty($found['suggestions'])) {
+      // No one has the name typed, but some people have its last name: ask which (buildForm lists them).
       $this->messenger()->addWarning((string) ($found['message'] ?? ''));
-      $form_state->set('suggestion', $found['suggestion']);
-      $form_state->set('suggestion_user_id', $found['existing_user_id'] ?? NULL);
+      $form_state->set('suggestions', array_values($found['suggestions']));
       $form_state->setRebuild();
       return;
     }
@@ -141,21 +156,22 @@ class SiteUserImportForm extends FormBase {
   }
 
   /**
-   * "Yes, use ...": the person suggested by last name is the one.
+   * "Use the person chosen": one of the people with that last name is the one.
    */
   public function useSuggestion(array &$form, FormStateInterface $form_state): void {
-    $suggestion = $form_state->get('suggestion');
-    if (!$suggestion || $form_state->get('suggestion_user_id')) {
+    $suggestions = $form_state->get('suggestions') ?: [];
+    $choice = $form_state->getValue('choice');
+    $person = ($choice === NULL || $choice === '') ? NULL : ($suggestions[(int) $choice] ?? NULL);
+    if (!$person || !empty($person['existing_user_id']) || empty($person['can_import'])) {
+      $this->messenger()->addError($this->t('Choose one of the people listed, or None of them.'));
       $form_state->setRebuild();
       return;
     }
-    unset($suggestion['name']);
-    $this->openAddForm($suggestion, $form_state);
+    $this->openAddForm(array_intersect_key($person, array_flip(['first_name', 'last_name', 'email', 'phone', 'matches'])), $form_state);
   }
 
   public function forgetSuggestion(array &$form, FormStateInterface $form_state): void {
-    $form_state->set('suggestion', NULL);
-    $form_state->set('suggestion_user_id', NULL);
+    $form_state->set('suggestions', NULL);
     $form_state->setRebuild();
   }
 
