@@ -148,6 +148,7 @@ import accounts
 import head_shots
 import two_step
 import planning_center_login
+import planning_center_group_events
 import planning_center_schedule
 import message_files
 import kindle_books
@@ -1231,7 +1232,20 @@ def appointments_list(request: Request):
     **appointments.overview(user["id"]),
     "people": appointments.people(user["id"]),
     "groups": appointments.groups(user["id"]),
+    "planning_center_events": planning_center_group_events.member_events(user["id"]),
   }
+
+
+@app.post("/appointments/planning-center")
+def import_planning_center_events(request: Request):
+  """Import from Planning Center on My appointments (planning_center_group_events.py): copies the coming events of
+  the member's Planning Center groups, skipping events already there. Answers the counts and the events again."""
+  user = require_user(request, "Please log in to import your groups' events.")
+  try:
+    counts = planning_center_group_events.import_events(user["id"])
+  except planning_center_group_events.ImportProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return {**counts, "planning_center_events": planning_center_group_events.member_events(user["id"])}
 
 
 @app.post("/appointments")

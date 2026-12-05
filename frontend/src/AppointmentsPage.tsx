@@ -8,6 +8,7 @@ import {
   createAppointment,
   fetchAppointments,
   fetchMyScheduledTasks,
+  importPlanningCenterEvents,
   proposeAppointmentTime,
   uploadAppointmentFile,
   appointmentFileAddress,
@@ -713,13 +714,19 @@ function AppointmentItem({ appointment, isMine, isFocused, onChange }: Appointme
   )
 }
 
-function AppointmentsPage() {
+interface AppointmentsPageProps {
+  // The site has its Planning Center token (Site settings), so Import from Planning Center can run.
+  offersPlanningCenter?: boolean
+}
+
+function AppointmentsPage({ offersPlanningCenter = false }: AppointmentsPageProps) {
   const { user, onNavigate } = useContext(AccountContext)
   const [choices, setChoices] = useState<AppointmentChoices | null>(null)
   const [tasks, setTasks] = useState<MemberScheduledTask[]>([])
   const [problem, setProblem] = useState('')
   const [isMaking, setIsMaking] = useState(false)
   const [message, setMessage] = useState('')
+  const [isImporting, setIsImporting] = useState(false)
   const [focus] = useState<number | null>(() => {
     const saved = Number(sessionStorage.getItem(INVITATION_FOCUS_KEY) ?? '')
     return Number.isInteger(saved) && saved > 0 ? saved : null
@@ -754,6 +761,35 @@ function AppointmentsPage() {
     setChoices((old) => (old ? { ...old, ...lists } : old))
   }
 
+  // Import from Planning Center (planning_center_group_events.py; the owner's request, 2026-12-05): the coming events
+  // of every Planning Center group the member is in, except those already here (by Planning Center's event id) and
+  // canceled ones. Running it again adds only what is new.
+  async function importFromPlanningCenter() {
+    setIsImporting(true)
+    setMessage('')
+    setProblem('')
+    try {
+      const { added, skipped, canceled, groups, planning_center_events } = await importPlanningCenterEvents()
+      setChoices((old) => (old ? { ...old, planning_center_events } : old))
+      if (groups === 0) {
+        setMessage('Planning Center does not list you in any group, so there was nothing to import.')
+        return
+      }
+      const parts = [
+        added === 0 ? 'No new events' : `Imported ${added} new ${added === 1 ? 'event' : 'events'}`,
+        ...(skipped > 0 ? [`skipped ${skipped} already here`] : []),
+        ...(canceled > 0 ? [`left out ${canceled} canceled`] : []),
+      ]
+      setMessage(`${parts.join(', ')}.`)
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsImporting(false)
+    }
+  }
+
+  const planningCenterEvents = choices?.planning_center_events ?? []
+
   const nothing = choices && choices.organized.length === 0 && choices.invited.length === 0
   return (
     <section className="my-tasks-page appointments-page">
@@ -765,9 +801,22 @@ function AppointmentsPage() {
       {problem && <p className="error" role="alert">{problem}</p>}
       {message && <p className="my-task-message" role="status">{message}</p>}
       {choices && !isMaking && (
-        <button type="button" className="primary-button" onClick={() => { setIsMaking(true); setMessage('') }}>
-          Make an appointment
-        </button>
+        <p className="my-tasks-buttons">
+          <button type="button" className="primary-button" onClick={() => { setIsMaking(true); setMessage('') }}>
+            Make an appointment
+          </button>
+          {user.planning_center && offersPlanningCenter && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={isImporting}
+              title="Adds the coming events of your Planning Center groups. Events already here are skipped."
+              onClick={importFromPlanningCenter}
+            >
+              {isImporting ? 'Importing…' : 'Import from Planning Center'}
+            </button>
+          )}
+        </p>
       )}
       {choices && isMaking && (
         <NewAppointmentForm
@@ -781,7 +830,7 @@ function AppointmentsPage() {
         />
       )}
       {!choices && !problem && <p>Loading…</p>}
-      {nothing && !isMaking && <p>You have no coming appointments.</p>}
+      {nothing && !isMaking && planningCenterEvents.length === 0 && <p>You have no coming appointments.</p>}
       {choices && choices.invited.length > 0 && (
         <>
           <h2>Invitations to you</h2>
@@ -804,6 +853,32 @@ function AppointmentsPage() {
           <ul className="my-tasks-list">
             {choices.organized.map((appointment) => (
               <AppointmentItem key={`organized-${appointment.id}`} appointment={appointment} isMine isFocused={false} onChange={update} />
+            ))}
+          </ul>
+        </>
+      )}
+      {planningCenterEvents.length > 0 && (
+        <>
+          <h2>From your Planning Center groups</h2>
+          <ul className="my-tasks-list">
+            {planningCenterEvents.map((event) => (
+              <li key={`planning-center-${event.id}`} className="my-task">
+                <div className="my-task-heading">
+                  <h3>{event.name}</h3>
+                </div>
+                <p className="my-task-date">
+                  {event.when}
+                  {event.length && <> · {event.length}</>}
+                </p>
+                {localTime(event) && <p className="field-hint">Your time: {localTime(event)}</p>}
+                <p className="my-task-date">
+                  <span className="my-task-owner">
+                    {event.group_name}
+                    {event.location && <> · {event.location}</>}
+                  </span>
+                </p>
+                {event.description && <p className="my-task-note planning-center-event-description">{event.description}</p>}
+              </li>
             ))}
           </ul>
         </>

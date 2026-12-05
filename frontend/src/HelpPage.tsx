@@ -215,7 +215,16 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           person who made the appointment decides, and if they accept it moves and everyone is asked about the new
           time. They are told of each answer, can change the time (<em>Change the time</em>, where the note can be changed too: the
           title, attachments and people stay, and everyone is asked to confirm the new time) or cancel the appointment, and the reminder goes to them and to everyone
-          who has not declined. If you are in a group, your coming scheduled tasks are listed there too. On the left is the{' '}
+          who has not declined. If you are in a group, your coming scheduled tasks are listed there too.{' '}
+          {offersPlanningCenter && (
+            <>
+              If your account is connected to Planning Center, <em>Import from Planning Center</em> on the Appointments
+              page adds the coming events of every Planning Center group you are in (not canceled ones), listed under{' '}
+              <em>From your Planning Center groups</em>; pressing it again adds only new ones. Planning Center sends
+              their reminders, and changes to them are made there.{' '}
+            </>
+          )}
+          On the left is the{' '}
           <strong>menu</strong>: Welcome, How are you? and Search everything at the top, then groups for the Bible, the commentaries,
           the devotionals, the other resources, Christian media, maps, questions (the FAQ), connecting (Connect, ways to get help or connect with others, and Find a church), today (Verse of the day and
           Devotional of the day), members (Conversations, the Prayer Wall, Public lists and, once you are logged in, Appointments) and about (this Help page,

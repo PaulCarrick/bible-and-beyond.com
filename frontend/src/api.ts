@@ -1886,8 +1886,23 @@ export interface AppointmentLists {
   past: Appointment[]
 }
 
+// An event of one of the member's Planning Center groups, copied in by Import from Planning Center on My appointments
+// (planning_center_group_events.py). Read only here: it belongs to Planning Center.
+export interface PlanningCenterEvent {
+  id: number
+  name: string
+  group_name: string
+  starts_at: string
+  timezone: string
+  when: string
+  length: string
+  location: string
+  description: string
+}
+
 export interface AppointmentChoices extends AppointmentLists {
   people: { id: number; name: string }[]
+  planning_center_events?: PlanningCenterEvent[]
   // Each group with the others in it who can be invited, by name (listed one by one on the form).
   groups: { id: number; name: string; member_count: number; members: { id: number; name: string }[] }[]
 }
@@ -1905,6 +1920,20 @@ export interface NewAppointment {
   groups: { id: number; required: boolean; members?: { id: number; required: boolean }[] }[]
   // Files sent first with uploadAppointmentFile.
   files?: { upload: string; name: string }[]
+}
+
+// Import from Planning Center on My appointments: copies the coming events of the member's Planning Center groups,
+// skipping those already here. Answers how many were added, skipped (already here) and left out (canceled), and the
+// events again.
+export async function importPlanningCenterEvents(): Promise<{
+  added: number
+  skipped: number
+  canceled: number
+  groups: number
+  planning_center_events: PlanningCenterEvent[]
+}> {
+  const response = await fetch(`${mlServiceUrl}/appointments/planning-center`, { method: 'POST', credentials: 'include' })
+  return readJson(response)
 }
 
 export async function fetchAppointments(): Promise<AppointmentChoices> {

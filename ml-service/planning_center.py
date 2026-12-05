@@ -324,6 +324,40 @@ def group_members(group_id: str) -> list[dict]:
   return members
 
 
+def person_groups(person_id: str) -> list[dict]:
+  """The groups a person is in (Groups uses the same person ids as People): id and name."""
+  found, included = get_all(f"groups/v2/people/{int(person_id)}/memberships", {"include": "group"})
+  groups_found = []
+  for membership in found:
+    group_id = membership["relationships"].get("group")
+    if group_id and group_id not in [each["id"] for each in groups_found]:
+      groups_found.append({"id": group_id, "name": included.get(("Group", group_id), {}).get("name") or ""})
+  return groups_found
+
+
+def group_events(group_id: str, most: int = 200) -> list[dict]:
+  """A group's coming events, soonest first: id, name, starts_at and ends_at (ISO, UTC), canceled, description
+  (as Groups writes it, may be HTML) and the location's name. Asks for the upcoming ones only; if Planning Center
+  refuses that filter (400), asks for all of them and the caller keeps the coming ones."""
+  address = f"groups/v2/groups/{int(group_id)}/events"
+  try:
+    found, included = get_all(address, {"filter": "upcoming", "order": "starts_at", "include": "location"}, most)
+  except PlanningCenterProblem as problem:
+    if problem.status != 400:
+      raise
+    found, included = get_all(address, {"order": "starts_at", "include": "location"}, most)
+  return [
+    {
+      "id": each["id"], "name": each.get("name") or "",
+      "starts_at": each.get("starts_at") or "", "ends_at": each.get("ends_at") or "",
+      "canceled": bool(each.get("canceled") or each.get("canceled_at")),
+      "description": each.get("description") or "",
+      "location": included.get(("Location", each["relationships"].get("location")), {}).get("name") or "",
+    }
+    for each in found
+  ]
+
+
 # Services (scheduling)
 
 def service_types() -> list[dict]:

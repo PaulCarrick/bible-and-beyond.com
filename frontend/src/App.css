@@ -3774,6 +3774,11 @@ div.welcome-lead > p {
   gap: 1rem;
 }
 
+/* Import from Planning Center on My appointments: a group event's description is plain text; keep its lines. */
+.planning-center-event-description {
+  white-space: pre-line;
+}
+
 .my-tasks .success {
   color: #1d7a3a;
   font-weight: 600;
