@@ -4,7 +4,9 @@ Planning Center" (added 2026-12-05 at the owner's request). Prints one JSON obje
     import_from_planning_center.py lookup      (the full name as JSON {"name": ...} on the standard input)
 
 On success: {"ok": true, "person": {first_name, last_name, email, phone, matches}, "existing_user_id": id or null}.
-existing_user_id is the site account that already has that email address or phone, if any. On failure:
+existing_user_id is the site account that already has that email address or phone, if any. When no one has the
+full name but exactly one person has its last name: {"ok": true, "person": null, "message": why, "suggestion":
+{the same fields, and name}, "existing_user_id": theirs}, so the page can ask whether that is the right person. On failure:
 {"ok": false, "error": ...} with words for the administrator (no one by that name, several who differ, nothing
 to import, Planning Center not set up or not answering). The name, address and phone are never written to a log
 or given as arguments (they are personal information)."""
@@ -41,11 +43,24 @@ def existing_user_id(email: str, phone: str) -> int | None:
   return row[0] if row else None
 
 
+FIELDS = ("first_name", "last_name", "email", "phone", "matches")
+
+
 def look_up(full_name: str) -> dict:
-  person = planning_center.find_by_full_name(full_name)
+  try:
+    person = planning_center.find_by_full_name(full_name)
+  except planning_center.NoOneByThatName as problem:
+    suggestion = problem.suggestion
+    if not suggestion:
+      raise
+    return {
+      "ok": True, "person": None, "message": str(problem),
+      "suggestion": {**{key: suggestion[key] for key in FIELDS}, "name": suggestion["name"]},
+      "existing_user_id": existing_user_id(suggestion["email"], suggestion["phone"]),
+    }
   return {
     "ok": True,
-    "person": {key: person[key] for key in ("first_name", "last_name", "email", "phone", "matches")},
+    "person": {key: person[key] for key in FIELDS},
     "existing_user_id": existing_user_id(person["email"], person["phone"]),
   }
 

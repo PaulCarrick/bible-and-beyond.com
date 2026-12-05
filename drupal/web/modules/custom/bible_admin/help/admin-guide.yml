@@ -635,7 +635,10 @@ sections:
       they have an email address or phone there, <em>Add a site user</em> opens with their name, email and phone
       filled in; check them, choose a password and add the account. It says so instead when no one has that name,
       when several do and their details differ, when the person has no email address or phone, or when the site
-      already has an account with that address or phone (with a link to it).</p>
+      already has an account with that address or phone (with a link to it). When no one has the name but
+      exactly one person has that last name (a misspelt first name, say), it shows that person with their email
+      and phone and asks <em>Is this the right person?</em>: <em>Yes, use …</em> opens Add a site user with their
+      details; <em>No</em> lets you type the name again.</p>
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,

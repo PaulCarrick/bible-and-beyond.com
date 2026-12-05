@@ -183,12 +183,54 @@ def _same_record(first: dict, second: dict) -> bool:
   )
 
 
+class NoOneByThatName(PlanningCenterProblem):
+  """No one has the full name typed. `suggestion`: the one person (with an email address or phone) whose last name
+  is the typed name's last name, to offer instead, or None."""
+
+  def __init__(self, message: str, suggestion: dict | None = None):
+    super().__init__(message)
+    self.suggestion = suggestion
+
+
+def _one_person(found: list[dict], label: str) -> dict:
+  """The person these records are (several that say the same count as one), with "matches"; raises when they differ
+  or when the person has neither an email address nor a phone."""
+  if any(not _same_record(found[0], each) for each in found[1:]):
+    raise PlanningCenterProblem(
+      f"Planning Center People has {len(found)} people named “{label}” and their records differ "
+      "(email address or phone), so it is not clear which one to use. Add this person by hand, or tidy the duplicates in Planning Center."
+    )
+  person = found[0]
+  if not person["email"] and not person["phone"]:
+    raise PlanningCenterProblem(f"“{person['name'] or label}” is in Planning Center People but has no email address or phone number there, so there is nothing to import.")
+  return {**person, "matches": len(found)}
+
+
+def _last_name_suggestion(full_name: str) -> dict | None:
+  """When no one has the full name: the one person whose last name is the typed name's last word, or its last words
+  ("Van Dyke"), if exactly one (several that say the same count as one) and they have an email address or phone.
+  Added 2026-12-05 at the owner's request, for a misspelt first name ("Pual Carrick")."""
+  words = full_name.split()
+  if len(words) < 2:
+    return None
+  endings = {_name_key(" ".join(words[start:])) for start in range(1, len(words))}
+  found = [each for each in people(words[-1], 200) if _name_key(each["last_name"]) in endings]
+  if not found:
+    return None
+  try:
+    return _one_person(found, found[0]["last_name"])
+  except PlanningCenterProblem:
+    return None
+
+
 def find_by_full_name(full_name: str) -> dict:
   """The one person in People whose full name is exactly this (any case and spacing), with their main email
-  address and phone (added 2026-12-05 for Site users' Import from Planning Center). Raises PlanningCenterProblem
-  when no one has the name, when several do and their records differ (records that say the same, such as a
-  person entered twice, count as one), or when the person has neither an email address nor a phone."""
+  address and phone (added 2026-12-05 for Site users' Import from Planning Center). Raises NoOneByThatName when
+  no one has the name (with the one person who has that last name, if there is exactly one, as a suggestion), and
+  PlanningCenterProblem when several have it and their records differ (records that say the same, such as a person
+  entered twice, count as one) or when the person has neither an email address nor a phone."""
   wanted = _name_key(full_name)
+  label = " ".join(full_name.split())
   if not wanted:
     raise PlanningCenterProblem("Type the person's full name, as Planning Center has it.")
   found = [
@@ -196,16 +238,11 @@ def find_by_full_name(full_name: str) -> dict:
     if wanted in (_name_key(each["name"]), _name_key(f"{each['first_name']} {each['last_name']}"))
   ]
   if not found:
-    raise PlanningCenterProblem(f"No one named “{' '.join(full_name.split())}” was found in Planning Center People. Check the spelling, or use the name Planning Center has for them.")
-  if any(not _same_record(found[0], each) for each in found[1:]):
-    raise PlanningCenterProblem(
-      f"Planning Center People has {len(found)} people named “{' '.join(full_name.split())}” and their records differ "
-      "(email address or phone), so it is not clear which one to use. Add this person by hand, or tidy the duplicates in Planning Center."
+    raise NoOneByThatName(
+      f"No one named “{label}” was found in Planning Center People. Check the spelling, or use the name Planning Center has for them.",
+      _last_name_suggestion(full_name),
     )
-  person = found[0]
-  if not person["email"] and not person["phone"]:
-    raise PlanningCenterProblem(f"“{person['name'] or ' '.join(full_name.split())}” is in Planning Center People but has no email address or phone number there, so there is nothing to import.")
-  return {**person, "matches": len(found)}
+  return _one_person(found, label)
 
 
 # Groups

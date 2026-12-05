@@ -18,7 +18,9 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * Center People by full name and, when exactly one is found (or several whose records say the same) with an email
  * address or phone, opens Add a site user filled in with their name, email and phone. Nothing is saved here: the
  * administrator checks the details, sets a password and adds the account as usual. The details travel to the Add
- * form in this administrator's private temporary store, never in the address.
+ * form in this administrator's private temporary store, never in the address. When no one has the name but exactly
+ * one person has its last name (a misspelt first name, such as "Pual Carrick"), it shows that person and asks
+ * whether they are the right one (added 2026-12-05 at the owner's request).
  */
 class SiteUserImportForm extends FormBase {
 
@@ -48,6 +50,46 @@ class SiteUserImportForm extends FormBase {
       '#maxlength' => 200,
       '#attributes' => ['autocomplete' => 'off'],
     ];
+    $suggestion = $form_state->get('suggestion');
+    if ($suggestion) {
+      $details = array_filter([$suggestion['email'] ?? '', $suggestion['phone'] ?? '']);
+      $name = trim(($suggestion['first_name'] ?? '') . ' ' . ($suggestion['last_name'] ?? '')) ?: ($suggestion['name'] ?? '');
+      $form['suggestion'] = [
+        '#type' => 'fieldset',
+        '#title' => $this->t('Is this the right person?'),
+        'words' => [
+          '#markup' => '<p>' . $this->t('No one has exactly that name, but one person in Planning Center People has the last name %last:', ['%last' => $suggestion['last_name'] ?? '']) . '</p>'
+            . '<p><strong>' . htmlspecialchars($name) . '</strong>' . ($details ? ' (' . htmlspecialchars(implode(', ', $details)) . ')' : '') . '</p>',
+        ],
+      ];
+      if ((int) ($suggestion['matches'] ?? 1) > 1) {
+        $form['suggestion']['duplicates'] = ['#markup' => '<p>' . $this->t('(Planning Center has @count records for them that say the same.)', ['@count' => (int) $suggestion['matches']]) . '</p>'];
+      }
+      $existing = $form_state->get('suggestion_user_id');
+      if ($existing) {
+        $form['suggestion']['existing'] = [
+          '#markup' => '<p>' . $this->t('They already have an account on the site (it has the same email address or phone): @link.', [
+            '@link' => Link::fromTextAndUrl($this->t('edit that account'), Url::fromRoute('bible_admin.site_user_edit', ['user_id' => (int) $existing]))->toString(),
+          ]) . '</p>',
+        ];
+      }
+      else {
+        $form['suggestion']['yes'] = [
+          '#type' => 'submit',
+          '#value' => $this->t('Yes, use @name', ['@name' => $name]),
+          '#submit' => ['::useSuggestion'],
+          '#limit_validation_errors' => [],
+          '#button_type' => 'primary',
+        ];
+      }
+      $form['suggestion']['no'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('No'),
+        '#submit' => ['::forgetSuggestion'],
+        '#limit_validation_errors' => [],
+      ];
+    }
+
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = [
       '#type' => 'submit',
@@ -70,11 +112,21 @@ class SiteUserImportForm extends FormBase {
   }
 
   public function submitForm(array &$form, FormStateInterface $form_state): void {
+    $form_state->set('suggestion', NULL);
+    $form_state->set('suggestion_user_id', NULL);
     try {
       $found = $this->manager->lookUpPlanningCenterPerson(trim((string) $form_state->getValue('full_name')));
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
+      $form_state->setRebuild();
+      return;
+    }
+    if (empty($found['person']) && !empty($found['suggestion'])) {
+      // No one has the name typed, but one person has its last name: ask (buildForm shows them).
+      $this->messenger()->addWarning((string) ($found['message'] ?? ''));
+      $form_state->set('suggestion', $found['suggestion']);
+      $form_state->set('suggestion_user_id', $found['existing_user_id'] ?? NULL);
       $form_state->setRebuild();
       return;
     }
@@ -85,7 +137,30 @@ class SiteUserImportForm extends FormBase {
       $form_state->setRebuild();
       return;
     }
-    $this->tempStore->get(self::STORE)->set('person', $found['person']);
+    $this->openAddForm($found['person'], $form_state);
+  }
+
+  /**
+   * "Yes, use ...": the person suggested by last name is the one.
+   */
+  public function useSuggestion(array &$form, FormStateInterface $form_state): void {
+    $suggestion = $form_state->get('suggestion');
+    if (!$suggestion || $form_state->get('suggestion_user_id')) {
+      $form_state->setRebuild();
+      return;
+    }
+    unset($suggestion['name']);
+    $this->openAddForm($suggestion, $form_state);
+  }
+
+  public function forgetSuggestion(array &$form, FormStateInterface $form_state): void {
+    $form_state->set('suggestion', NULL);
+    $form_state->set('suggestion_user_id', NULL);
+    $form_state->setRebuild();
+  }
+
+  private function openAddForm(array $person, FormStateInterface $form_state): void {
+    $this->tempStore->get(self::STORE)->set('person', $person);
     $form_state->setRedirect('bible_admin.site_user_add', [], ['query' => ['from' => 'planning-center']]);
   }
 
