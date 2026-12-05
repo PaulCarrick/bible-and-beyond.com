@@ -133,7 +133,14 @@ class LibraryPreviewForm extends FormBase {
 
     $form['actions'] = ['#type' => 'actions'];
     if ($canImport) {
-      $form['actions']['import'] = ['#type' => 'submit', '#value' => $this->t('Import'), '#button_type' => 'primary'];
+      $form['actions']['import'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Import'),
+        '#button_type' => 'primary',
+        // A large text can take minutes (2026-12-05: Nave's Topical Bible seemed to do nothing).
+        '#attributes' => ['data-bible-admin-working' => $this->t('Importing… A large text can take a few minutes. Keep this page open.')],
+      ];
+      $form['#attached']['library'][] = 'bible_admin/working_spinner';
     }
     $form['actions']['cancel'] = [
       '#type' => 'submit',

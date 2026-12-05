@@ -140,7 +140,9 @@ class PreviewForm extends FormBase {
         '#type' => 'submit',
         '#value' => $this->t('Import'),
         '#button_type' => 'primary',
+        '#attributes' => ['data-bible-admin-working' => $this->t('Importing… A Bible can take a few minutes. Keep this page open.')],
       ];
+      $form['#attached']['library'][] = 'bible_admin/working_spinner';
     }
     $form['actions']['cancel'] = [
       '#type' => 'submit',
