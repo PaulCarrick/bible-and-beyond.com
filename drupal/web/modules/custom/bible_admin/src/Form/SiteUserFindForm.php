@@ -8,7 +8,6 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -64,24 +63,29 @@ class SiteUserFindForm extends FormBase {
       foreach ($people as $each) {
         $personId = (string) ($each['id'] ?? '');
         $connectedTo = (string) ($each['existing_connected_to'] ?? '');
+        // Account on this site says whether there is one and whether it is connected; its Edit and Connect are in
+        // the operations pull-down, as on the other admin pages (the owner's request, 2026-12-05).
+        $links = [];
         if (empty($each['existing_user_id'])) {
-          $account = ['#plain_text' => (string) $this->t('No')];
+          $account = $this->t('No');
         }
         else {
           $userId = (int) $each['existing_user_id'];
-          $account = ['open' => Link::fromTextAndUrl($this->t('Yes: open it'), Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $userId]))->toRenderable()];
+          $links['edit'] = ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $userId])];
           if ($connectedTo !== '' && $connectedTo === $personId) {
-            $account['state'] = ['#markup' => ' · ' . $this->t('connected')];
+            $account = $this->t('Yes, connected');
           }
           elseif ($connectedTo !== '') {
-            $account['state'] = ['#markup' => ' · ' . $this->t('connected to another person')];
+            $account = $this->t('Yes, connected to another person');
           }
-          elseif (ctype_digit($personId)) {
-            $account['gap'] = ['#markup' => ' · '];
-            $account['connect'] = Link::fromTextAndUrl(
-              $this->t('Connect'),
-              Url::fromRoute('bible_admin.site_user_planning_center_connect', ['user_id' => $userId, 'person_id' => $personId]),
-            )->toRenderable();
+          else {
+            $account = $this->t('Yes, not connected');
+            if (ctype_digit($personId)) {
+              $links['connect'] = [
+                'title' => $this->t('Connect'),
+                'url' => Url::fromRoute('bible_admin.site_user_planning_center_connect', ['user_id' => $userId, 'person_id' => $personId]),
+              ];
+            }
           }
         }
         $rows[] = [
@@ -90,7 +94,8 @@ class SiteUserFindForm extends FormBase {
           ['data' => ['#plain_text' => ($each['phone'] ?? '') ?: '—']],
           (string) (int) ($each['matches'] ?? 1),
           ['data' => ['#plain_text' => $personId ?: '—']],
-          ['data' => $account],
+          ['data' => ['#plain_text' => (string) $account]],
+          ['data' => $links ? ['#type' => 'operations', '#links' => $links] : ['#plain_text' => '']],
         ];
       }
       $form['results'] = [
@@ -102,12 +107,12 @@ class SiteUserFindForm extends FormBase {
           : (!empty($found['exact'])
           ? $this->formatPlural(count($people), 'One person in Planning Center People is named “@name”.', '@count people in Planning Center People are named “@name”.', ['@name' => $label])
           : $this->formatPlural(count($people), 'No one is named “@name”; one person has the last name @last.', 'No one is named “@name”; @count people have the last name @last.', ['@name' => $label, '@last' => $last])),
-        '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Planning Center ID'), $this->t('Account on this site')],
+        '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Planning Center ID'), $this->t('Account on this site'), $this->t('Operations')],
         '#rows' => $rows,
         '#weight' => 50,
       ];
       $form['records_note'] = [
-        '#markup' => '<p>' . $this->t('Records: how many Planning Center records say the same (the same names, email address and phone). Planning Center ID: the number in the person\'s address in Planning Center People (…/people/AC<em>number</em>). <em>Connect</em> links the site account with this person\'s email address or phone to them, so it can import its Planning Center schedule on My schedule (and log in with Planning Center once that is set up).') . '</p>',
+        '#markup' => '<p>' . $this->t('Records: how many Planning Center records say the same (the same names, email address and phone). Planning Center ID: the number in the person\'s address in Planning Center People (…/people/AC<em>number</em>). <em>Connect</em> (under Operations) links the site account with this person\'s email address or phone to them, so it can import its Planning Center schedule on My schedule (and log in with Planning Center once that is set up).') . '</p>',
         '#weight' => 51,
       ];
     }
