@@ -221,6 +221,12 @@ def _last_name_suggestions(full_name: str) -> list[dict]:
     return []
   endings = {_name_key(" ".join(words[start:])) for start in range(1, len(words))}
   found = [each for each in people(words[-1], 200) if _name_key(each["last_name"]) in endings]
+  return _collapsed(found)[:MOST_SUGGESTIONS]
+
+
+def _collapsed(found: list[dict]) -> list[dict]:
+  """The people these records are: records that say the same count as one ("matches" says how many), first name
+  A to Z; "can_import" is false for someone with neither an email address nor a phone."""
   kept: list[dict] = []
   for each in found:
     same = next((person for person in kept if _same_record(person, each)), None)
@@ -229,7 +235,32 @@ def _last_name_suggestions(full_name: str) -> list[dict]:
     else:
       kept.append({**each, "matches": 1, "can_import": bool(each["email"] or each["phone"])})
   kept.sort(key=lambda each: (_name_key(each["first_name"]), _name_key(each["last_name"]), each["email"].lower()))
-  return kept[:MOST_SUGGESTIONS]
+  return kept
+
+
+def _exact(full_name: str) -> list[dict]:
+  wanted = _name_key(full_name)
+  return [
+    each for each in people(full_name, 200)
+    if wanted in (_name_key(each["name"]), _name_key(f"{each['first_name']} {each['last_name']}"))
+  ]
+
+
+def find_matches(full_name: str) -> dict:
+  """Site users' Find in Planning Center (added 2026-12-05 at the owner's request: the import's lookup, only shown):
+  {"exact": True, "people": everyone with exactly this full name} or, when no one has it, {"exact": False,
+  "people": everyone with its last name}; records that say the same count as one. Raises NoOneByThatName when
+  neither finds anyone."""
+  label = " ".join(full_name.split())
+  if not label:
+    raise PlanningCenterProblem("Type the person's full name, as Planning Center has it.")
+  found = _exact(full_name)
+  if found:
+    return {"exact": True, "people": _collapsed(found)}
+  suggestions = _last_name_suggestions(full_name)
+  if suggestions:
+    return {"exact": False, "people": suggestions}
+  raise NoOneByThatName(f"No one named “{label}”, and no one with that last name, was found in Planning Center People.")
 
 
 def find_by_full_name(full_name: str) -> dict:
@@ -242,10 +273,7 @@ def find_by_full_name(full_name: str) -> dict:
   label = " ".join(full_name.split())
   if not wanted:
     raise PlanningCenterProblem("Type the person's full name, as Planning Center has it.")
-  found = [
-    each for each in people(full_name, 200)
-    if wanted in (_name_key(each["name"]), _name_key(f"{each['first_name']} {each['last_name']}"))
-  ]
+  found = _exact(full_name)
   if not found:
     raise NoOneByThatName(
       f"No one named “{label}” was found in Planning Center People. Check the spelling, or use the name Planning Center has for them.",

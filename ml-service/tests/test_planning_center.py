@@ -211,3 +211,23 @@ def test_the_tool_offers_the_people_with_that_last_name(monkeypatch):
   fake_people(monkeypatch, [("1", "Ruth", "Moab", "ruth@example.org", "")])
   with pytest.raises(planning_center.NoOneByThatName):
     tool.look_up("Pual Carrick")
+
+
+def test_find_shows_everyone_with_the_full_name_else_everyone_with_the_last_name(monkeypatch):
+  import importlib.util
+  from pathlib import Path
+
+  spec = importlib.util.spec_from_file_location("import_tool", Path(__file__).resolve().parent.parent / "scripts" / "import_from_planning_center.py")
+  tool = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(tool)
+  fake_people(monkeypatch, [
+    ("1", "Ruth", "Moab", "ruth@example.org", ""), ("2", "Ruth", "Moab", "ruth.moab@example.org", ""),
+    ("3", "Naomi", "Moab", "", ""), ("4", "Boaz", "Bethlehem", "boaz@example.org", ""),
+  ])
+  # Several with the full name, even with different details, are all shown (the import would refuse).
+  answer = tool.show("ruth moab")
+  assert answer["exact"] is True and [each["email"] for each in answer["people"]] == ["ruth.moab@example.org", "ruth@example.org"]
+  answer = tool.show("Rtuh Moab")
+  assert answer["exact"] is False and [each["first_name"] for each in answer["people"]] == ["Naomi", "Ruth", "Ruth"]
+  with pytest.raises(planning_center.NoOneByThatName, match="no one with that last name"):
+    tool.show("Ruth Nobody")

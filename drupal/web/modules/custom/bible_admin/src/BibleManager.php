@@ -546,6 +546,15 @@ class BibleManager {
     return $this->run(['lookup'], 'import_from_planning_center.py', json_encode(['name' => $fullName]), 60);
   }
 
+  /**
+   * Find in Planning Center: ['exact' => whether anyone has this full name, 'people' => everyone with it, else
+   * everyone with its last name, each with first_name, last_name, email, phone, matches, name, can_import and
+   * existing_user_id]. Throws when no one is found either way.
+   */
+  public function findPlanningCenterPeople(string $fullName): array {
+    return $this->run(['show'], 'import_from_planning_center.py', json_encode(['name' => $fullName]), 60);
+  }
+
   public function getSiteUser(int $userId): array {
     return $this->run(['get', '--id=' . $userId], 'manage_users.py')['user'];
   }

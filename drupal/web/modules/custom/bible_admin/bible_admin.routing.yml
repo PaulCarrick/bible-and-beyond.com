@@ -90,6 +90,15 @@ bible_admin.site_user_import:
   requirements:
     _permission: 'administer site users'
 
+# Look a person up in Planning Center People by full name and only show who was found (nothing is imported).
+bible_admin.site_user_find:
+  path: '/admin/site-users/find'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteUserFindForm'
+    _title: 'Find in Planning Center'
+  requirements:
+    _permission: 'administer site users'
+
 bible_admin.site_user_edit:
   path: '/admin/site-users/{user_id}/edit'
   defaults:

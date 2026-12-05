@@ -641,6 +641,10 @@ sections:
       Add a site user with their details, or <em>None of them</em> to type the name again. Someone with no email or
       phone there, or who already has an account on the site (with a link to it), is listed but cannot be
       chosen.</p>
+      <p><strong>Find in Planning Center</strong> only looks: type a full name and press <em>Find</em> to see
+      everyone in Planning Center People with that name (or, when no one has it, everyone with that last name),
+      with their email address, phone, how many records say the same, and whether they have an account on the site
+      (with a link to it). Nothing is imported or saved.</p>
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,

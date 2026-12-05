@@ -2,6 +2,10 @@
 Planning Center" (added 2026-12-05 at the owner's request). Prints one JSON object, like the other tools.
 
     import_from_planning_center.py lookup      (the full name as JSON {"name": ...} on the standard input)
+    import_from_planning_center.py show        (the same; Find in Planning Center, which only shows)
+
+show answers {"ok": true, "exact": true if anyone has the full name, "people": [{the fields below, name, can_import,
+existing_user_id}]}: everyone with that full name, else everyone with its last name.
 
 On success: {"ok": true, "person": {first_name, last_name, email, phone, matches}, "existing_user_id": id or null}.
 existing_user_id is the site account that already has that email address or phone, if any. When no one has the
@@ -69,13 +73,27 @@ def look_up(full_name: str) -> dict:
   }
 
 
+def show(full_name: str) -> dict:
+  found = planning_center.find_matches(full_name)
+  return {
+    "ok": True, "exact": found["exact"],
+    "people": [
+      {
+        **{key: each[key] for key in FIELDS}, "name": each["name"], "can_import": each["can_import"],
+        "existing_user_id": existing_user_id(each["email"], each["phone"]),
+      }
+      for each in found["people"]
+    ],
+  }
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  parser.add_argument("command", choices=["lookup"])
-  parser.parse_args()
+  parser.add_argument("command", choices=["lookup", "show"])
+  arguments = parser.parse_args()
   try:
     details = json.loads(sys.stdin.read() or "{}")
-    result = look_up(str(details.get("name") or ""))
+    result = (show if arguments.command == "show" else look_up)(str(details.get("name") or ""))
   except planning_center.PlanningCenterProblem as problem:
     print(json.dumps({"ok": False, "error": str(problem)}))
     sys.exit(1)
