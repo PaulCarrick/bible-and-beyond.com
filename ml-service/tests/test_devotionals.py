@@ -514,6 +514,40 @@ def test_a_ccel_book_keeps_its_parts_and_footnotes_and_skips_the_title_page(tmp_
   assert parsed.entries[3].text == "A line\nAnother"
 
 
+def test_naves_topical_bible_is_one_chapter_a_topic_with_every_reference_written_out(tmp_path):
+  from devotionals import parse_naves
+  from scripture_references import find_references
+
+  path = tmp_path / "nave.xml"
+  path.write_text(
+    '<ThML><ThML.body><div1 title="Title Page"><h1>Nave\'s Topical Bible</h1></div1>'
+    '<div1 title="Nave\'s Topical Bible"><div2 title="A"><h2>A</h2><glossary>'
+    '<term>AARON</term><def><p class="index2">\u2013Children of <scripRef passage="Ex 6:23" parsed="|Exod|6|23|0|0">Ex 6:23</scripRef>,'
+    '<scripRef passage="Ex 6:25" parsed="|Exod|6|25|0|0">25</scripRef>; <scripRef passage="Jud 2:10-23" parsed="|Judg|2|10|2|23">Jud 2:10-23</scripRef></p>'
+    '<p class="index3">.With Hur <scripRef passage="Phm 1" parsed="|Phlm|1|1|0|0">Phm 1</scripRef>:24; <scripRef passage="1Ch 24" parsed="|1Chr|24|0|0|0">1Ch 24</scripRef></p>'
+    '<p class="index4">.See <a href="x">MOSES</a></p></def>'
+    '<term>ANGEL (Holy Trinity)</term><def><p class="index2">\u2013ONE OF THE HOLY TRINITY</p></def>'
+    '</glossary></div2><div2 title="B"><h2>B</h2><glossary><term>GOD, LOVE OF</term><def><p class="index2">\u2013Of man</p></def></glossary></div2>'
+    "</div1></ThML.body></ThML>",
+    encoding="utf-8",
+  )
+  parsed = parse_naves(path)
+
+  assert parsed.sections == [(1, "A"), (2, "B")]
+  assert [(entry.section, entry.unit, entry.unit_title) for entry in parsed.entries] == [
+    (1, 1, "Aaron"), (1, 2, "Angel (Holy Trinity)"), (2, 1, "God, Love of"),
+  ]
+  text = parsed.entries[0].text
+  assert text == (
+    "\u2013 Children of Exod 6:23, Exod 6:25; Judg 2:10-23\n\n"
+    "\u2022 With Hur Phlm 1:24; 1 Chr 24\n\n"
+    "\u25e6 See MOSES"
+  )
+  # Every reference with a verse is one the site links, to its own book ("Jud" is Judges, not Jude).
+  limits = {(2, 6): 30, (7, 2): 23, (57, 1): 25}
+  assert [code for _start, _end, code in find_references(text, limits)] == ["2:6:23", "2:6:25", "7:2:10", "57:1:24"]
+
+
 def test_faiths_checkbook_is_read_by_its_date_lines(tmp_path):
   from devotionals import parse_checkbook
 

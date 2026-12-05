@@ -369,6 +369,22 @@ BOOKS = {
     # CCEL asks to be contacted before its editions are republished: loaded hidden until it agrees.
     "publish": False,
   },
+  "naves-topical-bible": {
+    "name": "Nave’s Topical Bible",
+    "author": "Orville J. Nave",
+    "kind": "chapters",
+    "collection": "books",
+    "source_name": "Christian Classics Ethereal Library",
+    "source_url": "https://ccel.org/ccel/nave/bible",
+    "translator": None,
+    "download_url": "https://www.ccel.org/ccel/n/nave/bible.xml",
+    "file_name": "naves-topical-bible.xml",
+    # One chapter per topic, under its letter (2026-12-05: the PDF took minutes to read and gave one chapter
+    # a letter).
+    "units": 5322,
+    # CCEL asks to be contacted before its editions are republished: loaded hidden until it agrees.
+    "publish": False,
+  },
 }
 
 # Everything that can be downloaded and loaded from a known source, devotionals and books.
@@ -1285,6 +1301,103 @@ def parse_ccel_book(path):
   return Parsed(sections, entries)
 
 
+# --- Nave's Topical Bible (CCEL ThML) -------------------------------------------------------------------------
+
+# The books as written out in Nave's references: every reference is written with its book (CCEL's file gives
+# the verse of each, even of "13" after "De 11:1,"), in names the site's reference finder links.
+NAVE_BOOKS = {
+  "Gen": "Gen", "Exod": "Exod", "Lev": "Lev", "Num": "Num", "Deut": "Deut", "Josh": "Josh", "Judg": "Judg",
+  "Ruth": "Ruth", "1Sam": "1 Sam", "2Sam": "2 Sam", "1Kgs": "1 Kgs", "2Kgs": "2 Kgs", "1Chr": "1 Chr",
+  "2Chr": "2 Chr", "Ezra": "Ezra", "Neh": "Neh", "Esth": "Esth", "Job": "Job", "Ps": "Ps", "Prov": "Prov",
+  "Eccl": "Eccl", "Song": "Song", "Isa": "Isa", "Jer": "Jer", "Lam": "Lam", "Ezek": "Ezek", "Dan": "Dan",
+  "Hos": "Hos", "Joel": "Joel", "Amos": "Amos", "Obad": "Obad", "Jonah": "Jonah", "Mic": "Mic", "Nah": "Nah",
+  "Hab": "Hab", "Zeph": "Zeph", "Hag": "Hag", "Zech": "Zech", "Mal": "Mal", "Matt": "Matt", "Mark": "Mark",
+  "Luke": "Luke", "John": "John", "Acts": "Acts", "Rom": "Rom", "1Cor": "1 Cor", "2Cor": "2 Cor", "Gal": "Gal",
+  "Eph": "Eph", "Phil": "Phil", "Col": "Col", "1Thess": "1 Thess", "2Thess": "2 Thess", "1Tim": "1 Tim",
+  "2Tim": "2 Tim", "Titus": "Titus", "Phlm": "Phlm", "Heb": "Heb", "Jas": "Jas", "1Pet": "1 Pet",
+  "2Pet": "2 Pet", "1John": "1 John", "2John": "2 John", "3John": "3 John", "Jude": "Jude", "Rev": "Rev",
+}
+# Each level of a topic's outline, and the mark its lines start with.
+NAVE_MARKS = {"index1": "", "index2": "– ", "index3": "• ", "index4": "◦ "}
+
+
+def nave_reference(reference, verse_follows=False):
+  """A reference written out in full from its parsed place ("|Deut|11|13|0|0" is "Deut 11:13"). One the
+  site's Bibles do not have (the Apocrypha) keeps its own words. verse_follows: the file put the verse after
+  the tag ("<scripRef>Phm 1</scripRef>:24", in the books of one chapter), so only the book and chapter."""
+  parts = (reference.get("parsed") or "").split("|")
+  book = NAVE_BOOKS.get(parts[1]) if len(parts) == 6 else None
+  if book is None or not all(part.isdigit() for part in parts[2:]):
+    return collapse("".join(reference.itertext()))
+  first_chapter, first_verse, last_chapter, last_verse = (int(part) for part in parts[2:])
+  if verse_follows:
+    return f"{book} {first_chapter}"
+  if first_verse == 0:
+    chapters = f"{first_chapter}" if last_chapter in (0, first_chapter) else f"{first_chapter}-{last_chapter}"
+    return f"{book} {chapters}"
+  if last_chapter == 0 or (last_chapter == first_chapter and last_verse in (0, first_verse)):
+    return f"{book} {first_chapter}:{first_verse}"
+  if last_chapter == first_chapter:
+    return f"{book} {first_chapter}:{first_verse}-{last_verse}"
+  return f"{book} {first_chapter}:{first_verse}-{last_chapter}:{last_verse}"
+
+
+def nave_line(paragraph):
+  """One line of a topic's outline: its mark, then its words with every reference written out."""
+  pieces = [paragraph.text or ""]
+  for child in paragraph:
+    if child.tag == "scripRef":
+      pieces.append(nave_reference(child, verse_follows=bool(re.match(r":\d", child.tail or ""))))
+    else:
+      pieces.append("".join(child.itertext()))
+    pieces.append(child.tail or "")
+  words = collapse("".join(pieces))
+  # The file marks the levels with a dash or a full stop of its own, and joins references with bare commas.
+  words = re.sub(r",(?=\S)", ", ", re.sub(r"^[–.\-]\s*", "", words))
+  return NAVE_MARKS.get(paragraph.get("class"), "") + words if words else ""
+
+
+def nave_title(term):
+  """A topic's name with its capitals made ordinary ("GOD, LOVE OF" is "God, Love of"); words already in
+  ordinary case stay ("ANGEL (Holy Trinity)" is "Angel (Holy Trinity)")."""
+  words = collapse(term).split(" ")
+  made = []
+  for index, word in enumerate(words):
+    letters = [letter for letter in word if letter.isalpha()]
+    if len(letters) > 1 and all(letter.isupper() for letter in letters):
+      lower = word.lower()
+      word = lower if index > 0 and lower.strip(",()") in SMALL_WORDS else "-".join(part[:1].upper() + part[1:] for part in lower.split("-"))
+      word = re.sub(r"^\((\w)", lambda match: "(" + match[1].upper(), word)
+    made.append(word)
+  return " ".join(made)
+
+
+def parse_naves(path):
+  """Read Nave's Topical Bible (CCEL ThML): one part a letter, one chapter a topic. Each letter is a glossary of
+  terms (the topics) and their definitions (an outline of points with references); a topic's text is a line a
+  point, marked by its level."""
+  body = ElementTree.parse(path).getroot().find("ThML.body")
+  if body is None:
+    raise DevotionalProblem(f"{path} has no text.")
+  sections = []
+  entries = []
+  for letter in body.iter("div2"):
+    glossary = letter.find("glossary")
+    if glossary is None:
+      continue
+    number = len(sections) + 1
+    sections.append((number, collapse(letter.get("title") or "")))
+    children = list(glossary)
+    for unit, (term, definition) in enumerate(zip(children[0::2], children[1::2]), start=1):
+      if term.tag != "term" or definition.tag != "def":
+        raise DevotionalProblem(f"{path}: a topic under {sections[-1][1]} is not a term with its references.")
+      lines = [line for line in (nave_line(paragraph) for paragraph in definition.iter("p")) if line]
+      entries.append(Entry(number, unit, 1, nave_title("".join(term.itertext())), "", "\n\n".join(lines) or "(No references.)"))
+  if not entries:
+    raise DevotionalProblem(f"{path}: no topics were found.")
+  return Parsed(sections, entries)
+
+
 CHECKBOOK_DATE = re.compile(r"^(Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})$")
 CHECKBOOK_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
@@ -1467,6 +1580,7 @@ PARSERS = {
   "freedom-of-the-will": parse_ccel_book,
   "works-of-jonathan-edwards-1": parse_ccel_book,
   "all-of-grace": parse_ccel_book,
+  "naves-topical-bible": parse_naves,
   "faiths-checkbook": parse_checkbook,
   "summa-theologica-part-3": parse_summa_part_3,
   "maclaren-expositions-corinthians-to-timothy": parse_maclaren_expositions,
