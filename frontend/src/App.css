@@ -3767,6 +3767,13 @@ div.welcome-lead > p {
   margin-top: 0.9rem;
 }
 
+/* Add a task and Import from Planning Center side by side (the owner's rule: at least 16px apart). */
+.my-tasks-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
 .my-tasks .success {
   color: #1d7a3a;
   font-weight: 600;

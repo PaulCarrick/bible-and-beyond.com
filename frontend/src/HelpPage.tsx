@@ -191,6 +191,14 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           still free that day (only tasks that belong to one of your groups are offered): tick the ones you would like, add a note to your group leader in the box that opens under each if you want, and press <em>Save</em> (each shows as not confirmed until
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way.{' '}
+          {offersPlanningCenter && (
+            <>
+              If your account is connected to Planning Center, <em>My schedule</em> is in the menu for you too, with{' '}
+              <em>Import from Planning Center</em>: it adds the coming items of your Planning Center schedule (not the
+              ones you declined), and pressing it again adds only new ones. Change or decline those in Planning Center
+              itself.{' '}
+            </>
+          )}
           <strong>Appointments</strong> (in the menu under Members, and <em>My appointments</em> in the account menu;
           for members with an account) lets you set a time with other members or with a group you are in: give it a
           title, a date, a time and time zone, how long it lasts, a note if you like, files to attach if you like (PDF, pictures, Word, Excel, PowerPoint or plain text, up to 5

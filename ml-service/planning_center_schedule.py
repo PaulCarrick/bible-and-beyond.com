@@ -1,0 +1,125 @@
+"""Import from Planning Center on My schedule (2026-12-05, the owner's request: "a button in My Schedules that imports
+all my scheduled items. If one already exists skip it just add new ones").
+
+A member whose account is connected to a person in Planning Center (users.planning_center_person_id, set by Connect
+Planning Center on My account or by an administrator's Import) presses Import from Planning Center: their coming
+Services schedule (planning_center.person_schedules) is copied into planning_center_schedule_items, one row per
+Planning Center schedule. An item already there, by Planning Center's schedule id, is skipped; declined ones are
+not added. Nothing is ever changed in Planning Center (the client is read only), and the member's other tasks are
+never touched.
+
+The items are shown on My schedule with the tasks an administrator gave (scheduled_tasks.member_tasks) but kept in
+their own table, so they never appear on the admin Scheduled tasks page and get no reminders from this site
+(Planning Center sends its own). Team, position and service type names are the church's, not personal; only the
+member's link to them is, so the table is left out of the public data like the other members' tables."""
+
+from datetime import date
+from html import escape
+
+import planning_center
+from planning_center import PlanningCenterProblem
+from search import connect
+
+# Planning Center's names are short; keep what we store bounded all the same.
+NAME_LIMIT = 200
+
+
+class ImportProblem(Exception):
+  """The import could not run; the text is fit to show the member. status_code: the HTTP status to answer with."""
+
+  def __init__(self, message: str, status_code: int = 400):
+    super().__init__(message)
+    self.status_code = status_code
+
+
+def is_available() -> bool:
+  """The site has its Planning Center Personal Access Token (Site settings, Planning Center)."""
+  return planning_center.is_configured()
+
+
+def _person_id(connection, user_id: int) -> str | None:
+  row = connection.execute("SELECT planning_center_person_id FROM users WHERE id = %s", (user_id,)).fetchone()
+  return row[0] if row else None
+
+
+def _item_date(sort_date: str) -> date | None:
+  """The day of a plan. Planning Center writes a plan's sort_date as the church's own clock time marked Z
+  (2026-12-13T09:00:00Z for 9 in the morning there), so the date part is the day itself."""
+  try:
+    return date.fromisoformat((sort_date or "")[:10])
+  except ValueError:
+    return None
+
+
+def import_schedule(user_id: int, today: date | None = None) -> dict:
+  """Copies the member's coming Planning Center schedule into My schedule. Answers {"added", "skipped", "declined"}:
+  the number of new items, of items already there, and of declined ones left out."""
+  today = today or date.today()
+  if not is_available():
+    raise ImportProblem("This site is not connected to Planning Center yet. Ask an administrator to set it up.", 503)
+  with connect() as connection:
+    person_id = _person_id(connection, user_id)
+  if not person_id:
+    raise ImportProblem("Your account is not connected to Planning Center. Connect it on My account first.")
+  try:
+    schedules = planning_center.person_schedules(person_id)
+  except PlanningCenterProblem as problem:
+    raise ImportProblem(f"Your schedule could not be read from Planning Center. {problem}", 502) from problem
+  added = skipped = declined = 0
+  with connect() as connection:
+    for item in schedules:
+      on_date = _item_date(item["sort_date"])
+      if not on_date or on_date < today:
+        continue
+      if item["status"] == "declined":
+        declined += 1
+        continue
+      inserted = connection.execute(
+        """INSERT INTO planning_center_schedule_items
+          (user_id, schedule_id, plan_id, on_date, dates_text, service_type_name, team_name, position_name, status)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (user_id, schedule_id) DO NOTHING RETURNING id""",
+        (
+          user_id, str(item["schedule_id"]), str(item["plan_id"] or ""), on_date, item["dates"][:NAME_LIMIT],
+          item["service_type"][:NAME_LIMIT], item["team"][:NAME_LIMIT], item["position"][:NAME_LIMIT],
+          item["status"] or "unconfirmed",
+        ),
+      ).fetchone()
+      if inserted:
+        added += 1
+      else:
+        skipped += 1
+  return {"added": added, "skipped": skipped, "declined": declined}
+
+
+def _title(row) -> str:
+  """"Worship Team – Vocals" (team and position), else the service type, else a plain name."""
+  team, position, service_type = row[4], row[5], row[3]
+  if team and position:
+    return f"{team} – {position}"
+  return team or position or service_type or "Planning Center"
+
+
+def member_items(user_id: int, since: date) -> list[dict]:
+  """The member's imported items from `since` on, in the shape of scheduled_tasks.member_tasks's tasks, with
+  source "planning_center" (the page offers no Edit or Remove on them: they belong to Planning Center)."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT id, on_date, dates_text, service_type_name, team_name, position_name, status
+      FROM planning_center_schedule_items WHERE user_id = %s AND on_date >= %s ORDER BY on_date, id""",
+      (user_id, since),
+    ).fetchall()
+  items = []
+  for row in rows:
+    details = [part for part in (row[3], row[2]) if part]
+    items.append({
+      "id": row[0],
+      "source": "planning_center",
+      "task_name": _title(row),
+      "on_date": row[1].isoformat(),
+      "confirmed": row[6] == "confirmed",
+      "owner_name": "Planning Center",
+      "description_html": f"<p>{escape(' · '.join(details))}</p>" if details else "",
+      "note_html": "",
+    })
+  return items

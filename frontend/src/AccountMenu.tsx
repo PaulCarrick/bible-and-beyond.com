@@ -165,7 +165,7 @@ function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShow
                 <li>
                   <button type="button" onClick={choose(onShowAppointments)}>My appointments</button>
                 </li>
-                {user.in_a_group && (
+                {(user.in_a_group || user.planning_center) && (
                   <li>
                     <button type="button" onClick={choose(onShowTasks)}>My schedule</button>
                   </li>

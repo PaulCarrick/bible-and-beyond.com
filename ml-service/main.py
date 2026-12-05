@@ -148,6 +148,7 @@ import accounts
 import head_shots
 import two_step
 import planning_center_login
+import planning_center_schedule
 import message_files
 import kindle_books
 import site_icons
@@ -1118,6 +1119,18 @@ def my_scheduled_tasks(request: Request):
   return scheduled_tasks.member_tasks(user["id"])
 
 
+@app.post("/scheduled-tasks/mine/planning-center")
+def import_planning_center_schedule(request: Request):
+  """Import from Planning Center (planning_center_schedule.py): copies the member's coming Planning Center schedule
+  into My schedule, skipping items already there. Answers the counts and the member's tasks again."""
+  user = require_user(request, "Please log in to import your schedule.")
+  try:
+    counts = planning_center_schedule.import_schedule(user["id"])
+  except planning_center_schedule.ImportProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return {**counts, **scheduled_tasks.member_tasks(user["id"])}
+
+
 class TaskRequest(BaseModel):
   task_id: int
   on_date: str = Field(max_length=10)
@@ -1552,6 +1565,8 @@ def site_settings():
     "youversion_app_key": service_settings.get_setting("youversion_app_key") or None,
     # Log in with Planning Center is set up (its OAuth application's Client ID and Secret are saved).
     "planning_center_login": planning_center_login.is_configured(),
+    # Import from Planning Center on My schedule can run (the Personal Access Token is saved).
+    "planning_center_schedule": planning_center_schedule.is_available(),
   }
 
 

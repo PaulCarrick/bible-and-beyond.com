@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchMyScheduledTasks, fetchOfferedTasks, requestScheduledTask, saveMyTaskNote, withdrawScheduledTask } from './api'
+import { fetchMyScheduledTasks, fetchOfferedTasks, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawScheduledTask } from './api'
 import type { MemberScheduledTask, OfferedTask } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
@@ -8,6 +8,8 @@ import type { View } from './views'
 
 interface MyTasksPageProps {
   onNavigate: (view: View) => void
+  // The site has its Planning Center token (Site settings), so Import from Planning Center can run.
+  offersPlanningCenter: boolean
 }
 
 type TaskLists = { upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }
@@ -338,12 +340,36 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
 // coming ones soonest first with whether each is confirmed, and those of the last 60 days under Earlier. A member of a
 // group can also ask for a task (Add a task) and take themselves off a coming one (Remove); their group leader is
 // emailed either way, and the member is emailed when the leader confirms (member_task_requests.py).
-function MyTasksPage({ onNavigate }: MyTasksPageProps) {
+function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
   const { user } = useContext(AccountContext)
   const [tasks, setTasks] = useState<TaskLists | null>(null)
   const [problem, setProblem] = useState('')
   const [message, setMessage] = useState('')
   const [isAdding, setIsAdding] = useState(false)
+  const [isImporting, setIsImporting] = useState(false)
+
+  // Import from Planning Center (planning_center_schedule.py; the owner's request, 2026-12-05): every coming item of
+  // the member's Planning Center schedule is added, except those already here (by Planning Center's schedule id) and
+  // the ones they declined. Running it again adds only what is new.
+  async function importFromPlanningCenter() {
+    setIsImporting(true)
+    setMessage('')
+    setProblem('')
+    try {
+      const { added, skipped, declined, upcoming, past } = await importPlanningCenterSchedule()
+      setTasks({ upcoming, past })
+      const parts = [
+        added === 0 ? 'No new items' : `Imported ${added} new ${added === 1 ? 'item' : 'items'}`,
+        ...(skipped > 0 ? [`skipped ${skipped} already in My schedule`] : []),
+        ...(declined > 0 ? [`left out ${declined} you declined`] : []),
+      ]
+      setMessage(`${parts.join(', ')}.`)
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setIsImporting(false)
+    }
+  }
 
   useEffect(() => {
     if (!user) {
@@ -394,19 +420,33 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
         The tasks you are scheduled for, soonest first. Each says whether it is confirmed, and Edit lets you change
         the note on a coming one.
         {user.in_a_group && ' You can ask for tasks with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
+        {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped. Change those in Planning Center itself.'}
       </p>
-      {user.in_a_group && !isAdding && (
-        <p>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => {
-              setIsAdding(true)
-              setMessage('')
-            }}
-          >
-            Add a task
-          </button>
+      {((user.in_a_group && !isAdding) || (user.planning_center && offersPlanningCenter)) && (
+        <p className="my-tasks-buttons">
+          {user.in_a_group && !isAdding && (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => {
+                setIsAdding(true)
+                setMessage('')
+              }}
+            >
+              Add a task
+            </button>
+          )}
+          {user.planning_center && offersPlanningCenter && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={isImporting}
+              title="Adds the coming items of your Planning Center schedule. Items already here are skipped."
+              onClick={importFromPlanningCenter}
+            >
+              {isImporting ? 'Importing…' : 'Import from Planning Center'}
+            </button>
+          )}
         </p>
       )}
       {isAdding && (
@@ -426,7 +466,13 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
         <>
           {tasks.upcoming.length > 0 ? (
             <ul className="my-tasks-list">
-              {tasks.upcoming.map((task) => <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} />)}
+              {tasks.upcoming.map((task) =>
+                task.source === 'planning_center' ? (
+                  <TaskItem key={`planning-center-${task.id}`} task={task} />
+                ) : (
+                  <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} />
+                ),
+              )}
             </ul>
           ) : (
             <p>You have no scheduled tasks coming up.</p>
@@ -435,7 +481,7 @@ function MyTasksPage({ onNavigate }: MyTasksPageProps) {
             <details className="my-tasks-past">
               <summary>Earlier ({tasks.past.length})</summary>
               <ul className="my-tasks-list">
-                {tasks.past.map((task) => <TaskItem key={task.id} task={task} />)}
+                {tasks.past.map((task) => <TaskItem key={`${task.source ?? 'task'}-${task.id}`} task={task} />)}
               </ul>
             </details>
           )}

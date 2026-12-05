@@ -455,6 +455,8 @@ export interface SiteSettings {
   youversion_app_key?: string | null
   // Log in with Planning Center is set up (Site settings): the log-in page shows its button.
   planning_center_login?: boolean
+  // Import from Planning Center on My schedule can run (the Personal Access Token is saved on Site settings).
+  planning_center_schedule?: boolean
   // Disclaimers set on the Site settings screen (cleaned HTML, "" for none), shown at the foot of the commentaries',
   // Other books' and media pages (2026-12-03).
   disclaimers?: { commentaries: string; books: string; music: string }

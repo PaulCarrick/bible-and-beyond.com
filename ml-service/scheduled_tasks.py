@@ -32,6 +32,7 @@ from html import escape
 from zoneinfo import ZoneInfo
 
 import admin_tasks
+import planning_center_schedule
 import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
@@ -247,6 +248,10 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
     }
     for row in rows
   ]
+  # The items the member imported from Planning Center (planning_center_schedule.py), in the same lists; the page
+  # tells them apart by "source". Sorted by date, the administrators' tasks first on a day.
+  imported = planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
+  tasks = sorted(tasks + imported, key=lambda task: (task["on_date"], task.get("source") == "planning_center"))
   upcoming = [task for task in tasks if task["on_date"] >= today.isoformat()]
   past = [task for task in tasks if task["on_date"] < today.isoformat()]
   past.reverse()

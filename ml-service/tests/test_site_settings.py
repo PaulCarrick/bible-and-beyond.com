@@ -115,14 +115,14 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
             "disclaimers": {"commentaries": "", "books": "", "music": ""}}
   assert get_public_settings() == public
   # The API adds only the addresses of the uploaded icons (none here).
-  assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False}
+  assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False}
 
 
 def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
   assert client.get("/site-settings").json() == {
     "title": "Bible and Beyond", "copyright": CURRENT_COPYRIGHT, "welcome_html": DEFAULTS["welcome_text"],
     "login_required": False, "church_finder": True, "disclaimers": {"commentaries": "", "books": "", "music": ""},
-    "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False,
+    "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False,
   }
 
 

@@ -841,6 +841,22 @@ export interface MemberScheduledTask {
   owner_name: string
   description_html: string
   note_html: string
+  // "planning_center" for an item the member imported from Planning Center (planning_center_schedule.py): it has
+  // no Edit or Remove here, as it belongs to Planning Center. Absent for the tasks an administrator gave.
+  source?: 'planning_center'
+}
+
+// Import from Planning Center: copies the member's coming Planning Center schedule into My schedule, skipping items
+// already there. Answers how many were added, skipped (already there) and left out (declined), and the tasks again.
+export async function importPlanningCenterSchedule(): Promise<{
+  added: number
+  skipped: number
+  declined: number
+  upcoming: MemberScheduledTask[]
+  past: MemberScheduledTask[]
+}> {
+  const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine/planning-center`, { method: 'POST', credentials: 'include' })
+  return readJson(response)
 }
 
 export async function fetchMyScheduledTasks(): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
