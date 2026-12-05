@@ -66,7 +66,10 @@ def _church_zone() -> str:
 
 def import_events(user_id: int, now: datetime | None = None) -> dict:
   """Copies the coming events of the member's Planning Center groups into My appointments. Answers {"added",
-  "skipped", "canceled", "groups"}: new events, events already there, canceled ones left out, and how many groups."""
+  "skipped", "canceled", "removed", "groups"}: new events, events already there, canceled ones left out, coming
+  events imported before that Planning Center no longer lists (deleted or canceled there, or the member left the
+  group; the owner's request, 2026-12-05), and how many groups. Past events are kept. Nothing is removed unless
+  Planning Center answered."""
   now = now or datetime.now(timezone.utc)
   if not is_available():
     raise ImportProblem("This site is not connected to Planning Center yet. Ask an administrator to set it up.", 503)
@@ -83,6 +86,7 @@ def import_events(user_id: int, now: datetime | None = None) -> dict:
     raise ImportProblem(f"Your groups' events could not be read from Planning Center. {problem}", 502) from problem
   zone = _church_zone() if events else "UTC"
   added = skipped = canceled = 0
+  kept: list[str] = []
   with connect() as connection:
     for group, event in events:
       starts_at = _moment(event["starts_at"])
@@ -91,6 +95,7 @@ def import_events(user_id: int, now: datetime | None = None) -> dict:
       if event["canceled"]:
         canceled += 1
         continue
+      kept.append(str(event["id"]))
       inserted = connection.execute(
         """INSERT INTO planning_center_group_events
           (user_id, event_id, group_id, group_name, name, starts_at, ends_at, timezone, location_name, description_text)
@@ -105,7 +110,12 @@ def import_events(user_id: int, now: datetime | None = None) -> dict:
         added += 1
       else:
         skipped += 1
-  return {"added": added, "skipped": skipped, "canceled": canceled, "groups": len(groups)}
+    removed = len(connection.execute(
+      """DELETE FROM planning_center_group_events
+      WHERE user_id = %s AND starts_at >= %s AND NOT (event_id = ANY(%s)) RETURNING id""",
+      (user_id, now, kept),
+    ).fetchall())
+  return {"added": added, "skipped": skipped, "canceled": canceled, "removed": removed, "groups": len(groups)}
 
 
 def member_events(user_id: int, now: datetime | None = None) -> list[dict]:

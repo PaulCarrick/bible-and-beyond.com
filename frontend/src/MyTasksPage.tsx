@@ -350,18 +350,20 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
 
   // Import from Planning Center (planning_center_schedule.py; the owner's request, 2026-12-05): every coming item of
   // the member's Planning Center schedule is added, except those already here (by Planning Center's schedule id) and
-  // the ones they declined. Running it again adds only what is new.
+  // the ones they declined. Running it again adds only what is new, and takes off coming items Planning Center no
+  // longer lists (the owner's request, 2026-12-05).
   async function importFromPlanningCenter() {
     setIsImporting(true)
     setMessage('')
     setProblem('')
     try {
-      const { added, skipped, declined, upcoming, past } = await importPlanningCenterSchedule()
+      const { added, skipped, declined, removed, upcoming, past } = await importPlanningCenterSchedule()
       setTasks({ upcoming, past })
       const parts = [
         added === 0 ? 'No new items' : `Imported ${added} new ${added === 1 ? 'item' : 'items'}`,
         ...(skipped > 0 ? [`skipped ${skipped} already in My schedule`] : []),
         ...(declined > 0 ? [`left out ${declined} you declined`] : []),
+        ...(removed > 0 ? [`removed ${removed} no longer in your Planning Center schedule`] : []),
       ]
       setMessage(`${parts.join(', ')}.`)
     } catch (error) {
@@ -420,7 +422,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
         The tasks you are scheduled for, soonest first. Each says whether it is confirmed, and Edit lets you change
         the note on a coming one.
         {user.in_a_group && ' You can ask for tasks with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
-        {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped. Change those in Planning Center itself.'}
+        {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped, and ones no longer on it there are taken off. Change those in Planning Center itself.'}
       </p>
       {((user.in_a_group && !isAdding) || (user.planning_center && offersPlanningCenter)) && (
         <p className="my-tasks-buttons">
@@ -441,7 +443,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
               type="button"
               className="secondary-button"
               disabled={isImporting}
-              title="Adds the coming items of your Planning Center schedule. Items already here are skipped."
+              title="Adds the coming items of your Planning Center schedule. Items already here are skipped; ones no longer there are taken off."
               onClick={importFromPlanningCenter}
             >
               {isImporting ? 'Importing…' : 'Import from Planning Center'}

@@ -847,11 +847,14 @@ export interface MemberScheduledTask {
 }
 
 // Import from Planning Center: copies the member's coming Planning Center schedule into My schedule, skipping items
-// already there. Answers how many were added, skipped (already there) and left out (declined), and the tasks again.
+// already there, and removing coming ones Planning Center no longer lists. Answers how many were added, skipped
+// (already there), left out (declined) and removed, and the tasks again.
 export async function importPlanningCenterSchedule(): Promise<{
   added: number
   skipped: number
   declined: number
+  // Coming items imported before that Planning Center no longer lists, taken off My schedule.
+  removed: number
   upcoming: MemberScheduledTask[]
   past: MemberScheduledTask[]
 }> {
@@ -1929,6 +1932,8 @@ export async function importPlanningCenterEvents(): Promise<{
   added: number
   skipped: number
   canceled: number
+  // Coming events imported before that Planning Center no longer lists, taken off My appointments.
+  removed: number
   groups: number
   planning_center_events: PlanningCenterEvent[]
 }> {

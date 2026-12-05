@@ -195,8 +195,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             <>
               If your account is connected to Planning Center, <em>My schedule</em> is in the menu for you too, with{' '}
               <em>Import from Planning Center</em>: it adds the coming items of your Planning Center schedule (not the
-              ones you declined), and pressing it again adds only new ones. Change or decline those in Planning Center
-              itself.{' '}
+              ones you declined), and pressing it again adds only new ones and takes off coming ones no longer on your
+              Planning Center schedule. Change or decline those in Planning Center itself.{' '}
             </>
           )}
           <strong>Appointments</strong> (in the menu under Members, and <em>My appointments</em> in the account menu;
@@ -220,7 +220,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             <>
               If your account is connected to Planning Center, <em>Import from Planning Center</em> on the Appointments
               page adds the coming events of every Planning Center group you are in (not canceled ones), listed under{' '}
-              <em>From your Planning Center groups</em>; pressing it again adds only new ones. Planning Center sends
+              <em>From your Planning Center groups</em>; pressing it again adds only new ones and takes off coming ones
+              that are no longer there (deleted or canceled, or a group you left). Planning Center sends
               their reminders, and changes to them are made there.{' '}
             </>
           )}

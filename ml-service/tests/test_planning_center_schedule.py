@@ -79,13 +79,13 @@ def test_the_coming_schedule_is_imported_and_a_second_run_adds_nothing(monkeypat
   ])
 
   first = planning_center_schedule.import_schedule(user_id, today=TODAY)
-  assert first == {"added": 2, "skipped": 0, "declined": 1}
+  assert first == {"added": 2, "skipped": 0, "declined": 1, "removed": 0}
   assert asked[0][0] == f"{ROOT}/services/v2/people/555/schedules"
   assert asked[0][1]["filter"] == "future"
 
   planning_center._cache.clear()
   again = planning_center_schedule.import_schedule(user_id, today=TODAY)
-  assert again == {"added": 0, "skipped": 2, "declined": 1}
+  assert again == {"added": 0, "skipped": 2, "declined": 1, "removed": 0}
 
   lists = scheduled_tasks.member_tasks(user_id, today=TODAY)
   imported = [task for task in lists["upcoming"] if task.get("source") == "planning_center"]
@@ -104,7 +104,7 @@ def test_only_new_items_are_added_when_planning_center_has_more(monkeypatch):
 
   planning_center._cache.clear()
   fake_schedule(monkeypatch, [schedule("s1", "2026-12-13T09:00:00Z"), schedule("s9", "2027-01-03T09:00:00Z")])
-  assert planning_center_schedule.import_schedule(user_id, today=TODAY) == {"added": 1, "skipped": 1, "declined": 0}
+  assert planning_center_schedule.import_schedule(user_id, today=TODAY) == {"added": 1, "skipped": 1, "declined": 0, "removed": 0}
 
 
 def test_without_the_future_filter_the_past_is_left_out(monkeypatch):
@@ -112,7 +112,7 @@ def test_without_the_future_filter_the_past_is_left_out(monkeypatch):
   asked = fake_schedule(
     monkeypatch, [schedule("old", "2026-10-04T09:00:00Z"), schedule("new", "2026-12-06T09:00:00Z")], refuse_filter=True,
   )
-  assert planning_center_schedule.import_schedule(user_id, today=TODAY) == {"added": 1, "skipped": 0, "declined": 0}
+  assert planning_center_schedule.import_schedule(user_id, today=TODAY) == {"added": 1, "skipped": 0, "declined": 0, "removed": 0}
   assert "filter" not in (asked[-1][1] or {})
 
 
@@ -135,3 +135,39 @@ def test_a_planning_center_refusal_is_explained(monkeypatch):
   with pytest.raises(planning_center_schedule.ImportProblem, match="did not accept") as refused:
     planning_center_schedule.import_schedule(user_id, today=TODAY)
   assert refused.value.status_code == 502
+
+
+def test_items_no_longer_in_planning_center_are_taken_off_but_past_and_today_stay(monkeypatch):
+  user_id = account("ruth3", planning_center_person_id="559", planning_center_org_id="77")
+  fake_schedule(monkeypatch, [
+    schedule("today", "2026-12-05T18:00:00Z"), schedule("gone", "2026-12-13T09:00:00Z"),
+    schedule("stays", "2026-12-20T09:00:00Z"), schedule("declined-later", "2026-12-27T09:00:00Z"),
+  ])
+  assert planning_center_schedule.import_schedule(user_id, today=TODAY)["added"] == 4
+  with connect() as connection:
+    connection.execute(
+      """INSERT INTO planning_center_schedule_items (user_id, schedule_id, on_date) VALUES (%s, 'old', '2026-11-01')""",
+      (user_id,),
+    )
+
+  planning_center._cache.clear()
+  # Planning Center now lists one fewer, and one was declined since; "today" has dropped off its "future" list.
+  fake_schedule(monkeypatch, [schedule("stays", "2026-12-20T09:00:00Z"), schedule("declined-later", "2026-12-27T09:00:00Z", status="D")])
+  assert planning_center_schedule.import_schedule(user_id, today=TODAY) == {"added": 0, "skipped": 1, "declined": 1, "removed": 2}
+  with connect() as connection:
+    left = [row[0] for row in connection.execute(
+      "SELECT schedule_id FROM planning_center_schedule_items WHERE user_id = %s ORDER BY on_date", (user_id,),
+    ).fetchall()]
+  assert left == ["old", "today", "stays"]
+
+
+def test_nothing_is_removed_when_planning_center_does_not_answer(monkeypatch):
+  user_id = account("ruth4", planning_center_person_id="560", planning_center_org_id="77")
+  fake_schedule(monkeypatch, [schedule("s1", "2026-12-13T09:00:00Z")])
+  planning_center_schedule.import_schedule(user_id, today=TODAY)
+  planning_center._cache.clear()
+  monkeypatch.setattr(httpx, "get", lambda *arguments, **keywords: Answer(500))
+  with pytest.raises(planning_center_schedule.ImportProblem):
+    planning_center_schedule.import_schedule(user_id, today=TODAY)
+  with connect() as connection:
+    assert connection.execute("SELECT count(*) FROM planning_center_schedule_items WHERE user_id = %s", (user_id,)).fetchone()[0] == 1

@@ -763,22 +763,27 @@ function AppointmentsPage({ offersPlanningCenter = false }: AppointmentsPageProp
 
   // Import from Planning Center (planning_center_group_events.py; the owner's request, 2026-12-05): the coming events
   // of every Planning Center group the member is in, except those already here (by Planning Center's event id) and
-  // canceled ones. Running it again adds only what is new.
+  // canceled ones. Running it again adds only what is new, and takes off coming events Planning Center no longer
+  // lists (deleted or canceled there, or a group the member left; the owner's request, 2026-12-05).
   async function importFromPlanningCenter() {
     setIsImporting(true)
     setMessage('')
     setProblem('')
     try {
-      const { added, skipped, canceled, groups, planning_center_events } = await importPlanningCenterEvents()
+      const { added, skipped, canceled, removed, groups, planning_center_events } = await importPlanningCenterEvents()
       setChoices((old) => (old ? { ...old, planning_center_events } : old))
       if (groups === 0) {
-        setMessage('Planning Center does not list you in any group, so there was nothing to import.')
+        setMessage(
+          'Planning Center does not list you in any group, so there was nothing to import'
+          + (removed > 0 ? `; removed ${removed} ${removed === 1 ? 'event' : 'events'} imported before.` : '.'),
+        )
         return
       }
       const parts = [
         added === 0 ? 'No new events' : `Imported ${added} new ${added === 1 ? 'event' : 'events'}`,
         ...(skipped > 0 ? [`skipped ${skipped} already here`] : []),
         ...(canceled > 0 ? [`left out ${canceled} canceled`] : []),
+        ...(removed > 0 ? [`removed ${removed} no longer in Planning Center`] : []),
       ]
       setMessage(`${parts.join(', ')}.`)
     } catch (error) {
@@ -810,7 +815,7 @@ function AppointmentsPage({ offersPlanningCenter = false }: AppointmentsPageProp
               type="button"
               className="secondary-button"
               disabled={isImporting}
-              title="Adds the coming events of your Planning Center groups. Events already here are skipped."
+              title="Adds the coming events of your Planning Center groups. Events already here are skipped; ones no longer there are taken off."
               onClick={importFromPlanningCenter}
             >
               {isImporting ? 'Importing…' : 'Import from Planning Center'}

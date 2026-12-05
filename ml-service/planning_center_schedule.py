@@ -52,8 +52,11 @@ def _item_date(sort_date: str) -> date | None:
 
 
 def import_schedule(user_id: int, today: date | None = None) -> dict:
-  """Copies the member's coming Planning Center schedule into My schedule. Answers {"added", "skipped", "declined"}:
-  the number of new items, of items already there, and of declined ones left out."""
+  """Copies the member's coming Planning Center schedule into My schedule. Answers {"added", "skipped", "declined",
+  "removed"}: the number of new items, of items already there, of declined ones left out, and of coming items
+  imported before that Planning Center no longer lists (taken off the schedule there, or declined since; the
+  owner's request, 2026-12-05). Past items, and today's (Planning Center's "future" may leave out a plan already
+  begun), are kept. Nothing is removed unless Planning Center answered."""
   today = today or date.today()
   if not is_available():
     raise ImportProblem("This site is not connected to Planning Center yet. Ask an administrator to set it up.", 503)
@@ -66,6 +69,7 @@ def import_schedule(user_id: int, today: date | None = None) -> dict:
   except PlanningCenterProblem as problem:
     raise ImportProblem(f"Your schedule could not be read from Planning Center. {problem}", 502) from problem
   added = skipped = declined = 0
+  kept: list[str] = []
   with connect() as connection:
     for item in schedules:
       on_date = _item_date(item["sort_date"])
@@ -74,6 +78,7 @@ def import_schedule(user_id: int, today: date | None = None) -> dict:
       if item["status"] == "declined":
         declined += 1
         continue
+      kept.append(str(item["schedule_id"]))
       inserted = connection.execute(
         """INSERT INTO planning_center_schedule_items
           (user_id, schedule_id, plan_id, on_date, dates_text, service_type_name, team_name, position_name, status)
@@ -89,7 +94,12 @@ def import_schedule(user_id: int, today: date | None = None) -> dict:
         added += 1
       else:
         skipped += 1
-  return {"added": added, "skipped": skipped, "declined": declined}
+    removed = len(connection.execute(
+      """DELETE FROM planning_center_schedule_items
+      WHERE user_id = %s AND on_date > %s AND NOT (schedule_id = ANY(%s)) RETURNING id""",
+      (user_id, today, kept),
+    ).fetchall())
+  return {"added": added, "skipped": skipped, "declined": declined, "removed": removed}
 
 
 def _title(row) -> str:
