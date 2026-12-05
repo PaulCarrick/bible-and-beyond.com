@@ -164,6 +164,50 @@ def _has_address(person_id: str, wanted: str) -> bool:
   return any((each.get("address") or "").lower() == wanted for each in emails)
 
 
+def _name_key(name: str) -> str:
+  return " ".join(name.split()).casefold()
+
+
+def _digits(phone: str) -> str:
+  digits = "".join(each for each in phone if each.isdigit())
+  return digits[1:] if len(digits) == 11 and digits.startswith("1") else digits
+
+
+def _same_record(first: dict, second: dict) -> bool:
+  """Two People records that say the same: names (any case), main address (any case) and main phone (its digits)."""
+  return (
+    _name_key(first["first_name"]) == _name_key(second["first_name"])
+    and _name_key(first["last_name"]) == _name_key(second["last_name"])
+    and first["email"].strip().lower() == second["email"].strip().lower()
+    and _digits(first["phone"]) == _digits(second["phone"])
+  )
+
+
+def find_by_full_name(full_name: str) -> dict:
+  """The one person in People whose full name is exactly this (any case and spacing), with their main email
+  address and phone (added 2026-12-05 for Site users' Import from Planning Center). Raises PlanningCenterProblem
+  when no one has the name, when several do and their records differ (records that say the same, such as a
+  person entered twice, count as one), or when the person has neither an email address nor a phone."""
+  wanted = _name_key(full_name)
+  if not wanted:
+    raise PlanningCenterProblem("Type the person's full name, as Planning Center has it.")
+  found = [
+    each for each in people(full_name, 200)
+    if wanted in (_name_key(each["name"]), _name_key(f"{each['first_name']} {each['last_name']}"))
+  ]
+  if not found:
+    raise PlanningCenterProblem(f"No one named “{' '.join(full_name.split())}” was found in Planning Center People. Check the spelling, or use the name Planning Center has for them.")
+  if any(not _same_record(found[0], each) for each in found[1:]):
+    raise PlanningCenterProblem(
+      f"Planning Center People has {len(found)} people named “{' '.join(full_name.split())}” and their records differ "
+      "(email address or phone), so it is not clear which one to use. Add this person by hand, or tidy the duplicates in Planning Center."
+    )
+  person = found[0]
+  if not person["email"] and not person["phone"]:
+    raise PlanningCenterProblem(f"“{person['name'] or ' '.join(full_name.split())}” is in Planning Center People but has no email address or phone number there, so there is nothing to import.")
+  return {**person, "matches": len(found)}
+
+
 # Groups
 
 def groups(most: int = 500) -> list[dict]:

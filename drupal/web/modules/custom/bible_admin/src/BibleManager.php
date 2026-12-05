@@ -536,6 +536,16 @@ class BibleManager {
     return $this->run(['list', '--query=' . $query, '--page=' . $page, '--sort=' . $sort, '--direction=' . $direction], 'manage_users.py');
   }
 
+  /**
+   * The one person in Planning Center People with this full name: ['person' => [first_name, last_name, email,
+   * phone, matches], 'existing_user_id' => the site account that already has that address or phone, or NULL].
+   * The name goes on the tool's input, not as an argument. Throws with the reason when no one, several who differ,
+   * or a person with no email or phone is found.
+   */
+  public function lookUpPlanningCenterPerson(string $fullName): array {
+    return $this->run(['lookup'], 'import_from_planning_center.py', json_encode(['name' => $fullName]), 60);
+  }
+
   public function getSiteUser(int $userId): array {
     return $this->run(['get', '--id=' . $userId], 'manage_users.py')['user'];
   }

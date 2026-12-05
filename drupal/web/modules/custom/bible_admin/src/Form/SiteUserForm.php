@@ -9,6 +9,7 @@ use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\TempStore\PrivateTempStoreFactory;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -34,10 +35,11 @@ class SiteUserForm extends FormBase {
   public function __construct(
     protected BibleManager $manager,
     protected DateFormatterInterface $dateFormatter,
+    protected PrivateTempStoreFactory $tempStore,
   ) {}
 
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('bible_admin.manager'), $container->get('date.formatter'));
+    return new static($container->get('bible_admin.manager'), $container->get('date.formatter'), $container->get('tempstore.private'));
   }
 
   public function getFormId(): string {
@@ -243,7 +245,44 @@ class SiteUserForm extends FormBase {
       '#url' => Url::fromRoute('bible_admin.site_users'),
       '#attributes' => ['class' => ['button']],
     ];
+    if ($user_id === NULL) {
+      $this->fillFromPlanningCenter($form, $form_state);
+    }
     return $form;
+  }
+
+  /**
+   * Add a site user opened by Import from Planning Center (?from=planning-center): the person found there fills
+   * in the name, email and phone (SiteUserImportForm keeps them in this administrator's private temporary store,
+   * taken out once read). Taken once per form, so a form shown again after a problem keeps what was typed.
+   */
+  private function fillFromPlanningCenter(array &$form, FormStateInterface $form_state): void {
+    if (!$form_state->has('planning_center')) {
+      $person = [];
+      if ($this->getRequest()->query->get('from') === 'planning-center') {
+        $store = $this->tempStore->get(SiteUserImportForm::STORE);
+        $person = $store->get('person') ?: [];
+        $store->delete('person');
+      }
+      $form_state->set('planning_center', $person);
+      if ($person) {
+        $this->messenger()->addStatus($this->t('Filled in from Planning Center: @name. Check the details, choose a password, then add the account. "Email address confirmed" is not ticked: tick it only if you know the address is theirs.', [
+          '@name' => trim(($person['first_name'] ?? '') . ' ' . ($person['last_name'] ?? '')),
+        ]));
+        if ((int) ($person['matches'] ?? 1) > 1) {
+          $this->messenger()->addWarning($this->t('Planning Center has @count records with this name that say the same; the details are theirs.', ['@count' => (int) $person['matches']]));
+        }
+        if (($person['email'] ?? '') === '') {
+          $this->messenger()->addWarning($this->t('Planning Center has no email address for them, so the account will log in with the phone number, which must be a US or Canadian cell number.'));
+        }
+      }
+    }
+    $person = $form_state->get('planning_center');
+    foreach (['email', 'first_name', 'last_name', 'phone'] as $field) {
+      if (!empty($person[$field])) {
+        $form[$field]['#default_value'] = $person[$field];
+      }
+    }
   }
 
   public function validateForm(array &$form, FormStateInterface $form_state): void {

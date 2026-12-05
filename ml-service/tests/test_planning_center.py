@@ -109,3 +109,69 @@ def test_refusals_are_explained_other_hosts_refused_and_no_token_asks_nothing(mo
   with pytest.raises(planning_center.PlanningCenterProblem, match="No Planning Center"):
     planning_center.groups()
   assert service_settings.SETTINGS["planning_center_secret"][1] is True
+
+
+def fake_people(monkeypatch, records):
+  """People's search answers these records: (id, first, last, email or "", phone or "")."""
+  data, included = [], []
+  for person_id, first, last, email, phone in records:
+    data.append(person(person_id, first, last, [f"e{person_id}"] if email else [], [f"p{person_id}"] if phone else []))
+    if email:
+      included.append({"type": "Email", "id": f"e{person_id}", "attributes": {"address": email, "primary": True}})
+    if phone:
+      included.append({"type": "PhoneNumber", "id": f"p{person_id}", "attributes": {"number": phone, "primary": True}})
+  monkeypatch.setattr(httpx, "get", lambda *arguments, **keywords: Answer(200, {"data": data, "included": included, "links": {}}))
+
+
+def test_a_person_is_found_by_full_name_only_when_the_name_matches_exactly(monkeypatch):
+  fake_people(monkeypatch, [("1", "Ruth", "Moab", "ruth@example.org", "(555) 201-4567"), ("2", "Ruthie", "Moabite", "other@example.org", "")])
+  found = planning_center.find_by_full_name("  ruth   MOAB ")
+  assert (found["first_name"], found["email"], found["phone"], found["matches"]) == ("Ruth", "ruth@example.org", "(555) 201-4567", 1)
+  with pytest.raises(planning_center.PlanningCenterProblem, match="No one named “Ruth Moa”"):
+    planning_center.find_by_full_name("Ruth Moa")
+  with pytest.raises(planning_center.PlanningCenterProblem, match="full name"):
+    planning_center.find_by_full_name("   ")
+
+
+def test_people_with_the_same_name_are_one_when_their_records_say_the_same(monkeypatch):
+  fake_people(monkeypatch, [("1", "Ruth", "Moab", "Ruth@Example.org", "(555) 201-4567"), ("2", "ruth", "moab", "ruth@example.org", "+1 555-201-4567")])
+  found = planning_center.find_by_full_name("Ruth Moab")
+  assert found["matches"] == 2 and found["email"] == "Ruth@Example.org"
+  planning_center._cache.clear()
+  fake_people(monkeypatch, [("1", "Ruth", "Moab", "ruth@example.org", ""), ("2", "Ruth", "Moab", "ruth.moab@example.org", "")])
+  with pytest.raises(planning_center.PlanningCenterProblem, match="2 people named “Ruth Moab” and their records differ"):
+    planning_center.find_by_full_name("Ruth Moab")
+
+
+def test_a_person_with_no_email_or_phone_has_nothing_to_import(monkeypatch):
+  fake_people(monkeypatch, [("1", "Boaz", "Bethlehem", "", "")])
+  with pytest.raises(planning_center.PlanningCenterProblem, match="no email address or phone number"):
+    planning_center.find_by_full_name("Boaz Bethlehem")
+  planning_center._cache.clear()
+  fake_people(monkeypatch, [("1", "Boaz", "Bethlehem", "", "(555) 201-9999")])
+  assert planning_center.find_by_full_name("Boaz Bethlehem")["phone"] == "(555) 201-9999"
+
+
+def test_the_tool_says_when_the_person_already_has_a_site_account(monkeypatch):
+  import importlib.util
+  from pathlib import Path
+
+  import pii_sql
+  from search import connect
+
+  spec = importlib.util.spec_from_file_location("import_tool", Path(__file__).resolve().parent.parent / "scripts" / "import_from_planning_center.py")
+  tool = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(tool)
+  address = "naomi@planning-center-test.example"
+  with connect() as connection:
+    pii_sql.delete_users(connection, "%@planning-center-test.example")
+  try:
+    fake_people(monkeypatch, [("1", "Naomi", "Moab", address, "")])
+    answer = tool.look_up("Naomi Moab")
+    assert answer["existing_user_id"] is None and answer["person"]["email"] == address
+    with connect() as connection:
+      user_id = pii_sql.insert_user(connection, email=address, password_hash="x")
+    assert tool.look_up("Naomi Moab")["existing_user_id"] == user_id
+  finally:
+    with connect() as connection:
+      pii_sql.delete_users(connection, "%@planning-center-test.example")

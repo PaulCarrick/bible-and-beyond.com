@@ -629,6 +629,13 @@ sections:
       (click <em>Name</em> or <em>Email</em> at the top of the column to sort by it; again to reverse), 50 a page, with a search on the address or name, and for each its phone, whether the address is confirmed, what it is
       allowed and how many notes it has.</p>
       <figure><img data-guide="site-users" alt="Site users: search, Add a site user, and a table of accounts with their address (or none, for one that logs in with its phone), name, phone and flags"><figcaption>Site users.</figcaption></figure>
+      <p><strong>Import from Planning Center</strong> (once the Planning Center token is on Site settings): type
+      the person's full name as Planning Center People has it and press <em>Look up in Planning Center</em>. When
+      exactly one person has that name (or several whose records say the same, such as someone entered twice), and
+      they have an email address or phone there, <em>Add a site user</em> opens with their name, email and phone
+      filled in; check them, choose a password and add the account. It says so instead when no one has that name,
+      when several do and their details differ, when the person has no email address or phone, or when the site
+      already has an account with that address or phone (with a link to it).</p>
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,

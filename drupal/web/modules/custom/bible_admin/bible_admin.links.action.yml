@@ -16,6 +16,12 @@ bible_admin.site_user_add_action:
   appears_on:
     - bible_admin.site_users
 
+bible_admin.site_user_import_action:
+  route_name: bible_admin.site_user_import
+  title: 'Import from Planning Center'
+  appears_on:
+    - bible_admin.site_users
+
 bible_admin.faq_note_add_action:
   route_name: bible_admin.faq_note_add
   title: 'Add a note'

@@ -81,6 +81,15 @@ bible_admin.site_user_add:
   requirements:
     _permission: 'administer site users'
 
+# Look a person up in Planning Center People by full name and open Add a site user with their email and phone.
+bible_admin.site_user_import:
+  path: '/admin/site-users/import'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteUserImportForm'
+    _title: 'Import a site user from Planning Center'
+  requirements:
+    _permission: 'administer site users'
+
 bible_admin.site_user_edit:
   path: '/admin/site-users/{user_id}/edit'
   defaults:
