@@ -265,6 +265,10 @@ def test_the_admin_cleaner_keeps_only_the_offered_fonts_sizes_and_colours():
     '<h4>Notes</h4><p>x<sup>2</sup> H<sub>2</sub>O <s>old</s> <code>c</code></p>'
   )
   assert clean_message_html('<p>x<sup>2</sup></p>') == "<p>x2</p>"
+  # 10px and 11px (about 8pt), added 2026-12-05; 9px is still dropped.
+  assert clean_message_html('<span style="font-size:11px">a</span><span style="font-size:10px">b</span><span style="font-size:9px">c</span>', FormattedCleaner) == (
+    '<span style="font-size:11px">a</span><span style="font-size:10px">b</span>c'
+  )
 
 
 def test_the_admin_editors_keep_a_short_link_to_this_site_as_its_full_address(monkeypatch):

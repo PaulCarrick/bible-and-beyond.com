@@ -28,7 +28,8 @@ bible_admin_font:
           - 'Segoe Script, cursive'
       fontSize:
         supportAllValues: false
-        options: [12, 14, default, 18, 20, 24, 28, 32]
+        # 10 and 11 (about 8pt) since 2026-12-05, the owner's request.
+        options: [10, 11, 12, 14, default, 18, 20, 24, 28, 32]
       fontColor:
         colorPicker: false
         columns: 6

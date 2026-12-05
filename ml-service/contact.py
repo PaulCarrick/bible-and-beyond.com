@@ -188,7 +188,8 @@ FONT_FAMILIES = (
   "Lucida Handwriting, cursive",
   "Segoe Script, cursive",
 )
-FONT_SIZES = ("12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px")
+# 10px and 11px (about 8pt) since 2026-12-05, the owner's request; keep in step with bible_admin.ckeditor5.yml.
+FONT_SIZES = ("10px", "11px", "12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px")
 FONT_COLOURS = (
   "#000000", "#4d4d4d", "#999999", "#ffffff", "#c0392b", "#e67e22", "#f1c40f", "#27ae60", "#16a085", "#2980b9",
   "#1d3f8a", "#8e44ad",
