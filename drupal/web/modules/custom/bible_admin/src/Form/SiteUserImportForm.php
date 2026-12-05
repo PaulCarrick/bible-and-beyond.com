@@ -167,7 +167,7 @@ class SiteUserImportForm extends FormBase {
       $form_state->setRebuild();
       return;
     }
-    $this->openAddForm(array_intersect_key($person, array_flip(['first_name', 'last_name', 'email', 'phone', 'matches'])), $form_state);
+    $this->openAddForm(array_intersect_key($person, array_flip(['id', 'first_name', 'last_name', 'email', 'phone', 'matches'])), $form_state);
   }
 
   public function forgetSuggestion(array &$form, FormStateInterface $form_state): void {

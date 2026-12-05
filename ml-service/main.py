@@ -8,7 +8,7 @@ from typing import Literal
 import psycopg
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -147,6 +147,7 @@ import direct_posts
 import accounts
 import head_shots
 import two_step
+import planning_center_login
 import message_files
 import kindle_books
 import site_icons
@@ -1549,6 +1550,8 @@ def site_settings():
   return {
     **get_public_settings(), **site_icons.public_paths(),
     "youversion_app_key": service_settings.get_setting("youversion_app_key") or None,
+    # Log in with Planning Center is set up (its OAuth application's Client ID and Secret are saved).
+    "planning_center_login": planning_center_login.is_configured(),
   }
 
 
@@ -1998,6 +2001,69 @@ def account_two_step_setting(body: TwoStepSettingRequest, request: Request):
     return {"user": two_step.set_enabled(user["id"], body.enabled)}
   except AccountProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+PLANNING_CENTER_STATE_COOKIE = "planning_center_state"
+
+
+def _back_to_site(path: str, result: str) -> RedirectResponse:
+  """Back to a page of the site with the sign-in's result in the address (?planning-center=...), which the page
+  reads and then takes out."""
+  return RedirectResponse(sms.site_address(f"{path}?planning-center={result}"), status_code=303)
+
+
+@app.get("/account/planning-center/start")
+def planning_center_start(request: Request, purpose: str = "login"):
+  """Log in with Planning Center (planning_center_login.py), or (purpose=connect, logged in) connect this account:
+  sends the browser to Planning Center to sign in, with this browser's state in a cookie."""
+  user = user_for_token(request.cookies.get(SESSION_COOKIE)) if purpose == "connect" else None
+  page = "/account" if purpose == "connect" else "/login"
+  try:
+    address, state = planning_center_login.begin(purpose, user["id"] if user else None)
+  except planning_center_login.PlanningCenterLoginProblem as problem:
+    return _back_to_site("/login" if problem.code == "log-in-first" else page, problem.code)
+  response = RedirectResponse(address, status_code=303)
+  _set_cookie(response, request, PLANNING_CENTER_STATE_COOKIE, state, planning_center_login.STATE_MINUTES * 60)
+  return response
+
+
+@app.get("/account/planning-center/return")
+def planning_center_return(request: Request, state: str = "", code: str = "", error: str = ""):
+  """Where Planning Center sends the member back (the callback address of the OAuth application)."""
+  browser_state = request.cookies.get(PLANNING_CENTER_STATE_COOKIE)
+  try:
+    result = planning_center_login.finish(state, browser_state, "" if error else code, request.cookies.get(DEVICE_COOKIE))
+  except two_step.TwoStepNeeded as waiting:
+    response = _back_to_site("/login", "two-step")
+    _set_cookie(response, request, TWO_STEP_COOKIE, waiting.wait_token, two_step.WAIT_MINUTES * 60)
+  except planning_center_login.PlanningCenterLoginProblem as problem:
+    response = _back_to_site("/account" if problem.purpose == "connect" else "/login", problem.code)
+  else:
+    if result["purpose"] == "connect":
+      response = _back_to_site("/account", "connected")
+    else:
+      response = _back_to_site("/", "logged-in")
+      start_session(response, request, result["token"])
+  response.delete_cookie(PLANNING_CENTER_STATE_COOKIE, path="/")
+  return response
+
+
+@app.get("/account/planning-center/two-step")
+def planning_center_two_step(request: Request):
+  """The ways to send the two-step link of a Planning Center sign-in waiting in this browser ({ways, minutes})."""
+  try:
+    return two_step.pending(request.cookies.get(TWO_STEP_COOKIE))
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.delete("/account/planning-center")
+def planning_center_disconnect(request: Request):
+  """Disconnects the logged-in account from Planning Center (Log in with Planning Center then stops working for it)."""
+  user = user_for_token(request.cookies.get(SESSION_COOKIE))
+  if user is None:
+    raise HTTPException(status_code=401, detail="Please log in.")
+  return {"user": planning_center_login.disconnect_account(user["id"])}
 
 
 @app.post("/account/logout")

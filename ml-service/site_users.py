@@ -33,7 +33,8 @@ _COLUMNS = """
   users.use_maps, (SELECT count(*) FROM map_marks WHERE map_marks.user_id = users.id), users.disabled_at,
   users.phone_verified_at IS NOT NULL, users.login_phone, users.share_lists,
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
-  users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login
+  users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login,
+  users.planning_center_person_id IS NOT NULL
 """
 
 
@@ -86,6 +87,8 @@ def _describe(row) -> dict:
     "username": row[25],
     # Login (2026-12-03): False when an administrator stopped this account logging in; never shown to the member.
     "login": row[26],
+    # Connected to a person in Planning Center (Log in with Planning Center; planning_center_login.py).
+    "planning_center": row[27],
   }
 
 
@@ -287,6 +290,7 @@ def update_user(
   two_step: bool | None = None,
   username: str | None = None,
   login: bool | None = None,
+  planning_center: bool | None = None,
 ) -> dict:
   """Changes what is given and leaves the rest. login: False stops the account logging in (it is logged out
   everywhere and any emailed link is cancelled; emails and texts still go), True lets it log in again. two_step: two-step login on or off (off forgets the browsers it
@@ -406,6 +410,9 @@ def update_user(
   if two_step is not None and two_step != current["two_step"]:
     changes.append("two_step = %s")
     values.append(two_step)
+  if planning_center is False and current["planning_center"]:
+    # Disconnected from Planning Center (Log in with Planning Center stops working; the member can connect again).
+    changes.append("planning_center_person_id = NULL, planning_center_org_id = NULL")
   if changes:
     try:
       with connect() as connection:

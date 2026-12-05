@@ -212,6 +212,19 @@ def confirm(link_token: str) -> None:
     raise AccountProblem("This link has expired or has already been used. Please log in again.", 400)
 
 
+def pending(wait_token: str | None) -> dict:
+  """The ways to send the link of the login waiting in this browser ({ways, minutes}), for a login that did not
+  come from the login form (Log in with Planning Center). AccountProblem (410) when there is none."""
+  with connect() as connection:
+    row = connection.execute(
+      "SELECT user_id FROM two_step_logins WHERE wait_hash = %s AND expires_at > now() AND confirmed_at IS NULL",
+      (_hash_token(wait_token or ""),),
+    ).fetchone()
+    if row is None:
+      raise AccountProblem(_EXPIRED, 410)
+    return {"ways": ways_for(connection, row[0]), "minutes": WAIT_MINUTES}
+
+
 def status(wait_token: str | None) -> tuple[dict, str, str | None] | None:
   """Asked by the waiting browser every few seconds. None while the link has not been confirmed; once it has:
   (user, session token, device token or None) and the waiting login is used up. AccountProblem (410) when it is

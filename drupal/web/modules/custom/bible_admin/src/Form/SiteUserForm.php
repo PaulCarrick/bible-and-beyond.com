@@ -202,6 +202,16 @@ class SiteUserForm extends FormBase {
         '#description' => $this->t('After their password, a link by email or text finishes logging in. Members turn it on themselves on My account; untick it if they can no longer get the link (for example a lost phone). Turning it off also forgets the devices they asked to be remembered.'),
       ];
     }
+    // Log in with Planning Center (added 2026-12-05): shown for an account connected to a Planning Center person;
+    // untick to disconnect it (the member can connect again on My account).
+    if (!empty($user['planning_center'])) {
+      $form['planning_center'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Connected to Planning Center'),
+        '#default_value' => TRUE,
+        '#description' => $this->t('They can use Log in with Planning Center. Untick to disconnect it, for example if it was connected to the wrong Planning Center person; they can connect again on My account.'),
+      ];
+    }
     // The Drupal administrator account this site account belongs to (added 2026-11-26): the administrator's
     // saved verse cards (My cards) are offered on a group's Send a message. Without one chosen, a Drupal account
     // is matched to the site account with the same email address.
@@ -253,19 +263,18 @@ class SiteUserForm extends FormBase {
 
   /**
    * Add a site user opened by Import from Planning Center (?from=planning-center): the person found there fills
-   * in the name, email and phone (SiteUserImportForm keeps them in this administrator's private temporary store,
-   * taken out once read). Taken once per form, so a form shown again after a problem keeps what was typed.
+   * in the name, email and phone (SiteUserImportForm keeps them in this administrator's private temporary store
+   * until the account is added, so the submitted form still knows which Planning Center person it is and connects
+   * the account to them). Read once per form build; the messages show only when the page is first opened.
    */
   private function fillFromPlanningCenter(array &$form, FormStateInterface $form_state): void {
     if (!$form_state->has('planning_center')) {
       $person = [];
       if ($this->getRequest()->query->get('from') === 'planning-center') {
-        $store = $this->tempStore->get(SiteUserImportForm::STORE);
-        $person = $store->get('person') ?: [];
-        $store->delete('person');
+        $person = $this->tempStore->get(SiteUserImportForm::STORE)->get('person') ?: [];
       }
       $form_state->set('planning_center', $person);
-      if ($person) {
+      if ($person && $this->getRequest()->isMethod('GET')) {
         $this->messenger()->addStatus($this->t('Filled in from Planning Center: @name. Check the details, choose a password, then add the account. "Email address confirmed" is not ticked: tick it only if you know the address is theirs.', [
           '@name' => trim(($person['first_name'] ?? '') . ' ' . ($person['last_name'] ?? '')),
         ]));
@@ -325,12 +334,26 @@ class SiteUserForm extends FormBase {
       'phone' => trim((string) $form_state->getValue('phone')),
     ];
     $profile['username'] = trim((string) $form_state->getValue('username'));
+    // Filled in by Import from Planning Center: connect the new account to that person.
+    $imported = $form_state->get('planning_center') ?: [];
+    if ($userId === NULL && !empty($imported['id'])) {
+      $profile['planning_center_person_id'] = (string) $imported['id'];
+    }
     try {
       if ($userId === NULL) {
         $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (bool) $form_state->getValue('login'));
         $this->messenger()->addStatus($this->t('Added the account @email.', ['@email' => $user['email'] ?: $user['phone']]));
+        if (!empty($profile['planning_center_person_id'])) {
+          $this->tempStore->get(SiteUserImportForm::STORE)->delete('person');
+          $this->messenger()->addStatus(!empty($user['planning_center_connected'])
+            ? $this->t('It is connected to their Planning Center person, so they can use Log in with Planning Center.')
+            : $this->t('It could not be connected to their Planning Center person (the Planning Center token is needed for that); they can connect it themselves on My account.'));
+        }
       }
       else {
+        if (isset($form['planning_center']) && !$form_state->getValue('planning_center')) {
+          $this->manager->disconnectSiteUserFromPlanningCenter((int) $userId);
+        }
         $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'), (bool) $form_state->getValue('login'));
         $this->messenger()->addStatus($password === ''
           ? $this->t('Saved @email.', ['@email' => $user['email'] ?: $user['phone']])

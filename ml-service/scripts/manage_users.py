@@ -69,6 +69,8 @@ def parse_arguments():
   notify.add_argument("--by", default="")
   create.add_argument("--added-by", default="")
   create.add_argument("--username", default="")
+  # Import from Planning Center: the person it came from (connected so they can Log in with Planning Center).
+  create.add_argument("--planning-center-person-id", default="")
   update = commands.add_parser("update")
   update.add_argument("--id", type=int, required=True)
   update.add_argument("--email")
@@ -85,6 +87,8 @@ def parse_arguments():
   update.add_argument("--closed", type=yes_or_no)
   update.add_argument("--login", type=yes_or_no)
   update.add_argument("--two-step", type=yes_or_no)
+  # no: disconnect the account from Planning Center (Log in with Planning Center).
+  update.add_argument("--planning-center", type=yes_or_no)
   update.add_argument("--username")
   update.add_argument("--phone-verified", type=yes_or_no)
   update.add_argument("--texts", type=yes_or_no)
@@ -130,6 +134,10 @@ def run(arguments) -> dict:
       login=arguments.login,
       username=arguments.username,
     )
+    if arguments.planning_center_person_id:
+      import planning_center_login
+
+      user["planning_center_connected"] = planning_center_login.connect_imported(user["id"], arguments.planning_center_person_id)
     import new_account_emails
 
     new_account_emails.notify_later(user["id"], arguments.added_by or "an administrator")
@@ -156,6 +164,7 @@ def run(arguments) -> dict:
     phone_verified=arguments.phone_verified,
     texts=arguments.texts,
     drupal_uid=arguments.drupal_uid,
+    planning_center=arguments.planning_center,
   )
   return {"ok": True, "user": user}
 

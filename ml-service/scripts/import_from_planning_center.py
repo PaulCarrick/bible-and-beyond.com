@@ -48,7 +48,8 @@ def existing_user_id(email: str, phone: str) -> int | None:
   return row[0] if row else None
 
 
-FIELDS = ("first_name", "last_name", "email", "phone", "matches")
+# "id": the person in Planning Center (Import saves it, so the account can Log in with Planning Center).
+FIELDS = ("id", "first_name", "last_name", "email", "phone", "matches")
 
 
 def look_up(full_name: str) -> dict:

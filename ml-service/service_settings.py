@@ -51,6 +51,10 @@ SETTINGS = {
   # api.planningcenteronline.com/oauth/applications, its Application ID and Secret.
   "planning_center_app_id": ("PLANNING_CENTER_APP_ID", False, "text", ""),
   "planning_center_secret": ("PLANNING_CENTER_SECRET", True, "text", ""),
+  # Log in with Planning Center (planning_center_login.py; 2026-12-05): an OAuth application made at
+  # api.planningcenteronline.com/oauth/applications, its Client ID and Secret.
+  "planning_center_client_id": ("PLANNING_CENTER_CLIENT_ID", False, "text", ""),
+  "planning_center_client_secret": ("PLANNING_CENTER_CLIENT_SECRET", True, "text", ""),
 }
 
 TEXT_LIMIT = 500

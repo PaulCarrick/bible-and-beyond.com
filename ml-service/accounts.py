@@ -130,7 +130,8 @@ _USER_COLUMNS = """
   users.phone_is_cell, users.sms_opt_in, users.sms_stopped_at IS NOT NULL, users.use_maps,
   users.send_via_email, users.send_via_sms, users.send_multimedia, users.phone_verified_at IS NOT NULL,
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
-  EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, '')
+  EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, ''),
+  users.planning_center_person_id IS NOT NULL
 """
 
 
@@ -173,6 +174,8 @@ def _describe_user(row) -> dict:
     "two_step": row[20],
     # The optional username the member may log in with (My account; 2026-12-01), "" when none.
     "username": row[21],
+    # Connected to a person in Planning Center, so "Log in with Planning Center" works (planning_center_login.py).
+    "planning_center": row[22],
   }
 
 

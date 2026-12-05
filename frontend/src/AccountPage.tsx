@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { fetchAccountRequestAddress, forgotPassword, logIn, registerAccount, resetPassword } from './api'
+import { fetchAccountRequestAddress, fetchPlanningCenterTwoStep, forgotPassword, logIn, registerAccount, resetPassword } from './api'
+import { goToPlanningCenter, planningCenterMessages } from './planningCenterLogin'
 import type { TwoStepWay } from './api'
 import TwoStepLogin from './TwoStepLogin'
 import { deliveryChoice } from './deliveryChoice'
@@ -29,11 +30,15 @@ interface AccountPageProps {
   siteTitle?: string
   // For the verse a day's "Verses from" list on the sign-up form.
   books?: Book[]
+  // Log in with Planning Center is set up (Site settings): the log-in page offers it.
+  offersPlanningCenter?: boolean
+  // The result a Planning Center sign-in came back with (?planning-center=...), "" for none.
+  planningCenterResult?: string
 }
 
 // The pages for setting up an account, logging in and getting a forgotten password back. None is
 // needed to use the site.
-function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false, siteTitle = '', books = [] }: AccountPageProps) {
+function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false, siteTitle = '', books = [], offersPlanningCenter = false, planningCenterResult = '' }: AccountPageProps) {
   // The administrator's address, for the "Email us to ask for one" button while login is required.
   const [requestAddress, setRequestAddress] = useState('')
   useEffect(() => {
@@ -68,6 +73,16 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
   const [isSending, setIsSending] = useState(false)
   // Two-step login: the password was right and the member must now get a link (TwoStepLogin).
   const [twoStep, setTwoStep] = useState<{ ways: TwoStepWay[]; minutes: number } | null>(null)
+  // Back from Planning Center: its message, or (two-step login on) the choice of how to send the link.
+  const planningCenterMessage = mode === 'login' ? planningCenterMessages[planningCenterResult] : undefined
+  useEffect(() => {
+    if (mode !== 'login' || planningCenterResult !== 'two-step') {
+      return
+    }
+    fetchPlanningCenterTwoStep()
+      .then(setTwoStep)
+      .catch((error) => setErrorMessage(error instanceof Error ? error.message : 'Please log in again.'))
+  }, [mode, planningCenterResult])
   const needsTwoPasswords = mode === 'register' || mode === 'reset'
   // Sign-up without an email address: the phone is the login, a cell number, and nothing is emailed.
   const hasEmail = emailAddress.trim() !== ''
@@ -154,6 +169,11 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
     <div className="account-page">
       <h1>{heading}</h1>
       {!twoStep && <p>{intro}</p>}
+      {!twoStep && planningCenterMessage && (
+        <p className={planningCenterMessage.isError ? 'error' : undefined} role={planningCenterMessage.isError ? 'alert' : 'status'}>
+          {planningCenterMessage.text}
+        </p>
+      )}
 
       {twoStep ? (
         <TwoStepLogin ways={twoStep.ways} minutes={twoStep.minutes} onDone={onDone} onCancel={() => setTwoStep(null)} />
@@ -328,6 +348,11 @@ function AccountPage({ mode, token, onDone, onNavigate, isLoginRequired = false,
         <div className="account-other-actions">
           {mode === 'login' && (
             <>
+              {offersPlanningCenter && (
+                <button type="button" className="secondary-button" onClick={() => goToPlanningCenter('login')}>
+                  Log in with Planning Center
+                </button>
+              )}
               <button type="button" className="secondary-button" onClick={() => onNavigate('forgot')}>
                 Forgot your password?
               </button>

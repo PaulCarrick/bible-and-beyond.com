@@ -555,6 +555,14 @@ class BibleManager {
     return $this->run(['show'], 'import_from_planning_center.py', json_encode(['name' => $fullName]), 60);
   }
 
+  /**
+   * Disconnects a site account from its Planning Center person (Log in with Planning Center stops working for it).
+   */
+  public function disconnectSiteUserFromPlanningCenter(int $userId): void {
+    $this->run(['update', '--id=' . $userId, '--planning-center=no'], 'manage_users.py');
+    $this->logger->notice('@user disconnected site account @id from Planning Center.', ['@user' => $this->currentUser->getDisplayName(), '@id' => $userId]);
+  }
+
   public function getSiteUser(int $userId): array {
     return $this->run(['get', '--id=' . $userId], 'manage_users.py')['user'];
   }
@@ -572,6 +580,10 @@ class BibleManager {
     if (($profile['username'] ?? '') !== '') {
       // The username they may log in with (optional; the ML service checks it and that it is free).
       $arguments[] = '--username=' . $profile['username'];
+    }
+    if (preg_match('/^\d+$/', (string) ($profile['planning_center_person_id'] ?? ''))) {
+      // Import from Planning Center: connect the account to that person (Log in with Planning Center).
+      $arguments[] = '--planning-center-person-id=' . $profile['planning_center_person_id'];
     }
     if ($phoneVerified) {
       $arguments[] = '--phone-verified';

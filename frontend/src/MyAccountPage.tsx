@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setTwoStep, setUsername } from './api'
 import ChangePasswordSection from './ChangePasswordSection'
+import PlanningCenterSection from './PlanningCenterSection'
 import CloseAccountSection from './CloseAccountSection'
 import HeadShotSection from './HeadShotSection'
 import MessagePermissionsSection from './MessagePermissionsSection'
@@ -25,6 +26,10 @@ interface MyAccountPageProps {
   onAccountClosed: () => void
   // For the verse a day's "Verses from" list.
   books: Book[]
+  // Log in with Planning Center is set up: the page offers to connect the account (PlanningCenterSection).
+  offersPlanningCenter?: boolean
+  // The result a Planning Center sign-in came back with (?planning-center=...), "" for none.
+  planningCenterResult?: string
 }
 
 // My account (added 2026-11-15 with text messages, the owner's request): the logged-in member's address, their
@@ -34,7 +39,7 @@ interface MyAccountPageProps {
 // the password (ChangePasswordSection), and at the foot the
 // member can close their account (CloseAccountSection, 2026-11-17). The optional username (top of the form) and
 // two-step login (above Save) were added 2026-12-01 and are saved with Save.
-function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed, books }: MyAccountPageProps) {
+function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed, books, offersPlanningCenter = false, planningCenterResult = '' }: MyAccountPageProps) {
   const [phone, setPhone] = useState(user?.phone ?? '')
   const [phoneIsCell, setPhoneIsCell] = useState(user?.phone_is_cell ?? false)
   const [sendViaEmail, setSendViaEmail] = useState(user?.send_via_email ?? true)
@@ -285,6 +290,9 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       </form>
       <MessagePermissionsSection />
       <ChangePasswordSection />
+      {(offersPlanningCenter || user.planning_center) && (
+        <PlanningCenterSection user={user} onUserChanged={onUserChanged} result={planningCenterResult} />
+      )}
       <CloseAccountSection onClosed={onAccountClosed} />
     </div>
   )

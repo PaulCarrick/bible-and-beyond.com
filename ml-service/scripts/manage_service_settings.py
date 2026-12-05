@@ -30,7 +30,10 @@ from service_settings import ServiceSettingsProblem, describe, save  # noqa: E40
 
 def run(command: str) -> dict:
   if command == "get":
-    return {"ok": True, **describe()}
+    import planning_center_login
+
+    # The callback address the Planning Center OAuth application must list (shown on the Site settings screen).
+    return {"ok": True, **describe(), "planning_center_callback": planning_center_login.callback_address()}
   try:
     request = json.loads(sys.stdin.read() or "{}")
   except ValueError as error:

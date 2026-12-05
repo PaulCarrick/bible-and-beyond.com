@@ -453,6 +453,8 @@ export interface SiteSettings {
   // The YouVersion (Bible.com) Platform App Key from the Site settings screen, for YouVersion's web SDK
   // (youversion/YouVersionArea.tsx); null when none is set. Not secret: the SDK sends it from the browser.
   youversion_app_key?: string | null
+  // Log in with Planning Center is set up (Site settings): the log-in page shows its button.
+  planning_center_login?: boolean
   // Disclaimers set on the Site settings screen (cleaned HTML, "" for none), shown at the foot of the commentaries',
   // Other books' and media pages (2026-12-03).
   disclaimers?: { commentaries: string; books: string; music: string }
@@ -494,6 +496,8 @@ export interface AccountUser {
   in_a_group?: boolean
   // Two-step login (My account; 2026-12-01): a link by email or text after the password. Off to start.
   two_step?: boolean
+  // Connected to a person in Planning Center, so Log in with Planning Center works for this account.
+  planning_center?: boolean
   // The optional username the member may log in with (My account; 2026-12-01), "" when none.
   username?: string
   // The member's own picture (My account; 2026-11-23): its address on the service (headShotAddress), or null.

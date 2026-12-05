@@ -979,6 +979,23 @@ export async function logIn(
   return { user: answer.user, twoStep: answer.two_step ?? null }
 }
 
+// Log in with Planning Center (planning_center_login.py): the API address that sends the browser to Planning Center.
+export function planningCenterStartAddress(purpose: 'login' | 'connect'): string {
+  return `${mlServiceUrl}/account/planning-center/start?purpose=${purpose}`
+}
+
+// A Planning Center sign-in waiting for its two-step link in this browser: how the link can be sent.
+export async function fetchPlanningCenterTwoStep(): Promise<{ ways: TwoStepWay[]; minutes: number }> {
+  const response = await fetch(`${mlServiceUrl}/account/planning-center/two-step`, { credentials: 'include', cache: 'no-store' })
+  return readJson<{ ways: TwoStepWay[]; minutes: number }>(response)
+}
+
+// Disconnects the logged-in account from Planning Center.
+export async function disconnectPlanningCenter(): Promise<AccountUser> {
+  const response = await fetch(`${mlServiceUrl}/account/planning-center`, { method: 'DELETE', credentials: 'include' })
+  return (await readJson<{ user: AccountUser }>(response)).user
+}
+
 // Sends the link of the login waiting in this browser; answers where it went (masked).
 export async function sendTwoStepLink(way: 'email' | 'sms', remember: boolean): Promise<string> {
   const response = await fetch(`${mlServiceUrl}/account/two-step/send`, {
