@@ -235,3 +235,29 @@ function bible_admin_update_11010(): string {
   $role->save();
   return 'Let the ' . $role->label() . ' role manage the Connecting page.';
 }
+
+/**
+ * Gives the two admin editors (group_email and faq_note) the same full toolbar, with Source (2026-12-05, the
+ * owner's request): the toolbar and the heading, list and source-editing settings of config/optional.
+ */
+function bible_admin_update_11011(): string {
+  $done = [];
+  foreach (['group_email', 'faq_note'] as $id) {
+    $editor = Editor::load($id);
+    if (!$editor) {
+      continue;
+    }
+    $file = __DIR__ . '/config/optional/editor.editor.' . $id . '.yml';
+    $wanted = Yaml::decode((string) file_get_contents($file))['settings'];
+    $settings = $editor->getSettings();
+    if (($settings['toolbar'] ?? NULL) == $wanted['toolbar'] && ($settings['plugins'] ?? NULL) == $wanted['plugins']) {
+      continue;
+    }
+    $settings['toolbar'] = $wanted['toolbar'];
+    $settings['plugins'] = $wanted['plugins'];
+    $editor->setSettings($settings);
+    $editor->save();
+    $done[] = 'gave the ' . $id . ' editor the full toolbar';
+  }
+  return $done ? ucfirst(implode('; ', $done)) . '.' : 'Nothing to do.';
+}

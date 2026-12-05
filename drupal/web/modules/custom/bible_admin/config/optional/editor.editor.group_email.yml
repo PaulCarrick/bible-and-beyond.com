@@ -1,8 +1,10 @@
-# The editor (CKEditor 5) for a leader's email to one group member. Optional: installed only where CKEditor 5
-# is enabled; without it the box is plain text. Only what the email keeps (contact.FormattedCleaner): headings,
-# bold, italic, underline, strikethrough, a font, size, text colour and highlight from fixed lists (the Font
-# buttons, bible_admin.ckeditor5.yml; 2026-11-19), links, lists and quotations. No pictures, tables or source
-# editing: the cleaning would drop them.
+# The editor (CKEditor 5) of the admin's formatted boxes: group messages, notices, Message user, Email a member,
+# signatures, tasks, the Site settings welcome paragraph and disclaimers. Optional: installed only where CKEditor 5
+# is enabled; without it the box is plain text. Since 2026-12-05 the same full toolbar as the FAQ notes' editor
+# (the owner's request), with Source to see and change the HTML. What is saved is cleaned on the server
+# (contact.FormattedCleaner): headings, bold, italic, underline, strikethrough, superscript, subscript, code, a
+# font, size, text colour and highlight from fixed lists (the Font buttons, bible_admin.ckeditor5.yml), links,
+# lists and quotations; anything else typed in Source is dropped there.
 langcode: en
 status: true
 dependencies:
@@ -25,12 +27,17 @@ settings:
       - italic
       - underline
       - strikethrough
+      - superscript
+      - subscript
+      - code
+      - removeFormat
       - '|'
       - fontFamily
       - fontSize
       - fontColor
       - fontBackgroundColor
-      - '|'
+      # A second row, so every button shows (CKEditor would hide the last ones behind a ⋮ button).
+      - '-'
       - link
       - '|'
       - bulletedList
@@ -39,16 +46,21 @@ settings:
       - '|'
       - undo
       - redo
+      - '|'
+      - sourceEditing
   plugins:
     ckeditor5_heading:
       enabled_headings:
         - heading2
         - heading3
+        - heading4
     ckeditor5_list:
       properties:
         reversed: false
         startIndex: false
         styles: false
       multiBlock: true
+    ckeditor5_sourceEditing:
+      allowed_tags: {  }
 image_upload:
   status: false

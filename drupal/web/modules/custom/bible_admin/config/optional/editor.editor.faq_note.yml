@@ -1,5 +1,6 @@
 # The editor (CKEditor 5) for the FAQ notes. Optional: it is installed only where CKEditor 5 is enabled;
-# without it the notes page shows a plain box for HTML.
+# without it the notes page shows a plain box for HTML. Since 2026-12-05 the same toolbar as the other admin
+# editors (group_email).
 langcode: en
 status: true
 dependencies:
@@ -20,14 +21,18 @@ settings:
       - bold
       - italic
       - underline
+      - strikethrough
       - superscript
+      - subscript
+      - code
       - removeFormat
       - '|'
       - fontFamily
       - fontSize
       - fontColor
       - fontBackgroundColor
-      - '|'
+      # A second row, so every button shows (CKEditor would hide the last ones behind a ⋮ button).
+      - '-'
       - link
       - '|'
       - bulletedList
@@ -41,6 +46,7 @@ settings:
   plugins:
     ckeditor5_heading:
       enabled_headings:
+        - heading2
         - heading3
         - heading4
     ckeditor5_list:

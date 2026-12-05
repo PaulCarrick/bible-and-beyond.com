@@ -260,3 +260,8 @@ def test_the_admin_cleaner_keeps_only_the_offered_fonts_sizes_and_colours():
   assert clean_message_html('<p><span style="color:#c0392b">red</span></p>') == "<p>red</p>"
   # A style cannot break out of its attribute.
   assert clean_message_html('<span style="color:#c0392b&quot; onclick=&quot;x">x</span>', FormattedCleaner) == "x"
+  # What the full toolbar's other buttons make (2026-12-05): superscript, subscript, a fourth-level heading.
+  assert clean_message_html('<h4>Notes</h4><p>x<sup>2</sup> H<sub>2</sub>O <s>old</s> <code>c</code></p>', FormattedCleaner) == (
+    '<h4>Notes</h4><p>x<sup>2</sup> H<sub>2</sub>O <s>old</s> <code>c</code></p>'
+  )
+  assert clean_message_html('<p>x<sup>2</sup></p>') == "<p>x2</p>"

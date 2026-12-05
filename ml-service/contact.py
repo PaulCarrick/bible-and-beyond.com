@@ -234,7 +234,9 @@ class FormattedCleaner(_Cleaner):
   """The cleaner for the Drupal admin's editors (group emails, signatures, tasks): the contact form's allowlist plus
   <span> with a font, size, text colour or highlight from the lists above."""
 
-  allowed_tags = ALLOWED_TAGS | {"span"}
+  # Superscript, subscript and fourth-level headings since 2026-12-05, when the admin editors got the FAQ notes'
+  # full toolbar (with Source).
+  allowed_tags = ALLOWED_TAGS | {"span", "sup", "sub", "h4"}
 
   def opening(self, tag: str, attributes: dict) -> str | None:
     if tag == "span":
