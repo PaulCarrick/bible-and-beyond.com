@@ -23,7 +23,7 @@ try {
   for (const [file, loginRequired] of [['help-text.txt', false], ['help-text-login-required.txt', true]]) {
     const html = renderToStaticMarkup(createElement(HelpPage, {
       translations: [], onNavigate: () => {}, hasMusic: true, hasMaps: true, hasCommentaries: true,
-      loginRequired, hasApostlesCreed: true, siteTitle: siteName,
+      loginRequired, hasApostlesCreed: true, siteTitle: siteName, offersPlanningCenter: true,
     }))
     writeFileSync(join(distFolder, file), toText(html))
   }

@@ -89,6 +89,8 @@ interface HelpPageProps {
   loginRequired?: boolean
   // Whether the site offers Find a church (its paragraph is left out otherwise).
   hasChurchFinder?: boolean
+  // Log in with Planning Center is set up (Site settings): the Accounts section says how to use it.
+  offersPlanningCenter?: boolean
   // Whether the Apostles' Creed is among the other books (its paragraph and picture are left out otherwise).
   hasApostlesCreed?: boolean
   // The site's name as this domain shows it (Site settings, or domainTitle.ts).
@@ -98,7 +100,7 @@ interface HelpPageProps {
 // The user guide: every feature of the site with a screenshot, then where the texts come from (with the notices
 // and credits that go with them). The screenshots are in public/help/; the owner's address in them is replaced
 // by you@example.com.
-function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false, hasCommentaries = true, loginRequired = false, hasChurchFinder = true, hasApostlesCreed = true, siteTitle }: HelpPageProps) {
+function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false, hasCommentaries = true, loginRequired = false, hasChurchFinder = true, hasApostlesCreed = true, siteTitle, offersPlanningCenter = false }: HelpPageProps) {
   const [copyrights, setCopyrights] = useState<Copyright[]>([])
   const localBibles = translations.filter((translation) => translation.source === 'local').map((translation) => translation.code)
   const licensed = translations
@@ -1028,6 +1030,16 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             <em>Remember this device</em> on your own computer or phone and it will not ask there again for a year (never
             on a shared or public computer). It is off unless you turn it on.
           </li>
+          {offersPlanningCenter && (
+            <li>
+              <strong>Log in with Planning Center.</strong> If your church uses Planning Center, you can log in with your
+              Planning Center account instead of your password. First connect it: log in the usual way, open{' '}
+              <em>Account settings</em> and choose <em>Connect Planning Center</em> (Planning Center asks you to sign in
+              there). From then on, <em>Log in with Planning Center</em> on the log-in page logs you in. If the
+              administrators added your account from Planning Center, it is already connected. You can disconnect it on{' '}
+              <em>Account settings</em> at any time; your password still works either way.
+            </li>
+          )}
           <li>
             <strong>Account settings.</strong> Choose <em>Account settings</em> in the account icon's menu at the top right.
             There you can add a picture of yourself (<em>Your picture</em>: choose a photo and its middle is kept as a

@@ -645,6 +645,10 @@ sections:
       everyone in Planning Center People with that name (or, when no one has it, everyone with that last name; a
       single word shows everyone whose first or last name it is, 50 at most), with their email address, phone, how many records say the same, and whether they have an account on the site
       (with a link to it). Nothing is imported or saved.</p>
+      <p>An account added by Import from Planning Center is <strong>connected</strong> to that Planning Center person,
+      so they can use <em>Log in with Planning Center</em> (see Site settings). Members can connect their own on
+      Account settings. Edit shows <em>Connected to Planning Center</em> for a connected account; untick it to
+      disconnect it (for example, connected to the wrong person).</p>
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,
@@ -749,6 +753,14 @@ sections:
       the foot of the screen. Bibles the site holds itself are not offered twice. The key is not secret (YouVersion's
       tools send it from visitors' browsers). To add or remove a Bible, license it for the app (or stop) on
       platform.youversion.com; the reader follows within an hour.</p>
+      <p><strong>Planning Center</strong>: the <em>Application ID</em> and <em>Secret</em> of a Personal Access Token
+      (for Import and Find in Planning Center on Site users), and, for the <em>Log in with Planning Center</em>
+      button, the <em>Client ID</em> and <em>Secret</em> of an OAuth application made at
+      api.planningcenteronline.com/oauth/applications (under OAuth Applications) while signed in to the church's
+      Planning Center. That application's callback URL must be the address shown under the Client ID box; it needs
+      only the openid permission. The button appears on the log-in page once both are saved. It logs in only accounts
+      connected to a Planning Center person (by Import, or by the member on Account settings), never by matching
+      email addresses; with the token saved too, someone from another church's Planning Center is refused.</p>
       <p><strong>Email server</strong>: what the site sends its email through (the contact form, account links, the
       daily emails, group messages): the server, port, user name and password, and the contact form's addresses and
       subject. The password is never shown: leave it empty to keep it, or type a new one.</p>

@@ -49,6 +49,12 @@ const outsideServices: { service: string; whatIsSent: ReactNode; when: string }[
     when: 'When our administrators call you, or you call our number',
   },
   {
+    service: 'Planning Center (Log in with Planning Center)',
+    whatIsSent:
+      'Nothing from this site but a request to sign you in. You sign in on Planning Center’s own page, and it tells us which person you are in the church’s Planning Center (a number), and your name and email address there, which we do not keep. We keep only that number, on your account, to know it is you next time',
+    when: 'Only when you choose Log in with Planning Center, or Connect Planning Center on Account settings',
+  },
+  {
     service: 'Our email provider',
     whatIsSent: 'Your email address and the message',
     when: 'Contact messages, account emails, daily devotionals, the verse a day, the prayer list, replies you asked to be emailed, and verse cards someone sends you',
@@ -60,7 +66,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 4, 2026</p>
+      <p className="privacy-updated">Last updated: December 5, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.

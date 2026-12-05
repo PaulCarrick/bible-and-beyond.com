@@ -50,7 +50,7 @@ function PlanningCenterSection({ user, onUserChanged, result }: PlanningCenterSe
       ) : (
         <>
           <p>
-            Connect your account to your church&apos;s Planning Center to log in with <strong>Log in with Planning Center</strong> instead of
+            Connect your account to your church&apos;s Planning Center so you can use <strong>Log in with Planning Center</strong> instead of
             your password. You will be asked to sign in to Planning Center; this site learns only who you are there.
           </p>
           {isDisconnected && <p role="status">Disconnected. Log in with your password from now on, or connect again.</p>}
