@@ -325,27 +325,26 @@ def group_members(group_id: str) -> list[dict]:
 
 
 def person_groups(person_id: str) -> list[dict]:
-  """The groups a person is in (Groups uses the same person ids as People): id and name."""
-  found, included = get_all(f"groups/v2/people/{int(person_id)}/memberships", {"include": "group"})
-  groups_found = []
-  for membership in found:
-    group_id = membership["relationships"].get("group")
-    if group_id and group_id not in [each["id"] for each in groups_found]:
-      groups_found.append({"id": group_id, "name": included.get(("Group", group_id), {}).get("name") or ""})
-  return groups_found
+  """The groups a person is in (Groups uses the same person ids as People): id and name. Uses
+  groups/v2/people/{id}/groups: with the site's Personal Access Token, people/{id}/memberships answers nothing for
+  anyone but the token's own person (found on the live site, 2026-12-05)."""
+  found, _ = get_all(f"groups/v2/people/{int(person_id)}/groups", {"order": "name"})
+  return [{"id": each["id"], "name": each.get("name") or ""} for each in found if not each.get("archived_at")]
 
 
-def group_events(group_id: str, most: int = 200) -> list[dict]:
-  """A group's coming events, soonest first: id, name, starts_at and ends_at (ISO, UTC), canceled, description
-  (as Groups writes it, may be HTML) and the location's name. Asks for the upcoming ones only; if Planning Center
-  refuses that filter (400), asks for all of them and the caller keeps the coming ones."""
+def group_events(group_id: str, since: str, most: int = 200) -> list[dict]:
+  """A group's events starting at `since` (ISO, UTC) or later, soonest first: id, name, starts_at and ends_at (ISO,
+  UTC), canceled, description (as Groups writes it, may be HTML) and the location's name. Asks with
+  where[starts_at][gte]: Groups ignores filter=upcoming on a group's events and answers every event since the group
+  began, oldest first (found on the live site, 2026-12-05). If Planning Center refuses the where (400), asks for all
+  of them and the caller keeps the coming ones."""
   address = f"groups/v2/groups/{int(group_id)}/events"
   try:
-    found, included = get_all(address, {"filter": "upcoming", "order": "starts_at", "include": "location"}, most)
+    found, included = get_all(address, {"where[starts_at][gte]": since, "order": "starts_at", "include": "location"}, most)
   except PlanningCenterProblem as problem:
     if problem.status != 400:
       raise
-    found, included = get_all(address, {"order": "starts_at", "include": "location"}, most)
+    found, included = get_all(address, {"order": "-starts_at", "include": "location"}, most)
   return [
     {
       "id": each["id"], "name": each.get("name") or "",

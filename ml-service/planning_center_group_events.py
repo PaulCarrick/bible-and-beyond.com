@@ -4,7 +4,7 @@ already there.").
 
 A member whose account is connected to a person in Planning Center (users.planning_center_person_id) presses Import
 from Planning Center: the coming, not canceled events of every Planning Center group they are in
-(planning_center.person_groups, then planning_center.group_events) are copied into planning_center_group_events, one
+(planning_center.person_groups, people/{id}/groups, then planning_center.group_events, by start time) are copied into planning_center_group_events, one
 row per event. An event already there, by Planning Center's event id, is skipped. Nothing is ever changed in Planning
 Center (the client is read only), and the member's own appointments are never touched.
 
@@ -77,7 +77,8 @@ def import_events(user_id: int, now: datetime | None = None) -> dict:
     raise ImportProblem("Your account is not connected to Planning Center. Connect it on My account first.")
   try:
     groups = planning_center.person_groups(person_id)
-    events = [(group, event) for group in groups for event in planning_center.group_events(group["id"])]
+    since = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    events = [(group, event) for group in groups for event in planning_center.group_events(group["id"], since)]
   except PlanningCenterProblem as problem:
     raise ImportProblem(f"Your groups' events could not be read from Planning Center. {problem}", 502) from problem
   zone = _church_zone() if events else "UTC"

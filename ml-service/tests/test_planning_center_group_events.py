@@ -61,18 +61,13 @@ def fake(monkeypatch, groups, events_by_group, refuse_filter=False):
 
   def get(address, params=None, auth=None, headers=None, timeout=None):
     asked.append((address, params))
-    if address.endswith("/memberships"):
+    if "/people/" in address and address.endswith("/groups"):
       return Answer(200, {
-        "data": [
-          {"type": "Membership", "id": f"m{group_id}", "attributes": {"role": "member"},
-           "relationships": {"group": {"data": {"type": "Group", "id": group_id}}}}
-          for group_id, _ in groups
-        ],
-        "included": [{"type": "Group", "id": group_id, "attributes": {"name": name}} for group_id, name in groups],
+        "data": [{"type": "Group", "id": group_id, "attributes": {"name": name}} for group_id, name in groups],
         "links": {},
       })
     if "/events" in address:
-      if refuse_filter and (params or {}).get("filter"):
+      if refuse_filter and "where[starts_at][gte]" in (params or {}):
         return Answer(400)
       group_id = address.split("/groups/v2/groups/")[1].split("/")[0]
       return Answer(200, {
@@ -101,8 +96,8 @@ def test_the_coming_events_of_every_group_are_imported_and_a_second_run_adds_not
 
   first = planning_center_group_events.import_events(user_id, now=NOW)
   assert first == {"added": 2, "skipped": 0, "canceled": 1, "groups": 2}
-  assert asked[0][0] == f"{ROOT}/groups/v2/people/555/memberships"
-  assert any(params and params.get("filter") == "upcoming" for address, params in asked if "/events" in address)
+  assert asked[0][0] == f"{ROOT}/groups/v2/people/555/groups"
+  assert any(params and params.get("where[starts_at][gte]") == "2026-12-05T18:00:00Z" for address, params in asked if "/events" in address)
 
   planning_center._cache.clear()
   assert planning_center_group_events.import_events(user_id, now=NOW) == {"added": 0, "skipped": 2, "canceled": 1, "groups": 2}
@@ -124,7 +119,7 @@ def test_only_new_events_are_added_when_a_group_has_more(monkeypatch):
   assert planning_center_group_events.import_events(user_id, now=NOW) == {"added": 1, "skipped": 1, "canceled": 0, "groups": 1}
 
 
-def test_without_the_upcoming_filter_the_past_is_left_out(monkeypatch):
+def test_without_the_start_time_condition_the_past_is_left_out(monkeypatch):
   user_id = account("naomi", planning_center_person_id="557", planning_center_org_id="77")
   fake(monkeypatch, [("10", "Study")], {"10": [event("old", "2026-10-07T19:00:00Z"), event("new", "2026-12-09T19:00:00Z")]}, refuse_filter=True)
   assert planning_center_group_events.import_events(user_id, now=NOW) == {"added": 1, "skipped": 0, "canceled": 0, "groups": 1}
