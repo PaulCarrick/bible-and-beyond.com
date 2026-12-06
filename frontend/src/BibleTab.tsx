@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchBibleChapter, fetchBibleContents, fetchYouVersionBibles } from './api'
 import BackToTopButton from './BackToTop'
+import { chooseBible, SITE_BIBLE, useDefaultBible } from './defaultBible'
 import ContextWindow from './ContextWindow'
 import ReadAloudBar from './ReadAloudBar'
 import { highlightLinked } from './highlight'
@@ -135,8 +136,10 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     .filter((translation) => translation.source === 'local')
     .map((translation) => ({ code: translation.code, name: translation.name, language: 'en' }))
   const readable = [...localBibles, ...youVersionBibles]
+  // The member's Default version (My account), when they have one.
+  const defaultBible = useDefaultBible()
   // A Bible of this site, for the windows of a YouVersion Bible's verse (they need text stored here).
-  const lookUpBible = (localBibles.find((translation) => translation.code === 'BSB') ?? localBibles[0])?.code ?? 'BSB'
+  const lookUpBible = chooseBible(localBibles, defaultBible) || SITE_BIBLE
 
   useEffect(() => {
     if (isHidden || areYouVersionBiblesLoaded) {
@@ -192,10 +195,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     }
     hasStarted.current = true
     pendingStrongCode.current = destination.strongCode ?? null
-    const code =
-      (readable.find((translation) => translation.code === destination.translation) ??
-        readable.find((translation) => translation.code === 'BSB') ??
-        readable[0]).code
+    const code = readable.find((translation) => translation.code === destination.translation)?.code ?? chooseBible(readable, defaultBible)
     // Following a link is the reason to open the reader, so this is the place to do it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     go(code, { book: destination.book, chapter: destination.chapter, verse: destination.verse })
@@ -203,18 +203,19 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination, translations, areYouVersionBiblesLoaded])
 
-  // Start with the BSB (else the first Bible) the first time the tab is shown.
+  // Start with the member's Default version (else the BSB, else the first Bible) the first time the tab is shown.
   useEffect(() => {
     // A link that names a place (the effect above) starts the reader itself, once its Bible is known: starting on
     // the BSB meanwhile could finish last and win (found 2026-12-03 with a link to a YouVersion Bible).
-    if (!isHidden && !hasStarted.current && readable.length > 0 && destination?.kind !== 'bible') {
+    // A Default version from YouVersion waits for that list.
+    const waitsForYouVersion = isYouVersion(defaultBible) && !areYouVersionBiblesLoaded
+    if (!isHidden && !hasStarted.current && readable.length > 0 && destination?.kind !== 'bible' && !waitsForYouVersion) {
       hasStarted.current = true
-      const first = readable.find((translation) => translation.code === 'BSB') ?? readable[0]
-      go(first.code, { book: 1, chapter: 1, verse: null })
+      go(chooseBible(readable, defaultBible), { book: 1, chapter: 1, verse: null })
     }
     // go only reads state that does not matter on the first call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHidden, translations])
+  }, [isHidden, translations, defaultBible, areYouVersionBiblesLoaded])
 
   // Once the first chapter of a visit is on screen, scroll to the place asked for.
   useEffect(() => {

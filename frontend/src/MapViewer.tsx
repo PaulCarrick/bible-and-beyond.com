@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { SITE_BIBLE, useDefaultBible } from './defaultBible'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { AccountContext } from './AccountContext'
@@ -43,11 +44,12 @@ interface Draft {
 
 // A member's note with the verses it names as links to the Bible reader (line breaks kept by the style).
 function MarkText({ mark, onOpenVerse }: { mark: MapMark; onOpenVerse: (verse: VerseInBible) => void }) {
+  const bible = useDefaultBible() || SITE_BIBLE
   const pieces = []
   let last = 0
   for (const [start, end, code] of mark.references) {
     const [book, chapter, verse] = code.split(':').map(Number)
-    const target = { translation: 'BSB', book, chapter, verse }
+    const target = { translation: bible, book, chapter, verse }
     pieces.push(mark.body.slice(last, start))
     pieces.push(
       <button key={start} type="button" className="link-button reference-link" {...verseButtonProps(target, () => onOpenVerse(target))}>
@@ -68,6 +70,7 @@ function MarkText({ mark, onOpenVerse }: { mark: MapMark; onOpenVerse: (verse: V
 // few numbers are saved, and only the member sees them.
 function MapViewer({ map, isHidden, onBack, onOpenVerse }: MapViewerProps) {
   const { user, onNavigate } = useContext(AccountContext)
+  const defaultBible = user?.default_bible || SITE_BIBLE
   const canMark = user?.use_maps === true
   const containerRef = useRef<HTMLDivElement | null>(null)
   const leafletRef = useRef<L.Map | null>(null)
@@ -707,7 +710,7 @@ function MapViewer({ map, isHidden, onBack, onOpenVerse }: MapViewerProps) {
           <p className="map-verses">
             <strong>Verses: </strong>
             {map.verses.map((verse, index) => {
-              const target = { translation: 'BSB', book: verse.book_number, chapter: verse.chapter, verse: verse.verse }
+              const target = { translation: defaultBible, book: verse.book_number, chapter: verse.chapter, verse: verse.verse }
               return (
                 <span key={verse.label}>
                   {index > 0 && '; '}

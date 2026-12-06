@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useDefaultBible } from './defaultBible'
 import type { MouseEvent, ReactNode } from 'react'
 import { fetchDayCard } from './api'
 import { useBibleChoices } from './bibleChoices'
@@ -41,7 +42,11 @@ function DayCardPage({ kind, translations, onOpenVerse, onOpenReading }: DayCard
   // The Bible the Verse of the day is shown in (added 2026-12-04): '' the site's own (the BSB), or one the visitor
   // chose, the YouVersion ones too; kept in the browser.
   const bibleChoices = useBibleChoices()
-  const [bible, setBible] = useState(() => localStorage.getItem(BIBLE_KEY) ?? '')
+  // A member's Default version (My account) wins over a choice remembered in the browser; one chosen here applies
+  // for this visit (and is remembered for visitors who are not logged in).
+  const defaultBible = useDefaultBible()
+  const [chosenBible, setBible] = useState<string | null>(null)
+  const bible = chosenBible ?? (defaultBible || localStorage.getItem(BIBLE_KEY) || '')
 
   const load = useCallback(
     (signal: AbortSignal) => {

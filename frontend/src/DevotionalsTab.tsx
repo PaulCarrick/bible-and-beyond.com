@@ -5,6 +5,7 @@ import BackToTopButton from './BackToTop'
 import ContextWindow from './ContextWindow'
 import DevotionalEmailPanel from './DevotionalEmailPanel'
 import { chooseContextTranslation } from './contextTranslation'
+import { useDefaultBible } from './defaultBible'
 import DevotionalCredit from './DevotionalCredit'
 import KindleShelf from './KindleShelf'
 import LibraryList from './LibraryList'
@@ -120,7 +121,8 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
   } = useChapterStrip<Reading>((section, unit, signal) => loadReading(devotionalRef.current, section, unit, signal))
   const windows = useReaderWindows(session)
   const windowIsOpen = windows.isOpen
-  const contextTranslation = chooseContextTranslation(translations)
+  const defaultBible = useDefaultBible()
+  const contextTranslation = chooseContextTranslation(translations, defaultBible)
   const current = devotionals.find((entry) => entry.id === devotionalId)
 
   // Go to a day or chapter of a devotional. The place asked for is used when it exists; a devotional

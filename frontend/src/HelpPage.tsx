@@ -1043,6 +1043,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             still work too.
           </li>
           <li>
+            <strong>Your Bible.</strong> Choose a <em>Default version</em> on <em>Account settings</em> and the site starts
+            in it: the Bible reader, the Bible search, the verses shown from commentaries, devotionals and notes, Verse of
+            the day, the card maker and a new verse a day. Where one of them cannot offer that Bible, it uses the Berean
+            Standard Bible.
+          </li>
+          <li>
             <strong>Two-step login.</strong> If you want more security, tick <em>Two-step login</em> on{' '}
             <em>Account settings</em>. After your password we then send a link, by email or text message (you choose
             each time), and you are logged in once you open it on any device and press <em>Yes, log me in</em>. Tick{' '}

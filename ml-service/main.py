@@ -2040,6 +2040,20 @@ def account_username(body: UsernameRequest, request: Request):
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
 
+class DefaultBibleRequest(BaseModel):
+  bible: str = Field(default="", max_length=40)
+
+
+@app.put("/account/default-bible")
+def account_default_bible(body: DefaultBibleRequest, request: Request):
+  """The logged-in member's Default version: the Bible the site's Bible lists start on ("" for the site's own)."""
+  user = require_user(request, "Please log in to change your account.")
+  try:
+    return {"user": accounts.set_default_bible(user["id"], body.bible)}
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
 class TwoStepSettingRequest(BaseModel):
   enabled: bool
 

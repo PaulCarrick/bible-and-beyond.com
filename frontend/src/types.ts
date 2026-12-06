@@ -511,6 +511,8 @@ export interface AccountUser {
   username?: string
   // The member's own picture (My account; 2026-11-23): its address on the service (headShotAddress), or null.
   head_shot: string | null
+  // Default version (My account; 2026-12-06): the Bible the site's Bible lists start on, "" for the site's own.
+  default_bible?: string
 }
 
 // What the Set up account form sends.

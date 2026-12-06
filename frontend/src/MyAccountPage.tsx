@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setTwoStep, setUsername } from './api'
+import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setDefaultBible, setTwoStep, setUsername } from './api'
+import { useBibleChoices } from './bibleChoices'
 import ChangePasswordSection from './ChangePasswordSection'
 import PlanningCenterSection from './PlanningCenterSection'
 import CloseAccountSection from './CloseAccountSection'
@@ -49,12 +50,16 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
   // The optional username (an empty box changes nothing) and two-step login (2026-12-01), saved with Save.
   const [username, setUsernameText] = useState(user?.username ?? '')
   const [twoStep, setTwoStepChoice] = useState(user?.two_step ?? false)
+  // Default version (2026-12-06): the Bible the site's Bible lists start on; '' for the site's own (the BSB).
+  const [defaultBible, setDefaultBibleChoice] = useState(user?.default_bible ?? '')
+  const bibleChoices = useBibleChoices()
   // The verse a day: undefined while loading.
   const [verseLoaded, setVerseLoaded] = useState<boolean | undefined>(undefined)
   const [verseADay, setVerseADay] = useState(false)
   const [verseTime, setVerseTime] = useState('07:00')
   const [verseBookStart, setVerseBookStart] = useState(1)
-  const [verseBible, setVerseBible] = useState('')
+  // A new verse a day starts in the member's Default version.
+  const [verseBible, setVerseBible] = useState(user?.default_bible ?? '')
   const [verseBookEnd, setVerseBookEnd] = useState(66)
   const [timeZone, setTimeZone] = useState(ownTimeZone)
   const [isSaving, setIsSaving] = useState(false)
@@ -150,6 +155,9 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
         await deleteVerseSubscription()
       }
       setVerseLoaded(verseADay)
+      if (defaultBible !== (saved.default_bible ?? '')) {
+        saved = await setDefaultBible(defaultBible)
+      }
       // After the phone, so a cell number added in the same save can carry the login link.
       if (twoStep !== (saved.two_step === true)) {
         saved = await setTwoStep(twoStep)
@@ -157,6 +165,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       onUserChanged(saved)
       setUsernameText(saved.username ?? '')
       setTwoStepChoice(saved.two_step === true)
+      setDefaultBibleChoice(saved.default_bible ?? '')
       setPhone(saved.phone)
       setPhoneIsCell(saved.phone_is_cell)
       setSendViaEmail(saved.send_via_email)
@@ -196,6 +205,30 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       )}
       <HeadShotSection user={user} onUserChanged={onUserChanged} />
       <form className="contact-form" onSubmit={handleSubmit}>
+        <label className="contact-field">
+          Default version
+          <select value={defaultBible} onChange={(event) => setDefaultBibleChoice(event.target.value)}>
+            <option value="">Berean Standard Bible (BSB), the site&rsquo;s own</option>
+            {bibleChoices.local.filter((each) => each.code !== 'BSB').map((each) => (
+              <option key={each.code} value={each.code}>{each.name} ({each.code})</option>
+            ))}
+            {bibleChoices.youVersion.length > 0 && (
+              <optgroup label="From YouVersion">
+                {bibleChoices.youVersion.map((each) => (
+                  <option key={each.code} value={each.code}>{each.name}</option>
+                ))}
+              </optgroup>
+            )}
+            {defaultBible !== '' && ![...bibleChoices.local, ...bibleChoices.youVersion].some((each) => each.code === defaultBible) && (
+              <option value={defaultBible}>{defaultBible}</option>
+            )}
+          </select>
+          <small>
+            The Bible the site starts on: the Bible reader, the search, the verses shown from commentaries,
+            devotionals and notes, Verse of the day, the card maker and a new verse a day. Where one of them cannot
+            offer it, the Berean Standard Bible is used.
+          </small>
+        </label>
         <label className="contact-field">
           Username (optional)
           <input

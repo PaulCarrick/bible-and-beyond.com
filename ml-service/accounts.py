@@ -132,7 +132,8 @@ _USER_COLUMNS = """
   users.send_via_email, users.send_via_sms, users.send_multimedia, users.phone_verified_at IS NOT NULL,
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
   EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, ''),
-  users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address
+  users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
+  COALESCE(users.default_bible, '')
 """
 
 
@@ -179,6 +180,8 @@ def _describe_user(row) -> dict:
     "planning_center": row[22],
     # From Planning Center (planning_center_details.py; shown, not changed, on My account): "" or None for none.
     **planning_center_details.describe(row[23], row[24], row[25]),
+    # The Bible the member's Bible lists start on (Default version on My account; 2026-12-06), "" for the site's own.
+    "default_bible": row[26],
   }
 
 
@@ -340,6 +343,24 @@ def check_username(username: str) -> str | None:
       "A username is 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter (no spaces)."
     )
   return username
+
+
+def set_default_bible(user_id: int, bible: str) -> dict:
+  """The member's Default version (My account): a published Bible of this site or a YouVersion Bible the site
+  offers; "" (or the site's own, the BSB) clears it."""
+  import verse_a_day
+
+  try:
+    checked = verse_a_day.check_bible(bible)
+  except verse_a_day.SubscriptionProblem as problem:
+    raise AccountProblem(str(problem)) from problem
+  with connect() as connection:
+    row = connection.execute(
+      f"UPDATE users SET default_bible = %s WHERE id = %s RETURNING {_USER_COLUMNS}", (checked, user_id)
+    ).fetchone()
+  if row is None:
+    raise AccountProblem("Please log in again.", 401)
+  return _describe_user(row)
 
 
 def set_username(user_id: int, username: str) -> dict:

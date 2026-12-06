@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { chooseBible } from './defaultBible'
 import {
   cardBackgroundAddress,
   fetchBibleChapter,
@@ -58,9 +59,9 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       .catch(() => setYouVersionBibles([]))
     return () => controller.abort()
   }, [])
-  // The Bible chosen; until one is, the BSB when it is here, else the first one.
+  // The Bible chosen; until one is, the member's Default version when it is offered, else the BSB, else the first.
   const [pickedTranslation, setTranslation] = useState(editing?.translation ?? '')
-  const translation = pickedTranslation || (bibles.find((bible) => bible.code === 'BSB') ?? bibles[0])?.code || ''
+  const translation = pickedTranslation || chooseBible([...bibles, ...youVersionBibles], user?.default_bible ?? '')
   const [contents, setContents] = useState<BibleContents | null>(null)
   const [book, setBook] = useState(editing?.book ?? STARTING_VERSE.book)
   const [chapter, setChapter] = useState(editing?.chapter ?? STARTING_VERSE.chapter)

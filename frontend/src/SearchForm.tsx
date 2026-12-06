@@ -2,6 +2,7 @@ import { useContext, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AccountContext } from './AccountContext'
 import { bookGroups } from './bookGroups'
+import { chooseBible, SITE_BIBLE } from './defaultBible'
 import { parsePerPage, perPageOptions } from './perPage'
 import type { Book, CommentarySource, PerPage, SearchMatchMode, SearchParameters, Translation } from './types'
 
@@ -38,7 +39,14 @@ function SearchForm({
   const [query, setQuery] = useState('')
   const [matchMode, setMatchMode] = useState<SearchMatchMode>('all')
   const [wholeWords, setWholeWords] = useState(false)
-  const [selectedCodes, setSelectedCodes] = useState<string[]>(['BSB'])
+  // The Bibles ticked: until the visitor changes them, the member's Default version when it can be searched
+  // (a Bible of this site or a licensed one), else the BSB.
+  const startCode = chooseBible(translations, user?.default_bible ?? '') || SITE_BIBLE
+  const [chosenCodes, setChosenCodes] = useState<string[] | null>(null)
+  const selectedCodes = chosenCodes ?? [startCode]
+  function setSelectedCodes(change: string[] | ((current: string[]) => string[])) {
+    setChosenCodes((current) => (typeof change === 'function' ? change(current ?? [startCode]) : change))
+  }
   // Which commentary to search; empty means all of them.
   const [commentary, setCommentary] = useState('')
   const [searchMultiple, setSearchMultiple] = useState(false)

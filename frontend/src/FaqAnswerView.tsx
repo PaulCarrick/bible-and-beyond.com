@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { SITE_BIBLE, useDefaultBible } from './defaultBible'
 import type { FaqReference } from './api'
 import MarkdownText from './MarkdownText'
 import type { TextLink } from './MarkdownText'
@@ -16,6 +17,8 @@ interface FaqAnswerViewProps {
 // An AI answer on the FAQ page (to a listed question or the visitor's own): the question, the answer with
 // its Scripture references as links that open the Bible in a new tab, and the note that an AI wrote it.
 function FaqAnswerView({ question, answer, references, children }: FaqAnswerViewProps) {
+  // The verses open in the member's Default version (the reader falls back to the BSB when it cannot show it).
+  const bible = useDefaultBible() || SITE_BIBLE
   return (
     <article className="faq-answer">
       <h2>{question}</h2>
@@ -25,7 +28,7 @@ function FaqAnswerView({ question, answer, references, children }: FaqAnswerView
           (reference): TextLink => ({
             text: reference.text,
             label: `${reference.text} (opens the Bible in a new tab)`,
-            href: verseAddress('BSB', reference.book, reference.chapter, reference.verse),
+            href: verseAddress(bible, reference.book, reference.chapter, reference.verse),
           }),
         )}
       />
@@ -34,7 +37,7 @@ function FaqAnswerView({ question, answer, references, children }: FaqAnswerView
         <p>
           This answer was written by an AI and may contain mistakes. This is true of people as well: for example, the
           Gnostic heresy of the 1st and 2nd centuries. John warns us in{' '}
-          <a href={verseAddress('BSB', 62, 4, 1)} target="_blank" rel="noopener" aria-label="1 John 4:1 (opens the Bible in a new tab)">
+          <a href={verseAddress(bible, 62, 4, 1)} target="_blank" rel="noopener" aria-label="1 John 4:1 (opens the Bible in a new tab)">
             1 John 4:1
           </a>
           :

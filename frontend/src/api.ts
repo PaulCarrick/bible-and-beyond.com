@@ -1065,6 +1065,15 @@ export async function setUsername(username: string): Promise<AccountUser> {
   return user
 }
 
+// Default version on My account: the Bible the site's Bible lists start on ('' for the site's own, the BSB).
+export async function setDefaultBible(bible: string): Promise<AccountUser> {
+  const user = await accountRequest('default-bible', 'PUT', { bible })
+  if (!user) {
+    throw new Error('Please log in again.')
+  }
+  return user
+}
+
 // The "Two-step login" checkbox on My account.
 export async function setTwoStep(enabled: boolean): Promise<AccountUser> {
   const user = await accountRequest('two-step', 'PUT', { enabled })

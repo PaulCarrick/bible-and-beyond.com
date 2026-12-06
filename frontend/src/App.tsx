@@ -753,7 +753,7 @@ function App() {
               {/* Kept mounted so a half-written post is not lost; made again for another account. */}
               <ConversationsPage key={`conversations-${user?.id ?? 'logged-out'}`} isHidden={activeView !== 'conversations'} />
               <ConversationsPage key={`prayer-${user?.id ?? 'logged-out'}`} board="prayer" isHidden={activeView !== 'prayerWall'} />
-              {activeView === 'notes' && <NotesPage books={books} translation={chooseContextTranslation(translations)} onOpenItem={openNoteItem} />}
+              {activeView === 'notes' && <NotesPage books={books} translation={chooseContextTranslation(translations, user?.default_bible)} onOpenItem={openNoteItem} />}
               {activeView === 'publicLists' && <PublicListsPage
                   key={`public-lists-${user?.id ?? 'logged-out'}`}
                   onOpenEntry={openListEntry}

@@ -3,6 +3,7 @@ import { fetchCommentaryChapter, fetchCommentaryContents } from './api'
 import ContextWindow from './ContextWindow'
 import BackToTopButton from './BackToTop'
 import { chooseContextTranslation } from './contextTranslation'
+import { useDefaultBible } from './defaultBible'
 import LibraryList from './LibraryList'
 import type { LibraryChoices } from './LibraryList'
 import NoteText from './NoteText'
@@ -110,7 +111,8 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
     fetchCommentaryChapter(commentaryRef.current, book, chapter, signal),
   )
   const windows = useReaderWindows(session)
-  const contextTranslation = chooseContextTranslation(translations)
+  const defaultBible = useDefaultBible()
+  const contextTranslation = chooseContextTranslation(translations, defaultBible)
   const windowIsOpen = windows.isOpen
 
   // Go to a place in a commentary. The same place is used when the commentary changes, so the same
