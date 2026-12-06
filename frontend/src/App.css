@@ -5522,3 +5522,8 @@ div.welcome-lead > p {
 .planning-center-address {
   white-space: pre-line;
 }
+
+/* The paragraph at the top of the External sites page (set on the Drupal External sites page; 2026-12-06). */
+.external-sites-intro p {
+  margin: 0 0 0.75rem;
+}

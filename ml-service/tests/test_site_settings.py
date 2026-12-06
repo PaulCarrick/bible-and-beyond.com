@@ -112,7 +112,8 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
   save_settings({"site_title": "Shown", "copyright_text": "Mine", "context_verses_before": 9})
 
   public = {"title": "Shown", "copyright": "Mine", "welcome_html": DEFAULTS["welcome_text"], "login_required": False, "church_finder": True,
-            "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""}}
+            "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""},
+            "external_sites_intro": DEFAULTS["external_sites_intro"]}
   assert get_public_settings() == public
   # The API adds only the addresses of the uploaded icons (none here).
   assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False}
@@ -122,6 +123,7 @@ def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
   assert client.get("/site-settings").json() == {
     "title": "Bible and Beyond", "copyright": CURRENT_COPYRIGHT, "welcome_html": DEFAULTS["welcome_text"],
     "login_required": False, "church_finder": True, "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""},
+    "external_sites_intro": DEFAULTS["external_sites_intro"],
     "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False,
   }
 
@@ -263,3 +265,10 @@ def test_the_external_sites_page_has_a_note_set_from_its_admin_page():
   assert get_public_settings()["disclaimers"]["external_sites"] == "<p>Ask the <em>office</em> for help.</p>"
   save_settings({"external_sites_note": {"html": "<p></p>"}})
   assert get_public_settings()["disclaimers"]["external_sites"] == ""
+  # Its top paragraph starts with the page's old words, and is changed (or emptied) the same way.
+  assert get_public_settings()["external_sites_intro"].startswith("<p>Other sites we use and recommend.")
+  answer = subprocess.run([sys.executable, str(SCRIPT), "set", "--external-sites-intro-html=<p>Sites <strong>we</strong> like.</p>"],
+                          capture_output=True, text=True, check=True)
+  assert json.loads(answer.stdout)["settings"]["external_sites_intro"] == "<p>Sites <strong>we</strong> like.</p>"
+  save_settings({"external_sites_intro": {"html": ""}})
+  assert get_public_settings()["external_sites_intro"] == ""

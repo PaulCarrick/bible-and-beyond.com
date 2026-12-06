@@ -53,6 +53,13 @@ DISCLAIMERS = {
   "music_disclaimer": "music",
   "external_sites_note": "external_sites",
 }
+# The paragraph at the top of the External sites page (2026-12-06, the owner's request: editable like its note), kept
+# and cleaned the same way; it starts with the words the page had before. Empty shows none.
+EXTERNAL_SITES_INTRO = (
+  "<p>Other sites we use and recommend. Each opens in a new tab, so this site stays open in this one. They are not "
+  "part of this site: if one asks you to sign in, that is with your own account there.</p>"
+)
+PAGE_TEXTS = {**DISCLAIMERS, "external_sites_intro": "external_sites_intro"}
 
 WELCOME_TEXT = (
   "Bible and Beyond is a free, non-commercial site for reading and studying the Bible. It brings together "
@@ -81,6 +88,7 @@ DEFAULTS = {
   "books_disclaimer": "",
   "music_disclaimer": "",
   "external_sites_note": "",
+  "external_sites_intro": EXTERNAL_SITES_INTRO,
 }
 
 # A line of plain text: no line breaks or other control characters.
@@ -100,7 +108,7 @@ def is_valid(key, value):
     return isinstance(value, bool)
   if key == "welcome_text":
     return isinstance(value, str) and 0 < len(value.strip()) <= WELCOME_HTML_LIMIT
-  if key in DISCLAIMERS:
+  if key in PAGE_TEXTS:
     return isinstance(value, str) and len(value) <= WELCOME_HTML_LIMIT
   if key in TEXT_LIMITS:
     smallest, largest = TEXT_LIMITS[key]
@@ -143,6 +151,8 @@ def get_public_settings():
     "church_finder": settings["church_finder"],
     # The disclaimers at the foot of those pages ("" for none).
     "disclaimers": {page: settings[key] for key, page in DISCLAIMERS.items()},
+    # The paragraph at the top of the External sites page ("" for none).
+    "external_sites_intro": settings["external_sites_intro"],
   }
 
 
@@ -197,7 +207,7 @@ def save_settings(values):
   cleaned = {key: value.strip() if isinstance(value, str) else value for key, value in values.items()}
   if "welcome_text" in cleaned:
     cleaned["welcome_text"] = clean_welcome(cleaned["welcome_text"])
-  for key in DISCLAIMERS:
+  for key in PAGE_TEXTS:
     if key in cleaned:
       cleaned[key] = clean_disclaimer(cleaned[key], key)
   for key, value in cleaned.items():

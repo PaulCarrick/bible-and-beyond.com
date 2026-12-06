@@ -460,6 +460,8 @@ export interface SiteSettings {
   // Disclaimers set on the Site settings screen (cleaned HTML, "" for none), shown at the foot of the commentaries',
   // Other books' and media pages (2026-12-03).
   disclaimers?: { commentaries: string; books: string; music: string; external_sites?: string }
+  // The paragraph at the top of the External sites page (2026-12-06; "" for none).
+  external_sites_intro?: string
 }
 
 // A visitor who has set up an account and is logged in.

@@ -792,7 +792,7 @@ function App() {
               )}
               {activeView === 'help' && <HelpPage translations={translations} onNavigate={navigate} hasMusic={songs.length > 0} hasMaps={maps.length > 0} hasCommentaries={commentaries.length > 0} loginRequired={siteSettings.login_required === true} hasChurchFinder={offersChurchFinder} offersPlanningCenter={siteSettings.planning_center_login === true} hasApostlesCreed={otherBooks.some((book) => book.id === 'apostles-creed')} siteTitle={siteSettings.title} />}
               {activeView === 'tutorial' && <TutorialPage onNavigate={navigate} siteTitle={siteSettings.title} />}
-              {activeView === 'externalSites' && <ExternalSitesPage sites={externalSites} />}
+              {activeView === 'externalSites' && <ExternalSitesPage sites={externalSites} introHtml={siteSettings.external_sites_intro} />}
               {activeView === 'connect' && <ConnectingPage />}
               {activeView === 'findChurch' && offersChurchFinder && <ChurchFinderPage />}
               {/* Find a church turned off: its address shows the Connect page instead. */}

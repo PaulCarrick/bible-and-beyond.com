@@ -177,6 +177,7 @@ class BibleManager {
       'books_disclaimer' => 'books-disclaimer',
       'music_disclaimer' => 'music-disclaimer',
       'external_sites_note' => 'external-sites-note',
+      'external_sites_intro' => 'external-sites-intro',
     ];
     foreach ($notes as $key => $option) {
       if (isset($values[$key]) && is_array($values[$key])) {
