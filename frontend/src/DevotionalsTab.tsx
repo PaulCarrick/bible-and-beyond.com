@@ -102,6 +102,8 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
   const [goal, setGoal] = useState<Place | null>(null)
   const devotionalRef = useRef('')
   const pendingTarget = useRef<Place | null>(null)
+  const [emailRequest, setEmailRequest] = useState(0)
+  const [isEmailed, setIsEmailed] = useState(false)
   // The list of devotionals or books comes first; the reader shows once one is chosen (or a link opens it).
   const [showList, setShowList] = useState(true)
 
@@ -286,6 +288,19 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
               Today
             </button>
           )}
+          {current && !isBooks && (
+            <button
+              type="button"
+              className="secondary-button"
+              title={isEmailed ? 'Change the time of your daily email, or stop it' : 'Have this devotional emailed to you each day'}
+              onClick={() => {
+                scrollToTop()
+                setEmailRequest((count) => count + 1)
+              }}
+            >
+              {isEmailed ? '✉ Change or stop daily email' : '✉ Email me daily'}
+            </button>
+          )}
           <button type="button" className="secondary-button browse-top-link" onClick={scrollToTop}>
             ↑ Back to top
           </button>
@@ -293,7 +308,14 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
 
         {current && contents && !isBooks && (
           <div hidden={windowIsOpen}>
-            <DevotionalEmailPanel devotional={current} sections={contents.sections} currentSection={shownSection} currentUnit={shownUnit} />
+            <DevotionalEmailPanel
+              devotional={current}
+              sections={contents.sections}
+              currentSection={shownSection}
+              currentUnit={shownUnit}
+              openRequest={emailRequest}
+              onSubscribedChange={setIsEmailed}
+            />
           </div>
         )}
 

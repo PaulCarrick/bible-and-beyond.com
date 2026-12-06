@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AccountContext } from './AccountContext'
 import { deleteSubscription, fetchSubscriptions, saveSubscription } from './api'
 import { allTimeZones, ownTimeZone } from './timeZones'
@@ -10,11 +10,15 @@ interface DevotionalEmailPanelProps {
   sections: DevotionalContents['sections']
   currentSection: number
   currentUnit: number
+  // A new number opens the panel and puts the focus on it (the reader's "Email me daily" button).
+  openRequest?: number
+  // Told whether this visitor gets this devotional by email, so the button can say "Change or stop".
+  onSubscribedChange?: (subscribed: boolean) => void
 }
 
 // "Email me this devotional each day": choose a time and a time zone (and, for a devotional with chapters,
 // the chapter to start with); change them or stop. Emails go to the address of the logged-in account.
-function DevotionalEmailPanel({ devotional, sections, currentSection, currentUnit }: DevotionalEmailPanelProps) {
+function DevotionalEmailPanel({ devotional, sections, currentSection, currentUnit, openRequest = 0, onSubscribedChange }: DevotionalEmailPanelProps) {
   const { user, onNavigate } = useContext(AccountContext)
   const userId = user?.id ?? null
   const [subscription, setSubscription] = useState<DevotionalSubscription | null | undefined>(undefined)
@@ -27,6 +31,20 @@ function DevotionalEmailPanel({ devotional, sections, currentSection, currentUni
   const [message, setMessage] = useState('')
   const zones = useMemo(() => allTimeZones(), [])
   const isChapters = devotional.kind === 'chapters'
+  const panel = useRef<HTMLDetailsElement>(null)
+  const isSubscribed = userId !== null && subscription !== null && subscription !== undefined
+
+  useEffect(() => {
+    onSubscribedChange?.(isSubscribed)
+  }, [isSubscribed, onSubscribedChange])
+
+  useEffect(() => {
+    if (openRequest === 0 || !panel.current) {
+      return
+    }
+    panel.current.open = true
+    panel.current.querySelector('summary')?.focus({ preventScroll: true })
+  }, [openRequest])
 
   // Whether this visitor already gets this devotional.
   useEffect(() => {
@@ -103,7 +121,7 @@ function DevotionalEmailPanel({ devotional, sections, currentSection, currentUni
   const showForm = subscription === null || isChanging
 
   return (
-    <details className="email-panel">
+    <details className="email-panel" ref={panel}>
       <summary>{summary}</summary>
 
       {user === null ? (
