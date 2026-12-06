@@ -136,6 +136,26 @@ def test_a_daily_devotional_is_cut_by_date_headings(tmp_path):
   assert any("364 of the 366 days" in warning for warning in split.warnings)
 
 
+def test_date_headings_may_carry_a_title_and_a_day_may_be_marked_in_ordinary_type(tmp_path):
+  path = make_docx_headings(tmp_path / "titled.docx", [
+    (1, "January"),
+    (2, "January 1 — Grace is a gift"), (0, "First words."),
+    (2, "JANUARY 1 PRAYER Subject: Faith"), (0, "A prayer."),
+    (0, "JANUARY 2 Read and Reread!"), (0, "Second day, on January 1 and JANUARY 1 again."),
+    (1, "February"),
+    (2, "Feb. 1"), (0, "February words."),
+  ])
+  sections, entries, split = split_daily(convert(path, "titled.docx"))
+  assert sections == [(1, "January"), (2, "February")]
+  assert [(entry.section, entry.unit, entry.text) for entry in entries] == [
+    (1, 1, "Grace is a gift\n\nFirst words.\n\nPRAYER Subject: Faith\n\nA prayer."),
+    (1, 2, "Read and Reread!\n\nSecond day, on January 1 and JANUARY 1 again."),
+    (2, 1, "February words."),
+  ]
+  assert "<h3>Grace is a gift</h3>" in entries[0].html
+  assert not any("before the first date" in warning for warning in split.warnings)
+
+
 def test_passage_headings_are_understood():
   lookup = book_lookup()
   assert parse_passage_heading("John 3:16-18", lookup, None, None) == ("verses", 43, 3, 16, 18)

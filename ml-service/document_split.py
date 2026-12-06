@@ -5,7 +5,9 @@
                                  heading starts a chapter; with none, the whole document is one chapter. Text
                                  before the first heading becomes an "Introduction" chapter.
   Daily devotionals              by headings that are dates ("January 1", "1 January", "Jan. 1"), with an
-                                 optional "Morning" or "Evening" in the heading or as a heading of its own.
+                                 optional "Morning" or "Evening" in the heading or as a heading of its own, and
+                                 an optional title after the date ("January 1 — Grace is a gift"), which stays as
+                                 a heading in the reading; a second heading with the same date continues that day.
   Commentaries                   by headings that name a passage: a book ("John"), a chapter ("John 3",
                                  "Chapter 3"), or verses ("John 3:16", "3:16-18", "Verse 16", "Verses 16-18").
                                  Text before a chapter's first verse is the chapter's introduction, and before
@@ -16,6 +18,8 @@
 
 import re
 from dataclasses import dataclass, field
+
+from bs4 import BeautifulSoup
 
 from bible_import.importer import normalize_book_name
 from devotionals import MONTHS, Entry
@@ -28,9 +32,11 @@ MONTH_NAMES["sept"] = 9
 MONTH_PATTERN = "|".join(sorted(MONTH_NAMES, key=len, reverse=True))
 DATE = re.compile(
   rf"^(?:(?P<first>morning|evening)[\s,:–—-]+)?(?:(?P<month>{MONTH_PATTERN})\.?\s+(?P<day>\d{{1,2}})|(?P<day2>\d{{1,2}})\s+(?P<month2>{MONTH_PATTERN})\.?)"
-  rf"(?:[\s,:–—-]+(?P<last>morning|evening))?\.?$",
+  rf"(?:[\s,:–—-]+(?P<last>morning|evening))?\.?"
+  rf"(?:[\s,:.–—-]+(?P<title>[^\d\s].*))?$",
   re.IGNORECASE,
 )
+MONTH_ONLY = re.compile(rf"^(?:{MONTH_PATTERN})\.?$", re.IGNORECASE)
 TIME_OF_DAY = re.compile(r"^(morning|evening)\.?$", re.IGNORECASE)
 DASHES = r"\s*(?:[-–—]|to|and|,)\s*"
 
@@ -97,7 +103,8 @@ def split_chapters(document: Document, default_title: str):
 
 
 def parse_date(text: str):
-  """(month, day, "Morning"/"Evening"/"") for a date heading, else None."""
+  """(month, day, "Morning"/"Evening"/"", title) for a date heading, else None. The title is what follows the
+  date ("January 1 — Grace is a gift", "JANUARY 4 PRAYER Subject: Character"), "" when nothing does."""
   match = DATE.match(" ".join(text.split()))
   if not match:
     return None
@@ -106,7 +113,27 @@ def parse_date(text: str):
   if not 1 <= day <= DAYS_IN_MONTH[month - 1]:
     return None
   time = (match.group("first") or match.group("last") or "").capitalize()
-  return month, day, time
+  return month, day, time, (match.group("title") or "").strip()
+
+
+def _paragraph_date(block, current):
+  """The date of a short paragraph that starts with one in capitals ("FEBRUARY 8 Fast...Forward!"), for a PDF
+  that set some days' headings in ordinary type; only the current day or a later one, so a line of the text
+  is never taken for a day."""
+  text = heading_text(block)
+  if block.name != "p" or len(text) > 150 or not text.split(" ", 1)[0].isupper():
+    return None
+  date = parse_date(text)
+  if not date or (current and date[:2] < current):
+    return None
+  return date
+
+
+def _title_block(title: str):
+  """A heading for the title that followed a date in its heading."""
+  heading = BeautifulSoup("<h3></h3>", "html.parser").h3
+  heading.string = title
+  return heading
 
 
 def split_daily(document: Document):
@@ -119,13 +146,17 @@ def split_daily(document: Document):
   before = 0
   for block in top_blocks(document.html):
     level = heading_level(block)
-    date = parse_date(heading_text(block)) if level else None
+    date = parse_date(heading_text(block)) if level else _paragraph_date(block, current)
+    if level and MONTH_ONLY.match(heading_text(block)):
+      continue  # "February": the days are grouped by month anyway
     if date:
-      month, day, time = date
+      month, day, time, title = date
       current = (month, day)
       current_heading = time
       order.append((month, day, time))
       readings.setdefault((month, day, time), [])
+      if title:
+        readings[(month, day, time)].append(_title_block(title))
       continue
     if level and current and TIME_OF_DAY.match(heading_text(block)):
       current_heading = heading_text(block).rstrip(".").capitalize()

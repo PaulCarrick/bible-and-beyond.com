@@ -502,6 +502,9 @@ def convert_pdf(path: Path) -> Document:
     repaired.unlink(missing_ok=True)
 
 
+UNREADABLE_SYMBOL = re.compile(r"\(cid:\d+\)")
+
+
 def _convert_pdf(path: Path) -> Document:
   import pdfplumber
   from pypdf import PdfReader
@@ -525,6 +528,11 @@ def _convert_pdf(path: Path) -> Document:
       def outside_tables(word):
         return not any(box[0] - 1 <= word["x0"] and word["x1"] <= box[2] + 1 and box[1] - 1 <= word["top"] and word["bottom"] <= box[3] + 1 for box in (table.bbox for table in tables))
       words = page.extract_words(extra_attrs=["fontname", "size"], keep_blank_chars=False, use_text_flow=True)
+      # A symbol the PDF gives no letter for comes out as "(cid:27)": leave it out (bullets and arrows, mostly).
+      for word in words:
+        if "(cid:" in word["text"]:
+          word["text"] = UNREADABLE_SYMBOL.sub("", word["text"])
+      words = [word for word in words if word["text"].strip()]
       if not words and page.images:
         if not ocr_available():
           raise DocumentProblem("This PDF is a scan (pictures of pages, with no text), and text recognition (Tesseract) is not installed on this server.")
@@ -550,6 +558,9 @@ def _convert_pdf(path: Path) -> Document:
       page_tables.append([(table.bbox[1], _table_html(table)) for table in tables])
       pages_lines.append(_lines_of([word for word in words if outside_tables(word)], number))
       whole_page_texts.append(" ".join(line.text for line in _lines_of(words, number)))
+      # pdfplumber keeps every page's characters and pictures until closed: an 801-page devotional whose pages
+      # were each made of 200 slivers of picture took 4 GB, more than the server has.
+      page.close()
     repeated = _repeated_margins(pages_lines, page_heights)
     all_lines = [
       line for lines, height in zip(pages_lines, page_heights) for line in lines
