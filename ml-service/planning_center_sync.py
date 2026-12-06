@@ -62,8 +62,8 @@ from search import connect
 log = logging.getLogger(__name__)
 
 LOCK_NUMBER = 7281007
-# People between saves of the progress (and of a fresh "now" for the imports).
-BATCH = 100
+# People between saves of the progress (and of a fresh "now" for the imports): often enough for the page to move.
+BATCH = 10
 # 40 of Planning Center's 100 requests every 20 seconds: room left for the web pages.
 PACE_MOST = 40
 PACE_SECONDS = 20
@@ -241,6 +241,9 @@ def _import(user_id: int, now: datetime, counts: dict) -> None:
       cause = problem.__cause__
       if isinstance(cause, planning_center.PlanningCenterProblem) and (cause.status in (None, 429) or cause.status >= 500):
         raise Stopped(str(cause)) from problem
+      if isinstance(cause, planning_center.PlanningCenterProblem) and cause.status == 404:
+        # Planning Center answers 404 for someone not in Services or Groups: nothing to import.
+        continue
       counts["import_failed"] += 1
       continue
     counts[f"{name}_added"] += result.get("added", 0)

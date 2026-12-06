@@ -230,3 +230,17 @@ def test_the_pace_keeps_requests_within_the_window(monkeypatch):
     planning_center._wait_turn()
   assert time.monotonic() - started >= 0.29
   planning_center._sent.clear()
+
+
+def test_someone_not_in_services_or_groups_is_not_a_failed_import(faked, monkeypatch):
+  faked["people"] = [person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])]
+
+  def not_there(user_id, today=None):
+    try:
+      raise planning_center.PlanningCenterProblem("no such person", 404)
+    except planning_center.PlanningCenterProblem as problem:
+      raise planning_center_schedule.ImportProblem("no") from problem
+
+  monkeypatch.setattr(planning_center_schedule, "import_schedule", not_there)
+  result = planning_center_sync.run(now=NOW)
+  assert result["finished"] and result["counts"]["import_failed"] == 0 and result["counts"]["events_added"] == 1

@@ -57,6 +57,8 @@ def main() -> int:
   arguments = parser.parse_args()
   if arguments.command in ("run", "preview"):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # Not a line for every request (thousands a sync).
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     result = planning_center_sync.run(dry_run=arguments.command == "preview")
     print(planning_center_sync.summary(result, show_names=getattr(arguments, "show_names", False)), flush=True)
     return 1 if result["stopped"] else 0
