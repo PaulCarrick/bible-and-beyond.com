@@ -9,6 +9,7 @@ addresses and phones (pii.py) before storing any."""
 
 import threading
 import time
+from collections import deque
 
 import httpx
 
@@ -27,6 +28,33 @@ STATUSES = {"C": "confirmed", "U": "unconfirmed", "D": "declined"}
 
 _cache: dict = {}
 _lock = threading.Lock()
+# A background job (planning_center_sync.py) sets a pace with set_pace: at most "most" requests in any "seconds",
+# waiting out a 429 up to "tries" times, and answers kept for "keep" seconds. None for the web pages, which ask
+# little and must not wait long.
+_pace: dict | None = None
+_sent: deque = deque()
+
+
+def set_pace(most: int, seconds: float, tries: int = 6, longest_wait: int = 120, keep: int = CACHE_SECONDS) -> None:
+  """Keeps this process to `most` requests every `seconds` (Planning Center allows about 100 every 20 seconds for
+  the whole token, shared with the web pages, so a background job takes a part of it)."""
+  global _pace
+  _pace = {"most": most, "seconds": seconds, "tries": tries, "longest_wait": longest_wait, "keep": keep}
+  _sent.clear()
+
+
+def _wait_turn() -> None:
+  """With a pace set, waits until one more request keeps within it."""
+  if not _pace:
+    return
+  while True:
+    now = time.monotonic()
+    while _sent and _sent[0] <= now - _pace["seconds"]:
+      _sent.popleft()
+    if len(_sent) < _pace["most"]:
+      _sent.append(now)
+      return
+    time.sleep(_sent[0] + _pace["seconds"] - now + 0.01)
 
 
 class PlanningCenterProblem(Exception):
@@ -59,17 +87,20 @@ def get(path: str, params: dict | None = None) -> dict:
     kept = _cache.get(wanted)
     if kept and kept[0] > time.monotonic():
       return kept[1]
-  for attempt in range(2):
+  tries = _pace["tries"] if _pace else 2
+  longest_wait = _pace["longest_wait"] if _pace else RETRY_LONGEST_WAIT
+  for attempt in range(tries):
+    _wait_turn()
     try:
       response = httpx.get(
         address, params=params, auth=(app_id, secret), headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_SECONDS,
       )
     except httpx.HTTPError as error:
       raise PlanningCenterProblem(f"Planning Center could not be reached ({type(error).__name__}).") from error
-    if response.status_code == 429 and attempt == 0:
+    if response.status_code == 429 and attempt < tries - 1:
       wait = response.headers.get("Retry-After", "")
-      if wait.isdigit() and int(wait) <= RETRY_LONGEST_WAIT:
-        time.sleep(int(wait))
+      if wait.isdigit() and int(wait) <= longest_wait:
+        time.sleep(int(wait) or 1)
         continue
     break
   if response.status_code != 200:
@@ -78,7 +109,7 @@ def get(path: str, params: dict | None = None) -> dict:
   with _lock:
     if len(_cache) > 500:
       _cache.clear()
-    _cache[wanted] = (time.monotonic() + CACHE_SECONDS, answer)
+    _cache[wanted] = (time.monotonic() + (_pace["keep"] if _pace else CACHE_SECONDS), answer)
   return answer
 
 

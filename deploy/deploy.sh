@@ -123,9 +123,12 @@ fi
 if touched '^deploy/systemd/'; then
   cp deploy/systemd/bible-and-beyond-ml.service ~/.config/systemd/user/
   cp deploy/systemd/bible-and-beyond-devotional-emails.service deploy/systemd/bible-and-beyond-devotional-emails.timer ~/.config/systemd/user/
+  cp deploy/systemd/bible-and-beyond-planning-center-sync.service deploy/systemd/bible-and-beyond-planning-center-sync.timer ~/.config/systemd/user/
   systemctl --user daemon-reload
   # The timer that sends the daily devotional emails (a no-op when it is already running).
   systemctl --user enable --now bible-and-beyond-devotional-emails.timer
+  # The Planning Center sync, every 15 minutes (it does nothing while Site settings has it at 0).
+  systemctl --user enable --now bible-and-beyond-planning-center-sync.timer
   echo "  service and timer files updated"
 fi
 if touched '^ml-service/(requirements\.txt|[^/]+\.py|bible_import/|scripts/)|^deploy/systemd/'; then
