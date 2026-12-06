@@ -112,7 +112,7 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
   save_settings({"site_title": "Shown", "copyright_text": "Mine", "context_verses_before": 9})
 
   public = {"title": "Shown", "copyright": "Mine", "welcome_html": DEFAULTS["welcome_text"], "login_required": False, "church_finder": True,
-            "disclaimers": {"commentaries": "", "books": "", "music": ""}}
+            "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""}}
   assert get_public_settings() == public
   # The API adds only the addresses of the uploaded icons (none here).
   assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False}
@@ -121,7 +121,7 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
 def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
   assert client.get("/site-settings").json() == {
     "title": "Bible and Beyond", "copyright": CURRENT_COPYRIGHT, "welcome_html": DEFAULTS["welcome_text"],
-    "login_required": False, "church_finder": True, "disclaimers": {"commentaries": "", "books": "", "music": ""},
+    "login_required": False, "church_finder": True, "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""},
     "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False,
   }
 
@@ -248,7 +248,18 @@ def test_the_disclaimers_are_cleaned_and_empty_ones_are_nothing():
     "music_disclaimer": {"html": "<p>Used with permission.</p>"},
   })
   disclaimers = get_public_settings()["disclaimers"]
-  assert disclaimers == {"commentaries": "<p>These notes are <strong>old</strong>.</p>", "books": "", "music": "<p>Used with permission.</p>"}
+  assert disclaimers == {"commentaries": "<p>These notes are <strong>old</strong>.</p>", "books": "", "music": "<p>Used with permission.</p>", "external_sites": ""}
   # The tool takes them as HTML from the editor; "" takes one away.
   answer = subprocess.run([sys.executable, str(SCRIPT), "set", "--music-disclaimer-html="], capture_output=True, text=True, check=True)
   assert json.loads(answer.stdout)["settings"]["music_disclaimer"] == ""
+
+
+def test_the_external_sites_page_has_a_note_set_from_its_admin_page():
+  answer = subprocess.run(
+    [sys.executable, str(SCRIPT), "set", '--external-sites-note-html=<p>Ask the <em>office</em> for help.</p><img src=x onerror=alert(1)>'],
+    capture_output=True, text=True, check=True,
+  )
+  assert json.loads(answer.stdout)["settings"]["external_sites_note"] == "<p>Ask the <em>office</em> for help.</p>"
+  assert get_public_settings()["disclaimers"]["external_sites"] == "<p>Ask the <em>office</em> for help.</p>"
+  save_settings({"external_sites_note": {"html": "<p></p>"}})
+  assert get_public_settings()["disclaimers"]["external_sites"] == ""

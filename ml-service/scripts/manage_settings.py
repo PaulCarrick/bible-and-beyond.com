@@ -49,6 +49,8 @@ def parse_arguments():
     # The disclaimers at the foot of the commentaries', Other books' and media pages (HTML from the editor; "" for none).
     for page in ("commentaries", "books", "music"):
         change.add_argument(f"--{page}-disclaimer-html", type=str)
+    # The note at the foot of the External sites page (HTML from the editor; "" for none).
+    change.add_argument("--external-sites-note-html", type=str)
     return parser.parse_args()
 
 
@@ -83,6 +85,7 @@ def run(arguments):
         "commentaries_disclaimer": None if arguments.commentaries_disclaimer_html is None else {"html": arguments.commentaries_disclaimer_html},
         "books_disclaimer": None if arguments.books_disclaimer_html is None else {"html": arguments.books_disclaimer_html},
         "music_disclaimer": None if arguments.music_disclaimer_html is None else {"html": arguments.music_disclaimer_html},
+        "external_sites_note": None if arguments.external_sites_note_html is None else {"html": arguments.external_sites_note_html},
     }
     changes = {key: value for key, value in chosen.items() if value is not None}
     if not changes:

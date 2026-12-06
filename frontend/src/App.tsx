@@ -426,10 +426,12 @@ function App() {
   }
 
   // The disclaimer for the page shown (Site settings; cleaned on the server), or "" for none.
-  const disclaimerPage: 'commentaries' | 'books' | 'music' | null =
+  // The External sites page has its note there too (set on the Drupal External sites page; 2026-12-06).
+  const disclaimerPage: 'commentaries' | 'books' | 'music' | 'external_sites' | null =
     activeView === 'browse' || activeView === 'commentary' ? 'commentaries'
       : activeView === 'books' || activeView === 'searchBooks' ? 'books'
-        : activeView === 'music' || activeView === 'searchMusic' ? 'music' : null
+        : activeView === 'music' || activeView === 'searchMusic' ? 'music'
+          : activeView === 'externalSites' ? 'external_sites' : null
   const disclaimer = disclaimerPage ? (siteSettings.disclaimers?.[disclaimerPage] ?? '') : ''
 
   const kindleDevotionals = kindleBooks.filter((book) => book.collection === 'devotionals')

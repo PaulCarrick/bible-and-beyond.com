@@ -459,7 +459,7 @@ export interface SiteSettings {
   planning_center_schedule?: boolean
   // Disclaimers set on the Site settings screen (cleaned HTML, "" for none), shown at the foot of the commentaries',
   // Other books' and media pages (2026-12-03).
-  disclaimers?: { commentaries: string; books: string; music: string }
+  disclaimers?: { commentaries: string; books: string; music: string; external_sites?: string }
 }
 
 // A visitor who has set up an account and is logged in.

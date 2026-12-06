@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\Form\ExternalSitesNoteForm;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -67,6 +68,8 @@ class ExternalSiteListController extends ControllerBase {
       '#rows' => $rows,
       '#empty' => $this->t('There are no sites yet. Use Add a site, for example the Kindle web reader at https://read.amazon.com.'),
     ];
+    // The note at the foot of the public External sites page (2026-12-06).
+    $build['note'] = $this->formBuilder()->getForm(ExternalSitesNoteForm::class);
     return $build;
   }
 

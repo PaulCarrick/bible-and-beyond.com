@@ -380,6 +380,9 @@ sections:
       opens in a new tab. Visitors never see the notes or the sign-in address. The group appears only when at least one
       site is shown; clear the box for a site that is only for you. The list's <em>Sidebar</em> column says which are
       shown.</p>
+      <p><strong>Note at the foot of the External sites page</strong>: under the list, write a note in the editor (for
+      example who to ask for help with these sites) and press <strong>Save the note</strong>. Visitors see it under the
+      list on the site's External sites page. Leave it empty for no note.</p>
       <figure><img data-guide="external-sites" alt="External sites: Add a site, and a table of two sites, one with Open and Sign in buttons and the Kindle reader with Open, each with its site and notes"><figcaption>External sites: Open opens each in its own window.</figcaption></figure>
 
   - id: connecting

@@ -44,7 +44,15 @@ BOOLEANS = {"login_required", "check_posts", "church_finder"}
 
 # Disclaimers shown at the foot of the commentaries', the Other books' and the media pages when filled in (2026-12-03):
 # cleaned HTML from the admin's editor, empty for none. The public settings give them by page.
-DISCLAIMERS = {"commentaries_disclaimer": "commentaries", "books_disclaimer": "books", "music_disclaimer": "music"}
+# The notes at the foot of a page, each set in the admin's editor (kept as cleaned HTML; "" for none): the disclaimers of
+# the commentaries', Other resources' and media pages (Site settings, 2026-12-03) and the note under the External sites
+# page (the Drupal External sites page, 2026-12-06).
+DISCLAIMERS = {
+  "commentaries_disclaimer": "commentaries",
+  "books_disclaimer": "books",
+  "music_disclaimer": "music",
+  "external_sites_note": "external_sites",
+}
 
 WELCOME_TEXT = (
   "Bible and Beyond is a free, non-commercial site for reading and studying the Bible. It brings together "
@@ -72,6 +80,7 @@ DEFAULTS = {
   "commentaries_disclaimer": "",
   "books_disclaimer": "",
   "music_disclaimer": "",
+  "external_sites_note": "",
 }
 
 # A line of plain text: no line breaks or other control characters.

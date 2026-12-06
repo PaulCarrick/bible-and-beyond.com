@@ -171,13 +171,19 @@ class BibleManager {
       $changed[] = 'welcome_text';
     }
     // The disclaimers (2026-12-03): HTML from the editor, or the plain box's words as a paragraph; '' for none.
-    foreach (['commentaries', 'books', 'music'] as $page) {
-      $key = $page . '_disclaimer';
+    // The note under the External sites page (2026-12-06) goes the same way.
+    $notes = [
+      'commentaries_disclaimer' => 'commentaries-disclaimer',
+      'books_disclaimer' => 'books-disclaimer',
+      'music_disclaimer' => 'music-disclaimer',
+      'external_sites_note' => 'external-sites-note',
+    ];
+    foreach ($notes as $key => $option) {
       if (isset($values[$key]) && is_array($values[$key])) {
         $html = array_key_exists('html', $values[$key])
           ? (string) $values[$key]['html']
           : (trim((string) ($values[$key]['text'] ?? '')) === '' ? '' : '<p>' . nl2br(htmlspecialchars(trim((string) $values[$key]['text']))) . '</p>');
-        $arguments[] = '--' . $page . '-disclaimer-html=' . $html;
+        $arguments[] = '--' . $option . '-html=' . $html;
         $changed[] = $key;
       }
     }
