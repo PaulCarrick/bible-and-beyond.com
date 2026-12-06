@@ -5502,3 +5502,23 @@ div.welcome-lead > p {
   color: var(--muted-text, #666);
   font-size: 0.95em;
 }
+
+/* From Planning Center on My account (birthday, anniversary, address; read only). */
+.planning-center-details {
+  margin-top: 1rem;
+}
+.planning-center-details dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0;
+}
+.planning-center-details dt {
+  font-weight: 600;
+}
+.planning-center-details dd {
+  margin: 0;
+}
+.planning-center-address {
+  white-space: pre-line;
+}

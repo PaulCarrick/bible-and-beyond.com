@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 
 import pii
+import planning_center_details
 
 from contact import CONTROL_CHARACTERS, EMAIL_LIMIT, EMAIL_PATTERN, MailUnavailable, send_plain_message
 import sms
@@ -131,7 +132,7 @@ _USER_COLUMNS = """
   users.send_via_email, users.send_via_sms, users.send_multimedia, users.phone_verified_at IS NOT NULL,
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
   EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, ''),
-  users.planning_center_person_id IS NOT NULL
+  users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address
 """
 
 
@@ -176,6 +177,8 @@ def _describe_user(row) -> dict:
     "username": row[21],
     # Connected to a person in Planning Center, so "Log in with Planning Center" works (planning_center_login.py).
     "planning_center": row[22],
+    # From Planning Center (planning_center_details.py; shown, not changed, on My account): "" or None for none.
+    **planning_center_details.describe(row[23], row[24], row[25]),
   }
 
 

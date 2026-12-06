@@ -11,6 +11,7 @@ import TextMessageChoices from './TextMessageChoices'
 import { formatUsPhone, nextPhoneValue } from './phoneFormat'
 import { ownTimeZone } from './timeZones'
 import VerseADayChoice from './VerseADayChoice'
+import PersonalDetailsSection from './PersonalDetailsSection'
 import type { AccountUser, Book } from './types'
 import type { View } from './views'
 
@@ -299,6 +300,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
           </button>
         </div>
       </form>
+      <PersonalDetailsSection user={user} onUserChanged={onUserChanged} />
       <MessagePermissionsSection />
       <ChangePasswordSection />
       {offersPlanningCenter && (

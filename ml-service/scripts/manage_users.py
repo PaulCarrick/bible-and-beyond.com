@@ -15,6 +15,9 @@ administrator, and the exit status is not 0.
 An empty --first-name=, --last-name= or --phone= on update clears it; leaving the option out keeps it. Without an
 email (an empty --email=), the account logs in with its phone, which must then be a US or Canadian cell number.
     manage_users.py delete --id=7
+    manage_users.py details --id=7   (birthday, anniversary and address as JSON on the standard input:
+                                     {"birthday": "1961-05-04", "anniversary": "", "address": {"street_line_1": ...}};
+                                     only for an account not connected to Planning Center; personal, so never an argument)
 
 A password is never given as an argument (other users of the server could see it in the process list):
 with --password-on-input it is read as the first line of the standard input.
@@ -45,7 +48,7 @@ def parse_arguments():
   listing.add_argument("--page", type=int, default=1)
   listing.add_argument("--sort", choices=("name", "email", "newest"), default="newest")
   listing.add_argument("--direction", choices=("asc", "desc"), default="asc")
-  for name in ("get", "delete"):
+  for name in ("get", "delete", "details"):
     commands.add_parser(name).add_argument("--id", type=int, required=True)
   create = commands.add_parser("create")
   create.add_argument("--email", default="")
@@ -109,6 +112,22 @@ def run(arguments) -> dict:
     return {"ok": True, "user": get_user(arguments.id)}
   if arguments.command == "delete":
     return {"ok": True, "user": delete_user(arguments.id)}
+  if arguments.command == "details":
+    import planning_center_details
+
+    try:
+      given = json.loads(sys.stdin.read() or "{}")
+    except ValueError as error:
+      raise UserProblem("The birthday, anniversary and address could not be read.") from error
+    address = given.get("address")
+    try:
+      changed = planning_center_details.set_by_hand(
+        arguments.id, str(given.get("birthday") or ""), str(given.get("anniversary") or ""),
+        address if isinstance(address, dict) else None,
+      )
+    except planning_center_details.DetailsProblem as problem:
+      raise UserProblem(str(problem)) from problem
+    return {"ok": True, "changed": changed, "user": get_user(arguments.id)}
   if arguments.command == "notify-new":
     import new_account_emails
 

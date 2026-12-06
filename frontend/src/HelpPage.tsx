@@ -1063,7 +1063,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             There you can add a picture of yourself (<em>Your picture</em>: choose a photo and its middle is kept as a
             square; it shows in the account icon, and only you see it), change your phone number, how your messages
             are sent (<em>Send via Email</em>, <em>Send via SMS</em>, or both) and your verse-a-day choice (press{' '}
-            <em>Save</em>), and change your password.
+            <em>Save</em>), and change your password. Under <em>Birthday, anniversary and address</em> you can add yours
+            and press <em>Save</em>; if your account is connected to your church&apos;s Planning Center they come from
+            there instead and are only shown (to change them, ask your church office).
           </li>
           <li>
             <strong>Closing your account.</strong> At the foot of <em>My account</em>, <em>Close my account</em> asks for

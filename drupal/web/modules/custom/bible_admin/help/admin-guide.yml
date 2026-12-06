@@ -675,7 +675,11 @@ sections:
       password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
       Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
       email address or phone is connected instead of a second one being made. Every account is connected to Planning
-      Center and gets their schedule (My schedule) and group events (My appointments). Inactive people and children
+      Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
+      Each Sync compares what an account holds with Planning Center and writes only what changed (a value removed
+      there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
+      well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
+      accounts keep the email and phone they chose. Inactive people and children
       are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
       sharing an address). It runs only when the button is pressed; if it stops part way, <em>Sync</em> carries on
       from there.</p>
@@ -683,6 +687,10 @@ sections:
       so they can use <em>Log in with Planning Center</em> (see Site settings). Members can connect their own on
       Account settings. Edit shows <em>Connected to Planning Center</em> for a connected account; untick it to
       disconnect it (for example, connected to the wrong person).</p>
+      <p><strong>Birthday, anniversary and address</strong> on Edit: for a connected account they come from Planning
+      Center (Sync with Planning Center copies them in, and changes them when they change there) and are only shown;
+      change them in Planning Center. For an account not connected they are ordinary fields to fill in, as the member
+      can on My account. They are kept encrypted.</p>
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,

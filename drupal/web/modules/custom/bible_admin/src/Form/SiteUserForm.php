@@ -223,6 +223,64 @@ class SiteUserForm extends FormBase {
         '#description' => $this->t('Not connected. To connect it, use Find in Planning Center on Site users and choose Connect.'),
       ];
     }
+    // Birthday, anniversary and address (planning_center_details.py; the owner's rule, 2026-12-05: read only when the
+    // account is connected, as Planning Center keeps them and the Planning Center sync copies them in; typed here
+    // otherwise).
+    if ($user !== NULL) {
+      $address = is_array($user['address'] ?? NULL) ? $user['address'] : [];
+      $form['personal_details'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Birthday, anniversary and address'),
+        '#open' => TRUE,
+      ];
+      if (!empty($user['planning_center'])) {
+        $none = $this->t('None in Planning Center');
+        $form['personal_details']['from_planning_center'] = [
+          '#type' => 'item',
+          '#description' => $this->t('From Planning Center, which keeps them; change them there. The Planning Center sync copies them in.'),
+        ];
+        foreach (['birthday' => $this->t('Birthday'), 'anniversary' => $this->t('Anniversary')] as $name => $label) {
+          $form['personal_details'][$name . '_shown'] = [
+            '#type' => 'item',
+            '#title' => $label,
+            '#markup' => ($user[$name] ?? '') !== '' ? $this->formatDay((string) $user[$name]) : $none,
+          ];
+        }
+        $form['personal_details']['address_shown'] = [
+          '#type' => 'item',
+          '#title' => $this->t('Address'),
+          '#plain_text' => ($user['address_line'] ?? '') !== '' ? (string) $user['address_line'] : (string) $none,
+        ];
+      }
+      else {
+        $form['personal_details']['birthday'] = [
+          '#type' => 'date',
+          '#title' => $this->t('Birthday'),
+          '#default_value' => (string) ($user['birthday'] ?? ''),
+        ];
+        $form['personal_details']['anniversary'] = [
+          '#type' => 'date',
+          '#title' => $this->t('Anniversary'),
+          '#default_value' => (string) ($user['anniversary'] ?? ''),
+        ];
+        $labels = [
+          'street_line_1' => $this->t('Street'),
+          'street_line_2' => $this->t('Street, second line'),
+          'city' => $this->t('City'),
+          'state' => $this->t('State'),
+          'zip' => $this->t('ZIP code'),
+          'country_code' => $this->t('Country (two letters, such as US)'),
+        ];
+        foreach ($labels as $name => $label) {
+          $form['personal_details']['address_' . $name] = [
+            '#type' => 'textfield',
+            '#title' => $label,
+            '#maxlength' => 200,
+            '#default_value' => (string) ($address[$name] ?? ''),
+          ];
+        }
+      }
+    }
     // The Drupal administrator account this site account belongs to (added 2026-11-26): the administrator's
     // saved verse cards (My cards) are offered on a group's Send a message. Without one chosen, a Drupal account
     // is matched to the site account with the same email address.
@@ -370,6 +428,18 @@ class SiteUserForm extends FormBase {
           $this->manager->disconnectSiteUserFromPlanningCenter((int) $userId);
         }
         $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'), (bool) $form_state->getValue('login'));
+        if (isset($form['personal_details']['birthday'])) {
+          // Not connected to Planning Center: the birthday, anniversary and address typed here.
+          $address = [];
+          foreach (['street_line_1', 'street_line_2', 'city', 'state', 'zip', 'country_code'] as $name) {
+            $address[$name] = trim((string) $form_state->getValue('address_' . $name));
+          }
+          $this->manager->saveSiteUserDetails((int) $userId, [
+            'birthday' => (string) $form_state->getValue('birthday'),
+            'anniversary' => (string) $form_state->getValue('anniversary'),
+            'address' => $address,
+          ]);
+        }
         $this->messenger()->addStatus($password === ''
           ? $this->t('Saved @email.', ['@email' => $user['email'] ?: $user['phone']])
           : $this->t('Saved @email with the new password; it has been logged out everywhere.', ['@email' => $user['email'] ?: $user['phone']]));
@@ -382,6 +452,14 @@ class SiteUserForm extends FormBase {
       return;
     }
     $form_state->setRedirect('bible_admin.site_users');
+  }
+
+  /**
+   * A calendar day (YYYY-MM-DD) as words, such as May 4, 1961 (read at noon UTC, so no time zone moves it).
+   */
+  private function formatDay(string $day): string {
+    $time = strtotime($day . ' 12:00:00 UTC');
+    return $time === FALSE ? $day : $this->dateFormatter->format($time, 'custom', 'F j, Y', 'UTC');
   }
 
   private function formatDate(string $iso): string {

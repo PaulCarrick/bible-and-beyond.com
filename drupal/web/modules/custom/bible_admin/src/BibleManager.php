@@ -585,6 +585,22 @@ class BibleManager {
   }
 
   /**
+   * The birthday, anniversary and address of an account not connected to Planning Center
+   * (planning_center_details.set_by_hand). Personal, so given on the standard input, never as arguments; the log
+   * says only that they changed.
+   */
+  public function saveSiteUserDetails(int $userId, array $details): void {
+    $result = $this->run(['details', '--id=' . $userId], 'manage_users.py', json_encode($details));
+    if (!empty($result['changed'])) {
+      $this->logger->notice('@user changed the @what of site account @id.', [
+        '@user' => $this->currentUser->getDisplayName(),
+        '@what' => implode(', ', array_map('strval', $result['changed'])),
+        '@id' => $userId,
+      ]);
+    }
+  }
+
+  /**
    * Disconnects a site account from its Planning Center person (Log in with Planning Center stops working for it).
    */
   public function disconnectSiteUserFromPlanningCenter(int $userId): void {

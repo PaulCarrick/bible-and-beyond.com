@@ -500,6 +500,11 @@ export interface AccountUser {
   two_step?: boolean
   // Connected to a person in Planning Center, so Log in with Planning Center works for this account.
   planning_center?: boolean
+  // From Planning Center (planning_center_details.py; shown on My account, changed only in Planning Center): ISO
+  // dates ("" for none) and the postal address (null for none).
+  birthday?: string
+  anniversary?: string
+  address?: PostalAddress | null
   // The optional username the member may log in with (My account; 2026-12-01), "" when none.
   username?: string
   // The member's own picture (My account; 2026-11-23): its address on the service (headShotAddress), or null.
@@ -703,4 +708,14 @@ export interface DevotionalSubscription {
   next_unit: number | null
   next_title: string | null
   last_sent_on: string | null
+}
+
+// A postal address from Planning Center People (planning_center_details.py).
+export interface PostalAddress {
+  street_line_1: string
+  street_line_2: string
+  city: string
+  state: string
+  zip: string
+  country_code: string
 }

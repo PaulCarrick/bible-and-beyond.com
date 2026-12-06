@@ -23,6 +23,12 @@ run() takes the next batch of people in Planning Center People, in the order of 
    (planning_center_schedule.import_schedule, planning_center_group_events.import_events: new ones added, ones gone
    from Planning Center removed).
 
+4. Keeps the account in line with Planning Center (the owner's request, 2026-12-05: "check the data to see if it
+   changes during a sync, not just existence ... also emails and phones"): birthday, anniversary and postal address
+   for every account (planning_center_details.update: only what differs is written, a value removed there is
+   removed here), and, for an account the sync made, its email address and phone (_update_contact). Each change is
+   counted.
+
 Left out, and counted: inactive people, children (Planning Center's child), people with no email address or cell
 phone free, and a closed account (never reopened or given a second account).
 
@@ -52,10 +58,11 @@ from datetime import datetime, timezone
 
 import pii
 import planning_center
+import planning_center_details
 import planning_center_group_events
 import planning_center_login
 import planning_center_schedule
-from site_users import UserProblem, create_user
+from site_users import UserProblem, create_user, get_user, update_user
 from sms import texting_number
 from search import connect
 
@@ -85,7 +92,7 @@ def _first_names(person: dict) -> set[str]:
 def everyone() -> list[dict]:
   """Every person in People, in id order: id, first and last name, their first names (given name and nickname
   too), active, child, emails (main one first) and phones (main one, then mobile ones first)."""
-  found, included = planning_center.get_all("people/v2/people", {"include": "emails,phone_numbers"}, MOST_PEOPLE)
+  found, included = planning_center.get_all("people/v2/people", {"include": "emails,phone_numbers,addresses"}, MOST_PEOPLE)
   people = []
   for person in found:
     emails = [included.get(("Email", each), {}) for each in person["relationships"].get("emails") or []]
@@ -102,6 +109,10 @@ def everyone() -> list[dict]:
       "child": bool(person.get("child")),
       "emails": [each["address"].strip() for each in emails if (each.get("address") or "").strip()],
       "phones": [each["number"].strip() for each in phones if (each.get("number") or "").strip()],
+      # Birthday, anniversary and postal address (planning_center_details.py).
+      "details": planning_center_details.from_person(
+        person, [included.get(("Address", each), {}) for each in person["relationships"].get("addresses") or []],
+      ),
     })
   people.sort(key=lambda each: int(each["id"]) if each["id"].isdigit() else 0)
   return people
@@ -229,6 +240,55 @@ def _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run,
   return "created", _create(person, email, login_phone, church, now)
 
 
+def _made_by_sync(user_id: int) -> bool:
+  with connect() as connection:
+    row = connection.execute("SELECT planning_center_sync_created_at FROM users WHERE id = %s", (user_id,)).fetchone()
+  return bool(row and row[0])
+
+
+def _update_contact(user_id: int, person: dict, counts: dict) -> None:
+  """An existing account's email address and phone, brought in line with Planning Center (the owner's request,
+  2026-12-05: "also emails and phones"). The account's address is kept while it is still one of the person's in
+  Planning Center; otherwise it becomes their first address no other account has (marked not confirmed), and is
+  kept when there is none, so nobody loses the address they log in with. The phone likewise: kept while it is one of
+  theirs, else their first number, else cleared (the site's own rules then apply: texts to the old number stop).
+  An account that logs in with its phone (no email address) keeps its phone, so it is never locked out. Only for
+  accounts the sync made: a member's own account keeps the address and phone they chose (on My account)."""
+  account = get_user(user_id)
+  email_fingerprints = [pii.email_lookup(each) for each in person["emails"]]
+  if account["email"] and pii.email_lookup(account["email"]) not in email_fingerprints:
+    with connect() as connection:
+      free = next(
+        (
+          address for address in person["emails"]
+          if not connection.execute(
+            "SELECT 1 FROM users WHERE email_lookup = %s AND id <> %s", (pii.email_lookup(address), user_id)
+          ).fetchone()
+        ),
+        None,
+      )
+    if free:
+      try:
+        update_user(user_id, email=free, email_verified=False)
+        counts["email_changed"] += 1
+      except UserProblem:
+        pass
+  if not account["email"]:
+    return
+  phone_fingerprints = [pii.phone_lookup(each) for each in person["phones"]]
+  if account["phone"] and pii.phone_lookup(account["phone"]) in phone_fingerprints:
+    return
+  if not account["phone"] and not person["phones"]:
+    return
+  for number in person["phones"] or [""]:
+    try:
+      update_user(user_id, phone=number)
+      counts["phone_changed"] += 1
+      return
+    except UserProblem:
+      continue
+
+
 def _import(user_id: int, now: datetime, counts: dict) -> None:
   """The person's schedule and group events; a 429 or Planning Center not answering stops the run."""
   for name, work in (
@@ -253,6 +313,7 @@ def _import(user_id: int, now: datetime, counts: dict) -> None:
 COUNTS = (
   "looked_at", "had", "connected", "created", "closed", "several", "no-address", "inactive", "child",
   "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
+  "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
 )
 
 
@@ -363,6 +424,10 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
         if outcome in ("closed", "several", "no-address"):
           result["problems"].append({"person_id": person["id"], "reason": outcome, "name": person["name"]})
         elif user_id and not dry_run:
+          if outcome == "had" and _made_by_sync(user_id):
+            _update_contact(user_id, person, counts)
+          for changed in planning_center_details.update(user_id, person.get("details") or {}):
+            counts[f"{changed}_changed"] += 1
           _import(user_id, now, counts)
       except Stopped as stop:
         result["stopped"] = str(stop)

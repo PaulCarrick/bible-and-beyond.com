@@ -39,7 +39,7 @@ class SiteUserSyncForm extends FormBase {
     $form['#cache'] = ['max-age' => 0];
     $form['intro'] = [
       '#weight' => -20,
-      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, when another account already has it, their cell phone to log in with) and a random password, which they replace with Forgot password. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule and group events are imported (also for everyone already connected). Inactive people and children are left out.') . '</p><p>' . $this->t('It runs in the background and takes about half an hour (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
+      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, when another account already has it, their cell phone to log in with) and a random password, which they replace with Forgot password. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule, group events, birthday, anniversary and address are brought up to date (also for everyone already connected; only what changed is written). For accounts the sync made, their email address and phone follow Planning Center too. Inactive people and children are left out.') . '</p><p>' . $this->t('It runs in the background and takes about half an hour (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
     ];
 
     try {
@@ -94,6 +94,8 @@ class SiteUserSyncForm extends FormBase {
         [$this->t('Skipped: children'), $number('child')],
         [$this->t('Schedule items added / removed'), $number('schedule_added') . ' / ' . $number('schedule_removed')],
         [$this->t('Group events added / removed'), $number('events_added') . ' / ' . $number('events_removed')],
+        [$this->t('Birthdays / anniversaries / addresses changed'), $number('birthday_changed') . ' / ' . $number('anniversary_changed') . ' / ' . $number('address_changed')],
+        [$this->t('Emails / phones changed (accounts the sync made)'), $number('email_changed') . ' / ' . $number('phone_changed')],
         [$this->t('Imports that failed'), $number('import_failed')],
       ];
       $form['counts'] = [

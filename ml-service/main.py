@@ -150,6 +150,7 @@ import two_step
 import planning_center_login
 import planning_center_auto_connect
 import planning_center_group_events
+import planning_center_details
 import planning_center_schedule
 import message_files
 import kindle_books
@@ -1854,6 +1855,26 @@ def account_phone(body: PhoneRequest, request: Request, background: BackgroundTa
   elif welcome_number:
     background.add_task(sms.welcome_text, welcome_number)
   return {"user": changed}
+
+
+class DetailsRequest(BaseModel):
+  # YYYY-MM-DD, or "" for none.
+  birthday: str = Field(default="", max_length=20)
+  anniversary: str = Field(default="", max_length=20)
+  # {street_line_1, street_line_2, city, state, zip, country_code}; null or all empty for none.
+  address: dict[str, str] | None = None
+
+
+@app.put("/account/details")
+def account_details(body: DetailsRequest, request: Request):
+  """The logged-in member's birthday, anniversary and address, for an account not connected to Planning Center
+  (planning_center_details.set_by_hand; a connected account's come from Planning Center and are only shown)."""
+  user = require_user(request, "Please log in to change your account.")
+  try:
+    planning_center_details.set_by_hand(user["id"], body.birthday, body.anniversary, body.address)
+  except planning_center_details.DetailsProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return {"user": user_for_token(request.cookies.get(SESSION_COOKIE))}
 
 
 class VerseSubscriptionRequest(BaseModel):

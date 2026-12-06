@@ -30,6 +30,10 @@ SCALAR_COLUMNS = [
     ("phone", "phone_lookup", "phone"),
     ("sms_number", "sms_number_lookup", "phone"),
     ("login_phone", "login_phone_lookup", "phone"),
+    # From Planning Center (migration 107; planning_center_sync.py): written encrypted, checked here.
+    ("birthday", None, None),
+    ("anniversary", None, None),
+    ("postal_address", None, None),
   ]),
   ("group_members", "id", [("email", "email_lookup", "email"), ("phone", None, None)]),
   ("member_groups", "id", [("owner_email", "owner_email_lookup", "email")]),

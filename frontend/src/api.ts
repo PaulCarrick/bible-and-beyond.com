@@ -28,6 +28,7 @@ import type {
   SiteSettings,
   AccountUser,
   NewAccount,
+  PostalAddress,
   Note,
   NotePage,
   ConversationBoard,
@@ -970,6 +971,16 @@ export async function savePhone(
     send_via_sms: sendViaSms,
     send_multimedia: sendMultimedia,
   })
+  if (!user) {
+    throw new Error('Please log in again.')
+  }
+  return user
+}
+
+// The member's birthday, anniversary and address, for an account not connected to Planning Center (a connected
+// account's come from Planning Center and are only shown). Dates as YYYY-MM-DD, "" for none.
+export async function saveDetails(birthday: string, anniversary: string, address: PostalAddress): Promise<AccountUser> {
+  const user = await accountRequest('details', 'PUT', { birthday, anniversary, address })
   if (!user) {
     throw new Error('Please log in again.')
   }

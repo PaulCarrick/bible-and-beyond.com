@@ -11,6 +11,7 @@ import secrets
 import psycopg
 
 import pii
+import planning_center_details
 
 import head_shots
 import saved_cards
@@ -34,7 +35,8 @@ _COLUMNS = """
   users.phone_verified_at IS NOT NULL, users.login_phone, users.share_lists,
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
   users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login,
-  users.planning_center_person_id IS NOT NULL
+  users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
+  users.planning_center_sync_created_at
 """
 
 
@@ -89,6 +91,11 @@ def _describe(row) -> dict:
     "login": row[26],
     # Connected to a person in Planning Center (Log in with Planning Center; planning_center_login.py).
     "planning_center": row[27],
+    # From Planning Center (planning_center_details.py; the Edit page shows them, Planning Center changes them).
+    **planning_center_details.describe(row[28], row[29], row[30]),
+    "address_line": planning_center_details.one_line(planning_center_details.describe(row[28], row[29], row[30])["address"]),
+    # Made by the Planning Center sync (planning_center_sync.py), and when.
+    "made_by_sync_at": row[31].isoformat() if row[31] else None,
   }
 
 
