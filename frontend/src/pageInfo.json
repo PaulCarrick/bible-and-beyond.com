@@ -56,8 +56,8 @@
   "devotionals": {
     "path": "/devotionals",
     "title": "Read the devotionals",
-    "description": "Read classic Christian devotionals free: Spurgeon's Morning and Evening, Daily Light on the Daily Path, The Imitation of Christ and The Practice of the Presence of God.",
-    "summary": "Classic devotionals to read each day or chapter by chapter, such as Spurgeon's Morning and Evening, Daily Light on the Daily Path, The Imitation of Christ and The Practice of the Presence of God."
+    "description": "Read classic Christian devotionals free, a reading for each day of the year: Spurgeon's Morning and Evening, Daily Light on the Daily Path and more.",
+    "summary": "Classic devotionals with a reading for each day of the year, such as Spurgeon's Morning and Evening and Daily Light on the Daily Path, opening at today's date."
   },
   "books": {
     "path": "/books",

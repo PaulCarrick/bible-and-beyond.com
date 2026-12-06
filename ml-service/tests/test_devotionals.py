@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 import devotionals
 from devotionals import (
+  BOOKS,
   DEVOTIONALS,
   DevotionalProblem,
   Entry,
@@ -299,7 +300,7 @@ def test_headings_are_given_capital_letters_like_titles():
 
 
 def test_a_file_that_has_the_wrong_number_of_days_or_chapters_is_refused(tmp_path):
-  write(tmp_path, DEVOTIONALS["imitation-of-christ"]["file_name"], IMITATION_SAMPLE)
+  write(tmp_path, BOOKS["imitation-of-christ"]["file_name"], IMITATION_SAMPLE)
 
   with pytest.raises(DevotionalProblem, match="expected 114 days or chapters; found 3"):
     read_devotional(tmp_path, "imitation-of-christ")
@@ -364,13 +365,16 @@ def test_loading_replaces_a_devotional_and_leaves_the_real_tables_alone(loaded):
 def test_the_devotionals_are_listed_in_order_with_their_sources(loaded):
   listed = list_devotionals()
 
-  assert [entry["id"] for entry in listed] == ["morning-and-evening", "imitation-of-christ"]
+  assert [entry["id"] for entry in listed] == ["morning-and-evening"]
   assert listed[0] == {
     "id": "morning-and-evening", "name": "Morning and Evening", "author": "Charles H. Spurgeon", "kind": "daily",
     "source_name": "Christian Classics Ethereal Library", "source_url": "https://ccel.org/ccel/spurgeon/morneve",
     "translator": None, "credit": None, "audio": None,
   }
-  assert listed[1]["translator"] == "translated by William Benham, 1886" and listed[1]["kind"] == "chapters"
+  # The Imitation is one of the Other books since 2026-12-06.
+  books = list_devotionals("books")
+  assert [entry["id"] for entry in books] == ["imitation-of-christ"]
+  assert books[0]["translator"] == "translated by William Benham, 1886" and books[0]["kind"] == "chapters"
 
 
 def test_the_contents_list_the_sections_and_their_days_or_chapters(loaded):
@@ -412,7 +416,8 @@ def test_a_day_or_chapter_that_is_not_there_is_not_found(loaded):
 
 
 def test_the_api_serves_the_list_the_contents_and_a_day(loaded):
-  assert [entry["id"] for entry in client.get("/devotionals").json()] == ["morning-and-evening", "imitation-of-christ"]
+  assert [entry["id"] for entry in client.get("/devotionals").json()] == ["morning-and-evening"]
+  assert [entry["id"] for entry in client.get("/other-books").json()] == ["imitation-of-christ"]
   assert client.get("/devotional-contents", params={"devotional": "imitation-of-christ"}).json()["sections"][0]["title"].startswith("The First Book")
 
   body = client.get("/devotional-unit", params={"devotional": "morning-and-evening", "section": 1, "unit": 1}).json()

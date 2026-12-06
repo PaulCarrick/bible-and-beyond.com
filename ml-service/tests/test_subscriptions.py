@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import accounts
+import devotionals
 import subscriptions
 from main import app
 from search import connect
@@ -38,6 +39,28 @@ def fakes(monkeypatch):
   client.cookies.clear()
   yield sent
   clear()
+
+
+# A devotional read by chapters, made for these tests (The Imitation of Christ, used before, is one of the
+# Other books since 2026-12-06).
+CHAPTERS = "test-subs-chapters"
+
+
+@pytest.fixture
+def chapter_devotional():
+  details = {"name": "Test Chapters", "author": "A. Writer", "kind": "chapters", "source_name": "A test source", "source_url": ""}
+  numbers = ["I", "II", "III", "IV", "V"]
+  parsed = devotionals.Parsed(
+    [(1, "The First Book")],
+    [devotionals.Entry(1, unit, 1, f"Chapter {numbers[unit - 1]}. Test", "", f"Words of chapter {unit}.") for unit in range(1, 6)],
+  )
+  devotionals.save_devotional(CHAPTERS, details, parsed, publish_if_new=True)
+  yield CHAPTERS
+  with connect() as connection:
+    connection.execute("DELETE FROM devotional_subscriptions WHERE devotional_id = %s", (CHAPTERS,))
+    connection.execute("DELETE FROM devotional_entries WHERE devotional_id = %s", (CHAPTERS,))
+    connection.execute("DELETE FROM devotional_sections WHERE devotional_id = %s", (CHAPTERS,))
+    connection.execute("DELETE FROM devotionals WHERE id = %s", (CHAPTERS,))
 
 
 def sign_up(name="ann", verified=True):
@@ -173,26 +196,26 @@ def test_subscribing_after_todays_time_waits_for_tomorrow(fakes):
   assert run(utc(2026, 11, 5, 13, 5), fakes)["sent"] == 1
 
 
-def test_a_devotional_with_chapters_sends_one_in_order_and_stops_after_the_last(fakes):
+def test_a_devotional_with_chapters_sends_one_in_order_and_stops_after_the_last(fakes, chapter_devotional):
   sign_up()
-  assert subscribe("imitation-of-christ", send_time="07:00", zone="UTC").status_code == 200
+  assert subscribe(CHAPTERS, send_time="07:00", zone="UTC").status_code == 200
   with connect() as connection:
     connection.execute("UPDATE devotional_subscriptions SET last_sent_on = NULL")
-    total = connection.execute("SELECT count(DISTINCT (section, unit)) FROM devotional_entries WHERE devotional_id = 'imitation-of-christ'").fetchone()[0]
+    total = connection.execute("SELECT count(DISTINCT (section, unit)) FROM devotional_entries WHERE devotional_id = %s", (CHAPTERS,)).fetchone()[0]
 
   first = run(utc(2026, 11, 4, 7, 5), fakes)
   assert first["sent"] == 1 and "Chapter I." in fakes[0]["Subject"]
   second = run(utc(2026, 11, 5, 7, 5), fakes)
   assert second["sent"] == 1 and "Chapter II." in fakes[0]["Subject"]
   assert client.get("/devotional-subscriptions").json()["subscriptions"][0]["next_unit"] == 3
-  assert total > 100  # the whole book is there to be sent, a chapter a day
+  assert total == 5  # the whole book is there to be sent, a chapter a day
 
 
-def test_a_chapter_devotional_can_start_at_a_chosen_chapter_and_finishes(fakes):
+def test_a_chapter_devotional_can_start_at_a_chosen_chapter_and_finishes(fakes, chapter_devotional):
   sign_up()
   with connect() as connection:
-    last = connection.execute("SELECT section, unit FROM devotional_entries WHERE devotional_id = 'imitation-of-christ' ORDER BY section DESC, unit DESC LIMIT 1").fetchone()
-  subscribe("imitation-of-christ", send_time="07:00", zone="UTC", start_section=last[0], start_unit=last[1])
+    last = connection.execute("SELECT section, unit FROM devotional_entries WHERE devotional_id = %s ORDER BY section DESC, unit DESC LIMIT 1", (CHAPTERS,)).fetchone()
+  subscribe(CHAPTERS, send_time="07:00", zone="UTC", start_section=last[0], start_unit=last[1])
   with connect() as connection:
     connection.execute("UPDATE devotional_subscriptions SET last_sent_on = NULL")
 
@@ -200,7 +223,7 @@ def test_a_chapter_devotional_can_start_at_a_chosen_chapter_and_finishes(fakes):
 
   assert "last chapter" in fakes[0].get_content()
   assert client.get("/devotional-subscriptions").json()["subscriptions"] == []
-  assert subscribe("imitation-of-christ", zone="UTC", start_section=99, start_unit=99).status_code == 422
+  assert subscribe(CHAPTERS, zone="UTC", start_section=99, start_unit=99).status_code == 422
 
 
 def test_only_confirmed_addresses_are_sent_to(fakes):
@@ -250,9 +273,9 @@ def test_a_failed_send_is_tried_again_a_few_times_then_given_up_for_the_day(fake
   assert subscriptions.send_due(utc(2026, 11, 5, 7, 5), pause=0)["sent"] == 1  # a fresh day
 
 
-def test_a_failure_does_not_move_a_chapter_devotional_on(fakes, monkeypatch):
+def test_a_failure_does_not_move_a_chapter_devotional_on(fakes, monkeypatch, chapter_devotional):
   sign_up()
-  subscribe("imitation-of-christ", send_time="07:00", zone="UTC")
+  subscribe(CHAPTERS, send_time="07:00", zone="UTC")
   with connect() as connection:
     connection.execute("UPDATE devotional_subscriptions SET last_sent_on = NULL")
   monkeypatch.setattr(subscriptions, "send_email", lambda settings, email: (_ for _ in ()).throw(subscriptions.MailUnavailable("down")))

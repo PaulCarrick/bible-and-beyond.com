@@ -83,28 +83,6 @@ DEVOTIONALS = {
     "file_name": "daily-light.xml",
     "units": 366,
   },
-  "imitation-of-christ": {
-    "name": "The Imitation of Christ",
-    "author": "Thomas à Kempis",
-    "kind": "chapters",
-    "source_name": "Project Gutenberg",
-    "source_url": "https://www.gutenberg.org/ebooks/1653",
-    "translator": "translated by William Benham, 1886",
-    "download_url": "https://www.gutenberg.org/cache/epub/1653/pg1653.txt",
-    "file_name": "imitation-of-christ.txt",
-    "units": 114,
-  },
-  "practice-of-the-presence-of-god": {
-    "name": "The Practice of the Presence of God",
-    "author": "Brother Lawrence",
-    "kind": "chapters",
-    "source_name": "Project Gutenberg",
-    "source_url": "https://www.gutenberg.org/ebooks/13871",
-    "translator": "translated from the French",
-    "download_url": "https://www.gutenberg.org/cache/epub/13871/pg13871.txt",
-    "file_name": "practice-of-the-presence-of-god.txt",
-    "units": 20,
-  },
   "faiths-checkbook": {
     "name": "Faith's Checkbook",
     "author": "Charles H. Spurgeon",
@@ -121,7 +99,8 @@ DEVOTIONALS = {
 }
 
 # The "Other books" page: books read a chapter at a time, kept in the same tables with collection
-# "books" (migration 017). No daily emails.
+# "books" (migration 017). No daily emails. The Imitation of Christ and The Practice of the Presence of God
+# were devotionals until 2026-12-06 (migration 108 moved them, the owner's request: not daily devotionals).
 BOOKS = {
   "orthodoxy": {
     "name": "Orthodoxy",
@@ -384,6 +363,30 @@ BOOKS = {
     "units": 5322,
     # CCEL asks to be contacted before its editions are republished: loaded hidden until it agrees.
     "publish": False,
+  },
+  "imitation-of-christ": {
+    "name": "The Imitation of Christ",
+    "author": "Thomas à Kempis",
+    "kind": "chapters",
+    "collection": "books",
+    "source_name": "Project Gutenberg",
+    "source_url": "https://www.gutenberg.org/ebooks/1653",
+    "translator": "translated by William Benham, 1886",
+    "download_url": "https://www.gutenberg.org/cache/epub/1653/pg1653.txt",
+    "file_name": "imitation-of-christ.txt",
+    "units": 114,
+  },
+  "practice-of-the-presence-of-god": {
+    "name": "The Practice of the Presence of God",
+    "author": "Brother Lawrence",
+    "kind": "chapters",
+    "collection": "books",
+    "source_name": "Project Gutenberg",
+    "source_url": "https://www.gutenberg.org/ebooks/13871",
+    "translator": "translated from the French",
+    "download_url": "https://www.gutenberg.org/cache/epub/13871/pg13871.txt",
+    "file_name": "practice-of-the-presence-of-god.txt",
+    "units": 20,
   },
 }
 
