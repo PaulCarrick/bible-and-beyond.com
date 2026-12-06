@@ -26,35 +26,35 @@ run() takes the next batch of people in Planning Center People, in the order of 
 Left out, and counted: inactive people, children (Planning Center's child), people with no email address or cell
 phone free, and a closed account (never reopened or given a second account).
 
-Batches: the number of people a run takes is Site settings, Planning Center, "People synced each run"
-(planning_center_sync_batch; 0, the default, turns the sync off). A systemd timer runs scripts/sync_planning_center.py
-every 15 minutes (deploy/systemd/bible-and-beyond-planning-center-sync.*). Where the pass has got to is kept in
-planning_center_sync_state; when it reaches the last person it waits a day (PASS_EVERY) before starting again.
+Started by hand only (the owner's choice, 2026-12-05: "I only want the task scheduled manually. By a button"): the
+Sync button on the admin page Sync with Planning Center (Site users) runs scripts/sync_planning_center.py start,
+which starts `run` in the background and answers at once; the page shows how far it has got (status()). One press
+goes through everyone. It works in batches of BATCH people, saving where it has got to and the results so far in
+planning_center_sync_state after each one (the page reads them), so a sync that stops part way (Planning Center
+refusing, the server restarting) carries on from there at the next press; a press after a finished sync starts
+again from the first person. Only one runs at a time (a database lock).
 
 The limit: Planning Center allows about 100 requests every 20 seconds for the token, shared with the web pages (Find
 in Planning Center, the members' Import buttons). The sync keeps to PACE_MOST every PACE_SECONDS (planning_center.
-set_pace), waits out a 429 as Planning Center's Retry-After says, and keeps answers for the run, so a group's
-events are asked for once a run however many of its members are in the batch. A run stops after RUN_SECONDS and
-the next one carries on. A person costs about 3 or 4 requests (their schedule, their groups, each group's events
-the first time), so a batch of 100 takes a few minutes. The People list itself (100 people a page) is read at the
-start of each run.
+set_pace), waits out a 429 as Planning Center's Retry-After says (up to 6 tries), and keeps answers for the sync, so
+a group's events are asked for once however many of its members there are. A person costs about 3 or 4 requests
+(their schedule, their groups, each group's events the first time): about half an hour for the church's 1,500
+active people.
 
-Names, addresses and phones are never logged or printed by the timer: a run's result says only counts and Planning
-Center person ids with the reason each was left out (scripts/sync_planning_center.py --show-names adds names for
-an administrator at the terminal)."""
+Names are kept with the people left out (planning_center_sync_state.pass_result, for the admin page; the table is
+left out of the public data), never logged: the log gets counts only. scripts/sync_planning_center.py preview
+--show-names says at the terminal what a sync would do, changing nothing."""
 
 import json
 import logging
 import secrets
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pii
 import planning_center
 import planning_center_group_events
 import planning_center_login
 import planning_center_schedule
-from service_settings import get_setting
 from site_users import UserProblem, create_user
 from sms import texting_number
 from search import connect
@@ -62,25 +62,18 @@ from search import connect
 log = logging.getLogger(__name__)
 
 LOCK_NUMBER = 7281007
-PASS_EVERY = timedelta(days=1)
+# People between saves of the progress (and of a fresh "now" for the imports).
+BATCH = 100
 # 40 of Planning Center's 100 requests every 20 seconds: room left for the web pages.
 PACE_MOST = 40
 PACE_SECONDS = 20
-# Answers are kept for the whole run (a group's events, the church's time zone).
-KEEP_SECONDS = 30 * 60
-RUN_SECONDS = 12 * 60
-BATCH_LIMIT = 2000
+# Answers are kept for the whole sync (a group's events, the church's time zone).
+KEEP_SECONDS = 60 * 60
 MOST_PEOPLE = 20000
 
 
 class Stopped(Exception):
-  """Planning Center kept refusing (429) or stopped answering: the run ends here and the next one carries on."""
-
-
-def batch_size() -> int:
-  """People synced each run (Site settings); 0 is off."""
-  value = str(get_setting("planning_center_sync_batch") or "0").strip()
-  return min(int(value), BATCH_LIMIT) if value.isdigit() else 0
+  """Planning Center kept refusing (429) or stopped answering: the sync ends here and the next press carries on."""
 
 
 def _first_names(person: dict) -> set[str]:
@@ -254,59 +247,93 @@ def _import(user_id: int, now: datetime, counts: dict) -> None:
     counts[f"{name}_removed"] += result.get("removed", 0)
 
 
+COUNTS = (
+  "looked_at", "had", "connected", "created", "closed", "several", "no-address", "inactive", "child",
+  "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
+)
+
+
 def _state(connection) -> dict:
   connection.execute("INSERT INTO planning_center_sync_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
   row = connection.execute(
-    "SELECT last_person_id, pass_started_at, pass_finished_at FROM planning_center_sync_state WHERE id = 1"
+    """SELECT last_person_id, pass_started_at, pass_finished_at, pass_result
+    FROM planning_center_sync_state WHERE id = 1"""
   ).fetchone()
-  return {"last_person_id": row[0], "pass_started_at": row[1], "pass_finished_at": row[2]}
+  return {"last_person_id": row[0], "pass_started_at": row[1], "pass_finished_at": row[2], "pass_result": row[3] or {}}
 
 
-def run(batch: int | None = None, dry_run: bool = False, everybody: bool = False, now: datetime | None = None) -> dict:
-  """One batch (Site settings' size unless `batch` is given). dry_run: nothing is changed and no schedule is read;
-  says what would be done. everybody: the whole of People from the start, ignoring and keeping where the pass is.
-  Answers the counts, "problems" ([{person_id, reason, name}]; the caller leaves names out of any log) and, when
-  nothing was done, "idle" with why."""
-  now = now or datetime.now(timezone.utc)
-  batch = batch_size() if batch is None else batch
-  counts = {
-    key: 0 for key in (
-      "looked_at", "had", "connected", "created", "closed", "several", "no-address", "inactive", "child",
-      "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
-    )
+def is_running() -> bool:
+  """A sync holds the lock now."""
+  with connect() as connection:
+    free = connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]
+    if free:
+      connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
+  return not free
+
+
+def status() -> dict:
+  """For the admin page: running, when the sync began and ended, and its result so far ({counts, problems
+  [{person_id, name, reason}], stopped, total, done})."""
+  with connect() as connection:
+    state = _state(connection)
+  started, finished = state["pass_started_at"], state["pass_finished_at"]
+  return {
+    "running": is_running(),
+    "started_at": started.isoformat() if started else "",
+    "finished_at": finished.isoformat() if finished and (not started or finished >= started) else "",
+    "result": state["pass_result"],
   }
-  result = {"counts": counts, "problems": [], "finished_pass": False, "stopped": "", "idle": "", "dry_run": dry_run}
+
+
+def run(dry_run: bool = False, now: datetime | None = None) -> dict:
+  """Goes through everyone in People: from where an unfinished sync stopped, else from the first person. dry_run:
+  everyone from the first, nothing changed or saved and no schedule read; says what would be done. Answers
+  {counts, problems [{person_id, reason, name}], finished, stopped, idle (why nothing was done), dry_run}."""
+  fixed_now = now
+  result = {"counts": dict.fromkeys(COUNTS, 0), "problems": [], "finished": False, "stopped": "", "idle": "", "dry_run": dry_run}
   if not planning_center.is_configured():
     result["idle"] = "Planning Center is not set up (Site settings)."
     return result
-  if batch <= 0 and not everybody:
-    result["idle"] = "The sync is off (Site settings, Planning Center, People synced each run is 0)."
-    return result
   with connect() as lock_connection:
     if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
-      result["idle"] = "Another sync is running."
+      result["idle"] = "A sync is running already."
       return result
     try:
-      with connect() as connection:
-        state = _state(connection)
-      if not everybody and state["last_person_id"] == 0 and state["pass_finished_at"] and (
-        now - state["pass_finished_at"] < PASS_EVERY
-      ):
-        result["idle"] = f"The last pass ended {state['pass_finished_at']:%Y-%m-%d %H:%M} UTC; the next begins a day after."
-        return result
-      _run(batch, dry_run, everybody, now, state, result)
+      _run(dry_run, fixed_now, result)
     finally:
       lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
   return result
 
 
-def _run(batch, dry_run, everybody, now, state, result) -> None:
+def _save(state_after: int, started_at, finished: bool, result: dict, total: int, done: int) -> None:
+  saved = {
+    "counts": result["counts"], "problems": result["problems"], "stopped": result["stopped"], "total": total,
+    "done": done,
+  }
+  with connect() as connection:
+    connection.execute(
+      """UPDATE planning_center_sync_state SET last_person_id = %s, pass_started_at = %s,
+        pass_finished_at = CASE WHEN %s THEN now() ELSE NULL END, last_run_at = now(), pass_result = %s
+      WHERE id = 1""",
+      (0 if finished else state_after, started_at, finished, json.dumps(saved)),
+    )
+
+
+def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
   counts = result["counts"]
   planning_center.set_pace(PACE_MOST, PACE_SECONDS, keep=KEEP_SECONDS)
-  started = time.monotonic()
+  with connect() as connection:
+    state = _state(connection)
+  carrying_on = not dry_run and state["last_person_id"] > 0
+  if carrying_on:
+    # The results of the part done before it stopped are added to.
+    earlier = state["pass_result"]
+    counts.update({key: value for key, value in (earlier.get("counts") or {}).items() if key in counts})
+    result["problems"] = list(earlier.get("problems") or [])
+  started_at = state["pass_started_at"] if carrying_on else (fixed_now or datetime.now(timezone.utc))
   church = planning_center_login._church_id()
   if not church:
-    result["idle"] = "Planning Center did not answer (the church's organization)."
+    result["stopped"] = "Planning Center did not answer (the church's organization)."
     return
   try:
     people = everyone()
@@ -315,55 +342,51 @@ def _run(batch, dry_run, everybody, now, state, result) -> None:
     return
   people_by_id = {each["id"]: each for each in people}
   by_email, by_phone = _index(people)
-  after = 0 if everybody else state["last_person_id"]
+  after = state["last_person_id"] if carrying_on else 0
+  done = sum(1 for each in people if each["id"].isdigit() and int(each["id"]) <= after)
   waiting = [each for each in people if each["id"].isdigit() and int(each["id"]) > after]
-  last_done, used, taken = after, set(), 0
+  last_done, used, in_batch = after, set(), 0
+  now = fixed_now or datetime.now(timezone.utc)
+  if not dry_run:
+    _save(after, started_at, False, result, len(people), done)
   for person in waiting:
-    if (not everybody and taken >= batch) or time.monotonic() - started > RUN_SECONDS:
-      break
     if not person["active"] or person["child"]:
       counts["inactive" if not person["active"] else "child"] += 1
-      last_done = int(person["id"])
-      continue
-    taken += 1
-    counts["looked_at"] += 1
-    try:
-      outcome, user_id = _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run, used)
-      counts[outcome] += 1
-      if outcome in ("closed", "several", "no-address"):
-        result["problems"].append({"person_id": person["id"], "reason": outcome, "name": person["name"]})
-      elif user_id and not dry_run:
-        _import(user_id, now, counts)
-    except Stopped as stop:
-      result["stopped"] = str(stop)
-      break
-    except (UserProblem, planning_center_login.PlanningCenterLoginProblem) as problem:
-      result["problems"].append({"person_id": person["id"], "reason": f"not made: {problem}", "name": person["name"]})
-    last_done = int(person["id"])
+    else:
+      counts["looked_at"] += 1
+      try:
+        outcome, user_id = _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run, used)
+        counts[outcome] += 1
+        if outcome in ("closed", "several", "no-address"):
+          result["problems"].append({"person_id": person["id"], "reason": outcome, "name": person["name"]})
+        elif user_id and not dry_run:
+          _import(user_id, now, counts)
+      except Stopped as stop:
+        result["stopped"] = str(stop)
+        break
+      except (UserProblem, planning_center_login.PlanningCenterLoginProblem) as problem:
+        result["problems"].append({"person_id": person["id"], "reason": f"not made: {problem}", "name": person["name"]})
+    last_done, done, in_batch = int(person["id"]), done + 1, in_batch + 1
+    if in_batch >= BATCH:
+      in_batch = 0
+      now = fixed_now or datetime.now(timezone.utc)
+      if not dry_run:
+        _save(last_done, started_at, False, result, len(people), done)
   else:
-    result["finished_pass"] = True
-  if dry_run or everybody:
-    return
-  finished = result["finished_pass"]
-  with connect() as connection:
-    connection.execute(
-      """UPDATE planning_center_sync_state SET last_person_id = %s,
-        pass_started_at = CASE WHEN %s = 0 THEN %s ELSE pass_started_at END,
-        pass_finished_at = CASE WHEN %s THEN %s ELSE pass_finished_at END,
-        last_run_at = %s, last_run = %s WHERE id = 1""",
-      (
-        0 if finished else last_done, state["last_person_id"], now, finished, now, now,
-        json.dumps({
-          "counts": counts, "stopped": result["stopped"],
-          "problems": [{"person_id": each["person_id"], "reason": each["reason"]} for each in result["problems"]],
-        }),
-      ),
-    )
-  log.info("Planning Center sync: %s", json.dumps({key: value for key, value in counts.items() if value}))
+    result["finished"] = True
+  if not dry_run:
+    _save(last_done, started_at, result["finished"], result, len(people), done)
+    log.info("Planning Center sync: %s", json.dumps({key: value for key, value in counts.items() if value}))
+
+
+REASONS = {
+  "closed": "their account is closed", "several": "more than one account seems to be theirs",
+  "no-address": "no email address or cell phone that another account does not already use",
+}
 
 
 def summary(result: dict, show_names: bool = False) -> str:
-  """The run's result as lines for the terminal or the journal (names only with show_names)."""
+  """The result as lines for the terminal or the log (names only with show_names)."""
   if result["idle"]:
     return result["idle"]
   counts = result["counts"]
@@ -380,14 +403,8 @@ def summary(result: dict, show_names: bool = False) -> str:
       f"{counts['events_added']} added, {counts['events_removed']} removed. Imports that failed: {counts['import_failed']}."
     )
   if result["stopped"]:
-    lines.append(f"Stopped early (the next run carries on): {result['stopped']}")
-  if result["finished_pass"]:
-    lines.append("Reached the last person in Planning Center." + ("" if result["dry_run"] else " The next pass begins in a day."))
-  reasons = {
-    "closed": "their account is closed", "several": "more than one account seems to be theirs",
-    "no-address": "no email address or cell phone that another account does not already use",
-  }
+    lines.append(f"Stopped part way (Sync again carries on from there): {result['stopped']}")
   for problem in result["problems"]:
     who = f"{problem['name']} " if show_names else ""
-    lines.append(f"  {who}(Planning Center {problem['person_id']}): {reasons.get(problem['reason'], problem['reason'])}")
+    lines.append(f"  {who}(Planning Center {problem['person_id']}): {REASONS.get(problem['reason'], problem['reason'])}")
   return "\n".join(lines)

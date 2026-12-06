@@ -55,8 +55,6 @@ SETTINGS = {
   # api.planningcenteronline.com/oauth/applications, its Client ID and Secret.
   "planning_center_client_id": ("PLANNING_CENTER_CLIENT_ID", False, "text", ""),
   "planning_center_client_secret": ("PLANNING_CENTER_CLIENT_SECRET", True, "text", ""),
-  # Planning Center sync (planning_center_sync.py; 2026-12-05): how many people each run of the timer takes; 0 is off.
-  "planning_center_sync_batch": ("PLANNING_CENTER_SYNC_BATCH", False, "count", "0"),
 }
 
 TEXT_LIMIT = 500
@@ -137,8 +135,7 @@ def _checked(name: str, value: str) -> str:
   if kind == "url" and not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?(/[^\s]*)?$", value):
     raise ServiceSettingsProblem("The API.Bible address must start with https://, such as https://rest.api.bible.")
   if kind == "count" and (not value.isdigit() or int(value) > COUNT_LIMIT):
-    what = "The number of people synced each run" if name == "planning_center_sync_batch" else "The API.Bible monthly limit"
-    raise ServiceSettingsProblem(f"{what} must be a whole number from 0 to {COUNT_LIMIT}.")
+    raise ServiceSettingsProblem(f"The API.Bible monthly limit must be a whole number from 0 to {COUNT_LIMIT}.")
   if kind == "folder":
     value = value.rstrip("/") or "/"
     if not value.startswith("/") or "\\" in value:

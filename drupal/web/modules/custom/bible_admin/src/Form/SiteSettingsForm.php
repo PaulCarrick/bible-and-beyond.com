@@ -67,7 +67,7 @@ class SiteSettingsForm extends FormBase {
   /**
    * The other service options, shown and saved as they are.
    */
-  private const SERVICE_OPTIONS = ['gemini_models', 'api_bible_endpoint', 'api_bible_monthly_limit', 'recaptcha_site_key', 'recaptcha_minimum_score', 'music_folder', 'telnyx_from_number', 'telnyx_public_key', 'telnyx_voice_number', 'telnyx_voice_app_id', 'telnyx_webrtc_connection_id', 'youversion_app_key', 'planning_center_app_id', 'planning_center_client_id', 'planning_center_sync_batch'];
+  private const SERVICE_OPTIONS = ['gemini_models', 'api_bible_endpoint', 'api_bible_monthly_limit', 'recaptcha_site_key', 'recaptcha_minimum_score', 'music_folder', 'telnyx_from_number', 'telnyx_public_key', 'telnyx_voice_number', 'telnyx_voice_app_id', 'telnyx_webrtc_connection_id', 'youversion_app_key', 'planning_center_app_id', 'planning_center_client_id'];
 
   public function __construct(
     protected BibleManager $manager,
@@ -502,7 +502,7 @@ class SiteSettingsForm extends FormBase {
       ],
       'planning_center' => [
         'title' => $this->t('Planning Center (People, Groups and Services)'),
-        'fields' => ['planning_center_app_id', 'planning_center_secret', 'planning_center_client_id', 'planning_center_client_secret', 'planning_center_sync_batch'],
+        'fields' => ['planning_center_app_id', 'planning_center_secret', 'planning_center_client_id', 'planning_center_client_secret'],
       ],
       'music' => [
         'title' => $this->t('Christian music (where the song files are kept)'),
@@ -530,7 +530,6 @@ class SiteSettingsForm extends FormBase {
       'planning_center_secret' => $this->t('Planning Center Secret'),
       'planning_center_client_id' => $this->t('Log in with Planning Center: Client ID'),
       'planning_center_client_secret' => $this->t('Log in with Planning Center: Secret'),
-      'planning_center_sync_batch' => $this->t('People synced each run'),
     ];
     $descriptions = [
       'gemini_models' => $this->t('Tried in order, separated by commas; the next is tried when one is busy. Leave empty for the default (gemini-3.6-flash, gemini-flash-latest).'),
@@ -546,7 +545,6 @@ class SiteSettingsForm extends FormBase {
       'youversion_app_key' => $this->t('From platform.youversion.com (your app\'s App Key). Not secret: YouVersion\'s web SDK sends it from visitors\' browsers, so the site gives it to its pages. Each Bible must also be licensed for the app there. Nothing on the site uses it yet. Leave empty to use none.'),
       'planning_center_app_id' => $this->t('From a Personal Access Token made at api.planningcenteronline.com/oauth/applications while signed in to Planning Center. The site sees what that account may see, so use an account given only People, Groups and Services. Read only. Import from Planning Center and Find in Planning Center on Site users use it. Leave empty to use none.'),
       'planning_center_client_id' => $this->t('For the Log in with Planning Center button: from an OAuth application made at api.planningcenteronline.com/oauth/applications (under OAuth Applications, not Personal Access Tokens) while signed in to the church\'s Planning Center. Its callback URL must be @address (only the openid permission is needed). The button shows on the log-in page once both are saved. Leave empty to have no button.', ['@address' => $this->planningCenterCallback ?: 'https://<the site>/api/account/planning-center/return']),
-      'planning_center_sync_batch' => $this->t('The Planning Center sync: every 15 minutes the site takes this many people from Planning Center People (in turn, all of them over a few runs, then again a day later). Each one without a site account gets one (a random password, which they change with Forgot password; email and phone not marked confirmed; no texts; OpenAI questions, Conversations, maps, sharing lists and Login on), is connected to Planning Center, and has their schedule and group events imported. Inactive people and children are left out. Nobody is emailed. 0 turns it off; 100 is a good number (each run then takes a few minutes, well within Planning Center\'s request limit).'),
       'music_folder' => $this->t('A full path on the server, such as /mnt/music. The MP3, WAV and MP4 files uploaded on the Christian music page are kept here. To move them (for example to a bigger volume), copy the files to the new folder first, then change this; the files are not moved for you. The folder is made if it does not exist.'),
     ];
 

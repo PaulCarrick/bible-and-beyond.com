@@ -37,7 +37,6 @@ def _clean():
 def faked(monkeypatch):
   monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
   monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
-  monkeypatch.setenv("PLANNING_CENTER_SYNC_BATCH", "100")
   monkeypatch.setattr(planning_center_login, "_church_id", lambda: "77")
   monkeypatch.setattr(planning_center, "set_pace", lambda *arguments, **options: None)
   fake = {"people": [], "imported": []}
@@ -147,7 +146,7 @@ def test_inactive_people_and_children_are_left_out(faked):
   ]
   result = planning_center_sync.run(now=NOW)
   assert account_of("990000001") is None and account_of("990000002") is None
-  assert result["counts"]["inactive"] == 1 and result["counts"]["child"] == 1 and result["finished_pass"]
+  assert result["counts"]["inactive"] == 1 and result["counts"]["child"] == 1 and result["finished"]
 
 
 def test_a_closed_account_is_not_reopened_or_doubled(faked):
@@ -158,51 +157,61 @@ def test_a_closed_account_is_not_reopened_or_doubled(faked):
   assert result["counts"]["closed"] == 1 and account_of("990000001") is None and faked["imported"] == []
 
 
-def test_batches_carry_on_where_the_last_run_stopped_and_a_pass_waits_a_day(faked, monkeypatch):
-  monkeypatch.setenv("PLANNING_CENTER_SYNC_BATCH", "2")
+def test_progress_is_saved_and_a_finished_sync_starts_again_from_the_first(faked, monkeypatch):
+  monkeypatch.setattr(planning_center_sync, "BATCH", 2)
   faked["people"] = [person(number, f"P{number}", emails=[f"p{number}@{DOMAIN}"]) for number in (1, 2, 3)]
   first = planning_center_sync.run(now=NOW)
-  assert first["counts"]["created"] == 2 and not first["finished_pass"]
-  assert account_of("990000003") is None
-  second = planning_center_sync.run(now=NOW + timedelta(minutes=15))
-  assert second["counts"]["created"] == 1 and second["finished_pass"]
-  assert account_of("990000003") is not None
-  assert "next begins a day after" in planning_center_sync.run(now=NOW + timedelta(hours=2))["idle"]
-  again = planning_center_sync.run(now=NOW + timedelta(days=1, minutes=30))
-  assert again["counts"]["had"] == 2 and not again["idle"]
+  assert first["finished"] and first["counts"]["created"] == 3
+  status = planning_center_sync.status()
+  assert not status["running"] and status["finished_at"] and status["result"]["done"] == 3
+  assert status["result"]["total"] == 3 and status["result"]["counts"]["created"] == 3
+  again = planning_center_sync.run(now=NOW + timedelta(days=1))
+  assert again["finished"] and again["counts"]["had"] == 3 and again["counts"]["created"] == 0
 
 
 def test_a_dry_run_changes_nothing(faked):
   faked["people"] = [person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])]
-  result = planning_center_sync.run(now=NOW, dry_run=True, everybody=True)
+  result = planning_center_sync.run(now=NOW, dry_run=True)
   assert result["counts"]["created"] == 1 and account_of("990000001") is None and faked["imported"] == []
   with connect() as connection:
     assert connection.execute("SELECT last_run_at FROM planning_center_sync_state").fetchone()[0] is None
   assert "would be made" in planning_center_sync.summary(result)
 
 
-def test_it_is_off_at_zero(faked, monkeypatch):
-  monkeypatch.setenv("PLANNING_CENTER_SYNC_BATCH", "0")
-  faked["people"] = [person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])]
-  assert "off" in planning_center_sync.run(now=NOW)["idle"]
-  assert account_of("990000001") is None
-
-
-def test_planning_center_refusing_stops_the_run_where_it_got_to(faked, monkeypatch):
+def test_planning_center_refusing_stops_the_sync_and_sync_again_carries_on(faked, monkeypatch):
   faked["people"] = [person(number, f"P{number}", emails=[f"p{number}@{DOMAIN}"]) for number in (1, 2)]
+  real = planning_center_schedule.import_schedule
 
   def refused(user_id, today=None):
-    try:
-      raise planning_center.PlanningCenterProblem("limited", 429)
-    except planning_center.PlanningCenterProblem as problem:
-      raise planning_center_schedule.ImportProblem("no") from problem
+    if account_of("990000002") and account_of("990000002")["id"] == user_id:
+      try:
+        raise planning_center.PlanningCenterProblem("limited", 429)
+      except planning_center.PlanningCenterProblem as problem:
+        raise planning_center_schedule.ImportProblem("no") from problem
+    return real(user_id, today)
 
   monkeypatch.setattr(planning_center_schedule, "import_schedule", refused)
   result = planning_center_sync.run(now=NOW)
-  assert result["stopped"] and not result["finished_pass"]
-  assert account_of("990000002") is None
+  assert result["stopped"] and not result["finished"]
+  status = planning_center_sync.status()
+  assert not status["finished_at"] and status["result"]["stopped"] and status["result"]["done"] == 1
   with connect() as connection:
-    assert connection.execute("SELECT last_person_id FROM planning_center_sync_state").fetchone()[0] == 0
+    assert connection.execute("SELECT last_person_id FROM planning_center_sync_state").fetchone()[0] == 990000001
+  monkeypatch.setattr(planning_center_schedule, "import_schedule", real)
+  carried_on = planning_center_sync.run(now=NOW)
+  assert carried_on["finished"] and carried_on["counts"]["created"] == 2 and carried_on["counts"]["had"] == 1
+  assert planning_center_sync.status()["result"]["done"] == 2
+
+
+def test_only_one_sync_runs_at_a_time(faked):
+  with connect() as connection:
+    connection.execute("SELECT pg_advisory_lock(%s)", (planning_center_sync.LOCK_NUMBER,))
+    try:
+      assert planning_center_sync.is_running()
+      assert "running already" in planning_center_sync.run(now=NOW)["idle"]
+    finally:
+      connection.execute("SELECT pg_advisory_unlock(%s)", (planning_center_sync.LOCK_NUMBER,))
+  assert not planning_center_sync.is_running()
 
 
 def test_names_are_left_out_of_the_summary_unless_asked(faked):

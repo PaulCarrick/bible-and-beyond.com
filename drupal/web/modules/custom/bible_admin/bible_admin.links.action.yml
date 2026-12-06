@@ -28,6 +28,12 @@ bible_admin.site_user_find_action:
   appears_on:
     - bible_admin.site_users
 
+bible_admin.site_user_planning_center_sync_action:
+  route_name: bible_admin.site_user_planning_center_sync
+  title: 'Sync with Planning Center'
+  appears_on:
+    - bible_admin.site_users
+
 bible_admin.faq_note_add_action:
   route_name: bible_admin.faq_note_add
   title: 'Add a note'

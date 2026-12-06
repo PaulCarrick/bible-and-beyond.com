@@ -569,6 +569,22 @@ class BibleManager {
   }
 
   /**
+   * The Planning Center sync (planning_center_sync.py): whether it is running, when it began and ended, and its
+   * results so far ({counts, problems, stopped, total, done}).
+   */
+  public function planningCenterSyncStatus(): array {
+    return $this->run(['status'], 'sync_planning_center.py', NULL, 30);
+  }
+
+  /**
+   * Starts the Planning Center sync in the background (it goes through everyone in Planning Center People).
+   */
+  public function startPlanningCenterSync(): void {
+    $this->run(['start'], 'sync_planning_center.py', NULL, 30);
+    $this->logger->notice('@user started the Planning Center sync.', ['@user' => $this->currentUser->getDisplayName()]);
+  }
+
+  /**
    * Disconnects a site account from its Planning Center person (Log in with Planning Center stops working for it).
    */
   public function disconnectSiteUserFromPlanningCenter(int $userId): void {

@@ -99,6 +99,15 @@ bible_admin.site_user_find:
   requirements:
     _permission: 'administer site users'
 
+# Sync with Planning Center: the Sync button starts planning_center_sync.py (an account for everyone in People).
+bible_admin.site_user_planning_center_sync:
+  path: '/admin/site-users/planning-center-sync'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteUserSyncForm'
+    _title: 'Sync with Planning Center'
+  requirements:
+    _permission: 'administer site users'
+
 bible_admin.site_user_planning_center_connect:
   path: '/admin/site-users/{user_id}/planning-center-connect/{person_id}'
   defaults:

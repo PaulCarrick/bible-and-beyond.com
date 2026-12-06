@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\bible_admin\Form;
+
+use Drupal\bible_admin\BibleManager;
+use Drupal\bible_admin\BibleManagerException;
+use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+
+/**
+ * Sync with Planning Center (Site users; 2026-12-05, the owner's request: started by hand only, "By a button"). The
+ * Sync button starts planning_center_sync.py in the background: everyone in Planning Center People without a site
+ * account gets one (a random password; email and phone not confirmed; no texts; OpenAI questions, Conversations,
+ * maps, sharing lists and Login on), connected to Planning Center, with their schedule and group events imported.
+ * The page shows how far it has got (it reloads itself while a sync runs) and who was left out, and why.
+ */
+class SiteUserSyncForm extends FormBase {
+
+  /**
+   * Seconds between reloads while a sync runs.
+   */
+  private const RELOAD_SECONDS = 15;
+
+  public function __construct(protected BibleManager $manager) {}
+
+  public static function create(ContainerInterface $container): static {
+    return new static($container->get('bible_admin.manager'));
+  }
+
+  public function getFormId(): string {
+    return 'bible_admin_site_user_planning_center_sync';
+  }
+
+  public function buildForm(array $form, FormStateInterface $form_state): array {
+    $form['#cache'] = ['max-age' => 0];
+    $form['intro'] = [
+      '#weight' => -20,
+      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, when another account already has it, their cell phone to log in with) and a random password, which they replace with Forgot password. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule and group events are imported (also for everyone already connected). Inactive people and children are left out.') . '</p><p>' . $this->t('It runs in the background and takes about half an hour (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
+    ];
+
+    try {
+      $status = $this->manager->planningCenterSyncStatus();
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $form;
+    }
+    $running = !empty($status['running']);
+    $result = is_array($status['result'] ?? NULL) ? $status['result'] : [];
+    $counts = is_array($result['counts'] ?? NULL) ? $result['counts'] : [];
+
+    if ($running) {
+      $form['#attached']['html_head'][] = [
+        ['#tag' => 'meta', '#attributes' => ['http-equiv' => 'refresh', 'content' => (string) self::RELOAD_SECONDS]],
+        'bible_admin_planning_center_sync_reload',
+      ];
+    }
+    $form['state'] = [
+      '#type' => 'item',
+      '#weight' => -10,
+      '#title' => $this->t('Now'),
+      '#markup' => $this->stateText($status, $result, $running),
+    ];
+
+    // The button above the results, which can be long.
+    $form['actions'] = ['#type' => 'actions', '#weight' => 0];
+    $form['actions']['submit'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Sync'),
+      '#button_type' => 'primary',
+      '#disabled' => $running,
+    ];
+    $form['actions']['back'] = [
+      '#type' => 'link',
+      '#title' => $this->t('Back to the site users'),
+      '#url' => Url::fromRoute('bible_admin.site_users'),
+      '#attributes' => ['class' => ['button']],
+    ];
+
+    if ($counts) {
+      $number = fn(string $key): int => (int) ($counts[$key] ?? 0);
+      $rows = [
+        [$this->t('Already connected'), $number('had')],
+        [$this->t('Existing accounts connected'), $number('connected')],
+        [$this->t('Accounts made'), $number('created')],
+        [$this->t('Left out: closed account'), $number('closed')],
+        [$this->t('Left out: more than one account seems theirs'), $number('several')],
+        [$this->t('Left out: no email address or cell phone free'), $number('no-address')],
+        [$this->t('Skipped: inactive'), $number('inactive')],
+        [$this->t('Skipped: children'), $number('child')],
+        [$this->t('Schedule items added / removed'), $number('schedule_added') . ' / ' . $number('schedule_removed')],
+        [$this->t('Group events added / removed'), $number('events_added') . ' / ' . $number('events_removed')],
+        [$this->t('Imports that failed'), $number('import_failed')],
+      ];
+      $form['counts'] = [
+        '#type' => 'table',
+        '#weight' => 10,
+        '#caption' => $running ? $this->t('So far') : $this->t('The last sync'),
+        '#header' => [$this->t('What'), $this->t('How many')],
+        '#rows' => $rows,
+      ];
+    }
+
+    $problems = is_array($result['problems'] ?? NULL) ? $result['problems'] : [];
+    if ($problems) {
+      $reasons = [
+        'closed' => $this->t('Their account on this site is closed.'),
+        'several' => $this->t('More than one account on this site seems to be theirs.'),
+        'no-address' => $this->t('No email address or cell phone that another account does not already use (often a business, or a family member sharing an address).'),
+      ];
+      $rows = [];
+      foreach ($problems as $problem) {
+        $reason = (string) ($problem['reason'] ?? '');
+        $rows[] = [(string) ($problem['name'] ?? ''), (string) ($problem['person_id'] ?? ''), $reasons[$reason] ?? $reason];
+      }
+      $form['problems'] = [
+        '#type' => 'details',
+        '#weight' => 20,
+        '#title' => $this->t('Not synced (@count)', ['@count' => count($problems)]),
+        '#open' => FALSE,
+        'table' => [
+          '#type' => 'table',
+          '#header' => [$this->t('Name in Planning Center'), $this->t('Planning Center ID'), $this->t('Why')],
+          '#rows' => $rows,
+        ],
+      ];
+    }
+    return $form;
+  }
+
+  /**
+   * One line: running (with how far), stopped part way, finished, or never run.
+   */
+  private function stateText(array $status, array $result, bool $running): string {
+    $done = (int) ($result['done'] ?? 0);
+    $total = (int) ($result['total'] ?? 0);
+    $started = $this->when((string) ($status['started_at'] ?? ''));
+    $finished = $this->when((string) ($status['finished_at'] ?? ''));
+    $stopped = (string) ($result['stopped'] ?? '');
+    if ($running) {
+      return (string) $this->t('A sync is running (begun @started): @done of @total people in Planning Center so far. This page reloads by itself.', ['@started' => $started, '@done' => $done, '@total' => $total]);
+    }
+    if ($finished !== '') {
+      return (string) $this->t('The last sync began @started and finished @finished.', ['@started' => $started, '@finished' => $finished]);
+    }
+    if ($started !== '') {
+      return (string) $this->t('The last sync began @started and stopped after @done of @total people@why. Sync carries on from there.', [
+        '@started' => $started,
+        '@done' => $done,
+        '@total' => $total,
+        '@why' => $stopped !== '' ? ' (' . $stopped . ')' : '',
+      ]);
+    }
+    return (string) $this->t('No sync has been run yet.');
+  }
+
+  private function when(string $moment): string {
+    $time = $moment !== '' ? strtotime($moment) : FALSE;
+    return $time ? \Drupal::service('date.formatter')->format($time, 'medium') : '';
+  }
+
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+    try {
+      $this->manager->startPlanningCenterSync();
+      $this->messenger()->addStatus($this->t('The sync has started. It takes about half an hour; this page shows how it is going.'));
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+    }
+  }
+
+}
