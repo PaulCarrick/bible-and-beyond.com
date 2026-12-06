@@ -441,6 +441,117 @@ function MusicPage({ songs, isHidden, focus, playRequest }: MusicPageProps) {
 
   const playingSong = playing ? songsById.get(playing.songIds[playing.index]) : undefined
 
+  // One song's row: its section (player and words) and, for a member, its playlist tick.
+  function renderSong(song: MusicSong) {
+    return (
+      <div key={song.id} className="music-row">
+        <details
+          id={`song-${song.id}`}
+          className={playingSong?.id === song.id ? 'music-song playing' : 'music-song'}
+          onToggle={(event) => {
+            if (!event.currentTarget.open) {
+              void leaveFullScreenWithin(event.currentTarget)
+              event.currentTarget.querySelectorAll<HTMLMediaElement>('audio, video').forEach((player) => player.pause())
+              // Spotify's player cannot be paused from here: loading it again stops it.
+              event.currentTarget.querySelectorAll<HTMLIFrameElement>('iframe.music-spotify').forEach((player) => {
+                const address = player.src
+                player.src = 'about:blank'
+                player.src = address
+              })
+            }
+          }}
+        >
+          <summary>
+            <span className="music-title">{song.title}</span>
+            {song.author && <span className="music-author">{song.author}</span>}
+          </summary>
+          <div className="music-body">
+            {song.kind === 'spotify' && song.spotify_embed ? (
+              // Spotify's own player (2026-11-19): full tracks for a visitor signed in to Spotify in this browser,
+              // 30-second previews otherwise. It loads only once the section is opened (lazy, inside closed details).
+              <iframe
+                className="music-spotify"
+                src={song.spotify_embed}
+                title={`${song.title} on Spotify`}
+                height={song.spotify_link?.startsWith('track/') || song.spotify_link?.startsWith('episode/') ? 152 : 380}
+                loading="lazy"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              />
+            ) : song.kind === 'video' ? (
+              // No Download in the player's menu, and no "Save video as" on right-click (the owner's request,
+              // 2026-11-22). This hides the easy ways; it cannot stop a determined visitor saving the file.
+              <video
+                className="music-video"
+                controls
+                controlsList="nodownload"
+                onContextMenu={(event) => event.preventDefault()}
+                preload="none"
+                playsInline
+                src={musicFileAddress(song)}
+                onPlay={(event) => handlePlay(event.currentTarget, song.id)}
+                onEnded={() => handleEnded(song.id)}
+              >
+                Your browser cannot play this video.
+              </video>
+            ) : (
+              <audio
+                className="music-audio"
+                controls
+                controlsList="nodownload"
+                onContextMenu={(event) => event.preventDefault()}
+                preload="none"
+                src={musicFileAddress(song)}
+                onPlay={(event) => handlePlay(event.currentTarget, song.id)}
+                onEnded={() => handleEnded(song.id)}
+              >
+                Your browser cannot play this recording.
+              </audio>
+            )}
+            {/* The words first (formatted from a document, or as typed), then the words file below them when
+                there is one (it loads only once the song is opened): the owner's request, 2026-11-21. */}
+            {song.lyrics_html && (
+              // The words from a PDF or Word document, with their formatting (cleaned by the server).
+              <div className="music-lyrics formatted-text" dangerouslySetInnerHTML={{ __html: formattedHtmlForPage(song.lyrics_html) }} />
+            )}
+            {!song.lyrics_html && song.lyrics && (
+              <div className="music-lyrics">
+                {song.lyrics.split(/\n{2,}/).map((verse, index) => (
+                  <p key={index}>{verse}</p>
+                ))}
+              </div>
+            )}
+            {song.words_kind === 'image' && (
+              <img className="music-words-image" src={musicWordsAddress(song)} alt={`The words of ${song.title}`} loading="lazy" />
+            )}
+            {song.words_kind === 'pdf' && (
+              <div className="music-words-pdf">
+                <iframe src={musicWordsAddress(song)} title={`The words of ${song.title} (PDF)`} loading="lazy" />
+                {/* Some phones cannot show a PDF inside a page. */}
+                <a href={musicWordsAddress(song)} target="_blank" rel="noopener">
+                  Open the words (PDF) in a new tab
+                </a>
+              </div>
+            )}
+          </div>
+        </details>
+        {user && song.kind !== 'spotify' && (
+          <input
+            type="checkbox"
+            className="music-tick"
+            checked={tickedIds.has(song.id)}
+            onChange={(event) => toggleTick(song.id, event.target.checked)}
+            aria-label={`Add ${song.title} to a playlist`}
+            title="Tick to add this song to a playlist"
+          />
+        )}
+      </div>
+    )
+  }
+
+  // The songs kept on this site, then Spotify's in their own section at the foot (2026-12-06).
+  const ownSongs = songs.filter((song) => song.kind !== 'spotify')
+  const spotifySongs = songs.filter((song) => song.kind === 'spotify')
+
   return (
     <div className="welcome music-page" hidden={isHidden}>
       <h1>Christian media</h1>
@@ -697,119 +808,26 @@ function MusicPage({ songs, isHidden, focus, playRequest }: MusicPageProps) {
         />
       )}
 
-      {user && songs.length > 0 && (
+      {user && ownSongs.length > 0 && (
         <p className="music-tick-heading">Tick songs for a playlist</p>
       )}
       <div ref={listReference} className={user ? 'music-list with-ticks' : 'music-list'}>
-        {songs.map((song) => (
-          <div key={song.id} className="music-row">
-            <details
-              id={`song-${song.id}`}
-              className={playingSong?.id === song.id ? 'music-song playing' : 'music-song'}
-              onToggle={(event) => {
-                if (!event.currentTarget.open) {
-                  void leaveFullScreenWithin(event.currentTarget)
-                  event.currentTarget.querySelectorAll<HTMLMediaElement>('audio, video').forEach((player) => player.pause())
-                  // Spotify's player cannot be paused from here: loading it again stops it.
-                  event.currentTarget.querySelectorAll<HTMLIFrameElement>('iframe.music-spotify').forEach((player) => {
-                    const address = player.src
-                    player.src = 'about:blank'
-                    player.src = address
-                  })
-                }
-              }}
-            >
-              <summary>
-                <span className="music-title">{song.title}</span>
-                {song.author && <span className="music-author">{song.author}</span>}
-              </summary>
-              <div className="music-body">
-                {song.kind === 'spotify' && song.spotify_embed ? (
-                  // Spotify's own player (2026-11-19): full tracks for a visitor signed in to Spotify in this browser,
-                  // 30-second previews otherwise. It loads only once the section is opened (lazy, inside closed details).
-                  <iframe
-                    className="music-spotify"
-                    src={song.spotify_embed}
-                    title={`${song.title} on Spotify`}
-                    height={song.spotify_link?.startsWith('track/') || song.spotify_link?.startsWith('episode/') ? 152 : 380}
-                    loading="lazy"
-                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                  />
-                ) : song.kind === 'video' ? (
-                  // No Download in the player's menu, and no "Save video as" on right-click (the owner's request,
-                  // 2026-11-22). This hides the easy ways; it cannot stop a determined visitor saving the file.
-                  <video
-                    className="music-video"
-                    controls
-                    controlsList="nodownload"
-                    onContextMenu={(event) => event.preventDefault()}
-                    preload="none"
-                    playsInline
-                    src={musicFileAddress(song)}
-                    onPlay={(event) => handlePlay(event.currentTarget, song.id)}
-                    onEnded={() => handleEnded(song.id)}
-                  >
-                    Your browser cannot play this video.
-                  </video>
-                ) : (
-                  <audio
-                    className="music-audio"
-                    controls
-                    controlsList="nodownload"
-                    onContextMenu={(event) => event.preventDefault()}
-                    preload="none"
-                    src={musicFileAddress(song)}
-                    onPlay={(event) => handlePlay(event.currentTarget, song.id)}
-                    onEnded={() => handleEnded(song.id)}
-                  >
-                    Your browser cannot play this recording.
-                  </audio>
-                )}
-                {/* The words first (formatted from a document, or as typed), then the words file below them when
-                    there is one (it loads only once the song is opened): the owner's request, 2026-11-21. */}
-                {song.lyrics_html && (
-                  // The words from a PDF or Word document, with their formatting (cleaned by the server).
-                  <div className="music-lyrics formatted-text" dangerouslySetInnerHTML={{ __html: formattedHtmlForPage(song.lyrics_html) }} />
-                )}
-                {!song.lyrics_html && song.lyrics && (
-                  <div className="music-lyrics">
-                    {song.lyrics.split(/\n{2,}/).map((verse, index) => (
-                      <p key={index}>{verse}</p>
-                    ))}
-                  </div>
-                )}
-                {song.words_kind === 'image' && (
-                  <img className="music-words-image" src={musicWordsAddress(song)} alt={`The words of ${song.title}`} loading="lazy" />
-                )}
-                {song.words_kind === 'pdf' && (
-                  <div className="music-words-pdf">
-                    <iframe src={musicWordsAddress(song)} title={`The words of ${song.title} (PDF)`} loading="lazy" />
-                    {/* Some phones cannot show a PDF inside a page. */}
-                    <a href={musicWordsAddress(song)} target="_blank" rel="noopener">
-                      Open the words (PDF) in a new tab
-                    </a>
-                  </div>
-                )}
-              </div>
-            </details>
-            {user && song.kind === 'spotify' && (
-              // A Spotify item cannot go in a playlist (the site cannot tell when Spotify's player ends a track); an
-              // empty space keeps the column of ticks lined up.
-              <span className="music-tick music-tick-none" aria-hidden="true" />
-            )}
-            {user && song.kind !== 'spotify' && (
-              <input
-                type="checkbox"
-                className="music-tick"
-                checked={tickedIds.has(song.id)}
-                onChange={(event) => toggleTick(song.id, event.target.checked)}
-                aria-label={`Add ${song.title} to a playlist`}
-                title="Tick to add this song to a playlist"
-              />
-            )}
-          </div>
-        ))}
+        {ownSongs.map(renderSong)}
       </div>
+
+      {/* Spotify items in a section of their own at the foot, like the Kindle shelf (the owner's request, 2026-12-06):
+          Spotify plays whole songs only for a listener signed in to Spotify in this browser. */}
+      {spotifySongs.length > 0 && (
+        <section className="spotify-shelf" aria-labelledby="spotify-shelf-heading">
+          <h2 id="spotify-shelf-heading">On Spotify</h2>
+          <p className="kindle-shelf-note">
+            These play in Spotify&rsquo;s own player. To hear whole songs, sign in to Spotify in this browser with your own
+            Spotify account (a free account or Premium); without one, Spotify plays a short preview of each song. They
+            cannot be added to a playlist here.
+          </p>
+          <div className="music-list">{spotifySongs.map(renderSong)}</div>
+        </section>
+      )}
 
       <p className="related-note music-licence">
         <MusicLicenceNote />

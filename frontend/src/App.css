@@ -5527,3 +5527,8 @@ div.welcome-lead > p {
 .external-sites-intro p {
   margin: 0 0 0.75rem;
 }
+
+/* Spotify items at the foot of the media page, like the Kindle shelf (2026-12-06). */
+.spotify-shelf {
+  margin-top: 2rem;
+}
