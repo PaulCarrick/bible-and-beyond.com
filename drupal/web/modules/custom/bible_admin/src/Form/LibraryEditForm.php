@@ -16,7 +16,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
  * Changes the details of a commentary, devotional or Other book: its name, its short name or author, its
- * translator, its source and its credit line. The text and the published state stay as they are.
+ * translator, its source and its credit line, its audio book, and (for an uploaded one) its text, from a new file
+ * read as on the Upload form. The published state stays as it is.
  *
  * The Python tool (ml-service/scripts/manage_library.py update) checks everything again.
  */
@@ -50,7 +51,7 @@ class LibraryEditForm extends FormBase {
     $form['about'] = [
       '#type' => 'html_tag',
       '#tag' => 'p',
-      '#value' => $this->t('The @one %id (@status). Only its details change here; its text stays as it is.', [
+      '#value' => $this->t('The @one %id (@status). Its details change here; its text stays as it is unless you choose a new file for it below.', [
         '@one' => $about['one'],
         '%id' => $item['id'],
         '@status' => $item['is_published'] ? $this->t('published') : $this->t('hidden'),
@@ -129,6 +130,53 @@ class LibraryEditForm extends FormBase {
         '#maxlength' => 500,
       ];
     }
+    // The file its text was read from, and a new one to replace the text (2026-12-07, the owner's request). Not for
+    // the texts loaded from their source: Refresh reloads those.
+    $form_state->set('replaceable', !$item['refreshable']);
+    if (!$item['refreshable']) {
+      $form['#attributes']['class'][] = 'bible-admin-upload-progress-form';
+      $form['#attached']['library'][] = 'bible_admin/upload_progress';
+      $form['text_file'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Text file'),
+        '#open' => TRUE,
+        'now' => [
+          '#type' => 'html_tag',
+          '#tag' => 'p',
+          '#value' => $this->currentFile($item['uploaded_file'] ?? NULL),
+        ],
+        'upload_file' => [
+          '#type' => 'file',
+          '#title' => $this->t('Replace the text with'),
+          '#description' => $this->t('A PDF (.pdf), Word document (.docx), EPUB ebook (.epub) or a .txt or .tsv file in the Upload form\'s format, of up to @size MB. It is read as on the Upload form, with the details above, and replaces the whole text when you press Save; the @one keeps its published state, notes and audio book. Visitors\' notes on a chapter or verse that is no longer there stay on their My notes page.', [
+            '@size' => (int) (BibleManager::MAX_DOCUMENT_BYTES / 1048576),
+            '@one' => $about['one'],
+          ]),
+          '#attributes' => ['accept' => '.pdf,.docx,.epub,.txt,.tsv'],
+        ],
+      ];
+      if ($isCommentary) {
+        $form['text_file']['passage'] = [
+          '#type' => 'textfield',
+          '#title' => $this->t('Passage (PDF, Word or EPUB with no passage headings)'),
+          '#description' => $this->t('The passage the whole document is about, such as John 3 or Romans 8:1-11, when its headings do not name passages.'),
+          '#maxlength' => 100,
+        ];
+      }
+      else {
+        $form['text_file']['whole'] = [
+          '#type' => 'checkbox',
+          '#title' => $this->t('Keep a PDF, Word document or ebook as one chapter'),
+          '#description' => $this->t('Its headings stay inside the chapter instead of starting new ones.'),
+          '#default_value' => ($item['chapters'] ?? 0) === 1,
+        ];
+      }
+      $form['text_file']['original_pages'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Preserve original pages (PDF only)'),
+        '#description' => $this->t('Each page is also kept as a picture, which the reader can show in place of the text.'),
+      ];
+    }
     // The audio book of an Other book or a commentary (2026-12-03), played on the site beside its Read button.
     if (in_array($about['kind'], ['book', 'commentary'], TRUE)) {
       $form_state->set('has_audio', !empty($item['audio']));
@@ -193,6 +241,44 @@ class LibraryEditForm extends FormBase {
     return $form;
   }
 
+  /**
+   * The line saying which file the text was last uploaded from.
+   */
+  private function currentFile(?array $file): string {
+    if ($file === NULL) {
+      return (string) $this->t('The name of the file its text came from was not recorded (it was uploaded before December 7, 2026). Choose a file below to replace the text.');
+    }
+    $when = $file['uploaded_at'] ? strtotime($file['uploaded_at']) : FALSE;
+    return (string) $this->t('Its text was read from %name (@size MB)@when. The file itself is not kept.', [
+      '%name' => $file['name'],
+      '@size' => number_format(((int) $file['size']) / 1048576, 1),
+      '@when' => $when ? ', ' . $this->t('uploaded @date', ['@date' => \Drupal::service('date.formatter')->format($when, 'medium')]) : '',
+    ]);
+  }
+
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    $file = $this->uploadedFile('upload_file');
+    if ($file === NULL || !$form_state->get('replaceable')) {
+      return;
+    }
+    $extension = strtolower($file->getClientOriginalExtension());
+    if (!$file->isValid()) {
+      $form_state->setErrorByName('upload_file', $this->t('The file could not be uploaded: @reason', ['@reason' => $file->getErrorMessage()]));
+    }
+    elseif (in_array($extension, ['mobi', 'azw', 'azw3', 'kfx', 'prc'], TRUE)) {
+      $form_state->setErrorByName('upload_file', $this->t('Kindle files (.mobi, .azw, .azw3, .kfx) cannot be read here. If the book is not locked, convert it to EPUB with the free Calibre app and upload the .epub.'));
+    }
+    elseif (!in_array($extension, ['txt', 'tsv', 'pdf', 'docx', 'epub'], TRUE)) {
+      $form_state->setErrorByName('upload_file', $this->t('The file must be a .txt or .tsv file, a PDF (.pdf), a Word document (.docx) or an EPUB ebook (.epub). An old .doc file must be saved again as .docx.'));
+    }
+    elseif ($file->getSize() === 0) {
+      $form_state->setErrorByName('upload_file', $this->t('The file is empty.'));
+    }
+    elseif ($file->getSize() > (in_array($extension, ['pdf', 'docx', 'epub'], TRUE) ? BibleManager::MAX_DOCUMENT_BYTES : BibleManager::MAX_UPLOAD_BYTES)) {
+      $form_state->setErrorByName('upload_file', $this->t('The file is too large.'));
+    }
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $collection = $form_state->get('collection');
     $about = LibraryListController::COLLECTIONS[$collection];
@@ -205,10 +291,24 @@ class LibraryEditForm extends FormBase {
     }
     try {
       $item = $this->manager->updateLibraryItem($about['kind'], $form_state->get('item_id'), $details);
+      // A new text file replaces the text, read with the details just saved; the published state stays.
+      $text = $form_state->get('replaceable') ? $this->uploadedFile('upload_file') : NULL;
+      $replaced = NULL;
+      if ($text !== NULL) {
+        $replaced = $this->manager->importLibraryUpload($text, [
+          ...$details,
+          'collection' => $collection,
+          'kind' => $about['kind'],
+          'id' => $item['id'],
+          'devotional_kind' => (string) ($item['devotional_kind'] ?? ''),
+          'passage' => trim((string) $form_state->getValue('passage')),
+          'whole' => (bool) $form_state->getValue('whole'),
+          'original_pages' => (bool) $form_state->getValue('original_pages'),
+        ]);
+      }
       // The audio book: a new file replaces it; the box takes it away.
-      $files = $this->getRequest()->files->get('files');
-      $audio = is_array($files) ? ($files['audio_file'] ?? NULL) : NULL;
-      if ($audio instanceof UploadedFile) {
+      $audio = $this->uploadedFile('audio_file');
+      if ($audio !== NULL) {
         $this->manager->setLibraryAudio($about['kind'], $form_state->get('item_id'), $audio);
       }
       elseif ($form_state->get('has_audio') && $form_state->getValue('remove_audio')) {
@@ -221,13 +321,21 @@ class LibraryEditForm extends FormBase {
       $form_state->setRebuild();
       return;
     }
-    $this->messenger()->addStatus($this->t('Saved the details of “@name”.', ['@name' => $item['name']]));
+    $this->messenger()->addStatus($replaced !== NULL
+      ? $this->t('Saved the details of “@name” and replaced its text with @file (@count entries).', ['@name' => $item['name'], '@file' => $text->getClientOriginalName(), '@count' => $replaced['count']])
+      : $this->t('Saved the details of “@name”.', ['@name' => $item['name']]));
     // Sent by js/upload-progress.js: it goes to the list itself.
     if ($this->getRequest()->headers->get('X-Bible-Admin-Upload') === '1') {
       $form_state->setResponse(new JsonResponse(['redirect' => Url::fromRoute('bible_admin.library', ['collection' => $collection])->toString()]));
       return;
     }
     $form_state->setRedirect('bible_admin.library', ['collection' => $collection]);
+  }
+
+  private function uploadedFile(string $field): ?UploadedFile {
+    $files = $this->getRequest()->files->get('files');
+    $file = is_array($files) ? ($files[$field] ?? NULL) : NULL;
+    return $file instanceof UploadedFile ? $file : NULL;
   }
 
 }

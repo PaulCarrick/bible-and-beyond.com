@@ -111,6 +111,12 @@ sections:
       its <strong>Edit</strong> page you can add one later, replace it, or tick <em>Remove the audio book when I
       save</em>. The list marks each one that has an audio book (🎧). A large file takes a while to send: a spinner
       shows how much has gone, so keep the page open.</p>
+      <p><strong>Replacing the text</strong> (anything you uploaded, not the texts loaded from their source, which
+      <em>Refresh</em> reloads): its <strong>Edit</strong> page has a <em>Text file</em> box naming the file its text
+      was last read from, and <em>Replace the text with</em>. Choose a new PDF, Word document, ebook or text file
+      (with <em>Keep as one chapter</em> and <em>Preserve original pages</em> as on the Upload form) and press
+      <em>Save</em>: it is read with the details on the page and replaces the whole text at once, with no preview. It
+      stays published or hidden as it was, and keeps its audio book. Leave the box empty to keep the text.</p>
       <p><strong>Make it one chapter</strong> (Other resources and devotionals by chapter): when a PDF came in cut
       into chapters wrongly, for example with chapter names made of misread headings, its <strong>Edit</strong> page
       has <em>Make it one chapter…</em>. It asks first, then joins the chapters in order into one chapter named after
@@ -133,7 +139,9 @@ sections:
       have one, <strong>the words as a PDF or picture</strong> (a scan of the hymnal page, shown below the typed
       words). To take that PDF or picture away, choose <em>Remove the PDF</em> (or <em>Remove the picture</em>) in
       the song's menu on the list, or tick <em>Remove this PDF</em> on its Edit page; the song and its typed words
-      stay.</p>
+      stay. To <strong>replace the recording</strong>, open the song's Edit page: its <em>Song file</em> box says
+      what file it has; choose a new MP3, WAV or MP4 in <em>Replace it with</em> and press <em>Save</em>. The song
+      keeps its id, details, words, published state and place in playlists.</p>
       <figure><img data-guide="music-edit" alt="Edit a song: title, author, file, words, words file and keywords"><figcaption>Edit a song. A new file is optional when editing.</figcaption></figure>
       <p><strong>Add a Spotify item</strong> puts a song, album or playlist that is on Spotify in the list, instead of
       a file: in Spotify, choose Share, then Copy link, and paste it in <em>Spotify link</em>; give it an id, a title and,

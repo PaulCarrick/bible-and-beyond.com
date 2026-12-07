@@ -332,6 +332,8 @@ class BibleManager {
     }
     try {
       $extension = strtolower($file->getClientOriginalExtension());
+      // Its own name, recorded and shown on the Edit page (the server keeps it as upload.<extension>).
+      $parameters['file_name'] ??= $file->getClientOriginalName();
       $file->move($directory, 'upload.' . $extension);
       return $this->importLibrary($directory . '/upload.' . $extension, $parameters);
     }
@@ -398,7 +400,7 @@ class BibleManager {
   private function libraryArguments(string $path, array $parameters): array {
     $arguments = [$path, '--kind=' . $parameters['kind']];
     // Keywords are sent only when typed, so uploading again with the box empty keeps the ones it has.
-    foreach (['id', 'name', 'short_name', 'author', 'devotional_kind', 'source_name', 'source_url', 'license_url', 'translator', 'passage', 'keywords'] as $key) {
+    foreach (['id', 'name', 'short_name', 'author', 'devotional_kind', 'source_name', 'source_url', 'license_url', 'translator', 'passage', 'keywords', 'file_name'] as $key) {
       if (($parameters[$key] ?? '') !== '') {
         $arguments[] = '--' . str_replace('_', '-', $key) . '=' . $parameters[$key];
       }
@@ -2344,6 +2346,8 @@ class BibleManager {
     }
     // The tool tells a PDF or Word document from text by the extension, so it is kept.
     $extension = strtolower($file->getClientOriginalExtension());
+    // Its own name, recorded on import and shown on the Edit page.
+    $parameters['file_name'] = $file->getClientOriginalName();
     $file->move($directory, 'upload.' . (in_array($extension, self::UPLOAD_EXTENSIONS, TRUE) ? $extension : 'txt'));
     $meta = [
       'uid' => (int) $this->currentUser->id(),

@@ -76,16 +76,36 @@ class MusicForm extends FormBase {
 
     $form['upload_file'] = [
       '#type' => 'file',
-      '#title' => $song === NULL ? $this->t('The song file') : $this->t('A new file (optional)'),
+      '#title' => $song === NULL ? $this->t('The song file') : $this->t('Replace it with'),
       '#description' => ($song === NULL
         ? $this->t('An MP3 or WAV (sound) or MP4 (video) file of up to @size MB. A WAV is about ten times the size of an MP3 and slower to load on a phone, so an MP3 is better when you have one.', ['@size' => (int) ($limit / 1048576)])
-        : $this->t('Leave this empty to keep the present file (@kind, @size MB). An MP3, WAV or MP4 of up to @limit MB replaces it.', [
-          '@kind' => $song['kind'] === 'video' ? 'MP4' : ($song['media_type'] === 'audio/wav' ? 'WAV' : 'MP3'),
-          '@size' => number_format($song['file_size'] / 1048576, 1),
+        : $this->t('An MP3, WAV or MP4 of up to @limit MB. It replaces the present file when you press Save; the song keeps its id, details, words, published state and place in playlists. Leave this empty to keep the present file.', [
           '@limit' => (int) ($limit / 1048576),
         ])),
       '#attributes' => ['accept' => '.mp3,.wav,.mp4,audio/mpeg,audio/wav,audio/x-wav,video/mp4'],
     ];
+    // On Edit, the present file in a box of its own with the field to replace it (2026-12-07, the owner's request:
+    // the optional field at the top was easy to miss).
+    if ($song !== NULL) {
+      $field = $form['upload_file'];
+      unset($form['upload_file']);
+      $form['song_file'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Song file'),
+        '#open' => TRUE,
+        'now' => [
+          '#type' => 'html_tag',
+          '#tag' => 'p',
+          '#value' => ($song['file_present'] ?? TRUE)
+            ? $this->t('It has a file: @kind, @size MB.', [
+              '@kind' => $song['kind'] === 'video' ? 'MP4 (video)' : ($song['media_type'] === 'audio/wav' ? 'WAV (sound)' : 'MP3 (sound)'),
+              '@size' => number_format($song['file_size'] / 1048576, 1),
+            ])
+            : $this->t('Its file is missing from the music folder. Choose one below to put it back.'),
+        ],
+        'upload_file' => $field,
+      ];
+    }
     if ($song === NULL) {
       $form['id'] = [
         '#type' => 'textfield',

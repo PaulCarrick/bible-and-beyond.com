@@ -192,8 +192,23 @@ def get_details(kind: str, item_id: str) -> dict:
         "FROM devotional_entries WHERE devotional_id = d.id) AS units) END FROM devotionals d WHERE d.id = %s",
         (item_id,),
       ).fetchone()[0]
+    # The file it was last uploaded from (migration 110), shown on the Edit page beside "Replace the text with".
+    uploaded = connection.execute(
+      f"SELECT uploaded_file_name, uploaded_file_size, uploaded_at FROM {definition['table']} WHERE id = %s", (item_id,)
+    ).fetchone()
+    # Daily or by chapter, so a new file uploaded on the Edit page is read the same way.
+    devotional_kind = None
+    if kind in ("devotional", "book"):
+      devotional_kind = connection.execute("SELECT kind FROM devotionals WHERE id = %s", (item_id,)).fetchone()[0]
   details = {column: value or "" for column, value in zip(columns, row)}
-  return {"id": item_id, **details, "is_published": row[-1], "refreshable": item_id in definition["known"], "chapters": chapters}
+  uploaded_file = (
+    {"name": uploaded[0], "size": uploaded[1], "uploaded_at": uploaded[2].isoformat() if uploaded[2] else None}
+    if uploaded and uploaded[0] else None
+  )
+  return {
+    "id": item_id, **details, "is_published": row[-1], "refreshable": item_id in definition["known"], "chapters": chapters,
+    "uploaded_file": uploaded_file, "devotional_kind": devotional_kind,
+  }
 
 
 def update_details(kind: str, item_id: str, details: dict) -> dict:

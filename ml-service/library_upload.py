@@ -408,6 +408,8 @@ def check_details(kind: str, details: dict) -> dict:
   whole = bool(details.get("whole"))
   keep_pages = bool(details.get("original_pages"))
   cleaned = {key: " ".join(str(value or "").split()) for key, value in details.items() if key not in ("whole", "original_pages")}
+  # The uploaded file's own name, recorded to show on the Edit page (migration 110).
+  cleaned["file_name"] = cleaned.get("file_name", "")[:255]
   # The PDF's pages kept as pictures and shown by the reader (any kind).
   cleaned["original_pages"] = keep_pages
   # A PDF or Word document kept whole as one chapter (a book or a devotional by chapter; not daily).
@@ -570,5 +572,12 @@ def import_file(kind: str, path: Path, details: dict) -> dict:
     if cleaned["keywords"]:
       with connect() as connection:
         connection.execute("UPDATE devotionals SET keywords = %s WHERE id = %s", (cleaned["keywords"], cleaned["id"]))
+  # The file it was read from, shown on the Edit page (migration 110); the file itself is not kept.
+  table = "commentaries" if kind == "commentary" else "devotionals"
+  with connect() as connection:
+    connection.execute(
+      f"UPDATE {table} SET uploaded_file_name = %s, uploaded_file_size = %s, uploaded_at = now() WHERE id = %s",
+      (cleaned["file_name"] or path.name, path.stat().st_size, cleaned["id"]),
+    )
   state = existing(kind, cleaned["id"])
   return {"id": cleaned["id"], "name": cleaned["name"], "count": count, "is_published": state["is_published"]}

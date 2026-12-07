@@ -494,3 +494,22 @@ def test_the_commentaries_are_put_in_a_new_order():
     with connect() as connection:
       for item_id, position in saved:
         connection.execute("UPDATE commentaries SET position = %s WHERE id = %s", (position, item_id))
+
+
+def test_an_uploaded_file_is_recorded_and_a_new_one_replaces_the_text_keeping_the_details(tmp_path):
+  import_file("book", write(tmp_path, BOOK_FILE, "book.txt"), {**BOOK, "file_name": "My Book.txt"})
+  library_admin.set_published("book", "test-upload-book", True)
+  details = library_admin.get_details("book", "test-upload-book")
+  assert details["uploaded_file"]["name"] == "My Book.txt" and details["uploaded_file"]["size"] > 0
+  assert details["uploaded_file"]["uploaded_at"] and details["devotional_kind"] == "chapters"
+
+  # The Edit page sends the item's own details with the new file: the text is replaced, the state kept.
+  plain = "A New Text\n\nOnly one paragraph now.\n"
+  import_file("book", write(tmp_path, plain, "upload.txt"), {
+    "id": "test-upload-book", "name": details["name"], "author": details["author"], "kind": details["devotional_kind"],
+    "source_name": details["source_name"], "credit": details["credit"], "file_name": "New Text.txt",
+  })
+  replaced = library_admin.get_details("book", "test-upload-book")
+  assert replaced["uploaded_file"]["name"] == "New Text.txt" and replaced["is_published"]
+  assert replaced["name"] == details["name"] and replaced["chapters"] == 1
+  assert get_unit("test-upload-book", 1, 1)["entries"][0]["text"] == "Only one paragraph now."
