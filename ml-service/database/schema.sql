@@ -225,7 +225,11 @@ CREATE TABLE IF NOT EXISTS commentaries (
     audio_file_name TEXT,
     audio_media_type TEXT,
     audio_file_size BIGINT,
-    audio_version INTEGER NOT NULL DEFAULT 0
+    audio_version INTEGER NOT NULL DEFAULT 0,
+    -- The file it was last uploaded from: its name, size and when (migration 110). NULL when loaded from its source.
+    uploaded_file_name TEXT,
+    uploaded_file_size BIGINT,
+    uploaded_at TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS commentary_entries (
@@ -283,7 +287,11 @@ CREATE TABLE IF NOT EXISTS devotionals (
     audio_file_name TEXT,
     audio_media_type TEXT,
     audio_file_size BIGINT,
-    audio_version INTEGER NOT NULL DEFAULT 0
+    audio_version INTEGER NOT NULL DEFAULT 0,
+    -- The file it was last uploaded from: its name, size and when (migration 110). NULL when loaded from its source.
+    uploaded_file_name TEXT,
+    uploaded_file_size BIGINT,
+    uploaded_at TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS devotional_sections (
