@@ -299,3 +299,19 @@ def test_a_wav_is_kept_and_served_as_it_was_uploaded(tmp_path, folder):
   # Replaced by an MP3, the WAV goes.
   music.upload(write(tmp_path, "m", MP3), "m.mp3", "test-music-wav", DETAILS)
   assert not (folder / "test-music-wav.wav").exists() and (folder / "test-music-wav.mp3").exists()
+
+
+def test_lines_typed_in_the_editor_become_verses_and_are_not_double_spaced():
+  # The editor makes a paragraph of each line and an empty paragraph between verses; the page would show every
+  # line with a verse's space under it, so the lines of a verse are joined with line breaks.
+  html, text = music.clean_lyrics_html(
+    "<p>Amazing grace</p><p>How sweet the sound</p><p>&nbsp;</p><p>’Twas grace</p><p>And grace</p>"
+  )
+  assert html == "<p>Amazing grace<br>How sweet the sound</p><p>’Twas grace<br>And grace</p>"
+  assert text == "Amazing grace\nHow sweet the sound\n\n’Twas grace\nAnd grace"
+  # Words already a paragraph a verse (as older words open in the editor) are left as they are.
+  verses = "<p>Verse one<br>its line</p><p>Verse two<br>its line</p>"
+  assert music.clean_lyrics_html(verses)[0] == verses
+  # A heading between verses stays where it was.
+  html, _ = music.clean_lyrics_html("<h3>Refrain</h3><p>a</p><p>b</p><p></p><p>c</p>")
+  assert html == "<h3>Refrain</h3><p>a<br>b</p><p>c</p>"

@@ -154,6 +154,42 @@ def spotify_embed_address(link: str) -> str:
   return f"https://open.spotify.com/embed/{link}"
 
 
+PARAGRAPH = re.compile(r"<p(?:\s[^>]*)?>(.*?)</p>", re.DOTALL)
+
+
+def _is_empty_paragraph(inner: str) -> bool:
+  return not re.sub(r"<br\s*/?>|&nbsp;|\u00a0|<[^>]+>", "", inner).strip()
+
+
+def _lines_into_verses(html: str) -> str:
+  """Song words typed in the editor have a paragraph for each line (Enter) and an empty paragraph between verses,
+  which the site would show double spaced (each paragraph has space under it). When there is an empty paragraph,
+  each run of paragraphs between empty ones becomes one verse, its lines joined with line breaks. Words with no
+  empty paragraph (a paragraph a verse, as older words open in the editor) are left as they are."""
+  pieces = PARAGRAPH.split(html)  # text between paragraphs, then each paragraph's inside, in turn
+  if not any(_is_empty_paragraph(inner) for inner in pieces[1::2]):
+    return html
+  result = [pieces[0]]
+  verse: list[str] = []
+
+  def end_verse():
+    if verse:
+      result.append("<p>" + "<br>".join(verse) + "</p>")
+      verse.clear()
+
+  for index in range(1, len(pieces), 2):
+    inner, after = pieces[index], pieces[index + 1]
+    if _is_empty_paragraph(inner):
+      end_verse()
+    else:
+      verse.append(inner.strip())
+    if after.strip():  # something else (a heading, a list) between paragraphs ends the verse
+      end_verse()
+      result.append(after)
+  end_verse()
+  return "".join(result)
+
+
 def clean_lyrics_html(html: str) -> tuple[str, str]:
   """The words from the admin's editor: (cleaned HTML, its plain text), both "" when it has no words.
 
@@ -181,7 +217,7 @@ def clean_lyrics_html(html: str) -> tuple[str, str]:
     raise MusicProblem("The words are too long, with their formatting.")
   cleaned = clean_message_html(CONTROL_CHARACTERS.sub("", html), SongWordsCleaner)
   cleaned = cleaned.replace("</b>", "</strong>").replace("</i>", "</em>")
-  cleaned = re.sub(r"<p>\s*(<br>\s*)*</p>", "", cleaned).strip()
+  cleaned = re.sub(r"<p>\s*(<br>\s*)*</p>", "", _lines_into_verses(cleaned)).strip()
   text = message_to_text(cleaned)
   if not text.strip() and "<img" not in cleaned:
     return "", ""
