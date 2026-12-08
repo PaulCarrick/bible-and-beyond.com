@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\GroupEditor;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -90,13 +91,13 @@ class MusicSpotifyForm extends FormBase {
       '#default_value' => $song['keywords'] ?? '',
       '#maxlength' => 500,
     ];
-    $form['lyrics'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Words or description'),
-      '#description' => $this->t('Shown under the player, line by line as typed. Optional.'),
-      '#default_value' => $song['lyrics'] ?? '',
-      '#rows' => 8,
-    ];
+    $form['lyrics'] = GroupEditor::field(
+      (string) $this->t('Words or description'),
+      (string) (($song['lyrics_html'] ?? '') ?: ($song['lyrics'] ?? '')),
+      8,
+      FALSE,
+      (string) $this->t('Shown under the player as written here. Optional.'),
+    );
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $song === NULL ? $this->t('Add the Spotify item') : $this->t('Save')];
     $form['actions']['cancel'] = [
@@ -115,8 +116,7 @@ class MusicSpotifyForm extends FormBase {
       'title' => (string) $form_state->getValue('title'),
       'author' => (string) $form_state->getValue('author'),
       'keywords' => (string) $form_state->getValue('keywords'),
-      'lyrics' => (string) $form_state->getValue('lyrics'),
-    ];
+    ] + MusicForm::words($form_state->getValue('lyrics'));
     try {
       $song = $this->manager->saveSpotifyMusic($songId ?? strtolower(trim((string) $form_state->getValue('id'))), $details, $songId === NULL);
     }

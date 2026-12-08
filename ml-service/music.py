@@ -37,6 +37,9 @@ AUTHOR_LIMIT = 200
 KEYWORDS_LIMIT = 500
 # Characters of words: a song's, or a sermon's transcript (the owner's Road to Recovery sermons run to 34,000).
 LYRICS_LIMIT = 100_000
+# The words from the admin's editor (2026-12-08, the owner's request), as HTML: room for the formatting around
+# LYRICS_LIMIT characters of words.
+LYRICS_HTML_LIMIT = 500_000
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$")
 # WAV (added 2026-11-30 at the owner's request) is kept and played as uploaded: every current browser plays it, but
 # it is about ten times the size of an MP3 (about 10 MB a minute).
@@ -151,15 +154,56 @@ def spotify_embed_address(link: str) -> str:
   return f"https://open.spotify.com/embed/{link}"
 
 
+def clean_lyrics_html(html: str) -> tuple[str, str]:
+  """The words from the admin's editor: (cleaned HTML, its plain text), both "" when it has no words.
+
+  The editor may hold words imported from a document (headings, tables, the site's own pictures), so the cleaning
+  keeps what a document keeps (document_import.LibraryCleaner) and the editor's fonts, sizes and colours."""
+  from html import escape
+
+  from contact import SITE_PATH, clean_message_html, message_to_text, safe_font_style
+  from document_import import LIBRARY_TAGS, LibraryCleaner
+
+  class SongWordsCleaner(LibraryCleaner):
+    allowed_tags = LIBRARY_TAGS | {"span"}
+
+    def opening(self, tag, attributes):
+      if tag == "span":
+        style = safe_font_style(attributes.get("style") or "")
+        return f'<span style="{escape(style, quote=True)}">' if style else None
+      if tag == "a" and SITE_PATH.match((attributes.get("href") or "").strip()):
+        site = os.environ.get("SITE_URL", "https://freestudy.bible").rstrip("/")
+        attributes = {**attributes, "href": site + attributes["href"].strip()}
+      return super().opening(tag, attributes)
+
+  html = str(html or "")
+  if len(html) > LYRICS_HTML_LIMIT:
+    raise MusicProblem("The words are too long, with their formatting.")
+  cleaned = clean_message_html(CONTROL_CHARACTERS.sub("", html), SongWordsCleaner)
+  cleaned = cleaned.replace("</b>", "</strong>").replace("</i>", "</em>")
+  cleaned = re.sub(r"<p>\s*(<br>\s*)*</p>", "", cleaned).strip()
+  text = message_to_text(cleaned)
+  if not text.strip() and "<img" not in cleaned:
+    return "", ""
+  return cleaned, text
+
+
 def check_details(details: dict) -> dict:
   """The title, author, words and keywords as typed, cleaned; raises MusicProblem when one is wrong. keywords
-  is None when not given, which keeps the song's keywords as they are."""
+  is None when not given, which keeps the song's keywords as they are. Words from the admin's editor come as
+  details["lyrics_html"]: lyrics_html is then their cleaned HTML ("" for none) and lyrics their text; without it
+  lyrics_html is None, which keeps the song's formatted words while its text is unchanged."""
   def one_line(value) -> str:
     return " ".join(str(value or "").split())
 
   title = one_line(details.get("title"))
   author = one_line(details.get("author"))
-  lyrics = CONTROL_CHARACTERS.sub("", str(details.get("lyrics") or "")).replace("\r\n", "\n").replace("\r", "\n")
+  lyrics_html = None
+  if details.get("lyrics_html") is not None:
+    lyrics_html, lyrics = clean_lyrics_html(details["lyrics_html"])
+  else:
+    lyrics = str(details.get("lyrics") or "")
+  lyrics = CONTROL_CHARACTERS.sub("", lyrics).replace("\r\n", "\n").replace("\r", "\n")
   lyrics = re.sub(r"\n{3,}", "\n\n", "\n".join(line.rstrip() for line in lyrics.split("\n"))).strip()
   if not title:
     raise MusicProblem("Fill in the title.")
@@ -172,7 +216,8 @@ def check_details(details: dict) -> dict:
   keywords = None if details.get("keywords") is None else one_line(details.get("keywords"))
   if keywords is not None and len(keywords) > KEYWORDS_LIMIT:
     raise MusicProblem(f"The keywords can be at most {KEYWORDS_LIMIT} characters.")
-  return {"title": title, "author": author, "lyrics": lyrics, "keywords": keywords}
+  return {"title": title, "author": author, "lyrics": lyrics, "keywords": keywords,
+          "lyrics_html": None if lyrics_html is None else (lyrics_html or None), "has_lyrics_html": lyrics_html is not None}
 
 
 def check_id(song_id: str) -> str:
@@ -315,15 +360,17 @@ def upload(path: Path, original_name: str, song_id: str, details: dict, words: t
     old = connection.execute("SELECT file_name FROM music_tracks WHERE id = %s", (song_id,)).fetchone()
     row = connection.execute(
       f"""
-      INSERT INTO music_tracks (id, title, author, lyrics, file_name, media_type, file_size, keywords)
-      VALUES (%s, %s, %s, %s, %s, %s, %s, COALESCE(%s, ''))
+      INSERT INTO music_tracks (id, title, author, lyrics, file_name, media_type, file_size, keywords, lyrics_html)
+      VALUES (%s, %s, %s, %s, %s, %s, %s, COALESCE(%s, ''), %s)
       ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, author = EXCLUDED.author, lyrics = EXCLUDED.lyrics,
         file_name = EXCLUDED.file_name, media_type = EXCLUDED.media_type, file_size = EXCLUDED.file_size,
-        keywords = COALESCE(%s, music_tracks.keywords), updated_at = now()
+        keywords = COALESCE(%s, music_tracks.keywords), updated_at = now(),
+        lyrics_html = CASE WHEN %s THEN EXCLUDED.lyrics_html
+                           WHEN music_tracks.lyrics = EXCLUDED.lyrics THEN music_tracks.lyrics_html END
       RETURNING {COLUMNS}
       """,
       (song_id, checked["title"], checked["author"], checked["lyrics"], file_name, media_type, size,
-       checked["keywords"], checked["keywords"]),
+       checked["keywords"], checked["lyrics_html"], checked["keywords"], checked["has_lyrics_html"]),
     ).fetchone()
   # A file replaced by one of another kind (an MP3 by a WAV or MP4, say) leaves the old file behind; remove it.
   if old and old[0] != file_name:
@@ -347,13 +394,17 @@ def add_spotify(song_id: str, link: str, details: dict) -> dict:
       raise MusicProblem("That id is a song with a file. Choose another id for the Spotify item.")
     row = connection.execute(
       f"""
-      INSERT INTO music_tracks (id, title, author, lyrics, file_name, media_type, file_size, keywords, spotify_link)
-      VALUES (%s, %s, %s, %s, '', %s, 0, COALESCE(%s, ''), %s)
+      INSERT INTO music_tracks (id, title, author, lyrics, file_name, media_type, file_size, keywords, spotify_link,
+                                lyrics_html)
+      VALUES (%s, %s, %s, %s, '', %s, 0, COALESCE(%s, ''), %s, %s)
       ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, author = EXCLUDED.author, lyrics = EXCLUDED.lyrics,
-        spotify_link = EXCLUDED.spotify_link, keywords = COALESCE(%s, music_tracks.keywords), updated_at = now()
+        spotify_link = EXCLUDED.spotify_link, keywords = COALESCE(%s, music_tracks.keywords), updated_at = now(),
+        lyrics_html = CASE WHEN %s THEN EXCLUDED.lyrics_html
+                           WHEN music_tracks.lyrics = EXCLUDED.lyrics THEN music_tracks.lyrics_html END
       RETURNING {COLUMNS}
       """,
-      (song_id, checked["title"], checked["author"], checked["lyrics"], SPOTIFY, checked["keywords"], spotify_link, checked["keywords"]),
+      (song_id, checked["title"], checked["author"], checked["lyrics"], SPOTIFY, checked["keywords"], spotify_link,
+       checked["lyrics_html"], checked["keywords"], checked["has_lyrics_html"]),
     ).fetchone()
   return _describe(row, with_file_check=True)
 
@@ -373,10 +424,11 @@ def update_details(song_id: str, details: dict, words: tuple[Path, str] | None =
     row = connection.execute(
       f"""
       UPDATE music_tracks SET title = %s, author = %s, lyrics = %s, updated_at = now(),
-        lyrics_html = CASE WHEN lyrics = %s THEN lyrics_html END, keywords = COALESCE(%s, keywords)
+        lyrics_html = CASE WHEN %s THEN %s WHEN lyrics = %s THEN lyrics_html END, keywords = COALESCE(%s, keywords)
       WHERE id = %s RETURNING {COLUMNS}
       """,
-      (checked["title"], checked["author"], checked["lyrics"], checked["lyrics"], checked["keywords"], song_id),
+      (checked["title"], checked["author"], checked["lyrics"], checked["has_lyrics_html"], checked["lyrics_html"],
+       checked["lyrics"], checked["keywords"], song_id),
     ).fetchone()
   if row is None:
     raise MusicProblem("That song does not exist (it may have been deleted).")
