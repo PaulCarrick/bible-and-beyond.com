@@ -91,6 +91,10 @@
         return;
       }
       const sending = hasFile() ? Drupal.t('Uploading…') : Drupal.t('Saving…');
+      // The editors (CKEditor) copy their words into the form only on their own submit listener, which runs
+      // after this one, so without this the words typed or pasted were never sent (2026-12-08: a new song's
+      // words were lost and an edit kept the old ones). 'serialize' is what Drupal's own AJAX forms use.
+      Drupal.detachBehaviors(form, drupalSettings, 'serialize');
       let data = null;
       try {
         data = new FormData(form, event.submitter);
