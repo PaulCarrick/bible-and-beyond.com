@@ -217,6 +217,8 @@ def clean_lyrics_html(html: str) -> tuple[str, str]:
     raise MusicProblem("The words are too long, with their formatting.")
   cleaned = clean_message_html(CONTROL_CHARACTERS.sub("", html), SongWordsCleaner)
   cleaned = cleaned.replace("</b>", "</strong>").replace("</i>", "</em>")
+  # A newline after a line break (as the editor sometimes keeps it) is not a line of its own.
+  cleaned = re.sub(r"<br>\s+", "<br>", cleaned)
   cleaned = re.sub(r"<p>\s*(<br>\s*)*</p>", "", _lines_into_verses(cleaned)).strip()
   text = message_to_text(cleaned)
   if not text.strip() and "<img" not in cleaned:

@@ -2848,6 +2848,12 @@ div.welcome-lead > p {
   line-height: 1.6;
 }
 
+/* Words from the editor break their lines with <br>, so a newline in the HTML is not a line of its own
+   (songs saved with "<br>" and a newline showed every line twice spaced). */
+.music-lyrics.formatted-text p {
+  white-space: normal;
+}
+
 /* The licence notice at the foot of the music page. */
 .music-licence {
   margin-top: 1.5rem;
