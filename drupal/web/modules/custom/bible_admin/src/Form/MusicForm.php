@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\GroupEditor;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -137,18 +138,20 @@ class MusicForm extends FormBase {
       '#default_value' => $song['keywords'] ?? '',
       '#maxlength' => 500,
     ];
-    $form['lyrics'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Words'),
-      '#description' => $this->t('Shown under the player, line by line as typed; leave a blank line between verses. Searched by the search page; a words file below is shown under them. Optional (for example for music without words).'),
-      '#default_value' => $song['lyrics'] ?? '',
-      '#rows' => 16,
-    ];
+    // In the admin's editor (2026-12-08, the owner's request), like the other formatted boxes; words imported from
+    // a document open in it with their formatting.
+    $form['lyrics'] = GroupEditor::field(
+      (string) $this->t('Words'),
+      (string) (($song['lyrics_html'] ?? '') ?: ($song['lyrics'] ?? '')),
+      16,
+      FALSE,
+      (string) $this->t('Shown under the player as written here: a new paragraph (Enter) for each verse, and Shift+Enter for a new line within it. Searched by the search page; a words file below is shown under them. Optional (for example for music without words).'),
+    );
     $form['words_document'] = [
       '#type' => 'file',
       '#title' => $this->t('Words from a PDF, Word document or ebook (optional)'),
       '#description' => !empty($song['lyrics_html'])
-        ? $this->t('The words above came from a document, and the music page shows them with its formatting. Choose another document to replace them; changing the words in the box above shows the typed words instead.')
+        ? $this->t('The words above came from a document; change them in the editor, or choose another document to replace them.')
         : $this->t('A PDF (.pdf), Word document (.docx) or EPUB ebook (.epub) of up to @size MB: its text replaces the words above, and the music page shows it with its formatting (headings, bold, italic, lists, pictures). A scanned PDF is read by text recognition.', ['@size' => (int) (BibleManager::MAX_DOCUMENT_BYTES / 1048576)]),
       '#attributes' => ['accept' => '.pdf,.docx,.epub'],
     ];
@@ -244,9 +247,8 @@ class MusicForm extends FormBase {
     $details = [
       'title' => trim((string) $form_state->getValue('title')),
       'author' => trim((string) $form_state->getValue('author')),
-      'lyrics' => (string) $form_state->getValue('lyrics'),
       'keywords' => trim((string) $form_state->getValue('keywords')),
-    ];
+    ] + self::words($form_state->getValue('lyrics'));
     try {
       $song = $this->manager->saveMusic(
         $songId,
@@ -273,6 +275,14 @@ class MusicForm extends FormBase {
       return;
     }
     $form_state->setRedirect('bible_admin.music');
+  }
+
+  /**
+   * The words for the tool: lyrics_html from the editor, or lyrics from the plain box.
+   */
+  public static function words(mixed $value): array {
+    $words = GroupEditor::value($value);
+    return isset($words['html']) ? ['lyrics_html' => $words['html']] : ['lyrics' => $words['text']];
   }
 
   private function uploadedFile(string $field = 'upload_file'): ?UploadedFile {

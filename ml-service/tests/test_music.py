@@ -73,6 +73,27 @@ def test_uploading_again_replaces_the_file_keeps_the_state_and_removes_an_old_ki
     music.delete("test-music-well")
 
 
+def test_words_from_the_editor_are_kept_formatted_with_their_text_for_the_search(tmp_path, folder):
+  editor = {**DETAILS, "lyrics": None, "lyrics_html": (
+    '<p>Amazing <strong>grace</strong><br>How sweet the sound</p>'
+    '<p><span style="color:#c0392b;position:absolute">I once</span> was lost<script>alert(1)</script></p>'
+  )}
+  song = music.upload(write(tmp_path, "a", MP3), "a.mp3", "test-music-editor", editor)
+  assert song["lyrics_html"] == (
+    '<p>Amazing <strong>grace</strong><br>How sweet the sound</p><p><span style="color:#c0392b">I once</span> was lost</p>'
+  )
+  assert song["lyrics"] == "Amazing grace\nHow sweet the sound\n\nI once was lost"
+
+  # Plain words (the box without the editor) leave the formatted ones only while the words are the same.
+  same = music.update_details("test-music-editor", {**DETAILS, "lyrics": song["lyrics"]})
+  assert same["lyrics_html"] == song["lyrics_html"]
+  changed = music.update_details("test-music-editor", {**editor, "lyrics_html": "<p>New words</p>"})
+  assert changed["lyrics_html"] == "<p>New words</p>" and changed["lyrics"] == "New words"
+  emptied = music.update_details("test-music-editor", {**editor, "lyrics_html": "<p>&nbsp;</p>"})
+  assert emptied["lyrics_html"] is None and emptied["lyrics"] == ""
+  music.delete("test-music-editor")
+
+
 def test_wrong_files_and_details_are_refused(tmp_path):
   with pytest.raises(music.MusicProblem, match="WAV"):
     music.upload(write(tmp_path, "a", MP4), "a.ogg", "test-music-a", DETAILS)
