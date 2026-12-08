@@ -315,3 +315,11 @@ def test_lines_typed_in_the_editor_become_verses_and_are_not_double_spaced():
   # A heading between verses stays where it was.
   html, _ = music.clean_lyrics_html("<h3>Refrain</h3><p>a</p><p>b</p><p></p><p>c</p>")
   assert html == "<h3>Refrain</h3><p>a<br>b</p><p>c</p>"
+
+
+def test_a_newline_after_a_line_break_is_not_kept_as_another_line():
+  # How "Do You Know Him?" came back from the editor: each <br> followed by a newline, which the music page
+  # showed as a second break (and the search text as a blank line).
+  html, text = music.clean_lyrics_html("<p>[Verse 1]<br>\nHe came to rest<br>\n  Reeling beneath</p><p>[Chorus]<br>\nDo you know him?</p>")
+  assert html == "<p>[Verse 1]<br>He came to rest<br>Reeling beneath</p><p>[Chorus]<br>Do you know him?</p>"
+  assert text == "[Verse 1]\nHe came to rest\nReeling beneath\n\n[Chorus]\nDo you know him?"
