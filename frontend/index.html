@@ -14,8 +14,8 @@
         document.head.appendChild(googleTagScript);
         // Google Analytics 4 (added 2026-12-09), set up here rather than in Tag Manager so the site decides what is
         // sent: no automatic page views (src/analytics.ts sends one per page, with the address's tokens left out).
-        // Empty until the property's measurement ID is filled in.
-        window.analyticsMeasurementId = '';
+        // The GA4 property "Free Study Bible".
+        window.analyticsMeasurementId = 'G-ZR4BYYLSVF';
         if (window.analyticsMeasurementId) {
           var analyticsScript = document.createElement('script');
           analyticsScript.async = true;
