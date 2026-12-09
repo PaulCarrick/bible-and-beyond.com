@@ -71,6 +71,7 @@ import WelcomeSearch from './WelcomeSearch'
 import ConversationsWelcomeCard from './ConversationsWelcomeCard'
 import { readVerseAddress } from './verseAddress'
 import type { VerseInBible } from './verseAddress'
+import { campaignQuery, trackPageView } from './analytics'
 import { addressFor, readPageHistoryState, viewForAddress } from './pageAddress'
 import { settingsForThisDomain } from './domainTitle'
 import { pageTitleFor } from './pageTitle'
@@ -208,7 +209,8 @@ function App() {
   const [firstEntry] = useState(() => {
     const state: PageHistoryState = { view: initialView, entry: Date.now() }
     window.history.scrollRestoration = 'manual'
-    window.history.replaceState(state, '', addressFor(initialView))
+    // Where an ad's visit came from (gclid, utm_...) stays on the first address, so Google's tags can read it.
+    window.history.replaceState(state, '', addressFor(initialView) + campaignQuery(window.location.search))
     return state.entry
   })
   const currentEntry = useRef(firstEntry)
@@ -316,6 +318,16 @@ function App() {
     const pageTitle = pageTitleFor(activeView)
     document.title = pageTitle ? `${pageTitle} – ${siteSettings.title}` : siteSettings.title
   }, [activeView, siteSettings.title])
+
+  // One Analytics page view for each page shown (src/analytics.ts), once the site's title is known so the view
+  // carries the right title. Back and Forward count as page views too.
+  const lastViewCounted = useRef<number | null>(null)
+  useEffect(() => {
+    if (areSettingsLoaded && lastViewCounted.current !== currentEntry.current) {
+      lastViewCounted.current = currentEntry.current
+      trackPageView()
+    }
+  }, [activeView, areSettingsLoaded])
 
   // "Login required" (Site settings): until a visitor logs in, only the sign-in pages are shown (the API refuses the
   // rest). Logging in then reloads the page, so everything the site lists is loaded for the account.

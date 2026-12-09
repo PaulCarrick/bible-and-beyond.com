@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { trackEvent } from './analytics'
 import { findChurches } from './api'
 import type { ChurchFinderAnswer, FoundChurch } from './api'
 
@@ -22,7 +23,10 @@ function ChurchFinderPage() {
     setProblem('')
     setAnswer(null)
     try {
-      setAnswer(await findChurches(place))
+      const found = await findChurches(place)
+      setAnswer(found)
+      // Counted for Analytics without the place typed: only how many churches were listed.
+      trackEvent('church_search_completed', { church_count: found.churches.length })
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'The church finder could not answer just now.')
     } finally {

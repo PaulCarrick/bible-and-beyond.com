@@ -12,6 +12,17 @@
         googleTagScript.async = true;
         googleTagScript.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-PSTDLCSW';
         document.head.appendChild(googleTagScript);
+        // Google Analytics 4 (added 2026-12-09), set up here rather than in Tag Manager so the site decides what is
+        // sent: no automatic page views (src/analytics.ts sends one per page, with the address's tokens left out).
+        // Empty until the property's measurement ID is filled in.
+        window.analyticsMeasurementId = '';
+        if (window.analyticsMeasurementId) {
+          var analyticsScript = document.createElement('script');
+          analyticsScript.async = true;
+          analyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + window.analyticsMeasurementId;
+          document.head.appendChild(analyticsScript);
+          gtag('config', window.analyticsMeasurementId, { send_page_view: false });
+        }
       }
     </script>
     <meta charset="UTF-8" />
