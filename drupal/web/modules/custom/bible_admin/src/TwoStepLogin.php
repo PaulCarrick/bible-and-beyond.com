@@ -176,7 +176,8 @@ final class TwoStepLogin {
     if (!isset($ways[$way])) {
       throw new BibleManagerException('Please choose one of the ways shown.');
     }
-    if ($record['sent_at'] > time() - self::RESEND_SECONDS) {
+    // The wait is only for asking again the same way: switching to the other way sends at once.
+    if (($record['way'] ?? NULL) === $way && $record['sent_at'] > time() - self::RESEND_SECONDS) {
       throw new BibleManagerException('A link was just sent. Please wait a moment before asking for another.');
     }
     if ($record['sends'] >= self::MOST_SENDS) {

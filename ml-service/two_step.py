@@ -143,15 +143,16 @@ def send_link(wait_token: str | None, way: str, remember: bool) -> tuple[str, st
   with connect() as connection:
     row = connection.execute(
       """
-      SELECT id, user_id, sends, sent_at > now() - make_interval(secs => %s) FROM two_step_logins
+      SELECT id, user_id, sends, way, sent_at > now() - make_interval(secs => %s) FROM two_step_logins
       WHERE wait_hash = %s AND expires_at > now() AND confirmed_at IS NULL
       """,
       (RESEND_SECONDS, _hash_token(wait_token or "")),
     ).fetchone()
     if row is None:
       raise AccountProblem(_EXPIRED, 410)
-    login_id, user_id, sends, too_soon = row
-    if too_soon:
+    login_id, user_id, sends, last_way, too_soon = row
+    # The wait is only for asking again the same way: switching to the other way sends at once.
+    if too_soon and last_way == way:
       raise AccountProblem("A link was just sent. Please wait a moment before asking for another.", 409)
     if sends >= MOST_SENDS:
       raise AccountProblem("That is as many links as we can send for one login. Please log in again later.", 409)

@@ -44,7 +44,7 @@ def make_account(sent, confirmed=True, **profile):
   )
   assert response.status_code == 200
   if confirmed:
-    token = re.search(r"\?verify=([\w-]+)", sent[-1][2]).group(1)
+    token = next(found.group(1) for each in reversed(sent) if (found := re.search(r"\?verify=([\w-]+)", each[2])))
     assert client.post("/account/verify", json={"token": token}).status_code == 200
   return response.json()["user"]
 
@@ -187,3 +187,19 @@ def test_a_link_opened_in_the_same_browser_logs_it_in_at_once(sent):
 def test_the_status_answer_is_never_cached_even_when_the_login_is_gone():
   gone = client.get("/account/two-step/status")
   assert gone.status_code == 410 and gone.headers["cache-control"] == "no-store"
+
+
+def test_switching_to_the_other_way_sends_at_once_but_the_same_way_waits(sent):
+  make_account(sent, phone="555-234-9876", phone_is_cell=True, send_via_email=True, send_via_sms=True)
+  assert client.put("/account/two-step", json={"enabled": True}).status_code == 200
+  client.post("/account/logout")
+  client.cookies.clear()
+
+  assert [each["way"] for each in log_in().json()["two_step"]["ways"]] == ["email", "sms"]
+  assert client.post("/account/two-step/send", json={"way": "email"}).status_code == 200
+  assert client.post("/account/two-step/send", json={"way": "email"}).status_code == 409
+  # The other way is not held up by the wait.
+  assert client.post("/account/two-step/send", json={"way": "sms"}).status_code == 200
+  assert sent[-1][:2] == ("sms", "+15552349876")
+  assert client.post("/account/two-step/send", json={"way": "sms"}).status_code == 409
+  assert client.post("/account/two-step/send", json={"way": "email"}).status_code == 200
