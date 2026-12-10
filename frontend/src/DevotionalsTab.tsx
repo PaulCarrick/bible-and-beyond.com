@@ -4,7 +4,8 @@ import type { KindleBook } from './api'
 import BackToTopButton from './BackToTop'
 import ContextWindow from './ContextWindow'
 import DevotionalEmailPanel from './DevotionalEmailPanel'
-import { chooseContextTranslation } from './contextTranslation'
+import { useBibleChoices } from './bibleChoices'
+import { chooseContextTranslation, chooseReadingTranslation } from './contextTranslation'
 import { useDefaultBible } from './defaultBible'
 import DevotionalCredit from './DevotionalCredit'
 import KindleShelf from './KindleShelf'
@@ -123,6 +124,8 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
   const windowIsOpen = windows.isOpen
   const defaultBible = useDefaultBible()
   const contextTranslation = chooseContextTranslation(translations, defaultBible)
+  const { youVersion } = useBibleChoices()
+  const referenceTranslation = chooseReadingTranslation(translations, youVersion, defaultBible)
   const current = devotionals.find((entry) => entry.id === devotionalId)
 
   // Go to a day or chapter of a devotional. The place asked for is used when it exists; a devotional
@@ -213,7 +216,7 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
   function openReference(book: number, chapter: number, verse: number, shownText: string, trigger: HTMLElement) {
     windows.open(
       'context',
-      { translation: contextTranslation, book_number: book, chapter, verse, reference: shownText },
+      { translation: referenceTranslation, book_number: book, chapter, verse, reference: shownText },
       trigger,
     )
   }
@@ -381,7 +384,7 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
                   <article key={index} className="devotional-entry">
                     {entry.heading && <h3>{entry.heading}</h3>}
                     <div className="commentary-text">
-                      <NoteText text={entry.text} html={entry.html} originalPages={entry.original_pages} references={entry.references} terms={[]} translation={contextTranslation} onOpenReference={openReference} />
+                      <NoteText text={entry.text} html={entry.html} originalPages={entry.original_pages} references={entry.references} terms={[]} translation={referenceTranslation} onOpenReference={openReference} />
                     </div>
                   </article>
                 ))}
