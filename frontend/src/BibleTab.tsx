@@ -76,6 +76,8 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
   // The verse menu: which verse it is for and where it opened.
   const [menu, setMenu] = useState<{ chapter: BibleChapter; verse: BibleVerse; x: number; y: number } | null>(null)
   const translationRef = useRef('')
+  // The Bible the reader chose for the member (their Default version, else the BSB), while they have not changed it.
+  const startedOn = useRef('')
   const pendingTarget = useRef<Target | null>(null)
   // A Strong's number a link asked for: its lexicon entry opens over the verse once the verse is on screen.
   const pendingStrongCode = useRef<string | null>(null)
@@ -211,7 +213,8 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     const waitsForYouVersion = isYouVersion(defaultBible) && !areYouVersionBiblesLoaded
     if (!isHidden && !hasStarted.current && readable.length > 0 && destination?.kind !== 'bible' && !waitsForYouVersion) {
       hasStarted.current = true
-      go(chooseBible(readable, defaultBible), { book: 1, chapter: 1, verse: null })
+      startedOn.current = chooseBible(readable, defaultBible)
+      go(startedOn.current, { book: 1, chapter: 1, verse: null })
     }
     // go only reads state that does not matter on the first call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -263,6 +266,25 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
     goal?.book === shownBook && goal.chapter === shownChapter && !Number.isNaN(askedVerse) && askedVerse > 0
       ? askedVerse
       : null
+
+  // The Default version set or changed during the visit (on My account, or by logging in) moves a reader that is still
+  // on the Bible it chose by itself to the new one, at the same place (found 2026-12-10: it stayed on the BSB until a
+  // reload). A Bible chosen by hand or by a verse link stays.
+  useEffect(() => {
+    if (isHidden || startedOn.current === '' || translationRef.current !== startedOn.current) {
+      return
+    }
+    if (isYouVersion(defaultBible) && !areYouVersionBiblesLoaded) {
+      return
+    }
+    const wanted = chooseBible(readable, defaultBible)
+    if (wanted !== '' && wanted !== translationRef.current) {
+      startedOn.current = wanted
+      go(wanted, { book: shownBook, chapter: shownChapter, verse: null })
+    }
+    // Only a new Default version (or the YouVersion Bibles arriving, or the reader being shown) matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHidden, defaultBible, areYouVersionBiblesLoaded])
 
   function openWindow(chapter: BibleChapter, verse: BibleVerse, kind: ContextKind, trigger: HTMLElement) {
     windows.open(
