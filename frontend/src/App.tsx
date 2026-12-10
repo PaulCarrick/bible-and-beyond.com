@@ -83,7 +83,7 @@ import './App.css'
 
 // The How are you? feelings (the owner's list, 2026-12-03), in the sidebar under its entry; keep in step with
 // site_search.FEELINGS.
-const feelings = ['Happy', 'Joyful', 'Grateful', 'Serene', 'Hopeful', 'Awe', 'Sad', 'Depressed', 'Fearful', 'Angry', 'Frustrated']
+const feelings = ['Happy', 'Joyful', 'Grateful', 'Serene', 'Hopeful', 'Awe', 'Sad', 'Depressed', 'Discouraged', 'Fearful', 'Angry', 'Frustrated', 'Bored']
 
 // What the pages show until the administrator's settings arrive, and if they cannot be had.
 // The pages a visitor who is not logged in may open while "Login required" is on. Not Set up account: then only an

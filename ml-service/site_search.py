@@ -110,7 +110,7 @@ def search_group_with_ai(kind, user_id, query, page, per_page):
 # The feelings of the How are you? page (2026-12-03, the owner's request): a fixed list, searched with AI for
 # anyone (no account or open_ai_queries needed). Each answer is kept (ai_cache, 30 days), so these ten cost at most a
 # few AI calls a month, counted together under account 0.
-FEELINGS = ("Happy", "Joyful", "Grateful", "Serene", "Hopeful", "Awe", "Sad", "Depressed", "Fearful", "Angry", "Frustrated")
+FEELINGS = ("Happy", "Joyful", "Grateful", "Serene", "Hopeful", "Awe", "Sad", "Depressed", "Discouraged", "Fearful", "Angry", "Frustrated", "Bored")
 FEELINGS_ACCOUNT = 0
 
 
