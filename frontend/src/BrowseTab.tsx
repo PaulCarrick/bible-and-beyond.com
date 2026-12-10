@@ -337,7 +337,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                 {chapter.book_introduction && (
                   <details className="commentary-introduction">
                     <summary>Introduction to {chapter.book_name}</summary>
-                    <NoteText
+                    <NoteText linksInNewTab
                       text={chapter.book_introduction}
                       html={chapter.book_introduction_html}
                       originalPages={chapter.book_introduction_pages}
@@ -355,7 +355,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                     <summary>
                       Introduction to {chapter.book_name} {chapter.chapter}
                     </summary>
-                    <NoteText
+                    <NoteText linksInNewTab
                       text={chapter.chapter_introduction}
                       html={chapter.chapter_introduction_html}
                       originalPages={chapter.chapter_introduction_pages}
@@ -427,7 +427,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                       </button>
                     </div>
                     <div className="commentary-text">
-                      <NoteText
+                      <NoteText linksInNewTab
                         text={note.text}
                         html={note.html}
                         originalPages={note.original_pages}

@@ -409,6 +409,33 @@ function App() {
     navigate('read')
   }
 
+  // A link to a verse or an Other resource in the site's own text (an FAQ note or answer) opens here, with Back
+  // returning to it, instead of in a new tab (2026-12-10, the owner's request).
+  function openSiteAddress(href: string): boolean {
+    let address: URL
+    try {
+      address = new URL(href, window.location.origin)
+    } catch {
+      return false
+    }
+    if (address.origin !== window.location.origin) {
+      return false
+    }
+    const verse = address.pathname === '/' ? readVerseAddress(address.search) : null
+    if (verse) {
+      setDestination(verse)
+      navigate('read')
+      return true
+    }
+    const book = address.searchParams.get('book') ?? ''
+    if (viewForAddress(address.pathname) === 'books' && /^[a-z0-9-]{3,50}$/.test(book)) {
+      setDestination({ id: Date.now(), kind: 'devotional', devotional: book, section: -1, unit: -1, onlyIfFound: true })
+      navigate('books')
+      return true
+    }
+    return false
+  }
+
   function openMap(mapId: string) {
     setMapFocus({ id: mapId, key: Date.now() })
     navigate('maps')
@@ -600,7 +627,7 @@ function App() {
   ]
 
   return (
-    <AccountContext.Provider value={{ user, onNavigate: navigate }}>
+    <AccountContext.Provider value={{ user, onNavigate: navigate, onOpenAddress: openSiteAddress }}>
       <div className="app-shell">
         <SiteHeader
           title={siteSettings.title}

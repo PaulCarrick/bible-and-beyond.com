@@ -13,13 +13,14 @@ interface FaqOwnerNoteProps {
 
 // The site owner's own note on the question shown, in a box between the AI's answer and its AI note.
 //
-// Its links are ordinary links, so they also open in a new tab with Ctrl, Cmd or the middle button. The
-// server gives the links to a verse (/?read=BSB&book=..., with &strong=G0264 to open a lexicon entry over
-// it) and to other websites target="_blank", so they open in a new tab and the FAQ stays open. A plain
-// click on a link to another answer (/faq?question=the question's words) shows that answer here, and one
-// on a page of the site (/search, /read ...) opens that page, like the sidebar.
+// Its links are ordinary links, so they also open in a new tab with Ctrl, Cmd or the middle button. A plain
+// click on a link to a verse (/?read=BSB&book=..., with &strong=G0264 for a lexicon entry over it) or an Other
+// resource (/books?book=...) opens it on this page, with Back returning to the answer (2026-12-10, the owner's
+// request: it opened a new tab); one to another answer (/faq?question=the question's words) shows that answer
+// here, and one to a page of the site (/search, /read ...) opens that page, like the sidebar. Links to other
+// websites open in a new tab.
 function FaqOwnerNote({ html, onShowQuestion }: FaqOwnerNoteProps) {
-  const { onNavigate } = useContext(AccountContext)
+  const { onNavigate, onOpenAddress } = useContext(AccountContext)
 
   function handleClick(event: MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -27,7 +28,14 @@ function FaqOwnerNote({ html, onShowQuestion }: FaqOwnerNoteProps) {
     }
     const link = (event.target as HTMLElement).closest('a')
     const href = link?.getAttribute('href') ?? ''
-    if (!link || link.target || !href.startsWith('/') || href.startsWith('//')) {
+    if (!link || !href.startsWith('/') || href.startsWith('//')) {
+      return
+    }
+    if (onOpenAddress(href)) {
+      event.preventDefault()
+      return
+    }
+    if (link.target) {
       return
     }
     const address = new URL(href, window.location.origin)

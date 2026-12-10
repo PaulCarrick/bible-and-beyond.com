@@ -511,7 +511,7 @@ function MusicPage({ songs, isHidden, focus, playRequest }: MusicPageProps) {
                 there is one (it loads only once the song is opened): the owner's request, 2026-11-21. */}
             {song.lyrics_html && (
               // The words from a PDF or Word document, with their formatting (cleaned by the server).
-              <div className="music-lyrics formatted-text" dangerouslySetInnerHTML={{ __html: formattedHtmlForPage(song.lyrics_html) }} />
+              <div className="music-lyrics formatted-text" dangerouslySetInnerHTML={{ __html: formattedHtmlForPage(song.lyrics_html, true) }} />
             )}
             {!song.lyrics_html && song.lyrics && (
               <div className="music-lyrics">

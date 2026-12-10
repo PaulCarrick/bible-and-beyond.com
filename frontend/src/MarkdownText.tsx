@@ -4,14 +4,16 @@ import type { ReactNode } from 'react'
 // Draws simple Markdown (paragraphs, ## headings, - and 1. lists, **bold** and *italic*) as React elements.
 // Everything else is shown as plain text: nothing is ever inserted as HTML, so text from outside (an AI
 // answer) cannot add tags, scripts or links to the page. The only links are the ones the caller passes in
-// (for example the Scripture references the server found), each opening its address in a new tab.
+// (for example the Scripture references the server found): each opens in place when it has onOpen (a plain
+// click; Ctrl, Cmd, Shift or the middle button still open a new tab), else in a new tab.
 
 export interface TextLink {
   // The exact words to turn into a link, such as "Romans 8:38–39".
   text: string
   label: string
-  // Opened in a new tab.
   href: string
+  // Opens the link on this page (a plain click), instead of in a new tab.
+  onOpen?: () => void
 }
 
 // Turns every occurrence of a link's words in a piece of text into a link.
@@ -27,6 +29,24 @@ function renderLinks(text: string, links: TextLink[], keyPrefix: string): ReactN
     const link = sorted.find((candidate) => candidate.text === piece)
     if (!link) {
       return piece
+    }
+    const onOpen = link.onOpen
+    if (onOpen) {
+      return (
+        <a
+          key={`${keyPrefix}-${index}`}
+          href={link.href}
+          aria-label={link.label}
+          onClick={(event) => {
+            if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+              event.preventDefault()
+              onOpen()
+            }
+          }}
+        >
+          {piece}
+        </a>
+      )
     }
     return (
       <a key={`${keyPrefix}-${index}`} href={link.href} target="_blank" rel="noopener" aria-label={link.label}>

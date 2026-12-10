@@ -80,14 +80,14 @@ function CommentaryPanel({
             </button>
           </p>
           <div className="commentary-text">
-            <NoteText text={commentary.text} html={commentary.html} originalPages={commentary.original_pages} references={commentary.references} terms={terms} translation={translation} onOpenReference={openReference} />
+            <NoteText linksInNewTab text={commentary.text} html={commentary.html} originalPages={commentary.original_pages} references={commentary.references} terms={terms} translation={translation} onOpenReference={openReference} />
           </div>
           {commentary.chapter_introduction && (
             <details className="commentary-introduction">
               <summary>
                 Introduction to {commentary.book_name} {commentary.chapter}
               </summary>
-              <NoteText
+              <NoteText linksInNewTab
                 text={commentary.chapter_introduction}
                 html={commentary.chapter_introduction_html}
                 originalPages={commentary.chapter_introduction_pages}
@@ -101,7 +101,7 @@ function CommentaryPanel({
           {commentary.book_introduction && (
             <details className="commentary-introduction">
               <summary>Introduction to {commentary.book_name}</summary>
-              <NoteText
+              <NoteText linksInNewTab
                 text={commentary.book_introduction}
                 html={commentary.book_introduction_html}
                 originalPages={commentary.book_introduction_pages}

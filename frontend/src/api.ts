@@ -585,15 +585,18 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
   return readJson(await fetch(`${mlServiceUrl}/site-settings`))
 }
 
-// A formatted text's pictures (/library-image/<name> on the ML service) with the service's full address, and its
-// links opening in a new tab, so the reading stays open: a song on Spotify or on this site (2026-12-10, the owner's
-// request). Links to a verse in the reader are turned into reference buttons by FormattedText and open in place.
-export function formattedHtmlForPage(html: string): string {
-  return html
-    .replaceAll('src="/library-image/', `src="${mlServiceUrl}/library-image/`)
-    .replace(/<a href="(https?:\/\/[^"]*)"(?: rel="[^"]*")?>/g, (_link, address: string) =>
-      `<a href="${address}" target="_blank" rel="noopener noreferrer">`,
-    )
+// A formatted text's pictures (/library-image/<name> on the ML service) with the service's full address. With
+// linksInNewTab its links open in a new tab, so the reading stays open (a song on Spotify or on this site): only
+// the devotionals, the commentaries and the songs' words ask for it (2026-12-10, the owner's rule: an opt-in, never
+// the default). Links to a verse in the reader are turned into reference buttons by FormattedText and open in place.
+export function formattedHtmlForPage(html: string, linksInNewTab = false): string {
+  const withPictures = html.replaceAll('src="/library-image/', `src="${mlServiceUrl}/library-image/`)
+  if (!linksInNewTab) {
+    return withPictures
+  }
+  return withPictures.replace(/<a href="(https?:\/\/[^"]*)"(?: rel="[^"]*")?>/g, (_link, address: string) =>
+    `<a href="${address}" target="_blank" rel="noopener noreferrer">`,
+  )
 }
 
 // The picture of one page of a PDF kept with "Preserve original pages".

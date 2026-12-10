@@ -13,6 +13,8 @@ interface FormattedTextProps {
   // The Bible a reference opens in when it goes to a new tab (Shift, Ctrl or Cmd held, or the middle button).
   translation: string
   onOpenReference: (book: number, chapter: number, verse: number, shownText: string, element: HTMLElement) => void
+  // Its links (other than verse links) open in a new tab: asked for by the devotionals and commentaries only.
+  linksInNewTab?: boolean
 }
 
 function referenceIn(event: MouseEvent<HTMLDivElement>) {
@@ -59,11 +61,11 @@ function verseLinksAsReferences(html: string): string {
 // A text that keeps its formatting (headings, bold, italic, lists, quotations, tables, pictures, footnotes). The
 // server cleaned it when it was saved; here the search words are wrapped in <mark> in its text only, the
 // pictures are fetched from the service, and a click on a reference opens it like the references of plain texts.
-function FormattedText({ html, terms, translation, onOpenReference }: FormattedTextProps) {
+function FormattedText({ html, terms, translation, onOpenReference, linksInNewTab = false }: FormattedTextProps) {
   const termsKey = terms.join('\u0000')
   const shown = useMemo(
-    () => verseLinksAsReferences(formattedHtmlForPage(highlightHtml(html, termsKey === '' ? [] : termsKey.split('\u0000')))),
-    [html, termsKey],
+    () => verseLinksAsReferences(formattedHtmlForPage(highlightHtml(html, termsKey === '' ? [] : termsKey.split('\u0000')), linksInNewTab)),
+    [html, termsKey, linksInNewTab],
   )
 
   function open(event: MouseEvent<HTMLDivElement>, newTab: boolean) {

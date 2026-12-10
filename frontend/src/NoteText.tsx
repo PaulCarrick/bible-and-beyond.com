@@ -40,6 +40,8 @@ interface NoteTextProps {
   html?: string
   // The PDF pages it came from ("Preserve original pages"): shown as pictures, with a button for the text.
   originalPages?: OriginalPagesType
+  // The formatted text's links open in a new tab (the devotionals and commentaries ask for it; nothing else).
+  linksInNewTab?: boolean
 }
 
 // A reading kept with its original pages: the pages, or its text, with a button to switch. Opened from a search
@@ -65,12 +67,12 @@ function WithOriginalPages(props: NoteTextProps & { originalPages: OriginalPages
 
 // The text of a commentary note as paragraphs, with its scripture references as links.
 function NoteText(props: NoteTextProps) {
-  const { text, references, terms, translation = 'BSB', onOpenReference, html, originalPages } = props
+  const { text, references, terms, translation = 'BSB', onOpenReference, html, originalPages, linksInNewTab = false } = props
   if (originalPages) {
     return <WithOriginalPages {...props} originalPages={originalPages} />
   }
   if (html) {
-    return <FormattedText html={html} terms={terms} translation={translation} onOpenReference={onOpenReference} />
+    return <FormattedText html={html} terms={terms} translation={translation} onOpenReference={onOpenReference} linksInNewTab={linksInNewTab} />
   }
   const verseLabels = new Map(references.filter((reference) => reference[3]).map((reference) => [reference[2], reference[3]]))
   const linkOptions: LinkOptions = {
