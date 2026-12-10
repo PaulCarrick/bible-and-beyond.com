@@ -587,7 +587,20 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
 
 // A formatted text's pictures (/library-image/<name> on the ML service) with the service's full address.
 export function formattedHtmlForPage(html: string): string {
-  return html.replaceAll('src="/library-image/', `src="${mlServiceUrl}/library-image/`)
+  return html
+    .replaceAll('src="/library-image/', `src="${mlServiceUrl}/library-image/`)
+    .replace(/<a href="(https?:\/\/[^"]*)"(?: rel="[^"]*")?>/g, (link, address: string) =>
+      isOtherSite(address) ? `<a href="${address}" target="_blank" rel="noopener noreferrer">` : link,
+    )
+}
+
+// A link in a reading to another site (a song on Spotify, say) opens in a new tab, so the reading stays open.
+function isOtherSite(address: string): boolean {
+  try {
+    return new URL(address.replaceAll('&amp;', '&')).host !== window.location.host
+  } catch {
+    return false
+  }
 }
 
 // The picture of one page of a PDF kept with "Preserve original pages".
