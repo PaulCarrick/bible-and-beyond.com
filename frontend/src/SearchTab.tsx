@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { searchBible, searchCommentaries } from './api'
-import { chooseContextTranslation } from './contextTranslation'
+import { useBibleChoices } from './bibleChoices'
+import { chooseContextTranslation, chooseReadingTranslation } from './contextTranslation'
 import { useDefaultBible } from './defaultBible'
 import ArchiveResults from './ArchiveResults'
 import LicensedResults from './LicensedResults'
@@ -162,6 +163,9 @@ function SearchTab({ mode, translations, books, commentaries, isHidden, onShowCo
   // "Show in Context" under a commentary result needs a Bible to show.
   const defaultBible = useDefaultBible()
   const contextTranslation = chooseContextTranslation(translations, defaultBible)
+  // Show in Context on a commentary result can show a YouVersion Default version too (2026-12-11).
+  const { youVersion } = useBibleChoices()
+  const readingTranslation = chooseReadingTranslation(translations, youVersion, defaultBible)
   const split =
     searchParameters !== null && mode === 'bible' ? splitTranslations(searchParameters, translations) : null
   return (
@@ -195,6 +199,7 @@ function SearchTab({ mode, translations, books, commentaries, isHidden, onShowCo
             <SearchResults
               mode={mode}
               contextTranslation={contextTranslation}
+              readingTranslation={readingTranslation}
               searchParameters={split?.mainParameters ?? searchParameters}
               response={response}
               books={books}

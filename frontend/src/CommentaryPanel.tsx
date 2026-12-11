@@ -1,4 +1,6 @@
+import { useBibleChoices } from './bibleChoices'
 import CommentaryCredit from './CommentaryCredit'
+import { SITE_BIBLE, useDefaultBible } from './defaultBible'
 import NoteText from './NoteText'
 import type { CommentaryResponse, ContextKind, VerseTarget } from './types'
 
@@ -24,10 +26,16 @@ function CommentaryPanel({
 }: CommentaryPanelProps) {
   const isLoading = commentary.selected !== requestedId
   const chosen = commentary.commentaries.find((entry) => entry.id === commentary.selected)
+  // A reference opens in the member's Default version. The window itself keeps a Bible of this site, so when that
+  // is only the BSB standing in for a YouVersion Default version, the references use the YouVersion one (2026-12-11).
+  const defaultBible = useDefaultBible()
+  const { youVersion } = useBibleChoices()
+  const referenceTranslation =
+    translation === SITE_BIBLE && youVersion.some((each) => each.code === defaultBible) ? defaultBible : translation
 
   // A reference opens its verse in context, on top of this window, so Back returns to the note.
   function openReference(book: number, chapter: number, verse: number, shownText: string) {
-    onOpenVerse('context', { translation, book_number: book, chapter, verse, reference: shownText })
+    onOpenVerse('context', { translation: referenceTranslation, book_number: book, chapter, verse, reference: shownText })
   }
 
   return (
@@ -80,7 +88,7 @@ function CommentaryPanel({
             </button>
           </p>
           <div className="commentary-text">
-            <NoteText linksInNewTab text={commentary.text} html={commentary.html} originalPages={commentary.original_pages} references={commentary.references} terms={terms} translation={translation} onOpenReference={openReference} />
+            <NoteText linksInNewTab text={commentary.text} html={commentary.html} originalPages={commentary.original_pages} references={commentary.references} terms={terms} translation={referenceTranslation} onOpenReference={openReference} />
           </div>
           {commentary.chapter_introduction && (
             <details className="commentary-introduction">
@@ -91,7 +99,7 @@ function CommentaryPanel({
                 text={commentary.chapter_introduction}
                 html={commentary.chapter_introduction_html}
                 originalPages={commentary.chapter_introduction_pages}
-                translation={translation}
+                translation={referenceTranslation}
                 references={commentary.chapter_introduction_references}
                 terms={[]}
                 onOpenReference={openReference}
@@ -105,7 +113,7 @@ function CommentaryPanel({
                 text={commentary.book_introduction}
                 html={commentary.book_introduction_html}
                 originalPages={commentary.book_introduction_pages}
-                translation={translation}
+                translation={referenceTranslation}
                 references={commentary.book_introduction_references}
                 terms={[]}
                 onOpenReference={openReference}

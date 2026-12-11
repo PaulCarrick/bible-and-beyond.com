@@ -1,6 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AccountContext } from './AccountContext'
+import { useDefaultBible } from './defaultBible'
 import ArchiveResults from './ArchiveResults'
 import { searchEverything } from './api'
 import type { SiteSearchGroup, SiteSearchKind, SiteSearchResult } from './api'
@@ -57,6 +58,7 @@ function countLabel(kind: SiteSearchKind, total: number) {
 // and each opens its reader at that place. It stays mounted, so the hits are still there after going Back.
 function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpenMap, feeling }: WelcomeSearchProps) {
   const queryId = useId()
+  const defaultBible = useDefaultBible()
   const [query, setQuery] = useState('')
   // Results ticked for a list (My lists), from any group, kept through Show more and other searches.
   const listPicks = useListPicks()
@@ -159,7 +161,9 @@ function WelcomeSearch({ isHidden, isPage, onOpen, onOpenSong, onOpenFaq, onOpen
 
   function renderHit(group: SiteSearchGroup, result: SiteSearchResult): { place: ReactNode; text: ReactNode; link: ReactNode } {
     if (result.kind === 'bible') {
-      const verse = { translation: result.translation, book: result.book_number, chapter: result.chapter, verse: result.verse }
+      // The hits are found in one Bible (the BSB), but Read in the Bible opens the member's Default version, a
+      // YouVersion Bible included; the reader falls back to the BSB when it cannot show that one (2026-12-11).
+      const verse = { translation: defaultBible || result.translation, book: result.book_number, chapter: result.chapter, verse: result.verse }
       return {
         place: <strong>{result.reference}</strong>,
         text: highlight(result.text, group.terms ?? [], true),

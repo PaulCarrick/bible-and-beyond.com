@@ -54,6 +54,8 @@ interface SearchResultsProps {
   mode: 'bible' | 'commentary'
   // The Bible that "Show in Context" uses for a commentary result.
   contextTranslation: string
+  // The Bible Show in Context opens a commentary result's verse in: the member's Default version, YouVersion too.
+  readingTranslation: string
   searchParameters: SearchParameters
   response: SearchResponse | null
   books: Book[]
@@ -73,6 +75,7 @@ interface SearchResultsProps {
 function SearchResults({
   mode,
   contextTranslation,
+  readingTranslation,
   searchParameters,
   response,
   books,
@@ -175,7 +178,7 @@ function SearchResults({
   // Where a result's verse is, for opening it in a new tab (a commentary result uses the Bible chosen for that).
   function verseOf(result: SearchResult): VerseInBible {
     return {
-      translation: response?.source === 'commentary' ? contextTranslation : result.translation,
+      translation: response?.source === 'commentary' ? readingTranslation : result.translation,
       book: result.book_number,
       chapter: result.chapter,
       verse: result.verse,
@@ -191,7 +194,12 @@ function SearchResults({
       response,
       kind,
       {
-        translation: response.source === 'commentary' ? contextTranslation : result.translation,
+        translation:
+          response.source !== 'commentary'
+            ? result.translation
+            : kind === 'context' || kind === 'chapter'
+              ? readingTranslation
+              : contextTranslation,
         book_number: result.book_number,
         chapter: result.chapter,
         verse: result.verse,
