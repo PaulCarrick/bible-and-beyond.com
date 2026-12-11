@@ -284,7 +284,7 @@ class _Line:
   x0: float
   x1: float
   size: float
-  words: list  # (text, bold, italic, superscript)
+  words: list  # (text, bold, italic, superscript, link)
   page: int
   # The bottom of a drop cap that starts this line (the lines beside it start further right), else 0.
   drop_cap_bottom: float = 0
@@ -346,15 +346,17 @@ def _lines_of(words: list, page_number: int) -> list[_Line]:
       if drop_cap is not None and word["x0"] - drop_cap["x1"] < line.size and text[:1].isalpha():
         text = styled.pop()[0] + text
       drop_cap = word if len(text) == 1 and text.isalpha() and size > 2 * line.size else None
-      styled.append((text, bold, italic, superscript))
+      styled.append((text, bold, italic, superscript, word.get("link")))
     line.words = styled
   return lines
 
 
 def _inline_html(words: list) -> str:
-  """A run of styled words as HTML, joining words of the same style."""
-  pieces = []
-  for index, (text, bold, italic, superscript) in enumerate(words):
+  """A run of styled words as HTML, joining words of the same style. Words under one of the PDF's links are
+  wrapped in it (the owner's request, 2026-12-11: the songs in a devotional's PDF are links, and were lost)."""
+  html = ""
+  current_link = None
+  for index, (text, bold, italic, superscript, link) in enumerate(words):
     piece = escape(text)
     if superscript:
       piece = f"<sup>{piece}</sup>"
@@ -362,8 +364,20 @@ def _inline_html(words: list) -> str:
       piece = f"<em>{piece}</em>"
     if bold:
       piece = f"<strong>{piece}</strong>"
-    pieces.append(("" if index == 0 else " ") + piece)
-  html = "".join(pieces).strip()
+    separator = "" if index == 0 else " "
+    if link != current_link:
+      if current_link:
+        html += "</a>"
+      html += separator
+      if link:
+        html += f'<a href="{escape(link, quote=True)}">'
+      current_link = link
+    else:
+      html += separator
+    html += piece
+  if current_link:
+    html += "</a>"
+  html = html.strip()
   # Neighbouring tags of the same kind join up ("<strong>a</strong> <strong>b</strong>").
   for tag in ("strong", "em"):
     html = html.replace(f"</{tag}> <{tag}>", " ")
@@ -503,6 +517,45 @@ def convert_pdf(path: Path) -> Document:
 
 
 UNREADABLE_SYMBOL = re.compile(r"\(cid:\d+\)")
+PDF_LINK = re.compile(r"^(https?://|mailto:)\S+$", re.IGNORECASE)
+
+
+def _link_areas(page) -> list[tuple[float, float, float, float, str]]:
+  """The web and email links on a PDF page, as areas (x0, top, x1, bottom, address) in pdfplumber's
+  coordinates. A link over two lines has one area per line (its QuadPoints) when the PDF gives them, so the words
+  between them are not taken in."""
+  areas = []
+  try:
+    hyperlinks = page.hyperlinks
+  except Exception:
+    return areas
+  for hyperlink in hyperlinks:
+    address = str(hyperlink.get("uri") or "").strip()
+    if isinstance(hyperlink.get("uri"), bytes):
+      address = hyperlink["uri"].decode("latin-1").strip()
+    if not PDF_LINK.match(address):
+      continue
+    quads = []
+    try:
+      points = [float(value) for value in (hyperlink.get("data") or {}).get("QuadPoints") or []]
+      for start in range(0, len(points) - 7, 8):
+        xs, ys = points[start:start + 8:2], points[start + 1:start + 8:2]
+        quads.append((min(xs), page.height - max(ys), max(xs), page.height - min(ys)))
+    except Exception:
+      quads = []
+    for x0, top, x1, bottom in quads or [(hyperlink["x0"], hyperlink["top"], hyperlink["x1"], hyperlink["bottom"])]:
+      areas.append((x0, top, x1, bottom, address))
+  return areas
+
+
+def _mark_links(words: list, areas: list) -> None:
+  """Gives each word whose middle lies in a link's area that link ("link")."""
+  for word in words:
+    middle_x, middle_y = (word["x0"] + word["x1"]) / 2, (word["top"] + word["bottom"]) / 2
+    for x0, top, x1, bottom, address in areas:
+      if x0 - 1 <= middle_x <= x1 + 1 and top - 1 <= middle_y <= bottom + 1:
+        word["link"] = address
+        break
 
 
 def _convert_pdf(path: Path) -> Document:
@@ -533,6 +586,7 @@ def _convert_pdf(path: Path) -> Document:
         if "(cid:" in word["text"]:
           word["text"] = UNREADABLE_SYMBOL.sub("", word["text"])
       words = [word for word in words if word["text"].strip()]
+      _mark_links(words, _link_areas(page))
       if not words and page.images:
         if not ocr_available():
           raise DocumentProblem("This PDF is a scan (pictures of pages, with no text), and text recognition (Tesseract) is not installed on this server.")
