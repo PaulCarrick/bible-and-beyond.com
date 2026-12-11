@@ -16,8 +16,9 @@ from functools import lru_cache
 from zoneinfo import ZoneInfo, available_timezones
 
 from accounts import site_link
-from contact import MailUnavailable, load_mail_settings, send_email
+from contact import SAFE_LINK, MailUnavailable, load_mail_settings, send_email
 from devotionals import get_unit
+from document_import import html_to_text
 import pii
 from search import connect
 from site_settings import get_public_settings
@@ -35,6 +36,8 @@ EMAILS_PER_RUN = 50
 PAUSE_BETWEEN_EMAILS = 1.0
 # Only one run at a time sends (a Postgres advisory lock number).
 LOCK_NUMBER = 7281001
+# A web or email link in a reading's HTML.
+LINK_IN_HTML = re.compile(r'<a\s[^>]*href="(https?://|mailto:|/)', re.IGNORECASE)
 
 
 class SubscriptionProblem(Exception):
@@ -241,15 +244,76 @@ def _unsubscribe(token: str):
 # --- sending ---------------------------------------------------------------------------------------------
 
 
+def _has_links(html: str | None) -> bool:
+  return bool(html) and bool(LINK_IN_HTML.search(html))
+
+
+def _reading_soup(html: str):
+  """A reading's HTML (from a PDF or Word upload, with its reference buttons) ready for an email: the buttons
+  are their words again, a link on this site gets the site's full address, unsafe links and pictures go."""
+  from bs4 import BeautifulSoup
+
+  soup = BeautifulSoup(html, "html.parser")
+  for button in soup.find_all("button"):
+    button.unwrap()
+  for picture in soup.find_all("img"):
+    picture.decompose()
+  for link in soup.find_all("a"):
+    address = (link.get("href") or "").strip()
+    if address.startswith("/") and not address.startswith("//"):
+      address = message_cards.site_address(address)
+    if not SAFE_LINK.match(address):
+      link.unwrap()
+      continue
+    link.attrs = {"href": address}
+  return soup
+
+
+def _text_with_links(html: str) -> str:
+  """The reading's plain text with each link written out after its words ("At the Cross (https://...)"), so the
+  plain part of an email keeps the links (the owner's request, 2026-12-11: the songs in a devotional's PDF are
+  links)."""
+  soup = _reading_soup(html)
+  for link in soup.find_all("a"):
+    words = " ".join(link.get_text(" ").split())
+    address = link["href"]
+    link.replace_with(f"{words} ({address})" if words and words != address and words != address.removeprefix("mailto:") else address)
+  return html_to_text(str(soup))
+
+
+def _reading_html(name: str, reading: dict) -> str:
+  """The reading as the HTML version of the email, its links kept as links."""
+  from html import escape
+
+  parts = [f'<p style="margin:0 0 14px;font-size:18px;"><strong>{escape(name)}: {escape(reading["title"])}</strong></p>']
+  for entry in reading["entries"]:
+    if entry["heading"]:
+      parts.append(f'<h3 style="margin:22px 0 8px;font-size:15px;letter-spacing:0.08em;">{escape(entry["heading"].upper())}</h3>')
+    if entry.get("html"):
+      soup = _reading_soup(entry["html"])
+      for paragraph in soup.find_all(["p", "li"]):
+        paragraph["style"] = message_cards.TEXT_STYLE
+      for link in soup.find_all("a"):
+        link["style"] = "color:#1d3f8a;"
+      parts.append(str(soup))
+    else:
+      parts.append(message_cards.paragraphs_html(entry["text"]))
+  return f'<div style="max-width:640px;">{"".join(parts)}</div>'
+
+
 def compose_email(settings: dict, address: str, name: str, reading: dict, token: str, is_last: bool, card=None) -> EmailMessage:
   title = get_public_settings()["title"]
   parts = [f"{name}: {reading['title']}", ""]
+  # A reading with links (a PDF's songs, say) keeps them: written out in the plain part, links in an HTML version.
+  with_links = any(_has_links(entry.get("html")) for entry in reading["entries"])
   for entry in reading["entries"]:
     if entry["heading"]:
       parts += [entry["heading"].upper(), ""]
-    parts += [entry["text"].strip(), ""]
+    text = _text_with_links(entry["html"]) if _has_links(entry.get("html")) else entry["text"]
+    parts += [text.strip(), ""]
   if is_last:
     parts += ["This was the last chapter, so these emails stop here.", ""]
+  reading_lines = len("\n".join(parts).split("\n"))
   unsubscribe_link = site_link("unsubscribe=" + token)
   parts += [
     "--",
@@ -265,7 +329,13 @@ def compose_email(settings: dict, address: str, name: str, reading: dict, token:
   email["List-Unsubscribe"] = f"<{one_click}>"
   email["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
   email.set_content("\n".join(parts) + "\n")
-  if card is not None:
+  if with_links:
+    # The HTML version: the reading as formatted, its links working, then the usual foot (and the picture, if any).
+    lead = _reading_html(name, reading)
+    if is_last:
+      lead += f'<p style="{message_cards.TEXT_STYLE}">This was the last chapter, so these emails stop here.</p>'
+    message_cards.attach_to_email(email, card, f"{name}: {reading['title']}", linked_lines=reading_lines, lead_html=lead)
+  elif card is not None:
     # Send Multimedia Messages: the reading's opening words as a picture above the text (message_cards.py).
     message_cards.attach_to_email(email, card, f"{name}: {reading['title']}")
   return email
