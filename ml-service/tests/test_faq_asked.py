@@ -131,3 +131,34 @@ def test_the_tool_lists_changes_and_deletes():
   assert tool("update", f"--id={question_id}", given="{}") == {"ok": False, "error": "The change could not be read."}
   assert tool("delete", f"--id={question_id}")["ok"]
   assert tool("get", f"--id={question_id}")["ok"] is False
+
+
+def test_a_question_from_an_account_that_does_not_share_is_answered_but_not_kept_or_counted(asked):
+  private = faq.ask_open_question(3, "<p>Asked test: what is a covenant?</p>", share=False)
+  assert private["answer"] == "Answer 1: read **John 3:16**."
+  assert not [entry for entry in faq_asked.list_shown() if entry["question"].startswith("Asked test: what is a covenant")]
+
+  faq.ask_open_question(4, "<p>Asked test: what is a covenant?</p>")
+  question_id = kept_id("Asked test: what is a covenant?")
+  again = faq.ask_open_question(3, "<p>Asked test: what is a covenant?</p>", share=False)
+  assert again["answer"] == "Answer 2: read **John 3:16**."  # the kept answer, without asking Gemini
+  assert len(asked) == 2
+  assert faq_asked.admin_get(question_id)["times_asked"] == 1  # not counted for the account that does not share
+
+
+def test_share_my_faq_questions_is_on_to_start_and_changed_by_the_member_or_an_administrator():
+  import accounts
+  import site_users
+  from pii_sql import delete_users, insert_user
+
+  with connect() as connection:
+    delete_users(connection, "%@faq-asked-test.example")
+    user_id = insert_user(connection, email="member@faq-asked-test.example", password_hash="x", open_ai_queries=True)
+  try:
+    assert site_users.get_user(user_id)["share_faq_questions"] is True
+    assert accounts.set_share_faq_questions(user_id, False)["share_faq_questions"] is False
+    assert site_users.update_user(user_id, share_faq_questions=True)["share_faq_questions"] is True
+    assert site_users.update_user(user_id, open_ai_queries=False)["share_faq_questions"] is True  # left alone
+  finally:
+    with connect() as connection:
+      delete_users(connection, "%@faq-asked-test.example")

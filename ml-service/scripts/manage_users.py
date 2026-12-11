@@ -7,9 +7,9 @@ administrator, and the exit status is not 0.
     manage_users.py list [--query=part-of-an-address-or-name] [--page=1] [--sort=name|email|newest] [--direction=asc|desc]
     manage_users.py get --id=7
     manage_users.py create [--email=ann@example.com] [--first-name=Ann] [--last-name=Lee] [--phone=...]
-                           [--email-verified] [--phone-verified] [--open-ai-queries] [--use-conversations] [--see-private-prayers] [--use-maps] [--share-lists] [--get-conversation-posts] [--texts] --password-on-input
+                           [--email-verified] [--phone-verified] [--open-ai-queries] [--share-faq-questions=yes|no] [--use-conversations] [--see-private-prayers] [--use-maps] [--share-lists] [--get-conversation-posts] [--texts] --password-on-input
     manage_users.py update --id=7 [--email=...] [--first-name=...] [--last-name=...] [--phone=...]
-                           [--email-verified=yes|no] [--open-ai-queries=yes|no] [--use-conversations=yes|no] [--see-private-prayers=yes|no] [--use-maps=yes|no] [--share-lists=yes|no] [--get-conversation-posts=yes|no] [--closed=yes|no] [--login=yes|no] [--phone-verified=yes|no] [--texts=yes|no] [--two-step=yes|no] [--username=...]
+                           [--email-verified=yes|no] [--open-ai-queries=yes|no] [--share-faq-questions=yes|no] [--use-conversations=yes|no] [--see-private-prayers=yes|no] [--use-maps=yes|no] [--share-lists=yes|no] [--get-conversation-posts=yes|no] [--closed=yes|no] [--login=yes|no] [--phone-verified=yes|no] [--texts=yes|no] [--two-step=yes|no] [--username=...]
                            [--password-on-input]
 
 An empty --first-name=, --last-name= or --phone= on update clears it; leaving the option out keeps it. Without an
@@ -65,6 +65,7 @@ def parse_arguments():
   create.add_argument("--phone-verified", action="store_true")
   create.add_argument("--texts", action="store_true")
   create.add_argument("--login", type=yes_or_no, default=True)
+  create.add_argument("--share-faq-questions", type=yes_or_no, default=True)
   create.add_argument("--password-on-input", action="store_true")
   # Emails the chosen administrators about a new account (new_account_emails; run in the background by create).
   notify = commands.add_parser("notify-new")
@@ -89,6 +90,7 @@ def parse_arguments():
   update.add_argument("--get-conversation-posts", type=yes_or_no)
   update.add_argument("--closed", type=yes_or_no)
   update.add_argument("--login", type=yes_or_no)
+  update.add_argument("--share-faq-questions", type=yes_or_no)
   update.add_argument("--two-step", type=yes_or_no)
   # no: disconnect the account from Planning Center (Log in with Planning Center).
   update.add_argument("--planning-center", type=yes_or_no)
@@ -152,6 +154,7 @@ def run(arguments) -> dict:
       texts=arguments.texts,
       login=arguments.login,
       username=arguments.username,
+      share_faq_questions=arguments.share_faq_questions,
     )
     if arguments.planning_center_person_id:
       import planning_center_login
@@ -190,6 +193,7 @@ def run(arguments) -> dict:
     texts=arguments.texts,
     drupal_uid=arguments.drupal_uid,
     planning_center=arguments.planning_center,
+    share_faq_questions=arguments.share_faq_questions,
   )
   return {"ok": True, "user": user}
 

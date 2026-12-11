@@ -936,7 +936,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <strong>Questions others have asked.</strong> Each question asked this way is kept with its answer and listed,
           for everyone, under <em>Questions others have asked</em>, just below the FAQ&rsquo;s own questions (newest
           first). Choose one to see its answer. Who asked is never shown, but the question is shown as it was written,
-          so leave out personal details. A question someone has asked before is answered at once from that list.
+          so leave out personal details. A question someone has asked before is answered at once from that list. To keep
+          your own questions off the list, untick <em>Share my FAQ questions</em> in Account settings.
         </p>
         <Screenshot
           name="faq-own-question"

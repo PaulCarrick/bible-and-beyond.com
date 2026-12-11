@@ -1083,6 +1083,15 @@ export async function setDefaultBible(bible: string): Promise<AccountUser> {
   return user
 }
 
+// The "Share my FAQ questions" checkbox on My account (accounts with open_ai_queries).
+export async function setShareFaqQuestions(share: boolean): Promise<AccountUser> {
+  const user = await accountRequest('share-faq-questions', 'PUT', { share })
+  if (!user) {
+    throw new Error('Please log in again.')
+  }
+  return user
+}
+
 // The "Two-step login" checkbox on My account.
 export async function setTwoStep(enabled: boolean): Promise<AccountUser> {
   const user = await accountRequest('two-step', 'PUT', { enabled })

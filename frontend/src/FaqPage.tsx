@@ -144,7 +144,12 @@ function FaqPage({ isHidden, questionRequest = null }: FaqPageProps) {
       <AskedQuestions isHidden={isHidden} refreshKey={askedRefreshKey} />
 
       {/* Only for a logged-in account an administrator allowed (open_ai_queries); hidden for everyone else. */}
-      {user?.open_ai_queries && isAvailable && <OpenQuestionBox onAsked={() => setAskedRefreshKey((key) => key + 1)} />}
+      {user?.open_ai_queries && isAvailable && (
+        <OpenQuestionBox
+          onAsked={() => setAskedRefreshKey((key) => key + 1)}
+          isShared={user.share_faq_questions ?? true}
+        />
+      )}
     </div>
   )
 }

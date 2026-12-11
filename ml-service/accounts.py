@@ -133,7 +133,7 @@ _USER_COLUMNS = """
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
   EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, ''),
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
-  COALESCE(users.default_bible, '')
+  COALESCE(users.default_bible, ''), users.share_faq_questions
 """
 
 
@@ -182,6 +182,9 @@ def _describe_user(row) -> dict:
     **planning_center_details.describe(row[23], row[24], row[25]),
     # The Bible the member's Bible lists start on (Default version on My account; 2026-12-06), "" for the site's own.
     "default_bible": row[26],
+    # Share my FAQ questions (My account; 2026-12-11): the questions this account asks go on "Questions others have
+    # asked" (faq_asked.py). On to start.
+    "share_faq_questions": row[27],
   }
 
 
@@ -357,6 +360,18 @@ def set_default_bible(user_id: int, bible: str) -> dict:
   with connect() as connection:
     row = connection.execute(
       f"UPDATE users SET default_bible = %s WHERE id = %s RETURNING {_USER_COLUMNS}", (checked, user_id)
+    ).fetchone()
+  if row is None:
+    raise AccountProblem("Please log in again.", 401)
+  return _describe_user(row)
+
+
+def set_share_faq_questions(user_id: int, share: bool) -> dict:
+  """The member's Share my FAQ questions (My account): whether the questions they ask go on "Questions others
+  have asked". Questions listed already stay listed (who asked them is not kept)."""
+  with connect() as connection:
+    row = connection.execute(
+      f"UPDATE users SET share_faq_questions = %s WHERE id = %s RETURNING {_USER_COLUMNS}", (share, user_id)
     ).fetchone()
   if row is None:
     raise AccountProblem("Please log in again.", 401)

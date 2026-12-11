@@ -36,7 +36,7 @@ _COLUMNS = """
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
   users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login,
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
-  users.planning_center_sync_created_at
+  users.planning_center_sync_created_at, users.share_faq_questions
 """
 
 
@@ -96,6 +96,8 @@ def _describe(row) -> dict:
     "address_line": planning_center_details.one_line(planning_center_details.describe(row[28], row[29], row[30])["address"]),
     # Made by the Planning Center sync (planning_center_sync.py), and when.
     "made_by_sync_at": row[31].isoformat() if row[31] else None,
+    # Share my FAQ questions (2026-12-11): the questions this account asks go on "Questions others have asked".
+    "share_faq_questions": row[32],
   }
 
 
@@ -190,6 +192,7 @@ def create_user(
   texts: bool = False,
   login: bool = True,
   username: str = "",
+  share_faq_questions: bool = True,
 ) -> dict:
   """Adds an account with an email address, or with a cell phone number only (no email: it logs in with the number;
   phone_verified says whether it is confirmed, as email_verified does for an address). texts: the person agreed to
@@ -230,6 +233,8 @@ def create_user(
         connection.execute("UPDATE users SET share_lists = true WHERE id = %s", (user_id,))
       if not login:
         connection.execute("UPDATE users SET login = false WHERE id = %s", (user_id,))
+      if not share_faq_questions:
+        connection.execute("UPDATE users SET share_faq_questions = false WHERE id = %s", (user_id,))
       if username:
         connection.execute("UPDATE users SET username = %s WHERE id = %s", (username, user_id))
       # Added with a confirmed address: a group's contact with it becomes this account (2026-12-03).
@@ -298,6 +303,7 @@ def update_user(
   username: str | None = None,
   login: bool | None = None,
   planning_center: bool | None = None,
+  share_faq_questions: bool | None = None,
 ) -> dict:
   """Changes what is given and leaves the rest. login: False stops the account logging in (it is logged out
   everywhere and any emailed link is cancelled; emails and texts still go), True lets it log in again. two_step: two-step login on or off (off forgets the browsers it
@@ -378,6 +384,9 @@ def update_user(
   if open_ai_queries is not None:
     changes.append("open_ai_queries = %s")
     values.append(open_ai_queries)
+  if share_faq_questions is not None:
+    changes.append("share_faq_questions = %s")
+    values.append(share_faq_questions)
   if use_conversations is not None:
     changes.append("use_conversations = %s")
     values.append(use_conversations)

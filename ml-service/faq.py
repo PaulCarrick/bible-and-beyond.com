@@ -377,10 +377,11 @@ def _response(question_id: int, question: str, answer: str) -> dict:
   return {"question_id": question_id, "question": question, "answer": answer, "references": list_references(answer)}
 
 
-def ask_open_question(user_id: int, question_html: str, today: date | None = None) -> dict:
+def ask_open_question(user_id: int, question_html: str, today: date | None = None, share: bool = True) -> dict:
   """Gemini's answer to a question the visitor wrote in the editor (HTML from Quill).
 
-  Only the plain text of the question is sent. Only answers count toward the daily limit, so a failure
+  With share (the account's Share my FAQ questions), the question and its answer are kept for "Questions others
+  have asked"; without it nothing of it is kept or counted there. Only the plain text of the question is sent. Only answers count toward the daily limit, so a failure
   (Gemini busy) does not use one up. The question itself is never logged.
   """
   try:
@@ -393,7 +394,7 @@ def ask_open_question(user_id: int, question_html: str, today: date | None = Non
   log = logging.getLogger("faq")
   # Asked before (Questions others have asked): the kept answer, with no Gemini call and nothing counted.
   try:
-    kept = faq_asked.kept_answer(question, prompt_hash)
+    kept = faq_asked.kept_answer(question, prompt_hash, count=share)
   except Exception as error:  # A database problem should not stop the answer.
     log.warning("Kept answer to an open question not read: %s", error)
     kept = None
@@ -419,6 +420,8 @@ def ask_open_question(user_id: int, question_html: str, today: date | None = Non
     for old in [entry for entry in _open_question_counts if entry[1] != key[1]]:
       del _open_question_counts[old]
     _open_question_counts[key] = _open_question_counts.get(key, 0) + 1
+  if not share:
+    return {"question": question, "answer": answer, "references": list_references(answer)}
   try:
     faq_asked.record(question, answer, prompt_hash)
   except Exception as error:
