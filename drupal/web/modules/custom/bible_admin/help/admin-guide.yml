@@ -17,7 +17,7 @@ sections:
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
       page), Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
-      Devotionals, External sites, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
@@ -483,6 +483,22 @@ sections:
         <li><strong>Go back to the built-in questions</strong> replaces the site's own list (asks first).</li>
       </ul>
       <figure><img data-guide="faq-questions" alt="FAQ questions: Add a question, About this site, then the built-in questions under their headings, each with Up or Down and a menu with Edit and Delete"><figcaption>FAQ questions, under their headings.</figcaption></figure>
+
+  - id: faq-asked
+    title: FAQ asked questions
+    permissions: ['administer faq notes']
+    body: |
+      <p>Each question a member asked with <em>Ask your own question</em> on the FAQ page, kept with the AI's
+      answer. The shown ones are listed for everyone under <strong>Questions others have asked</strong>, just below
+      the FAQ's own questions, newest asked first; choosing one shows its answer. Who asked is not kept. The same
+      question asked again (in any case or spacing) is answered from here without asking the AI, and counted.</p>
+      <ul>
+        <li><strong>Edit</strong>: change the question's words (take out anything personal), the answer (written as
+        the AI writes it: a blank line between paragraphs, <code>##</code> for a heading, <code>**bold**</code>,
+        <code>*italic*</code>), or untick <em>Show it</em> to keep it off the list. An answer you change is kept: the
+        AI never replaces it.</li>
+        <li><strong>Delete</strong> takes the question and its answer away (asks first). Asked again, it is kept again.</li>
+      </ul>
 
   - id: faq-notes
     title: FAQ notes

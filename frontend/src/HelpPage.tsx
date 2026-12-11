@@ -932,6 +932,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             your question (up to 1,500 characters) and press <em>Ask</em>. You can ask up to 30 questions a day.
           </li>
         </ol>
+        <p>
+          <strong>Questions others have asked.</strong> Each question asked this way is kept with its answer and listed,
+          for everyone, under <em>Questions others have asked</em>, just below the FAQ&rsquo;s own questions (newest
+          first). Choose one to see its answer. Who asked is never shown, but the question is shown as it was written,
+          so leave out personal details. A question someone has asked before is answered at once from that list.
+        </p>
         <Screenshot
           name="faq-own-question"
           width={1152}
