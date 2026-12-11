@@ -11,9 +11,11 @@ import type { RichTextEditorHandle } from './RichTextEditor'
 interface OpenQuestionBoxProps {
   // Called once an answer has come, so Questions others have asked can list the question.
   onAsked: () => void
+  // The account's Share my FAQ questions (Account settings): when off, nothing asked here is listed.
+  isShared: boolean
 }
 
-function OpenQuestionBox({ onAsked }: OpenQuestionBoxProps) {
+function OpenQuestionBox({ onAsked, isShared }: OpenQuestionBoxProps) {
   const editorReference = useRef<RichTextEditorHandle>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -45,8 +47,10 @@ function OpenQuestionBox({ onAsked }: OpenQuestionBoxProps) {
       <h2 id="open-question-heading">Ask your own question</h2>
       <p id="open-question-label">
         Write a question about God, the Bible or the Christian life, up to 1,500 characters. The answer comes from the
-        same AI, with the same care. Your question and its answer (never your name) are then listed for everyone under
-        “Questions others have asked”, so please leave out personal details.
+        same AI, with the same care.{' '}
+        {isShared
+          ? 'Your question and its answer (never your name) are then listed for everyone under “Questions others have asked”, so please leave out personal details. You can turn this off with Share my FAQ questions in Account settings.'
+          : 'Share my FAQ questions is off in your Account settings, so what you ask here is not listed for others.'}
       </p>
       <RichTextEditor ref={editorReference} placeholder="Write your question here" labelledBy="open-question-label" />
       <div className="open-question-actions">

@@ -142,6 +142,13 @@ class SiteUserForm extends FormBase {
       '#default_value' => $user['open_ai_queries'] ?? FALSE,
       '#description' => $this->t('Lets this visitor ask their own questions of the AI on the FAQ page (when logged in). Off unless turned on here.'),
     ];
+    $form['share_faq_questions'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Share my FAQ questions'),
+      '#default_value' => $user === NULL || !empty($user['share_faq_questions']),
+      '#description' => $this->t('The questions this visitor asks on the FAQ page are listed for everyone under "Questions others have asked" (without their name). On to start; the visitor can change it in Account settings.'),
+      '#states' => ['visible' => [':input[name="open_ai_queries"]' => ['checked' => TRUE]]],
+    ];
     $form['use_conversations'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Conversations'),
@@ -410,7 +417,7 @@ class SiteUserForm extends FormBase {
     }
     try {
       if ($userId === NULL) {
-        $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (bool) $form_state->getValue('login'));
+        $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (bool) $form_state->getValue('login'), (bool) $form_state->getValue('share_faq_questions'));
         $this->messenger()->addStatus($this->t('Added the account @email.', ['@email' => $user['email'] ?: $user['phone']]));
         if (!empty($profile['planning_center_person_id'])) {
           $this->tempStore->get(SiteUserImportForm::STORE)->delete('person');
@@ -427,7 +434,7 @@ class SiteUserForm extends FormBase {
         if (isset($form['planning_center']) && !$form_state->getValue('planning_center')) {
           $this->manager->disconnectSiteUserFromPlanningCenter((int) $userId);
         }
-        $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'), (bool) $form_state->getValue('login'));
+        $user = $this->manager->updateSiteUser((int) $userId, $email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('closed'), (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (int) $form_state->getValue('drupal_uid'), (bool) $form_state->getValue('two_step'), (bool) $form_state->getValue('login'), (bool) $form_state->getValue('share_faq_questions'));
         if (isset($form['personal_details']['birthday'])) {
           // Not connected to Planning Center: the birthday, anniversary and address typed here.
           $address = [];

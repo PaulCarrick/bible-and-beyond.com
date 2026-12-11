@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setDefaultBible, setTwoStep, setUsername } from './api'
+import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setDefaultBible, setShareFaqQuestions, setTwoStep, setUsername } from './api'
 import { useBibleChoices } from './bibleChoices'
 import ChangePasswordSection from './ChangePasswordSection'
 import PlanningCenterSection from './PlanningCenterSection'
@@ -50,6 +50,8 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
   // The optional username (an empty box changes nothing) and two-step login (2026-12-01), saved with Save.
   const [username, setUsernameText] = useState(user?.username ?? '')
   const [twoStep, setTwoStepChoice] = useState(user?.two_step ?? false)
+  // Share my FAQ questions (2026-12-11): only for an account that may ask its own questions; on to start.
+  const [shareFaqQuestions, setShareFaqQuestionsChoice] = useState(user?.share_faq_questions ?? true)
   // Default version (2026-12-06): the Bible the site's Bible lists start on; '' for the site's own (the BSB).
   const [defaultBible, setDefaultBibleChoice] = useState(user?.default_bible ?? '')
   const bibleChoices = useBibleChoices()
@@ -158,6 +160,9 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       if (defaultBible !== (saved.default_bible ?? '')) {
         saved = await setDefaultBible(defaultBible)
       }
+      if (user?.open_ai_queries && shareFaqQuestions !== (saved.share_faq_questions ?? true)) {
+        saved = await setShareFaqQuestions(shareFaqQuestions)
+      }
       // After the phone, so a cell number added in the same save can carry the login link.
       if (twoStep !== (saved.two_step === true)) {
         saved = await setTwoStep(twoStep)
@@ -165,6 +170,7 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
       onUserChanged(saved)
       setUsernameText(saved.username ?? '')
       setTwoStepChoice(saved.two_step === true)
+      setShareFaqQuestionsChoice(saved.share_faq_questions ?? true)
       setDefaultBibleChoice(saved.default_bible ?? '')
       setPhone(saved.phone)
       setPhoneIsCell(saved.phone_is_cell)
@@ -301,6 +307,20 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
           <p className="account-note">A new number is the one you log in with; we will text it a code to confirm it.</p>
         )}
         <div className="prayer-options">
+          {user.open_ai_queries && (
+            <label className="inline-label">
+              <input
+                type="checkbox"
+                checked={shareFaqQuestions}
+                onChange={(event) => setShareFaqQuestionsChoice(event.target.checked)}
+              />
+              Share my FAQ questions
+              <small>
+                The questions you ask on the FAQ page are listed for everyone under "Questions others have asked",
+                without your name. Untick it to keep the questions you ask from now on to yourself.
+              </small>
+            </label>
+          )}
           <label className="inline-label">
             <input type="checkbox" checked={twoStep} onChange={(event) => setTwoStepChoice(event.target.checked)} />
             Two-step login

@@ -193,7 +193,8 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           <strong>A question you ask on the FAQ page</strong> (Ask your own question) is kept with its answer and listed
           for everyone under &ldquo;Questions others have asked&rdquo;. Your name and account are not kept with it, but
           the words are shown as you wrote them, so leave out personal details. The site&rsquo;s administrators can
-          change, hide or delete a question.
+          change, hide or delete a question. Untick &ldquo;Share my FAQ questions&rdquo; in Account settings to keep the
+          questions you ask from then on off the list (they are answered, but not kept).
         </li>
         <li>
           <strong>A verse card you send</strong> (Make your own card, on Verse of the day) shows the person who gets it

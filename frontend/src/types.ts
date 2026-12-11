@@ -513,6 +513,9 @@ export interface AccountUser {
   head_shot: string | null
   // Default version (My account; 2026-12-06): the Bible the site's Bible lists start on, "" for the site's own.
   default_bible?: string
+  // Share my FAQ questions (My account; 2026-12-11): the questions this account asks go on "Questions others have
+  // asked". On to start.
+  share_faq_questions?: boolean
 }
 
 // What the Set up account form sends.

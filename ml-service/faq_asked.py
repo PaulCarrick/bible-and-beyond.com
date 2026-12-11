@@ -36,9 +36,10 @@ def question_key(question: str) -> str:
   return CLOSING_PUNCTUATION.sub("", SPACES.sub(" ", question).strip()).lower()
 
 
-def kept_answer(question: str, prompt_hash: str, now: datetime | None = None) -> str | None:
+def kept_answer(question: str, prompt_hash: str, now: datetime | None = None, count: bool = True) -> str | None:
   """The kept answer to this question when it may be given again: an administrator's own, or one written with
-  these instructions less than ANSWER_KEEP_DAYS ago. Counts the question as asked once more when it is given."""
+  these instructions less than ANSWER_KEEP_DAYS ago. Counts the question as asked once more when it is given,
+  unless count is False (an account that does not share its questions: the list never shows its asking)."""
   current = now or datetime.now(timezone.utc)
   with connect() as connection:
     row = connection.execute(
@@ -50,6 +51,8 @@ def kept_answer(question: str, prompt_hash: str, now: datetime | None = None) ->
     question_id, answer, kept_hash, answered_at, edited_at = row
     if edited_at is None and (kept_hash != prompt_hash or current - answered_at >= timedelta(days=ANSWER_KEEP_DAYS)):
       return None
+    if not count:
+      return answer
     connection.execute(
       "UPDATE faq_asked_questions SET times_asked = times_asked + 1, last_asked_at = %s WHERE id = %s",
       (current, question_id),

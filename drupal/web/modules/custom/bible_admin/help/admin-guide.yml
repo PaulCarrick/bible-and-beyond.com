@@ -745,7 +745,7 @@ sections:
         brackets after the name, and the search finds it.</li>
         <li><em>Two-step login</em>: members turn it on themselves on My account (a link by email or text after their
         password). Untick it if they can no longer get the link, for example after losing their phone.</li>
-        <li><em>Open AI queries</em> (their own questions on the FAQ page), <em>Conversations</em> (writing on
+        <li><em>Open AI queries</em> (their own questions on the FAQ page; with it, <em>Share my FAQ questions</em>, on to start, lists their questions under Questions others have asked, and the member can turn it off in Account settings), <em>Conversations</em> (writing on
         Conversations and the Prayer Wall), <em>Maps</em> (their own notes, pins and routes) and <em>Can share
         lists</em> (putting their lists on the Public lists page under Members, where everyone sees them; unticking
         it hides their shared lists): off unless ticked here.</li>

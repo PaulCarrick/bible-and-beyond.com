@@ -265,7 +265,7 @@ def faq_ask(body: OpenQuestionRequest, request: Request):
   if not user["open_ai_queries"]:
     raise HTTPException(status_code=403, detail="Your account cannot ask its own questions.")
   try:
-    return ask_open_question(user["id"], body.question)
+    return ask_open_question(user["id"], body.question, share=user["share_faq_questions"])
   except FaqProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem)) from problem
   except FaqUnavailable as problem:
@@ -2070,6 +2070,20 @@ def account_default_bible(body: DefaultBibleRequest, request: Request):
   user = require_user(request, "Please log in to change your account.")
   try:
     return {"user": accounts.set_default_bible(user["id"], body.bible)}
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+class ShareFaqQuestionsRequest(BaseModel):
+  share: bool
+
+
+@app.put("/account/share-faq-questions")
+def account_share_faq_questions(body: ShareFaqQuestionsRequest, request: Request):
+  """The logged-in member's Share my FAQ questions (the checkbox on My account)."""
+  user = require_user(request, "Please log in to change your account.")
+  try:
+    return {"user": accounts.set_share_faq_questions(user["id"], body.share)}
   except AccountProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 

@@ -660,7 +660,7 @@ class BibleManager {
    * @param array $profile
    *   first_name, last_name and phone (each may be '').
    */
-  public function createSiteUser(string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, bool $phoneVerified = FALSE, bool $shareLists = FALSE, bool $getConversationPosts = FALSE, bool $texts = FALSE, bool $login = TRUE): array {
+  public function createSiteUser(string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, bool $phoneVerified = FALSE, bool $shareLists = FALSE, bool $getConversationPosts = FALSE, bool $texts = FALSE, bool $login = TRUE, bool $shareFaqQuestions = TRUE): array {
     // An empty $email: the account logs in with its phone (profile phone), confirmed when $phoneVerified.
     // The administrators chosen on Site users are told about the new account (new_account_emails.py); by name only.
     $arguments = ['create', '--email=' . $email, ...$this->profileArguments($profile), '--password-on-input', '--added-by=' . $this->currentUser->getDisplayName()];
@@ -702,6 +702,10 @@ class BibleManager {
     if (!$login) {
       $arguments[] = '--login=no';
     }
+    if (!$shareFaqQuestions) {
+      // Share my FAQ questions: on to start; off keeps their questions off "Questions others have asked".
+      $arguments[] = '--share-faq-questions=no';
+    }
     $user = $this->run($arguments, 'manage_users.py', $password . "\n")['user'];
     $this->logger->notice('@user added the site account @email.', [
       '@user' => $this->currentUser->getAccountName(),
@@ -716,7 +720,7 @@ class BibleManager {
    * @param array $profile
    *   first_name, last_name and phone; an empty one clears it.
    */
-  public function updateSiteUser(int $userId, string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, ?bool $closed = NULL, ?bool $phoneVerified = NULL, ?bool $shareLists = NULL, ?bool $getConversationPosts = NULL, ?bool $texts = NULL, ?int $drupalUid = NULL, ?bool $twoStep = NULL, ?bool $login = NULL): array {
+  public function updateSiteUser(int $userId, string $email, string $password, bool $emailVerified, bool $openAiQueries, bool $useConversations, bool $seePrivatePrayers, array $profile, bool $useMaps = FALSE, ?bool $closed = NULL, ?bool $phoneVerified = NULL, ?bool $shareLists = NULL, ?bool $getConversationPosts = NULL, ?bool $texts = NULL, ?int $drupalUid = NULL, ?bool $twoStep = NULL, ?bool $login = NULL, ?bool $shareFaqQuestions = NULL): array {
     $before = $closed === NULL && $texts === NULL && $twoStep === NULL && $login === NULL ? NULL : $this->getSiteUser($userId);
     $arguments = [
       'update',
@@ -731,6 +735,10 @@ class BibleManager {
     ];
     if ($closed !== NULL) {
       $arguments[] = '--closed=' . ($closed ? 'yes' : 'no');
+    }
+    if ($shareFaqQuestions !== NULL) {
+      // Share my FAQ questions: whether their questions go on "Questions others have asked".
+      $arguments[] = '--share-faq-questions=' . ($shareFaqQuestions ? 'yes' : 'no');
     }
     if ($login !== NULL) {
       // Whether the account may log in (only administrators see it).
