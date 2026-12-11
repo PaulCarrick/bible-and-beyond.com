@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchCommentaryChapter, fetchCommentaryContents } from './api'
 import ContextWindow from './ContextWindow'
 import BackToTopButton from './BackToTop'
-import { chooseContextTranslation } from './contextTranslation'
+import { useBibleChoices } from './bibleChoices'
+import { chooseContextTranslation, chooseReadingTranslation } from './contextTranslation'
 import { useDefaultBible } from './defaultBible'
 import LibraryList from './LibraryList'
 import type { LibraryChoices } from './LibraryList'
@@ -113,6 +114,10 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
   const windows = useReaderWindows(session)
   const defaultBible = useDefaultBible()
   const contextTranslation = chooseContextTranslation(translations, defaultBible)
+  // Show in Context and a verse opened in a new tab use the member's Default version, a YouVersion Bible included
+  // (the context window can show one); the other windows keep a Bible of this site (2026-12-11).
+  const { youVersion } = useBibleChoices()
+  const readingTranslation = chooseReadingTranslation(translations, youVersion, defaultBible)
   const windowIsOpen = windows.isOpen
 
   // Go to a place in a commentary. The same place is used when the commentary changes, so the same
@@ -211,7 +216,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
   ) {
     windows.open(
       kind,
-      { translation: contextTranslation, book_number: book, chapter: chapterNumber, verse, reference },
+      { translation: kind === 'context' ? readingTranslation : contextTranslation, book_number: book, chapter: chapterNumber, verse, reference },
       trigger,
       { commentaryId: kind === 'commentary' ? chapter.commentary.id : null },
     )
@@ -341,7 +346,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                       text={chapter.book_introduction}
                       html={chapter.book_introduction_html}
                       originalPages={chapter.book_introduction_pages}
-                      translation={contextTranslation}
+                      translation={readingTranslation}
                       references={chapter.book_introduction_references}
                       terms={[]}
                       onOpenReference={(book, chapterNumber, verse, shown, trigger) =>
@@ -359,7 +364,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                       text={chapter.chapter_introduction}
                       html={chapter.chapter_introduction_html}
                       originalPages={chapter.chapter_introduction_pages}
-                      translation={contextTranslation}
+                      translation={readingTranslation}
                       references={chapter.chapter_introduction_references}
                       terms={[]}
                       onOpenReference={(book, chapterNumber, verse, shown, trigger) =>
@@ -381,7 +386,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                         type="button"
                         className="link-button"
                         {...verseButtonProps(
-                          { translation: contextTranslation, book: chapter.book_number, chapter: chapter.chapter, verse: note.verse },
+                          { translation: readingTranslation, book: chapter.book_number, chapter: chapter.chapter, verse: note.verse },
                           (element) => openWindow(chapter, 'context', chapter.book_number, chapter.chapter, note.verse, note.covers, element),
                         )}
                       >
@@ -431,7 +436,7 @@ function BrowseTab({ commentaries, translations, isHidden, destination }: Browse
                         text={note.text}
                         html={note.html}
                         originalPages={note.original_pages}
-                        translation={contextTranslation}
+                        translation={readingTranslation}
                         references={note.references}
                         terms={[]}
                         onOpenReference={(book, chapterNumber, verse, shown, trigger) =>
