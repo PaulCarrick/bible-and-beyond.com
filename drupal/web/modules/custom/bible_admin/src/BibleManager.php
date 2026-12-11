@@ -2333,6 +2333,41 @@ class BibleManager {
   }
 
   /**
+   * Questions others have asked on the FAQ page: every kept question, shown or hidden, newest asked first.
+   */
+  public function listFaqAskedQuestions(): array {
+    return $this->run(['list'], 'manage_faq_asked.py')['questions'];
+  }
+
+  public function getFaqAskedQuestion(int $questionId): array {
+    return $this->run(['get', '--id=' . $questionId], 'manage_faq_asked.py')['question'];
+  }
+
+  /**
+   * Changes a kept question's wording, its answer and whether it is shown. Sent on the tool's input (they can be
+   * long); the log names the question's number, not its words, as a member wrote them.
+   */
+  public function updateFaqAskedQuestion(int $questionId, string $question, string $answer, bool $isShown): array {
+    $input = json_encode(['question' => $question, 'answer' => $answer, 'is_shown' => $isShown], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    $saved = $this->run(['update', '--id=' . $questionId], 'manage_faq_asked.py', $input)['question'];
+    $this->logger->notice('@user changed asked FAQ question @id (@shown).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@id' => $questionId,
+      '@shown' => $saved['is_shown'] ? 'shown' : 'hidden',
+    ]);
+    return $saved;
+  }
+
+  public function deleteFaqAskedQuestion(int $questionId): array {
+    $deleted = $this->run(['delete', '--id=' . $questionId], 'manage_faq_asked.py')['question'];
+    $this->logger->notice('@user deleted asked FAQ question @id.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@id' => $questionId,
+    ]);
+    return $deleted;
+  }
+
+  /**
    * Keeps an uploaded file, and what the administrator typed, until they confirm or cancel.
    *
    * @return string

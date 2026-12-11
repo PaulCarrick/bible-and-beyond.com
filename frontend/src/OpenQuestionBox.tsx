@@ -8,7 +8,12 @@ import type { RichTextEditorHandle } from './RichTextEditor'
 // "Ask your own question" on the FAQ page: the Quill editor and Gemini's answer. The FAQ page shows it only to
 // a logged-in visitor whose account an administrator allowed (open_ai_queries); the server checks that too.
 // No <form> here: the button must not submit anything around it.
-function OpenQuestionBox() {
+interface OpenQuestionBoxProps {
+  // Called once an answer has come, so Questions others have asked can list the question.
+  onAsked: () => void
+}
+
+function OpenQuestionBox({ onAsked }: OpenQuestionBoxProps) {
   const editorReference = useRef<RichTextEditorHandle>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -27,7 +32,10 @@ function OpenQuestionBox() {
     setAnswer(null)
     setIsAsking(true)
     askOpenQuestion(editor.getHtml())
-      .then(setAnswer)
+      .then((answered) => {
+        setAnswer(answered)
+        onAsked()
+      })
       .catch((error: Error) => setErrorMessage(error.message))
       .finally(() => setIsAsking(false))
   }
@@ -37,7 +45,8 @@ function OpenQuestionBox() {
       <h2 id="open-question-heading">Ask your own question</h2>
       <p id="open-question-label">
         Write a question about God, the Bible or the Christian life, up to 1,500 characters. The answer comes from the
-        same AI, with the same care.
+        same AI, with the same care. Your question and its answer (never your name) are then listed for everyone under
+        “Questions others have asked”, so please leave out personal details.
       </p>
       <RichTextEditor ref={editorReference} placeholder="Write your question here" labelledBy="open-question-label" />
       <div className="open-question-actions">

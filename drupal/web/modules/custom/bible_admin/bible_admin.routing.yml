@@ -268,6 +268,34 @@ bible_admin.faq_note_delete:
     _permission: 'administer faq notes'
     note_id: '\d+'
 
+# Questions others have asked (2026-12-11): the members' own FAQ questions with their kept answers, changed, hidden
+# and deleted here. Open to whoever may administer the FAQ notes.
+bible_admin.faq_asked:
+  path: '/admin/faq-asked-questions'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\FaqAskedListController::build'
+    _title: 'FAQ asked questions'
+  requirements:
+    _permission: 'administer faq notes'
+
+bible_admin.faq_asked_edit:
+  path: '/admin/faq-asked-questions/{question_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\FaqAskedQuestionForm'
+    _title: 'Edit an asked question'
+  requirements:
+    _permission: 'administer faq notes'
+    question_id: '\d+'
+
+bible_admin.faq_asked_delete:
+  path: '/admin/faq-asked-questions/{question_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteFaqAskedQuestionForm'
+    _title: 'Delete an asked question'
+  requirements:
+    _permission: 'administer faq notes'
+    question_id: '\d+'
+
 # The FAQ questions (2026-11-20): the site's own list, grouped under headings, and the words about the site sent
 # to Gemini. Open to whoever may administer the FAQ notes.
 bible_admin.faq_questions:

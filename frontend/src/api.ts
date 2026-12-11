@@ -1483,6 +1483,34 @@ export async function fetchFaqAnswer(questionId: number): Promise<FaqAnswer> {
   return readJson(response)
 }
 
+// Questions others have asked: the members' own questions kept with their answers, listed for everyone.
+export interface AskedQuestion {
+  id: number
+  question: string
+}
+
+export interface AskedQuestionAnswer extends AskedQuestion {
+  // Markdown, as Gemini wrote it (or an administrator changed it); the page draws it as text, never as HTML.
+  answer: string
+  references: FaqReference[]
+}
+
+export async function fetchAskedQuestions(): Promise<AskedQuestion[]> {
+  const listing: { questions: AskedQuestion[] } = await readJson(await fetch(`${mlServiceUrl}/faq/asked-questions`))
+  return listing.questions
+}
+
+export async function fetchAskedQuestionAnswer(questionId: number): Promise<AskedQuestionAnswer> {
+  const response = await fetch(`${mlServiceUrl}/faq/asked-questions/${questionId}`)
+  if (response.status === 404) {
+    throw new Error('That question is not listed any more.')
+  }
+  if (!response.ok) {
+    throw new Error('The answer could not be loaded. Please try again later.')
+  }
+  return response.json()
+}
+
 // The Internet Archive (archive.org), searched by the ML service: books found inside their text, lending books too,
 // or recordings. Open to everyone.
 export type ArchiveKind = 'texts' | 'audio'

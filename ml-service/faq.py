@@ -13,6 +13,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 
+import faq_asked
 from contact import ContactProblem, check_rich_text
 from scripture_references import find_references, verse_limits
 from search import connect
@@ -178,7 +179,8 @@ def site_prompt() -> str:
 
 
 # Open questions: an account an administrator allowed (users.open_ai_queries) can ask its own question.
-# They are not cached (each is different), so each account has a daily limit to keep the cost bounded.
+# Each is kept with its answer for "Questions others have asked" (faq_asked.py); the same question asked again is
+# answered from there. New answers count toward each account's daily limit, to keep the cost bounded.
 OPEN_QUESTION_TEXT_LIMIT = 1500
 OPEN_QUESTION_HTML_LIMIT = 20_000
 OPEN_QUESTIONS_PER_DAY = 30
@@ -386,6 +388,18 @@ def ask_open_question(user_id: int, question_html: str, today: date | None = Non
   except ContactProblem as problem:
     raise FaqProblem(str(problem)) from problem
 
+  system_prompt = site_prompt() + OPEN_QUESTION_RULES
+  prompt_hash = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()
+  log = logging.getLogger("faq")
+  # Asked before (Questions others have asked): the kept answer, with no Gemini call and nothing counted.
+  try:
+    kept = faq_asked.kept_answer(question, prompt_hash)
+  except Exception as error:  # A database problem should not stop the answer.
+    log.warning("Kept answer to an open question not read: %s", error)
+    kept = None
+  if kept is not None:
+    return {"question": question, "answer": kept, "references": list_references(kept)}
+
   key = (user_id, today or date.today())
   with _open_question_lock:
     if _open_question_counts.get(key, 0) >= OPEN_QUESTIONS_PER_DAY:
@@ -395,9 +409,9 @@ def ask_open_question(user_id: int, question_html: str, today: date | None = Non
       )
 
   try:
-    answer = ask_gemini(question, site_prompt() + OPEN_QUESTION_RULES)
+    answer = ask_gemini(question, system_prompt)
   except FaqUnavailable as problem:
-    logging.getLogger("faq").error("Open question from account %s (%s characters) not answered: %s", user_id, len(question), problem)
+    log.error("Open question from account %s (%s characters) not answered: %s", user_id, len(question), problem)
     raise
 
   with _open_question_lock:
@@ -405,6 +419,10 @@ def ask_open_question(user_id: int, question_html: str, today: date | None = Non
     for old in [entry for entry in _open_question_counts if entry[1] != key[1]]:
       del _open_question_counts[old]
     _open_question_counts[key] = _open_question_counts.get(key, 0) + 1
+  try:
+    faq_asked.record(question, answer, prompt_hash)
+  except Exception as error:
+    log.warning("Open question from account %s not kept: %s", user_id, error)
   return {"question": question, "answer": answer, "references": list_references(answer)}
 
 

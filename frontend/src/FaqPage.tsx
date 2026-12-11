@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AccountContext } from './AccountContext'
 import { fetchFaqAnswer, fetchFaqQuestions } from './api'
+import AskedQuestions from './AskedQuestions'
 import type { FaqAnswer, FaqListing } from './api'
 import FaqAnswerView from './FaqAnswerView'
 import FaqOwnerNote from './FaqOwnerNote'
@@ -24,6 +25,8 @@ function FaqPage({ isHidden, questionRequest = null }: FaqPageProps) {
   const [shownQuestionId, setShownQuestionId] = useState<number | null>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+  // A new number after a member asked their own question, so Questions others have asked lists it.
+  const [askedRefreshKey, setAskedRefreshKey] = useState(0)
 
   // The list is loaded the first time the page is opened.
   useEffect(() => {
@@ -137,8 +140,11 @@ function FaqPage({ isHidden, questionRequest = null }: FaqPageProps) {
         )}
       </div>
 
+      {/* The members' own questions with their kept answers, just below the fixed questions; shown once there are some. */}
+      <AskedQuestions isHidden={isHidden} refreshKey={askedRefreshKey} />
+
       {/* Only for a logged-in account an administrator allowed (open_ai_queries); hidden for everyone else. */}
-      {user?.open_ai_queries && isAvailable && <OpenQuestionBox />}
+      {user?.open_ai_queries && isAvailable && <OpenQuestionBox onAsked={() => setAskedRefreshKey((key) => key + 1)} />}
     </div>
   )
 }

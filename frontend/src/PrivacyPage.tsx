@@ -72,7 +72,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 9, 2026</p>
+      <p className="privacy-updated">Last updated: December 11, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -188,6 +188,12 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           accept. We keep their answer, and they can change it on their My account page. <strong>A post sent to one of
           your groups</strong> is seen only by you, the group&rsquo;s members with an account and the site owner and
           administrators; its members are told of it by email or text, as each chose.
+        </li>
+        <li>
+          <strong>A question you ask on the FAQ page</strong> (Ask your own question) is kept with its answer and listed
+          for everyone under &ldquo;Questions others have asked&rdquo;. Your name and account are not kept with it, but
+          the words are shown as you wrote them, so leave out personal details. The site&rsquo;s administrators can
+          change, hide or delete a question.
         </li>
         <li>
           <strong>A verse card you send</strong> (Make your own card, on Verse of the day) shows the person who gets it

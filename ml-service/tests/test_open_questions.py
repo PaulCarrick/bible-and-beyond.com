@@ -42,6 +42,9 @@ def setup(monkeypatch):
 
   monkeypatch.setattr(faq, "ask_gemini", fake_gemini)
   monkeypatch.setattr(faq, "verse_limits", VerseLimits)
+  # Questions others have asked are tested in test_faq_asked.py; here each question goes to (fake) Gemini.
+  monkeypatch.setattr(faq.faq_asked, "kept_answer", lambda question, prompt_hash: None)
+  monkeypatch.setattr(faq.faq_asked, "record", lambda question, answer, prompt_hash: None)
   yield asked
   clear()
   faq.clear_cache()

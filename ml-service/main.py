@@ -80,7 +80,8 @@ from contact import (
   send_contact_message,
   verify_recaptcha,
 )
-from faq import FaqProblem, FaqUnavailable, UnknownQuestion, ask_open_question, get_answer, list_questions
+import faq_asked
+from faq import FaqProblem, FaqUnavailable, UnknownQuestion, ask_open_question, get_answer, list_questions, list_references
 from ai_search import AiSearchProblem, find_verses
 import passage_embeddings
 from passage_embeddings import PassageSearchProblem
@@ -272,6 +273,25 @@ def faq_ask(body: OpenQuestionRequest, request: Request):
       status_code=503,
       detail="The answer could not be written just now. Please try again in a minute.",
     ) from problem
+
+
+@app.get("/faq/asked-questions")
+def faq_asked_questions():
+  """Questions others have asked (faq_asked.py): the shown ones, newest asked first, without their answers."""
+  try:
+    return {"questions": faq_asked.list_shown()}
+  except Exception as error:  # Without the table the FAQ page still works; the list is just empty.
+    logging.getLogger("faq").warning("Questions others have asked not read: %s", error)
+    return {"questions": []}
+
+
+@app.get("/faq/asked-questions/{question_id}")
+def faq_asked_answer(question_id: int):
+  """One of the questions others have asked, with its kept answer and the Scripture references in it."""
+  asked = faq_asked.get_shown(question_id)
+  if asked is None:
+    raise HTTPException(status_code=404, detail="That question is not listed any more.")
+  return {**asked, "references": list_references(asked["answer"])}
 
 
 @app.get("/translations")
