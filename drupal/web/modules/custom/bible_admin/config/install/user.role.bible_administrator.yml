@@ -1,6 +1,8 @@
 langcode: en
 status: true
 dependencies:
+  config:
+    - filter.format.group_email
   module:
     - bible_admin
     - navigation
@@ -13,4 +15,5 @@ permissions:
   - 'access administration pages'
   - 'access navigation'
   - 'administer bibles'
+  - 'use text format group_email'
   - 'view the administration theme'

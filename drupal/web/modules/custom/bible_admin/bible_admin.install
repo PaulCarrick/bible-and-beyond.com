@@ -261,3 +261,29 @@ function bible_admin_update_11011(): string {
   }
   return $done ? ucfirst(implode('; ', $done)) . '.' : 'Nothing to do.';
 }
+
+/**
+ * Lets the Bible administrator role write a song's words in the editor (2026-12-14, the owner's request: the Words
+ * box of a Christian music song was a plain box). The song forms need only "administer bibles", and GroupEditor
+ * falls back to a plain box for a user who may not use the group_email format. Also puts the format and its editor
+ * back if they are missing. New sites get the permission from config/install.
+ */
+function bible_admin_update_11012(): string {
+  $done = [];
+  $directory = __DIR__ . '/config';
+  if (!FilterFormat::load('group_email')) {
+    FilterFormat::create(Yaml::decode((string) file_get_contents($directory . '/install/filter.format.group_email.yml')))->save();
+    $done[] = 'added the Group email text format';
+  }
+  if (\Drupal::moduleHandler()->moduleExists('ckeditor5') && !Editor::load('group_email')) {
+    Editor::create(Yaml::decode((string) file_get_contents($directory . '/optional/editor.editor.group_email.yml')))->save();
+    $done[] = 'added its editor';
+  }
+  $role = Role::load('bible_administrator');
+  if ($role && !$role->hasPermission('use text format group_email')) {
+    $role->grantPermission('use text format group_email');
+    $role->save();
+    $done[] = 'let the ' . $role->label() . ' role use it';
+  }
+  return $done ? ucfirst(implode(', ', $done)) . '.' : 'Nothing to do.';
+}
