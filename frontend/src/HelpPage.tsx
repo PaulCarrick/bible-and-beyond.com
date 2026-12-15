@@ -447,6 +447,11 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             </button>
             ).
           </li>
+          <li>
+            <strong>Copy verse link</strong>: copies the verse&rsquo;s full web address, in the Bible you are reading,
+            so you can paste it into a document, an email or a message. Whoever opens it gets the Bible reader at that
+            verse.
+          </li>
         </ul>
         <Screenshot
           name="context-youversion"

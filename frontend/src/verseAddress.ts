@@ -23,6 +23,12 @@ export function verseAddress(translation: string, book: number, chapter: number,
   return `/?${parameters}`
 }
 
+// The whole address of a verse, with this site's own host (https://freestudy.bible/?read=NIV11&...), to paste
+// into a document or a message outside the site. It names the Bible being read, so it opens in that Bible.
+export function fullVerseAddress(translation: string, book: number, chapter: number, verse: number): string {
+  return new URL(verseAddress(translation || 'BSB', book, chapter, verse), window.location.origin).href
+}
+
 // The verse the page's address asks for, or null. Numbers that cannot be a verse are ignored.
 export function readVerseAddress(search: string): Destination | null {
   const parameters = new URLSearchParams(search)
