@@ -37,6 +37,7 @@ const verseMenuItems: VerseMenuItem[] = [
   { kind: 'words', label: 'Original Words' },
   { kind: 'commentary', label: 'Commentaries' },
   { kind: 'note', label: 'Notes' },
+  { kind: 'copyLink', label: 'Copy verse link' },
 ]
 
 // A YouVersion Bible (youversion_reader.py): Show in Context and Full Chapter show its own words (since 2026-12-04, the
@@ -533,7 +534,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
       {chapters.length > 0 && !windowIsOpen && (
         <p className="reader-hint">
           {isYouVersionBible
-            ? 'Right-click a verse, or click its number, for Other Translations, Related Verses, Original Words, Commentaries and Notes. A raised letter is a footnote: click it to read it. This Bible comes from YouVersion, two chapters at a time; its copyright notice is at the foot of the screen.'
+            ? 'Right-click a verse, or click its number, for Other Translations, Related Verses, Original Words, Commentaries, Notes and Copy verse link. A raised letter is a footnote: click it to read it. This Bible comes from YouVersion, two chapters at a time; its copyright notice is at the foot of the screen.'
             : 'Right-click a verse, or click its number, for Show in Context, Other Translations, Related Verses and more.'}
           {canReadAloud() && !isYouVersionBible && ' Press ▶ Listen beside a chapter’s name, or choose Listen from here on a verse, to hear it read aloud.'}
         </p>
@@ -610,7 +611,7 @@ function BibleTab({ translations, isHidden, destination }: BibleTabProps) {
                       id={`${verseId(chapter, verse)}-number`}
                       className="verse-number-button"
                       aria-haspopup="menu"
-                      title="More for this verse: right-click it, or click its number. Listen from here, Show in Context, Full Chapter, Other Translations, Related Verses, Original Words, Commentaries and Notes."
+                      title="More for this verse: right-click it, or click its number. Listen from here, Show in Context, Full Chapter, Other Translations, Related Verses, Original Words, Commentaries, Notes and Copy verse link."
                       onClick={(event) => {
                         const box = event.currentTarget.getBoundingClientRect()
                         setMenu({ chapter, verse, x: box.left, y: box.bottom })

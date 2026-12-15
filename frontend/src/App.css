@@ -1747,6 +1747,21 @@ div.welcome-lead > p {
   background: var(--accent-bg);
 }
 
+.verse-menu-copy {
+  max-width: 22rem;
+  padding: 0.35rem 0.9rem 0.25rem;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.verse-menu-copy input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  font-size: 12px;
+}
+
 @media (max-width: 700px) {
   .bible-verse {
     scroll-margin-top: 12px;
