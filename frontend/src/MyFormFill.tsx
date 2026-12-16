@@ -24,8 +24,12 @@ const STEPS = ['page-width', '0.75', '1', '1.25', '1.5', '2']
 // PDF.js (Mozilla's PDF viewer, the one Firefox uses) is loaded only when a form is opened: it is large.
 async function loadViewer() {
   const pdfjs = await import('pdfjs-dist')
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+  // Built as a worker of its own with a .js name: web servers often send .mjs files with a type
+  // browsers refuse for a module (Debian's nginx does), which stopped the PDF showing.
+  if (!pdfjs.GlobalWorkerOptions.workerPort) {
+    const { default: PdfWorker } = await import('pdfjs-dist/build/pdf.worker.min.mjs?worker')
+    pdfjs.GlobalWorkerOptions.workerPort = new PdfWorker()
+  }
   // The viewer's own module reads PDF.js from here.
   ;(globalThis as unknown as { pdfjsLib: typeof pdfjs }).pdfjsLib = pdfjs
   const viewer = await import('pdfjs-dist/web/pdf_viewer.mjs')
