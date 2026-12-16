@@ -2,7 +2,7 @@
 their group leader, and the email to the member when a leader confirms (scheduled_tasks.update_scheduled). Real
 database; their own @task-requests-test.example accounts, a group and tasks owned by LEADER, all removed after."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -148,6 +148,8 @@ def test_a_date_with_as_many_people_as_expected_is_not_offered(setup):
 
 def test_a_member_can_change_the_note_on_their_own_coming_task_only(setup, monkeypatch):
   member, greeter = setup["member"], setup["greeter"]["id"]
+  # Still to come both on TODAY and on the real date, which the page goes by.
+  coming_day = (max(TODAY, date.today()) + timedelta(days=7)).isoformat()
   with connect() as connection:
     coming, past, others = (
       connection.execute(
@@ -155,7 +157,7 @@ def test_a_member_can_change_the_note_on_their_own_coming_task_only(setup, monke
         VALUES (%s, %s, %s, %s, true, '<p>Old</p>', 'Old') RETURNING id""",
         (greeter, user, day, LEADER),
       ).fetchone()[0]
-      for user, day in ((member, "2026-12-06"), (member, "2026-11-22"), (setup["outsider"], "2026-12-13"))
+      for user, day in ((member, coming_day), (member, "2026-11-22"), (setup["outsider"], "2026-12-13"))
     )
   member_task_requests.save_note(member, coming, {"html": "<p>I will <strong>bring</strong> coffee<script>x</script></p>"}, TODAY)
   scheduled = scheduled_tasks.get_scheduled(coming, TODAY)
