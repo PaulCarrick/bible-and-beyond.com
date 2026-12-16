@@ -2123,11 +2123,22 @@ class BibleManager {
   }
 
   /**
+   * The Planning Center memberships the site's accounts have, with those the form has already, A to Z.
+   */
+  public function apiFormMembershipChoices(?string $formId): array {
+    $arguments = ['memberships'];
+    if ($formId !== NULL && $formId !== '') {
+      $arguments[] = '--form=' . $formId;
+    }
+    return $this->run($arguments, 'manage_api.py')['memberships'];
+  }
+
+  /**
    * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
    * PDF, and earlier submissions keep the one they were made with).
    */
-  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, ?UploadedFile $file): array {
-    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'created_by' => $this->currentUser->getAccountName()];
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $memberships, ?UploadedFile $file): array {
+    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'memberships' => array_values($memberships), 'created_by' => $this->currentUser->getAccountName()];
     if ($file === NULL) {
       if ($isNew) {
         throw new BibleManagerException('Choose the PDF of the form.');

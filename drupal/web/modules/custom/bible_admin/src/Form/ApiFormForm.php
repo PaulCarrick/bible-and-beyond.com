@@ -21,6 +21,8 @@ class ApiFormForm extends FormBase {
 
   private const ID_PATTERN = '/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/';
 
+  private const ALL = 'all';
+
   public function __construct(protected BibleManager $manager) {}
 
   public static function create(ContainerInterface $container): static {
@@ -104,6 +106,30 @@ class ApiFormForm extends FormBase {
       '#default_value' => $existing['download_days'] ?? 7,
       '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
     ];
+    try {
+      $choices = $this->manager->apiFormMembershipChoices($existing['id'] ?? NULL);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addWarning($this->t('The memberships could not be read: @reason', ['@reason' => $exception->getMessage()]));
+      $choices = $existing['memberships'] ?? [];
+    }
+    $options = [self::ALL => $this->t('All')];
+    foreach ($choices as $index => $membership) {
+      $options['m' . $index] = $membership;
+    }
+    $form_state->set('membership_options', $options);
+    $held = array_map('mb_strtolower', $existing['memberships'] ?? []);
+    $chosen = array_keys(array_filter($options, fn ($label, $key) => $key !== self::ALL && in_array(mb_strtolower((string) $label), $held, TRUE), ARRAY_FILTER_USE_BOTH));
+    $form['memberships'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Who may download it'),
+      '#description' => $this->t('<em>All</em> gives a copy to anyone. Choose memberships (from Planning Center, as the site’s accounts have them) to give it only to someone logged in on the site whose membership is one of them. Hold Ctrl (Cmd on a Mac) to choose several.'),
+      '#options' => $options,
+      '#multiple' => TRUE,
+      '#size' => min(10, count($options)),
+      '#default_value' => $chosen ?: [self::ALL],
+      '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
+    ];
     if ($existing !== NULL) {
       $form['public_address'] = [
         '#type' => 'item',
@@ -148,6 +174,10 @@ class ApiFormForm extends FormBase {
     if ($isNew && !preg_match(self::ID_PATTERN, (string) $form_state->getValue('id'))) {
       $form_state->setErrorByName('id', $this->t('The id must be 3 to 50 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'));
     }
+    $memberships = array_filter((array) $form_state->getValue('memberships'));
+    if ($form_state->getValue('is_public') && !$memberships) {
+      $form_state->setErrorByName('memberships', $this->t('Choose All, or at least one membership.'));
+    }
     $file = $this->uploadedFile();
     if ($file === NULL) {
       if ($isNew) {
@@ -177,6 +207,7 @@ class ApiFormForm extends FormBase {
         (bool) $form_state->getValue('is_accepting'),
         (bool) $form_state->getValue('is_public'),
         (int) $form_state->getValue('download_days'),
+        $this->chosenMemberships($form_state),
         $this->uploadedFile(),
       );
     }
@@ -190,6 +221,18 @@ class ApiFormForm extends FormBase {
       ? $this->formatPlural(count($saved['fields']), 'Saved “@title”, with 1 field.', 'Saved “@title”, with @count fields.', ['@title' => $saved['title']])
       : $this->t('Saved “@title”. Its PDF has no form fields, so applications may send any field names.', ['@title' => $saved['title']]));
     $form_state->setRedirect('bible_admin.api_forms');
+  }
+
+  /**
+   * The memberships chosen, or none (everyone) when All is among them.
+   */
+  private function chosenMemberships(FormStateInterface $form_state): array {
+    $keys = array_keys(array_filter((array) $form_state->getValue('memberships')));
+    if (!$keys || in_array(self::ALL, $keys, TRUE)) {
+      return [];
+    }
+    $options = $form_state->get('membership_options') ?? [];
+    return array_values(array_map(fn ($key) => (string) $options[$key], array_filter($keys, fn ($key) => isset($options[$key]))));
   }
 
   private function uploadedFile(): ?UploadedFile {
