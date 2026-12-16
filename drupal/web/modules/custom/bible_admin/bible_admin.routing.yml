@@ -1245,6 +1245,15 @@ bible_admin.api_form_delete:
     _permission: 'use the api'
     api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
 
+bible_admin.api_form_upload_filled:
+  path: '/admin/api-forms/{api_form_id}/upload-filled'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\ApiFilledFormUploadForm'
+    _title: 'Upload a filled-in form'
+  requirements:
+    _permission: 'use the api'
+    api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
+
 bible_admin.api_form_template:
   path: '/admin/api-forms/{api_form_id}/template'
   defaults:
