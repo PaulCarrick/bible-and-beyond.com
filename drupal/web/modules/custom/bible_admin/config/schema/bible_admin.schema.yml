@@ -44,6 +44,14 @@ bible_admin.new_accounts:
       type: string
       label: 'The address of the Site users page, put in the emails'
 
+bible_admin.api_forms:
+  type: config_object
+  label: 'API form emails'
+  mapping:
+    submissions_url:
+      type: string
+      label: 'The address of the Forms sent in page, put in the emails about forms sent in'
+
 bible_admin.voicemail:
   type: config_object
   label: 'Voicemail emails'

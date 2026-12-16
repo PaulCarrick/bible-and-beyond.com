@@ -10,6 +10,7 @@ use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
+use Drupal\user\Entity\User;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -130,6 +131,17 @@ class ApiFormForm extends FormBase {
       '#default_value' => $chosen ?: [self::ALL],
       '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
     ];
+    $people = $this->notifyCandidates();
+    $form_state->set('notify_candidates', $people);
+    $form['notify_uids'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Email these people when a form is sent in'),
+      '#description' => $this->t('Each one gets an email for every form sent in, however it comes (the API, the PDF’s own Submit button or My forms), with a link to it on <em>Forms sent in</em>. The answers are not put in the email, to keep them private. Only people who may use the API are listed. Hold Ctrl (Cmd on a Mac) to choose several, or to take someone off.'),
+      '#options' => $people,
+      '#multiple' => TRUE,
+      '#size' => max(3, min(10, count($people))),
+      '#default_value' => array_values(array_intersect(array_map('intval', $existing['notify_uids'] ?? []), array_keys($people))),
+    ];
     if ($existing !== NULL) {
       $form['public_address'] = [
         '#type' => 'item',
@@ -208,6 +220,7 @@ class ApiFormForm extends FormBase {
         (bool) $form_state->getValue('is_public'),
         (int) $form_state->getValue('download_days'),
         $this->chosenMemberships($form_state),
+        $this->chosenPeople($form_state),
         $this->uploadedFile(),
       );
     }
@@ -220,7 +233,36 @@ class ApiFormForm extends FormBase {
     $this->messenger()->addStatus(count($saved['fields'])
       ? $this->formatPlural(count($saved['fields']), 'Saved “@title”, with 1 field.', 'Saved “@title”, with @count fields.', ['@title' => $saved['title']])
       : $this->t('Saved “@title”. Its PDF has no form fields, so applications may send any field names.', ['@title' => $saved['title']]));
+    // The emails link to the forms sent in; drush (which sends them) does not know the admin site's address.
+    \Drupal::configFactory()->getEditable('bible_admin.api_forms')
+      ->set('submissions_url', Url::fromRoute('bible_admin.api_submissions', [], ['absolute' => TRUE])->toString())
+      ->save();
     $form_state->setRedirect('bible_admin.api_forms');
+  }
+
+  /**
+   * Active Drupal users with an address who may use the API (so may open the forms sent in): uid => "Name (address)".
+   */
+  private function notifyCandidates(): array {
+    $options = [];
+    $uids = \Drupal::entityQuery('user')->accessCheck(FALSE)->condition('status', 1)->condition('uid', 0, '>')->execute();
+    foreach (User::loadMultiple($uids) as $account) {
+      if ($account->hasPermission('use the api') && $account->getEmail()) {
+        $options[(int) $account->id()] = $account->getDisplayName() . ' (' . $account->getEmail() . ')';
+      }
+    }
+    natcasesort($options);
+    return $options;
+  }
+
+  /**
+   * The Drupal user ids chosen to be emailed, only among those offered.
+   */
+  private function chosenPeople(FormStateInterface $form_state): array {
+    $offered = array_keys($form_state->get('notify_candidates') ?? []);
+    $uids = array_values(array_intersect(array_map('intval', array_keys(array_filter((array) $form_state->getValue('notify_uids')))), $offered));
+    sort($uids);
+    return $uids;
   }
 
   /**

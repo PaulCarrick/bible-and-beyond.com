@@ -426,6 +426,11 @@ sections:
       memberships instead (they come from Planning Center, as the site's accounts have them) and only someone
       logged in on the site whose membership is one of them gets a copy; anyone else is told the form is not for
       them. Choosing All with some memberships counts as All.</p>
+      <p><strong>Email these people when a form is sent in.</strong> On a form's Edit page, choose who gets an email
+      each time that form is sent in, however it comes (the API, the PDF's own Submit button or My forms). Only
+      people who may use the API are listed. The email names the form and says how and when it came, with a link
+      to it on <em>Forms sent in</em>; the answers are not put in the email, to keep them private. Choose no one to
+      send no emails.</p>
 
   - id: external-sites
     title: External sites

@@ -40,11 +40,12 @@ DEFAULT_DOWNLOAD_DAYS = 7
 MOST_DOWNLOAD_DAYS = 365
 MOST_MEMBERSHIPS = 100
 MEMBERSHIP_LIMIT = 200
+MOST_NOTIFY_PEOPLE = 50
 
 TEMPLATE_COLUMNS = (
   "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
   "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id), "
-  "t.is_public, t.download_days, t.memberships"
+  "t.is_public, t.download_days, t.memberships, t.notify_uids"
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id"
@@ -135,7 +136,7 @@ def _describe_template(row) -> dict:
     "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(), "submission_count": row[12],
     "is_public": row[13], "public_submit_url": public_submit_url(row[0]),
     "public_download_url": public_download_url(row[0]), "download_days": row[14],
-    "memberships": list(row[15] or []),
+    "memberships": list(row[15] or []), "notify_uids": list(row[16] or []),
   }
 
 
@@ -188,6 +189,22 @@ def _memberships(details: dict) -> list[str] | None:
     if text.casefold() not in (other.casefold() for other in chosen):
       chosen.append(text)
   return chosen
+
+
+def _notify_uids(details: dict) -> list[int] | None:
+  """The Drupal users to email when a form is sent in ([] for no one), or None to leave them as they are."""
+  value = details.get("notify_uids")
+  if value is None:
+    return None
+  if not isinstance(value, list) or len(value) > MOST_NOTIFY_PEOPLE:
+    raise FormProblem("The people to email could not be read.")
+  chosen = []
+  for each in value:
+    if isinstance(each, bool) or not isinstance(each, (int, str)) or not str(each).isdigit() or int(each) < 1:
+      raise FormProblem("The people to email could not be read.")
+    if int(each) not in chosen:
+      chosen.append(int(each))
+  return sorted(chosen)
 
 
 def membership_choices(template_id: str | None = None) -> list[str]:
@@ -309,6 +326,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   template_id = check_id(template_id)
   title, description, accepting, public, days = _check_details(details)
   memberships = _memberships(details)
+  notify_uids = _notify_uids(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
   original_name = " ".join(Path(original_name or "").name.split())[:200]
@@ -320,18 +338,20 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, is_public, download_days, memberships, created_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        is_accepting, is_public, download_days, memberships, notify_uids, created_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
         page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
         is_accepting = coalesce(%s, api_form_templates.is_accepting),
         is_public = coalesce(%s, api_form_templates.is_public),
         download_days = coalesce(%s, api_form_templates.download_days),
-        memberships = coalesce(%s, api_form_templates.memberships), updated_at = now()""",
+        memberships = coalesce(%s, api_form_templates.memberships),
+        notify_uids = coalesce(%s, api_form_templates.notify_uids), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
          True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS, memberships or [],
-         " ".join((created_by or "").split())[:200], accepting, public, days, memberships),
+         notify_uids or [], " ".join((created_by or "").split())[:200], accepting, public, days, memberships,
+         notify_uids),
       )
       if old is not None:
         _remove_unused(connection, {old[0]})
@@ -343,16 +363,18 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
 
 def update_template(template_id: str, details: dict) -> dict:
   """Changes a template's title, description, whether it takes submissions, whether the public may send it in
-  from its PDF's Submit button, for how many days a downloaded copy may be sent and which memberships may download
-  it; never its file."""
+  from its PDF's Submit button, for how many days a downloaded copy may be sent, which memberships may download
+  it and who is emailed when one is sent in; never its file."""
   title, description, accepting, public, days = _check_details(details)
   memberships = _memberships(details)
+  notify_uids = _notify_uids(details)
   with connect() as connection:
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
       is_public = coalesce(%s, is_public), download_days = coalesce(%s, download_days),
-      memberships = coalesce(%s, memberships), updated_at = now() WHERE id = %s RETURNING id""",
-      (title, description, accepting, public, days, memberships, template_id),
+      memberships = coalesce(%s, memberships), notify_uids = coalesce(%s, notify_uids), updated_at = now()
+      WHERE id = %s RETURNING id""",
+      (title, description, accepting, public, days, memberships, notify_uids, template_id),
     ).fetchone()
   if row is None:
     raise FormProblem("That form was not found.", not_found=True)
@@ -435,7 +457,9 @@ def data_fingerprint(template_id: str, data: dict) -> str:
 
 def submit(template_id: str, data, submitted_by: str, token_id: int | None = None, source: str = "api",
            template: dict | None = None, user_id: int | None = None) -> dict:
-  """Keeps a submission. user_id: the site account it came from (a copy a logged-in member downloaded), for My forms."""
+  """Keeps a submission. user_id: the site account it came from (a copy a logged-in member downloaded), for My forms.
+  The people chosen on the form's Edit page are then emailed about it, in the background
+  (form_submission_emails.notify_later)."""
   template = template or get_template(template_id)
   if not template["is_accepting"]:
     raise FormProblem("This form is not taking submissions now.")
@@ -447,7 +471,12 @@ def submit(template_id: str, data, submitted_by: str, token_id: int | None = Non
       (template_id, template["file_name"], pii.encrypt(json.dumps(checked)), token_id,
        " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked), user_id),
     ).fetchone()
-  return get_submission(row[0])
+  submission = get_submission(row[0])
+  if template.get("notify_uids"):
+    import form_submission_emails
+
+    form_submission_emails.notify_later(submission, template["notify_uids"])
+  return submission
 
 
 def sent_lately(template_id: str, fingerprint: str, hours: int = 24) -> bool:
