@@ -14,6 +14,7 @@ use Drupal\Core\Render\Markup;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -159,8 +160,7 @@ class ApiController extends ControllerBase {
     return $response;
   }
 
-  public function submissions(): array {
-    $request = $this->getRequest();
+  public function submissions(Request $request): array {
     $formId = (string) $request->query->get('form', '');
     $page = max(1, (int) $request->query->get('page', 1));
     $build = ['#cache' => ['max-age' => 0]];

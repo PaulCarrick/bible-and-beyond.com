@@ -2132,6 +2132,7 @@ export async function changeAppointmentTime(
 // My forms (MyFormsPage.tsx, my_forms.py): the API forms the member may download, and the forms they sent in.
 export interface MyForm {
   id: string
+  link_name: string
   title: string
   description: string
   download_days: number
@@ -2158,8 +2159,8 @@ export async function fetchMyFormSubmission(id: number): Promise<MyFormSubmissio
 
 // A copy of the form stamped with its own hidden id (public_forms.download); the login cookie goes with it, so the
 // form sent in from this copy shows on My forms.
-export function myFormDownloadAddress(formId: string): string {
-  return `${mlServiceUrl}/v1/public/forms/${encodeURIComponent(formId)}/form.pdf`
+export function myFormDownloadAddress(linkName: string): string {
+  return `${mlServiceUrl}/v1/public/forms/${encodeURIComponent(linkName)}/form.pdf`
 }
 
 export function myFormSubmissionPdfAddress(id: number): string {

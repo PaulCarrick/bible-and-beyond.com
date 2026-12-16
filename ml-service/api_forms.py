@@ -45,7 +45,8 @@ TEMPLATE_COLUMNS = (
   "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
   "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id), "
   "t.is_public, t.download_days, t.group_ids, t.notify_uids, "
-  "ARRAY(SELECT g.name FROM member_groups g WHERE g.id = ANY(t.group_ids) ORDER BY lower(g.name), g.id)"
+  "ARRAY(SELECT g.name FROM member_groups g WHERE g.id = ANY(t.group_ids) ORDER BY lower(g.name), g.id), "
+  "t.link_name, ARRAY(SELECT o.link_name FROM api_form_old_link_names o WHERE o.template_id = t.id ORDER BY o.link_name)"
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id"
@@ -134,25 +135,79 @@ def _describe_template(row) -> dict:
     "id": row[0], "title": row[1], "description": row[2], "file_name": row[3], "original_name": row[4],
     "file_size": row[5], "page_count": row[6], "fields": row[7], "is_accepting": row[8], "created_by": row[9],
     "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(), "submission_count": row[12],
-    "is_public": row[13], "public_submit_url": public_submit_url(row[0]),
-    "public_download_url": public_download_url(row[0]), "download_days": row[14],
+    "is_public": row[13], "link_name": row[18], "old_link_names": list(row[19] or []),
+    "public_submit_url": public_submit_url(row[18]), "public_download_url": public_download_url(row[18]),
+    "download_days": row[14],
     "group_ids": list(row[15] or []), "groups": list(row[17] or []), "notify_uids": list(row[16] or []),
   }
 
 
-def public_submit_url(template_id: str) -> str:
-  """The address to put in the PDF's Submit button (public_forms.py). PUBLIC_API_URL when set (local development,
-  where the API has its own port), else the site's address with /api."""
+def public_submit_url(link_name: str) -> str:
+  """The address to put in the PDF's Submit button (public_forms.py), by the form's link name. PUBLIC_API_URL when
+  set (local development, where the API has its own port), else the site's address with /api."""
   import sms
 
   base = os.environ.get("PUBLIC_API_URL") or sms.site_address("/api")
-  return f"{base.rstrip('/')}/v1/public/forms/{template_id}/submissions"
+  return f"{base.rstrip('/')}/v1/public/forms/{link_name}/submissions"
 
 
-def public_download_url(template_id: str) -> str:
+def public_download_url(link_name: str) -> str:
   """The address where the public downloads a copy stamped with its own hidden id (public_forms.download). Only a
   form sent from such a copy is taken."""
-  return public_submit_url(template_id).rsplit("/", 1)[0] + "/form.pdf"
+  return public_submit_url(link_name).rsplit("/", 1)[0] + "/form.pdf"
+
+
+def _link_name(details: dict) -> str | None:
+  """The link name asked for, or None when not given (it is then kept)."""
+  value = details.get("link_name")
+  if value is None or value == "":
+    return None
+  if not isinstance(value, str) or not ID_PATTERN.match(value.strip()):
+    raise FormProblem("The name in the address must be 3 to 50 lowercase letters, digits and hyphens, such as "
+                      "prayer-request.")
+  return value.strip()
+
+
+def _link_name_taken(connection, link_name: str, template_id: str) -> bool:
+  """Whether another form answers to this name: its link name, its id, or a name it had before."""
+  return connection.execute(
+    """SELECT EXISTS (SELECT 1 FROM api_form_templates WHERE (link_name = %s OR id = %s) AND id <> %s)
+    OR EXISTS (SELECT 1 FROM api_form_old_link_names WHERE link_name = %s AND template_id <> %s)""",
+    (link_name, link_name, template_id, link_name, template_id),
+  ).fetchone()[0]
+
+
+def _set_link_name(connection, template_id: str, link_name: str) -> None:
+  """Gives the form a new link name; the old one is kept so its addresses still work."""
+  if _link_name_taken(connection, link_name, template_id):
+    raise FormProblem("Another form already answers to that name in its address. Choose another.")
+  row = connection.execute("SELECT link_name FROM api_form_templates WHERE id = %s", (template_id,)).fetchone()
+  if row is None or row[0] == link_name:
+    return
+  connection.execute(
+    """INSERT INTO api_form_old_link_names (link_name, template_id) VALUES (%s, %s)
+    ON CONFLICT (link_name) DO UPDATE SET template_id = EXCLUDED.template_id, replaced_at = now()""",
+    (row[0], template_id),
+  )
+  connection.execute("DELETE FROM api_form_old_link_names WHERE link_name = %s", (link_name,))
+  connection.execute("UPDATE api_form_templates SET link_name = %s WHERE id = %s", (link_name, template_id))
+
+
+def find_by_link_name(name: str) -> dict:
+  """The template a public address names: by its link name, else a link name it had before, else its id (the
+  addresses before link names). FormProblem (not found) otherwise."""
+  if not isinstance(name, str) or not ID_PATTERN.match(name):
+    raise FormProblem("That form was not found.", not_found=True)
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT id FROM api_form_templates WHERE link_name = %s
+      UNION ALL SELECT template_id FROM api_form_old_link_names WHERE link_name = %s
+      UNION ALL SELECT id FROM api_form_templates WHERE id = %s LIMIT 1""",
+      (name, name, name),
+    ).fetchone()
+  if row is None:
+    raise FormProblem("That form was not found.", not_found=True)
+  return get_template(row[0])
 
 
 def _flag(details: dict, name: str) -> bool | None:
@@ -327,6 +382,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   title, description, accepting, public, days = _check_details(details)
   group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
+  link_name = _link_name(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
   original_name = " ".join(Path(original_name or "").name.split())[:200]
@@ -336,10 +392,12 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
       old = connection.execute("SELECT file_name FROM api_form_templates WHERE id = %s", (template_id,)).fetchone()
       if old is None and connection.execute("SELECT count(*) FROM api_form_templates").fetchone()[0] >= MAX_TEMPLATES:
         raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
+      if old is None and _link_name_taken(connection, template_id, template_id):
+        raise FormProblem("Another form already answers to that id in its address. Choose another id.")
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, is_public, download_days, group_ids, notify_uids, created_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        is_accepting, is_public, download_days, group_ids, notify_uids, created_by, link_name)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
         page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
@@ -350,9 +408,11 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         notify_uids = coalesce(%s, api_form_templates.notify_uids), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
          True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS, group_ids or [],
-         notify_uids or [], " ".join((created_by or "").split())[:200], accepting, public, days, group_ids,
-         notify_uids),
+         notify_uids or [], " ".join((created_by or "").split())[:200], template_id, accepting, public, days,
+         group_ids, notify_uids),
       )
+      if link_name is not None:
+        _set_link_name(connection, template_id, link_name)
       if old is not None:
         _remove_unused(connection, {old[0]})
   except Exception:
@@ -364,10 +424,11 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
 def update_template(template_id: str, details: dict) -> dict:
   """Changes a template's title, description, whether it takes submissions, whether the public may send it in
   from its PDF's Submit button, for how many days a downloaded copy may be sent, which groups may download
-  it and who is emailed when one is sent in; never its file."""
+  it, who is emailed when one is sent in and the name in its public addresses; never its file."""
   title, description, accepting, public, days = _check_details(details)
   group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
+  link_name = _link_name(details)
   with connect() as connection:
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
@@ -376,8 +437,10 @@ def update_template(template_id: str, details: dict) -> dict:
       WHERE id = %s RETURNING id""",
       (title, description, accepting, public, days, group_ids, notify_uids, template_id),
     ).fetchone()
-  if row is None:
-    raise FormProblem("That form was not found.", not_found=True)
+    if row is None:
+      raise FormProblem("That form was not found.", not_found=True)
+    if link_name is not None:
+      _set_link_name(connection, template_id, link_name)
   return get_template(template_id)
 
 

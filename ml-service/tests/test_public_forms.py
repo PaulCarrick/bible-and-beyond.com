@@ -329,3 +329,51 @@ def test_my_forms_lists_the_forms_offered_and_the_members_own_submissions_read_o
   assert client.get(f"/my-forms/submissions/{mine[0]['id']}").status_code == 401
   assert ruth.put(f"/my-forms/submissions/{mine[0]['id']}", json={}).status_code == 405
   assert ruth.delete(f"/my-forms/submissions/{mine[0]['id']}").status_code == 405
+
+
+def test_the_name_in_the_address_can_be_changed_and_the_old_addresses_keep_working(tmp_path):
+  template = public_form(tmp_path)
+  assert template["link_name"] == "api-test-public" and template["old_link_names"] == []
+  old_key = new_key()
+
+  renamed = api_forms.update_template("api-test-public", {"title": "Prayer request", "link_name": "api-test-prayer"})
+  assert renamed["id"] == "api-test-public" and renamed["link_name"] == "api-test-prayer"
+  assert renamed["old_link_names"] == ["api-test-public"]
+  assert renamed["public_download_url"].endswith("/v1/public/forms/api-test-prayer/form.pdf")
+  assert renamed["public_submit_url"].endswith("/v1/public/forms/api-test-prayer/submissions")
+
+  # The new address downloads under the new name; the old one still works.
+  new_copy = client.get("/v1/public/forms/api-test-prayer/form.pdf")
+  assert new_copy.status_code == 200 and 'filename="api-test-prayer.pdf"' in new_copy.headers["content-disposition"]
+  assert client.get(DOWNLOAD).status_code == 200
+  # A copy downloaded before the change is still taken at the old Submit address, and one from the new address too.
+  answer = client.post(ADDRESS, content=b"full_name=Ruth&fsb_download_id=" + old_key.encode(),
+                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+  assert answer.status_code == 201
+  new_key_value = PdfReader(io.BytesIO(new_copy.content)).get_fields()[public_forms.KEY_FIELD]["/V"]
+  answer = client.post("/v1/public/forms/api-test-prayer/submissions",
+                       content=b"full_name=Naomi&fsb_download_id=" + new_key_value.encode(),
+                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+  assert answer.status_code == 201
+  assert len(submissions()) == 2
+
+  # Changing it again keeps every earlier name; going back to an earlier name takes it off that list.
+  again = api_forms.update_template("api-test-public", {"title": "Prayer request", "link_name": "api-test-requests"})
+  assert again["old_link_names"] == ["api-test-prayer", "api-test-public"]
+  assert client.get("/v1/public/forms/api-test-prayer/form.pdf").status_code == 200
+  back = api_forms.update_template("api-test-public", {"title": "Prayer request", "link_name": "api-test-prayer"})
+  assert back["link_name"] == "api-test-prayer" and back["old_link_names"] == ["api-test-public", "api-test-requests"]
+
+  # Leaving it out keeps it; a bad name, or one another form answers to, is refused and nothing changes.
+  assert api_forms.update_template("api-test-public", {"title": "Prayer"})["link_name"] == "api-test-prayer"
+  with pytest.raises(api_forms.FormProblem):
+    api_forms.update_template("api-test-public", {"title": "Prayer", "link_name": "Not Allowed!"})
+  api_forms.upload_template("api-test-other", form_pdf(tmp_path / "other.pdf"), "other.pdf",
+                            {"title": "Other", "is_public": True}, "ruth")
+  for taken in ("api-test-public", "api-test-prayer", "api-test-requests"):
+    with pytest.raises(api_forms.FormProblem):
+      api_forms.update_template("api-test-other", {"title": "Other", "link_name": taken})
+  with pytest.raises(api_forms.FormProblem):
+    api_forms.upload_template("api-test-requests", form_pdf(tmp_path / "third.pdf"), "third.pdf", {"title": "Third"}, "ruth")
+  assert api_forms.get_template("api-test-other")["link_name"] == "api-test-other"
+  assert api_forms.get_template("api-test-public")["title"] == "Prayer"
