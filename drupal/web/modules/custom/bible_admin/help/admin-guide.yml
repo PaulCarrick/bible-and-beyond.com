@@ -405,6 +405,15 @@ sections:
         <li><code>GET /api/v1/submissions/<em>number</em></code>: one with its data; <code>.../pdf</code>: the filled-in PDF.</li>
         <li><code>GET /api/v1/me</code>: whose token it is.</li>
       </ul>
+      <p><strong>Forms the public sends from the PDF's Submit button.</strong> Tick <em>Anyone may send it in from
+      the PDF's own Submit button</em> on a form's Edit page, and Edit then shows the address to put in the PDF. In
+      Adobe Acrobat, give the PDF a button whose action is <em>Submit a form</em>, with that address, and choose PDF,
+      XFDF, FDF or HTML. Someone filling it in with Acrobat or Reader presses it and is told it was received; their
+      form is listed with the others, sent in by "The public". No token is needed, so only the PDF's own fields are
+      kept, and the form needs fields. To keep out junk: one address may send at most 5 forms in ten minutes and 20
+      a day, a form at most 500 a day; empty forms and forms full of web addresses are refused; the same form sent
+      twice in a day is kept once. Browsers' own PDF viewers (Chrome, Edge, Safari) mostly do not carry out a Submit
+      button, so tell people to use Adobe Acrobat or Reader.</p>
 
   - id: external-sites
     title: External sites

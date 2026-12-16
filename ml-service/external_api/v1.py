@@ -11,17 +11,22 @@ administrator or Website administrator (api_tokens.py). Errors are {"detail": ".
   GET  /v1/forms/{form_id}/submissions     that form's submissions, newest first (?page=&per_page=), without data
   GET  /v1/submissions/{submission_id}     one submission with its data
   GET  /v1/submissions/{submission_id}/pdf the filled-in form as a PDF
+
+With no token (public_router, public_forms.py), only for a template marked public:
+  POST /v1/public/forms/{form_id}/submissions  the PDF's own Submit button: the PDF, XFDF, FDF or HTML form data
+  GET  /v1/public/forms/{form_id}/submissions  a short page saying what the address is for
 """
 
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 import api_forms
 import api_tokens
+import public_forms
 from api_forms import FormProblem
 
 VERSION = "1.0"
@@ -141,3 +146,55 @@ def submission_pdf(submission_id: int):
     "API-Version": VERSION, "Content-Disposition": f'attachment; filename="{file_name}"',
     "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
   })
+
+
+# --- Without a token: forms sent in from the PDF's own Submit button (public_forms.py) ----------------------------
+
+public_router = APIRouter(prefix="/v1/public", tags=["API version 1.0, no token"])
+PUBLIC_HEADERS = {
+  "API-Version": VERSION, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+  "X-Robots-Tag": "noindex",
+}
+
+
+def _sender_address(request: Request) -> str:
+  """The sender's address, for the counts only. The last X-Forwarded-For entry is the one nginx added (earlier ones
+  are whatever the sender wrote)."""
+  forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+  if forwarded:
+    return forwarded[-1]
+  return request.client.host if request.client else "unknown"
+
+
+@public_router.post("/forms/{form_id}/submissions")
+async def public_submission(form_id: str, request: Request):
+  content_type = request.headers.get("content-type", "")
+  length = request.headers.get("content-length", "")
+  kind = "fdf" if any(name in content_type.lower() for name in ("pdf", "fdf")) else "html"
+  try:
+    if length.isdigit() and int(length) > public_forms.MAX_BODY_BYTES:
+      raise public_forms.PublicFormProblem("What was sent is too large.", status=413)
+    body = await request.body()
+    if body:
+      kind = public_forms.kind_of(body, content_type)
+    kind, result = await run_in_threadpool(public_forms.take, form_id, body, content_type, _sender_address(request))
+    title, message, status = "Received", public_forms.thanks(result), 201 if result["submission_id"] else 200
+  except public_forms.PublicFormProblem as problem:
+    title, message, status = "Not sent", str(problem), problem.status
+  if kind in ("pdf", "fdf", "xfdf"):
+    # A PDF reader shows the /Status of an FDF answer in a box, and nothing useful for an error status.
+    return Response(public_forms.fdf_answer(message), media_type="application/vnd.fdf", headers=PUBLIC_HEADERS)
+  return HTMLResponse(public_forms.html_answer(title, message), status_code=status, headers=PUBLIC_HEADERS)
+
+
+@public_router.get("/forms/{form_id}/submissions")
+def public_submission_page(form_id: str):
+  try:
+    template = public_forms.public_template(form_id)
+  except public_forms.PublicFormProblem as problem:
+    return HTMLResponse(public_forms.html_answer("Not found", str(problem)), status_code=problem.status, headers=PUBLIC_HEADERS)
+  return HTMLResponse(public_forms.html_answer(
+    template["title"],
+    "This address takes the form when it is sent from its PDF's Submit button. Fill in the PDF in Adobe Acrobat "
+    "or Reader and press its Submit button.",
+  ), headers=PUBLIC_HEADERS)

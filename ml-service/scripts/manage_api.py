@@ -9,8 +9,8 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_api.py revoke-token --id=ID [--uid=UID]   only that user's token when --uid is given
     manage_api.py forms
     manage_api.py form --id=FORM
-    manage_api.py upload FILE --name=NAME --id=FORM  input {title, description, is_accepting, created_by}
-    manage_api.py update-form --id=FORM              input {title, description, is_accepting}
+    manage_api.py upload FILE --name=NAME --id=FORM  input {title, description, is_accepting, is_public, created_by}
+    manage_api.py update-form --id=FORM              input {title, description, is_accepting, is_public}
     manage_api.py delete-form --id=FORM
     manage_api.py template-file --id=FORM            the path of the template's PDF
     manage_api.py submissions [--form=FORM] [--page=N]

@@ -2111,7 +2111,8 @@ class BibleManager {
 
   /**
    * The form templates of the external API (api_forms.py), by title: id, title, description, file_name,
-   * original_name, file_size, page_count, fields, is_accepting, created_by, created_at, updated_at, submission_count.
+   * original_name, file_size, page_count, fields, is_accepting, created_by, created_at, updated_at, submission_count,
+   * is_public (sent in from the PDF's own Submit button, no token) and public_submit_url.
    */
   public function listApiForms(): array {
     return $this->run(['forms'], 'manage_api.py')['forms'];
@@ -2125,8 +2126,8 @@ class BibleManager {
    * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
    * PDF, and earlier submissions keep the one they were made with).
    */
-  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, ?UploadedFile $file): array {
-    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'created_by' => $this->currentUser->getAccountName()];
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, ?UploadedFile $file): array {
+    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'created_by' => $this->currentUser->getAccountName()];
     if ($file === NULL) {
       if ($isNew) {
         throw new BibleManagerException('Choose the PDF of the form.');
