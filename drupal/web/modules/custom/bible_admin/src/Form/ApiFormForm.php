@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\Component\Utility\Html;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\FormBase;
@@ -86,6 +87,23 @@ class ApiFormForm extends FormBase {
       '#description' => $this->t('Untick to stop new forms being sent in. It is then left out of the API’s list of forms, while those sent in already can still be fetched.'),
       '#default_value' => $existing['is_accepting'] ?? TRUE,
     ];
+    $form['is_public'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Anyone may send it in from the PDF’s own Submit button'),
+      '#description' => $this->t('For a PDF filled in by the public in Adobe Acrobat or Reader: its Submit button sends the form here with no API token. Only the PDF’s own fields are kept, so the PDF needs form fields. Set the Submit button’s action to <em>Submit a form</em>, with the address below, and choose PDF, XFDF, FDF or HTML. To keep out junk, one address may send at most 5 forms in ten minutes and 20 a day, empty forms and forms full of web addresses are refused, and the same form sent twice in a day is kept once.'),
+      '#default_value' => $existing['is_public'] ?? FALSE,
+    ];
+    if ($existing !== NULL) {
+      $form['public_address'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Address for the Submit button'),
+        '#markup' => '<code>' . Html::escape($existing['public_submit_url']) . '</code>',
+        '#description' => $existing['is_public']
+          ? $this->t('Forms sent to it are listed with the others, sent in by “The public”.')
+          : $this->t('It takes nothing until the box above is ticked and saved.'),
+        '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
+      ];
+    }
     if ($existing !== NULL && $existing['fields']) {
       $form['fields'] = [
         '#type' => 'details',
@@ -139,6 +157,7 @@ class ApiFormForm extends FormBase {
         (string) $form_state->getValue('title'),
         (string) $form_state->getValue('description'),
         (bool) $form_state->getValue('is_accepting'),
+        (bool) $form_state->getValue('is_public'),
         $this->uploadedFile(),
       );
     }

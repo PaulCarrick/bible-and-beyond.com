@@ -12,4 +12,5 @@ v1.py alone except for fixes that keep its answers the same.
 
 from external_api import v1
 
-ROUTERS = [v1.router]
+# v1.public_router has no token check: only forms marked public, sent from the PDF's own Submit button.
+ROUTERS = [v1.router, v1.public_router]

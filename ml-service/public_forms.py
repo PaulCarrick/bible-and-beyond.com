@@ -1,0 +1,333 @@
+"""Forms sent in from the PDF's own Submit button, with no API token (added 2026-12-16 at the owner's request).
+
+A PDF reader's Submit action (Adobe Acrobat and Reader, and others that follow the PDF standard) cannot send JSON or
+an Authorization header, so it cannot use the token-protected POST /v1/forms/{id}/submissions. A template marked
+public on the Drupal "API forms" page takes them here instead, at
+
+  POST /api/v1/public/forms/{form_id}/submissions
+
+(api_forms.public_submit_url gives the full address, which goes in the Submit button's URL). The reader may send the
+form as any of the four formats its Submit action offers: the whole PDF, XFDF, FDF or HTML (form encoding). Only the
+template's own fields are kept; anything else the reader sends (buttons, fields added later) is left out.
+
+There is no token, so the form is open to anyone with its address. To keep out junk and floods:
+  - only a template marked public, taking forms, with fields of its own; any other id answers "not found";
+  - at most 20 MB a request (nginx too), and the usual limits on each value and on the whole data;
+  - at most PER_VISITOR_SHORT forms in ten minutes and PER_VISITOR_DAY a day from one address, and PER_FORM_DAY a
+    day for each form from everyone (kept in memory; a restart clears them; nginx adds 3 a minute per address);
+  - nothing filled in is refused, and so is text with more than MOST_LINKS web addresses (link spam);
+  - the same data sent in again within a day is answered as received and not kept twice.
+The sender's address is used only for the counts, as a keyed hash in memory; it is never stored or logged, and
+neither is the data (which api_forms keeps encrypted).
+
+The answer: a reader that sent the PDF, XFDF or FDF gets an FDF whose /Status message it shows in a box (Acrobat's
+way of answering a Submit), with HTTP 200 even when the form was refused, since a reader shows nothing useful for an
+error status. HTML form encoding gets a small HTML page with the real status.
+"""
+
+import hashlib
+import hmac
+import io
+import re
+import secrets
+import threading
+import time
+from html import escape
+from urllib.parse import parse_qs
+
+import api_forms
+from api_forms import FormProblem
+
+MAX_BODY_BYTES = 20 * 1024 * 1024
+PER_VISITOR_SHORT = 5
+SHORT_SECONDS = 10 * 60
+PER_VISITOR_DAY = 20
+PER_FORM_DAY = 500
+DAY_SECONDS = 24 * 60 * 60
+MOST_LINKS = 5
+SUBMITTED_BY = "The public (the PDF's Submit button)"
+LINK_PATTERN = re.compile(r"https?://|www\.", re.IGNORECASE)
+OFF_VALUES = {"", "off", "no", "false", "0"}
+
+_secret = secrets.token_bytes(32)
+_lock = threading.Lock()
+_visitor_times: dict[str, list[float]] = {}
+_form_times: dict[str, list[float]] = {}
+
+
+class PublicFormProblem(Exception):
+  """The form was not taken; the text says why, in words for the person who filled it in. status: the HTTP status
+  for an HTML answer."""
+
+  def __init__(self, message: str, status: int = 422):
+    super().__init__(message)
+    self.status = status
+
+
+def forget_counts() -> None:
+  with _lock:
+    _visitor_times.clear()
+    _form_times.clear()
+
+
+# --- Reading what the reader sent -------------------------------------------------------------------------------
+
+def _value_text(value) -> str | list[str]:
+  """A field's value as text (a name such as /Yes without its slash), or a list of them for a list box."""
+  if value is None:
+    return ""
+  if isinstance(value, (list, tuple)):
+    return [_value_text(item) for item in value]
+  text = str(value)
+  return text[1:] if text.startswith("/") else text
+
+
+def _read_pdf(body: bytes) -> dict:
+  from pypdf import PdfReader
+  from pypdf.errors import PdfReadError
+
+  try:
+    reader = PdfReader(io.BytesIO(body), strict=False)
+    if reader.is_encrypted and not reader.decrypt(""):
+      raise PublicFormProblem("The PDF that was sent is locked with a password.")
+    fields = reader.get_fields() or {}
+  except PublicFormProblem:
+    raise
+  except (PdfReadError, ValueError, KeyError, TypeError, OSError, RecursionError) as error:
+    raise PublicFormProblem("The PDF that was sent could not be read.") from error
+  return {name: _value_text(field.get("/V")) for name, field in fields.items() if field.get("/V") is not None}
+
+
+class _FdfObjects:
+  """Just enough of a PDF reader for pypdf's read_object to resolve the references inside an FDF."""
+
+  def __init__(self, body: bytes):
+    from pypdf.generic import read_object
+
+    self.objects = {}
+    for match in re.finditer(rb"(\d+)\s+(\d+)\s+obj\b", body):
+      position = match.end()
+      while body[position:position + 1] in (b" ", b"\r", b"\n", b"\t", b"\x0c"):
+        position += 1
+      stream = io.BytesIO(body)
+      stream.seek(position)
+      self.objects[int(match.group(1))] = read_object(stream, self)
+
+  def get_object(self, reference):
+    return self.objects.get(reference if isinstance(reference, int) else reference.idnum)
+
+
+def _read_fdf(body: bytes) -> dict:
+  from pypdf.errors import PdfReadError
+
+  try:
+    objects = _FdfObjects(body)
+    trailer = re.search(rb"/Root\s+(\d+)\s+\d+\s+R", body)
+    root = objects.get_object(int(trailer.group(1))) if trailer else objects.get_object(1)
+    fields = root["/FDF"]["/Fields"]
+  except (PdfReadError, ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError) as error:
+    raise PublicFormProblem("The FDF that was sent could not be read.") from error
+  values: dict = {}
+
+  def walk(items, prefix: str, depth: int) -> None:
+    if depth > 20:
+      return
+    for item in items or []:
+      item = item.get_object() if hasattr(item, "get_object") else item
+      if item is None or not hasattr(item, "get"):
+        continue
+      name = str(item.get("/T", ""))
+      full_name = f"{prefix}.{name}" if prefix and name else (name or prefix)
+      if item.get("/Kids"):
+        walk(item.get("/Kids"), full_name, depth + 1)
+      elif full_name and item.get("/V") is not None:
+        values[full_name] = _value_text(item.get("/V"))
+
+  walk(fields, "", 0)
+  return values
+
+
+def _read_xfdf(body: bytes) -> dict:
+  from defusedxml import ElementTree
+  from defusedxml.common import DefusedXmlException
+
+  try:
+    root = ElementTree.fromstring(body)
+  except (ElementTree.ParseError, DefusedXmlException, ValueError) as error:
+    raise PublicFormProblem("The XFDF that was sent could not be read.") from error
+
+  def local(tag) -> str:
+    return str(tag).rsplit("}", 1)[-1]
+
+  values: dict = {}
+
+  def walk(element, prefix: str, depth: int) -> None:
+    if depth > 20:
+      return
+    for child in element:
+      if local(child.tag) == "fields":
+        walk(child, prefix, depth + 1)
+      elif local(child.tag) == "field":
+        name = child.get("name") or ""
+        full_name = f"{prefix}.{name}" if prefix and name else (name or prefix)
+        found = [(value.text or "") for value in child if local(value.tag) == "value"]
+        if found:
+          values[full_name] = found[0] if len(found) == 1 else found
+        walk(child, full_name, depth + 1)
+
+  walk(root, "", 0)
+  return values
+
+
+def _read_html_form(body: bytes) -> dict:
+  try:
+    parsed = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=2000, strict_parsing=False)
+  except (UnicodeDecodeError, ValueError) as error:
+    raise PublicFormProblem("The form that was sent could not be read.") from error
+  return {name: (found[0] if len(found) == 1 else found) for name, found in parsed.items()}
+
+
+def kind_of(body: bytes, content_type: str) -> str:
+  """pdf, fdf, xfdf or html: what the reader sent, by its first bytes (the Content-Type is only a hint)."""
+  start = body.lstrip(b"\x00\t\r\n \xef\xbb\xbf")[:200]
+  if start.startswith(b"%PDF-"):
+    return "pdf"
+  if start.startswith(b"%FDF-"):
+    return "fdf"
+  if start.startswith(b"<") and (b"xfdf" in start.lower() or "xfdf" in (content_type or "").lower()):
+    return "xfdf"
+  return "html"
+
+
+def read(body: bytes, content_type: str) -> tuple[str, dict]:
+  kind = kind_of(body, content_type)
+  readers = {"pdf": _read_pdf, "fdf": _read_fdf, "xfdf": _read_xfdf, "html": _read_html_form}
+  return kind, readers[kind](body)
+
+
+# --- Turning it into the template's data ------------------------------------------------------------------------
+
+def to_data(template: dict, values: dict) -> dict:
+  """Only the template's fields: a checkbox ticked or not (one not sent is unticked, as a reader leaves it out),
+  a radio or choice its value ("Off" for none), text as text."""
+  data = {}
+  for field in template["fields"]:
+    name = field["name"]
+    value = values.get(name)
+    if field["type"] == "checkbox":
+      data[name] = value is not None and not isinstance(value, list) and value.strip().lower() not in OFF_VALUES
+      continue
+    if value is None:
+      continue
+    if isinstance(value, list):
+      value = ", ".join(item for item in value if isinstance(item, str))
+    if field["type"] in ("radio", "choice") and value.strip().lower() == "off":
+      value = ""
+    data[name] = value.replace("\r\n", "\n").replace("\r", "\n")
+  return data
+
+
+def _is_empty(data: dict) -> bool:
+  return not any(value is True or (isinstance(value, str) and value.strip()) for value in data.values())
+
+
+# --- The counts ---------------------------------------------------------------------------------------------------
+
+def _visitor_key(address: str, form_id: str) -> str:
+  return hmac.new(_secret, f"{form_id}\n{address}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _count(form_id: str, address: str, now: float) -> None:
+  """Counts this form from this address, or refuses when there were too many."""
+  key = _visitor_key(address, form_id)
+  with _lock:
+    for times in list(_visitor_times.values()) + list(_form_times.values()):
+      times[:] = [moment for moment in times if now - moment < DAY_SECONDS]
+    for stale in [key for key, times in _visitor_times.items() if not times]:
+      del _visitor_times[stale]
+    visitor = _visitor_times.setdefault(key, [])
+    form = _form_times.setdefault(form_id, [])
+    if sum(1 for moment in visitor if now - moment < SHORT_SECONDS) >= PER_VISITOR_SHORT or len(visitor) >= PER_VISITOR_DAY:
+      raise PublicFormProblem("Too many forms were sent from here. Please try again later.", status=429)
+    if len(form) >= PER_FORM_DAY:
+      raise PublicFormProblem("This form has had as many as it can take today. Please try again tomorrow.", status=429)
+    visitor.append(now)
+    form.append(now)
+
+
+# --- Taking a form ------------------------------------------------------------------------------------------------
+
+def public_template(form_id: str) -> dict:
+  """The template, if the public may send it in; else "not found" (whether it exists is not given away)."""
+  try:
+    template = api_forms.get_template(form_id)
+  except FormProblem as problem:
+    raise PublicFormProblem("This form was not found.", status=404) from problem
+  if not template["is_public"] or not template["fields"]:
+    raise PublicFormProblem("This form was not found.", status=404)
+  if not template["is_accepting"]:
+    raise PublicFormProblem("This form is not taking submissions now.", status=409)
+  return template
+
+
+def take(form_id: str, body: bytes, content_type: str, address: str, now: float | None = None) -> tuple[str, dict]:
+  """(kind sent, {submission_id or None, duplicate, title}) for a form sent in from a PDF's Submit button, or a
+  PublicFormProblem."""
+  if len(body) > MAX_BODY_BYTES:
+    raise PublicFormProblem("What was sent is too large.", status=413)
+  if not body:
+    raise PublicFormProblem("Nothing was sent.")
+  template = public_template(form_id)
+  kind, values = read(body, content_type)
+  data = to_data(template, values)
+  if _is_empty(data):
+    raise PublicFormProblem("Nothing was filled in. Please fill in the form and send it again.")
+  links = sum(len(LINK_PATTERN.findall(value)) for value in data.values() if isinstance(value, str))
+  if links > MOST_LINKS:
+    raise PublicFormProblem("The form has too many web addresses in it to be taken.")
+  try:
+    checked = api_forms.check_data(template, data)
+  except FormProblem as problem:
+    raise PublicFormProblem(str(problem)) from problem
+  _count(form_id, address or "unknown", time.time() if now is None else now)
+  if api_forms.sent_lately(form_id, api_forms.data_fingerprint(form_id, checked)):
+    return kind, {"submission_id": None, "duplicate": True, "title": template["title"]}
+  try:
+    submission = api_forms.submit(form_id, checked, SUBMITTED_BY, None, source="public", template=template)
+  except FormProblem as problem:
+    raise PublicFormProblem(str(problem)) from problem
+  return kind, {"submission_id": submission["id"], "duplicate": False, "title": template["title"]}
+
+
+# --- The answers ----------------------------------------------------------------------------------------------------
+
+def _pdf_string(text: str) -> str:
+  """Text for an FDF string: plain ASCII (readers differ on anything else), with \\, ( and ) escaped."""
+  text = (text.replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+          .replace("\u2013", "-").replace("\u2014", "-"))
+  text = text.encode("ascii", "replace").decode("ascii")
+  return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").replace("\r", " ").replace("\n", " ")
+
+
+def fdf_answer(message: str) -> bytes:
+  """An FDF whose /Status the reader shows in a box."""
+  return (
+    "%FDF-1.2\n1 0 obj\n<< /FDF << /Status (" + _pdf_string(message) + ") >> >>\nendobj\n"
+    "trailer\n<< /Root 1 0 R >>\n%%EOF\n"
+  ).encode("ascii")
+
+
+def html_answer(title: str, message: str) -> str:
+  return (
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\">"
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+    f"<title>{escape(title)}</title><style>body{{font-family:Georgia,serif;max-width:36rem;margin:3rem auto;"
+    "padding:0 1rem;line-height:1.5}}</style></head>"
+    f"<body><h1>{escape(title)}</h1><p>{escape(message)}</p></body></html>"
+  )
+
+
+def thanks(result: dict) -> str:
+  if result["duplicate"]:
+    return f"Thank you. “{result['title']}” was received already."
+  return f"Thank you. “{result['title']}” was received."

@@ -39,9 +39,12 @@ SUBMISSIONS_PER_PAGE = 50
 
 TEMPLATE_COLUMNS = (
   "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
-  "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id)"
+  "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id), "
+  "t.is_public"
 )
-SUBMISSION_COLUMNS = "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id"
+SUBMISSION_COLUMNS = (
+  "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source"
+)
 
 
 class FormProblem(FormattedTextProblem):
@@ -126,10 +129,25 @@ def _describe_template(row) -> dict:
     "id": row[0], "title": row[1], "description": row[2], "file_name": row[3], "original_name": row[4],
     "file_size": row[5], "page_count": row[6], "fields": row[7], "is_accepting": row[8], "created_by": row[9],
     "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(), "submission_count": row[12],
+    "is_public": row[13], "public_submit_url": public_submit_url(row[0]),
   }
 
 
-def _check_details(details: dict) -> tuple[str, str, bool | None]:
+def public_submit_url(template_id: str) -> str:
+  """The address to put in the PDF's Submit button (public_forms.py). PUBLIC_API_URL when set (local development,
+  where the API has its own port), else the site's address with /api."""
+  import sms
+
+  base = os.environ.get("PUBLIC_API_URL") or sms.site_address("/api")
+  return f"{base.rstrip('/')}/v1/public/forms/{template_id}/submissions"
+
+
+def _flag(details: dict, name: str) -> bool | None:
+  value = details.get(name)
+  return None if value is None else value not in (False, 0, "0", "", "false", "no")
+
+
+def _check_details(details: dict) -> tuple[str, str, bool | None, bool | None]:
   if not isinstance(details, dict):
     raise FormProblem("The form's details could not be read.")
   try:
@@ -144,9 +162,7 @@ def _check_details(details: dict) -> tuple[str, str, bool | None]:
     raise FormProblem(f"The description can be at most {DESCRIPTION_LIMIT} characters.")
   if any(ord(character) < 32 and character not in "\n\t" for character in description):
     raise FormProblem("The description has characters that cannot be kept.")
-  accepting = details.get("is_accepting")
-  accepting = None if accepting is None else accepting not in (False, 0, "0", "", "false", "no")
-  return title, description, accepting
+  return title, description, _flag(details, "is_accepting"), _flag(details, "is_public")
 
 
 def check_id(template_id) -> str:
@@ -218,7 +234,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   """Adds a template, or gives an existing one a new PDF (and its details). Its submissions keep the file they
   were made with."""
   template_id = check_id(template_id)
-  title, description, accepting = _check_details(details)
+  title, description, accepting, public = _check_details(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
   original_name = " ".join(Path(original_name or "").name.split())[:200]
@@ -230,13 +246,15 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        is_accepting, is_public, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
         page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
-        is_accepting = coalesce(%s, api_form_templates.is_accepting), updated_at = now()""",
+        is_accepting = coalesce(%s, api_form_templates.is_accepting),
+        is_public = coalesce(%s, api_form_templates.is_public), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
-         True if accepting is None else accepting, " ".join((created_by or "").split())[:200], accepting),
+         True if accepting is None else accepting, bool(public), " ".join((created_by or "").split())[:200],
+         accepting, public),
       )
       if old is not None:
         _remove_unused(connection, {old[0]})
@@ -247,13 +265,14 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
 
 
 def update_template(template_id: str, details: dict) -> dict:
-  """Changes a template's title, description and whether it takes submissions; never its file."""
-  title, description, accepting = _check_details(details)
+  """Changes a template's title, description, whether it takes submissions and whether the public may send it in
+  from its PDF's Submit button; never its file."""
+  title, description, accepting, public = _check_details(details)
   with connect() as connection:
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
-      updated_at = now() WHERE id = %s RETURNING id""",
-      (title, description, accepting, template_id),
+      is_public = coalesce(%s, is_public), updated_at = now() WHERE id = %s RETURNING id""",
+      (title, description, accepting, public, template_id),
     ).fetchone()
   if row is None:
     raise FormProblem("That form was not found.", not_found=True)
@@ -324,23 +343,40 @@ def _describe_submission(row) -> dict:
   return {
     "id": row[0], "form_id": row[1], "form_title": row[2], "template_file": row[3],
     "data": json.loads(pii.decrypt(row[4])), "submitted_by": row[5], "submitted_at": row[6].isoformat(),
-    "token_id": row[7],
+    "token_id": row[7], "source": row[8],
   }
 
 
-def submit(template_id: str, data, submitted_by: str, token_id: int | None = None) -> dict:
-  template = get_template(template_id)
+def data_fingerprint(template_id: str, data: dict) -> str:
+  """A keyed fingerprint of checked data (pii's lookup key), to find the same form sent in twice without keeping
+  the data in the clear."""
+  return pii._fingerprint("api-form", template_id + "\n" + json.dumps(data, sort_keys=True))
+
+
+def submit(template_id: str, data, submitted_by: str, token_id: int | None = None, source: str = "api",
+           template: dict | None = None) -> dict:
+  template = template or get_template(template_id)
   if not template["is_accepting"]:
     raise FormProblem("This form is not taking submissions now.")
   checked = check_data(template, data)
   with connect() as connection:
     row = connection.execute(
-      """INSERT INTO api_form_submissions (template_id, template_file, data, token_id, submitted_by)
-      VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+      """INSERT INTO api_form_submissions (template_id, template_file, data, token_id, submitted_by, source,
+      data_fingerprint) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
       (template_id, template["file_name"], pii.encrypt(json.dumps(checked)), token_id,
-       " ".join((submitted_by or "").split())[:200]),
+       " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked)),
     ).fetchone()
   return get_submission(row[0])
+
+
+def sent_lately(template_id: str, fingerprint: str, hours: int = 24) -> bool:
+  """Whether the same data was sent in for this form in the last hours."""
+  with connect() as connection:
+    return connection.execute(
+      """SELECT EXISTS (SELECT 1 FROM api_form_submissions WHERE template_id = %s AND data_fingerprint = %s
+      AND submitted_at > now() - make_interval(hours => %s))""",
+      (template_id, fingerprint, hours),
+    ).fetchone()[0]
 
 
 def get_submission(submission_id: int) -> dict:
