@@ -48,9 +48,10 @@ class DeleteApiFormForm extends ConfirmFormBase {
 
   public function getDescription() {
     $count = (int) ($this->apiForm['submission_count'] ?? 0);
-    return $count
+    $what = $count
       ? $this->formatPlural($count, 'Its PDF and the 1 form sent in for it are deleted too. This cannot be undone.', 'Its PDF and the @count forms sent in for it are deleted too. This cannot be undone.')
       : $this->t('Its PDF is deleted. No forms have been sent in for it. Applications asking for it are told it is not found.');
+    return $this->t('@what Copies people have already downloaded stop working: their Submit button is refused. To change the form, upload a new PDF on its Edit page instead, which keeps the copies already downloaded working.', ['@what' => $what]);
   }
 
   public function getConfirmText() {

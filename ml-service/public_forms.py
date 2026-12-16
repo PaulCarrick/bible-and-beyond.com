@@ -69,9 +69,11 @@ class PublicFormProblem(Exception):
   """The form was not taken; the text says why, in words for the person who filled it in. status: the HTTP status
   for an HTML answer."""
 
-  def __init__(self, message: str, status: int = 422):
+  def __init__(self, message: str, status: int = 422, log_reason: str | None = None):
     super().__init__(message)
     self.status = status
+    # What the log may say: the message, unless it could hold the person's answers.
+    self.log_reason = message if log_reason is None else log_reason
 
 
 def forget_counts() -> None:
@@ -425,7 +427,7 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   try:
     checked = api_forms.check_data(template, data)
   except FormProblem as problem:
-    raise PublicFormProblem(str(problem)) from problem
+    raise PublicFormProblem(str(problem), log_reason="The answers did not pass the form's checks.") from problem
   _count(form_id, address or "unknown", time.time() if now is None else now)
   fingerprint = api_forms.data_fingerprint(form_id, checked)
   key_id, used_already, user_id = _claim(form_id, values.get(KEY_FIELD), fingerprint)
@@ -436,7 +438,7 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
                                   user_id=user_id)
   except FormProblem as problem:
     _release(key_id)
-    raise PublicFormProblem(str(problem)) from problem
+    raise PublicFormProblem(str(problem), log_reason="The form could not be saved.") from problem
   except Exception:
     _release(key_id)
     raise
