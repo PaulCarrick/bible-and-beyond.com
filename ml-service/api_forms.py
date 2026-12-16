@@ -38,14 +38,14 @@ MAX_DATA_CHARACTERS = 500_000
 SUBMISSIONS_PER_PAGE = 50
 DEFAULT_DOWNLOAD_DAYS = 7
 MOST_DOWNLOAD_DAYS = 365
-MOST_MEMBERSHIPS = 100
-MEMBERSHIP_LIMIT = 200
+MOST_GROUPS = 100
 MOST_NOTIFY_PEOPLE = 50
 
 TEMPLATE_COLUMNS = (
   "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
   "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id), "
-  "t.is_public, t.download_days, t.memberships, t.notify_uids"
+  "t.is_public, t.download_days, t.group_ids, t.notify_uids, "
+  "ARRAY(SELECT g.name FROM member_groups g WHERE g.id = ANY(t.group_ids) ORDER BY lower(g.name), g.id)"
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id"
@@ -136,7 +136,7 @@ def _describe_template(row) -> dict:
     "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(), "submission_count": row[12],
     "is_public": row[13], "public_submit_url": public_submit_url(row[0]),
     "public_download_url": public_download_url(row[0]), "download_days": row[14],
-    "memberships": list(row[15] or []), "notify_uids": list(row[16] or []),
+    "group_ids": list(row[15] or []), "groups": list(row[17] or []), "notify_uids": list(row[16] or []),
   }
 
 
@@ -174,21 +174,28 @@ def _download_days(details: dict) -> int | None:
   return days
 
 
-def _memberships(details: dict) -> list[str] | None:
-  """The memberships that may download the form ([] for everyone), or None to leave them as they are."""
-  value = details.get("memberships")
+def _group_ids(details: dict) -> list[int] | None:
+  """The groups whose members may download the form ([] for everyone), or None to leave them as they are. Each
+  must be a group on the site."""
+  value = details.get("group_ids")
   if value is None:
     return None
-  if not isinstance(value, list) or len(value) > MOST_MEMBERSHIPS:
-    raise FormProblem("The memberships could not be read.")
+  if not isinstance(value, list) or len(value) > MOST_GROUPS:
+    raise FormProblem("The groups could not be read.")
   chosen = []
   for each in value:
-    text = " ".join(str(each or "").split())
-    if not text or len(text) > MEMBERSHIP_LIMIT or any(ord(character) < 32 for character in text):
-      raise FormProblem("A membership must be one line of text; an empty one is not a choice.")
-    if text.casefold() not in (other.casefold() for other in chosen):
-      chosen.append(text)
-  return chosen
+    if isinstance(each, bool) or not isinstance(each, (int, str)) or not str(each).isdigit() or int(each) < 1:
+      raise FormProblem("The groups could not be read.")
+    if int(each) not in chosen:
+      chosen.append(int(each))
+  if chosen:
+    with connect() as connection:
+      found = {row[0] for row in connection.execute(
+        "SELECT id FROM member_groups WHERE id = ANY(%s)", (chosen,)
+      ).fetchall()}
+    if set(chosen) - found:
+      raise FormProblem("One of the groups chosen is no longer on the site.")
+  return sorted(chosen)
 
 
 def _notify_uids(details: dict) -> list[int] | None:
@@ -207,34 +214,27 @@ def _notify_uids(details: dict) -> list[int] | None:
   return sorted(chosen)
 
 
-def membership_choices(template_id: str | None = None) -> list[str]:
-  """The memberships to offer on the Edit page: each one the site's accounts have from Planning Center (kept
-  encrypted, so read and decrypted here), with those the form has already, A to Z."""
-  import pii
-
+def group_choices() -> list[dict]:
+  """The site's groups to offer on the Edit page ({id, name}), A to Z."""
   with connect() as connection:
-    rows = connection.execute(
-      "SELECT planning_center_membership FROM users WHERE planning_center_membership IS NOT NULL"
-    ).fetchall()
-    held = connection.execute(
-      "SELECT memberships FROM api_form_templates WHERE id = %s", (template_id,)
-    ).fetchone() if template_id else None
-  found: dict[str, str] = {}
-  for (stored,) in rows:
-    text = " ".join((pii.decrypt(stored) or "").split())
-    if text:
-      found.setdefault(text.casefold(), text)
-  for text in (held[0] if held else None) or []:
-    found.setdefault(text.casefold(), text)
-  return sorted(found.values(), key=str.casefold)
+    rows = connection.execute("SELECT id, name FROM member_groups ORDER BY lower(name), id").fetchall()
+  return [{"id": row[0], "name": row[1]} for row in rows]
 
 
-def may_download(template: dict, membership: str | None) -> bool:
-  """Whether someone with this membership (None or "" when not logged in or without one) may have the form."""
-  if not template.get("memberships"):
+def may_download(template: dict, user_id: int | None) -> bool:
+  """Whether this account (None when nobody is logged in) may have the form: anyone when it is kept to no group,
+  else an open account that is a member of one of its groups. A group deleted since leaves no one in it."""
+  if not template.get("group_ids"):
     return True
-  text = " ".join((membership or "").split()).casefold()
-  return bool(text) and text in (each.casefold() for each in template["memberships"])
+  if user_id is None:
+    return False
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT EXISTS (SELECT 1 FROM group_members m JOIN users u ON u.id = m.user_id
+      WHERE m.user_id = %s AND m.group_id = ANY(%s) AND u.disabled_at IS NULL)""",
+      (user_id, list(template["group_ids"])),
+    ).fetchone()
+  return bool(row and row[0])
 
 
 def _check_details(details: dict) -> tuple[str, str, bool | None, bool | None, int | None]:
@@ -325,7 +325,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   were made with."""
   template_id = check_id(template_id)
   title, description, accepting, public, days = _check_details(details)
-  memberships = _memberships(details)
+  group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
@@ -338,7 +338,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, is_public, download_days, memberships, notify_uids, created_by)
+        is_accepting, is_public, download_days, group_ids, notify_uids, created_by)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
@@ -346,11 +346,11 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         is_accepting = coalesce(%s, api_form_templates.is_accepting),
         is_public = coalesce(%s, api_form_templates.is_public),
         download_days = coalesce(%s, api_form_templates.download_days),
-        memberships = coalesce(%s, api_form_templates.memberships),
+        group_ids = coalesce(%s, api_form_templates.group_ids),
         notify_uids = coalesce(%s, api_form_templates.notify_uids), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
-         True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS, memberships or [],
-         notify_uids or [], " ".join((created_by or "").split())[:200], accepting, public, days, memberships,
+         True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS, group_ids or [],
+         notify_uids or [], " ".join((created_by or "").split())[:200], accepting, public, days, group_ids,
          notify_uids),
       )
       if old is not None:
@@ -363,18 +363,18 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
 
 def update_template(template_id: str, details: dict) -> dict:
   """Changes a template's title, description, whether it takes submissions, whether the public may send it in
-  from its PDF's Submit button, for how many days a downloaded copy may be sent, which memberships may download
+  from its PDF's Submit button, for how many days a downloaded copy may be sent, which groups may download
   it and who is emailed when one is sent in; never its file."""
   title, description, accepting, public, days = _check_details(details)
-  memberships = _memberships(details)
+  group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
   with connect() as connection:
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
       is_public = coalesce(%s, is_public), download_days = coalesce(%s, download_days),
-      memberships = coalesce(%s, memberships), notify_uids = coalesce(%s, notify_uids), updated_at = now()
+      group_ids = coalesce(%s, group_ids), notify_uids = coalesce(%s, notify_uids), updated_at = now()
       WHERE id = %s RETURNING id""",
-      (title, description, accepting, public, days, memberships, notify_uids, template_id),
+      (title, description, accepting, public, days, group_ids, notify_uids, template_id),
     ).fetchone()
   if row is None:
     raise FormProblem("That form was not found.", not_found=True)

@@ -338,10 +338,17 @@ def add_accounts(group_id: int, user_ids: list) -> list[dict]:
 
 def membership_choices() -> list[str]:
   """The Planning Center memberships the site's accounts have ("Member", "Attender" ...), A to Z: the choices of a
-  group's Import page. Read the same way as an API form's "Who may download it" list."""
-  import api_forms
-
-  return api_forms.membership_choices()
+  group's Import page. The membership is kept encrypted (pii.py), so it is read and decrypted here."""
+  with connect() as connection:
+    rows = connection.execute(
+      "SELECT planning_center_membership FROM users WHERE planning_center_membership IS NOT NULL"
+    ).fetchall()
+  found: dict[str, str] = {}
+  for (stored,) in rows:
+    text = " ".join((pii.decrypt(stored) or "").split())
+    if text:
+      found.setdefault(text.casefold(), text)
+  return sorted(found.values(), key=str.casefold)
 
 
 def import_members(group_id: int, details: dict) -> dict:

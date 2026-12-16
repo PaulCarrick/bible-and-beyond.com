@@ -2147,22 +2147,18 @@ class BibleManager {
   }
 
   /**
-   * The Planning Center memberships the site's accounts have, with those the form has already, A to Z.
+   * The site's groups to offer as "Who may download it" on an API form ({id, name}), A to Z.
    */
-  public function apiFormMembershipChoices(?string $formId): array {
-    $arguments = ['memberships'];
-    if ($formId !== NULL && $formId !== '') {
-      $arguments[] = '--form=' . $formId;
-    }
-    return $this->run($arguments, 'manage_api.py')['memberships'];
+  public function apiFormGroupChoices(): array {
+    return $this->run(['groups'], 'manage_api.py')['groups'];
   }
 
   /**
    * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
    * PDF, and earlier submissions keep the one they were made with).
    */
-  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $memberships, array $notifyUids, ?UploadedFile $file): array {
-    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'memberships' => array_values($memberships), 'notify_uids' => array_values(array_map('intval', $notifyUids)), 'created_by' => $this->currentUser->getAccountName()];
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $groupIds, array $notifyUids, ?UploadedFile $file): array {
+    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'group_ids' => array_values(array_map('intval', $groupIds)), 'notify_uids' => array_values(array_map('intval', $notifyUids)), 'created_by' => $this->currentUser->getAccountName()];
     if ($file === NULL) {
       if ($isNew) {
         throw new BibleManagerException('Choose the PDF of the form.');

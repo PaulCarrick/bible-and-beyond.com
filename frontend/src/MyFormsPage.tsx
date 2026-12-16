@@ -8,9 +8,8 @@ interface MyFormsPageProps {
   onNavigate: (view: View) => void
 }
 
-// My forms (in the account icon's menu for a member connected to Planning Center who has forms; the owner's request,
-// 2026-12-16; my_forms.py): Add a form downloads a copy of one of the forms offered to the member's Planning Center
-// membership, which they fill in and send with the PDF's own Submit button; the forms they sent in from such a copy
+// My forms (in the account icon's menu for a logged-in member who has forms; the owner's request, 2026-12-16;
+// my_forms.py): Add a form downloads a copy of one of the forms open to All or kept to a group the member is in, which they fill in and send with the PDF's own Submit button; the forms they sent in from such a copy
 // are listed below, read only (their answers, and the filled-in PDF).
 function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   const { user } = useContext(AccountContext)

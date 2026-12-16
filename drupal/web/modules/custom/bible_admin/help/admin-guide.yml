@@ -397,7 +397,7 @@ sections:
       <p><strong>Downloading a form.</strong> In a form's Operations, <strong>Download a copy to fill in</strong> (for a
       public form that is taking forms) gives the copy people get from the site, stamped with its own hidden id, so its
       Submit button works. <strong>Download the template</strong> gives the PDF as uploaded, with no id: forms sent from
-      it are refused. A form kept to some memberships downloads only for a member logged in on the public site.</p>
+      it are refused. A form kept to some groups downloads only for a member of one of them logged in on the public site.</p>
       <p><strong>The forms sent in</strong> (the number in the <em>Sent in</em> column, or <em>See the forms sent
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it
@@ -428,9 +428,9 @@ sections:
       refused. Browsers' own PDF viewers (Chrome, Edge, Safari) mostly do not carry out a Submit
       button, so tell people to use Adobe Acrobat or Reader.</p>
       <p><strong>Who may download it.</strong> <em>All</em> (the default) gives a copy to anyone. Choose one or more
-      memberships instead (they come from Planning Center, as the site's accounts have them) and only someone
-      logged in on the site whose membership is one of them gets a copy; anyone else is told the form is not for
-      them. Choosing All with some memberships counts as All.</p>
+      groups instead (the site's groups, as on the Groups page) and only someone logged in on the site who is a
+      member of one of them gets a copy; anyone else is told the form is not for them. Choosing All with some groups
+      counts as All. Logged-in members find the forms open to them under <em>My forms</em> in the account menu.</p>
       <p><strong>Email these people when a form is sent in.</strong> On a form's Edit page, choose who gets an email
       each time that form is sent in, however it comes (the API, the PDF's own Submit button or My forms). Only
       people who may use the API are listed. The email names the form and says how and when it came, with a link

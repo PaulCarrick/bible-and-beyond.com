@@ -1568,8 +1568,8 @@ def saved_cards_delete(card_id: int, request: Request):
 
 @app.get("/my-forms")
 def my_forms_list(request: Request):
-  """My forms (my_forms.py): the API forms the logged-in member may download (only when connected to Planning
-  Center, and only those offered to their membership), and the forms they sent in."""
+  """My forms (my_forms.py): the API forms the logged-in member may download (those open to All or kept to a group
+  they are in), and the forms they sent in."""
   user = require_user(request, "Please log in to see your forms.")
   return my_forms.my_forms(user["id"])
 

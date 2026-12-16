@@ -205,13 +205,19 @@ def test_only_a_copy_downloaded_from_the_site_is_taken_once_before_it_expires(tm
   assert client.get(DOWNLOAD).status_code == 404
 
 
-MEMBERS_DOMAIN = "form-membership-test.example"
+MEMBERS_DOMAIN = "form-groups-test.example"
+GROUP_PREFIX = "Form test group "
 
 
-def member_client(name: str, membership: str | None, connected: bool = False) -> TestClient:
-  """A client logged in on the site as an account with this Planning Center membership (None for none), connected
-  to a made-up Planning Center person when asked."""
-  import pii
+def make_group(name: str) -> int:
+  import groups
+
+  return groups.save_group(None, {"name": GROUP_PREFIX + name}, 9999, "Form tests", "")["id"]
+
+
+def member_client(name: str, group_ids: tuple = ()) -> TestClient:
+  """A client logged in on the site as an account that is a member of these groups."""
+  import groups
   import pii_sql
   from accounts import hash_password, log_in
 
@@ -219,11 +225,10 @@ def member_client(name: str, membership: str | None, connected: bool = False) ->
     pii_sql.insert_user(
       connection, email=f"{name}@{MEMBERS_DOMAIN}", password_hash=hash_password("a-good-password"),
       email_verified_at=pii_sql.Raw("now()"),
-      planning_center_membership=pii.encrypt(membership) if membership else None,
-      planning_center_person_id=f"form-test-{name}" if connected else None,
-      planning_center_org_id="form-test" if connected else None,
     )
-  _, token = log_in(f"{name}@{MEMBERS_DOMAIN}", "a-good-password")
+  user, token = log_in(f"{name}@{MEMBERS_DOMAIN}", "a-good-password")
+  for group_id in group_ids:
+    groups.add_accounts(group_id, [user["id"]])
   member = TestClient(app)
   member.cookies.set("session", token)
   return member
@@ -233,53 +238,67 @@ def member_client(name: str, membership: str | None, connected: bool = False) ->
 def members():
   import pii_sql
 
-  with connect() as connection:
-    pii_sql.delete_users(connection, email_like=f"%@{MEMBERS_DOMAIN}")
+  def clean():
+    with connect() as connection:
+      pii_sql.delete_users(connection, email_like=f"%@{MEMBERS_DOMAIN}")
+      connection.execute("DELETE FROM member_groups WHERE name LIKE %s", (GROUP_PREFIX + "%",))
+
+  clean()
   yield
-  with connect() as connection:
-    pii_sql.delete_users(connection, email_like=f"%@{MEMBERS_DOMAIN}")
+  clean()
 
 
-def test_a_form_kept_to_some_memberships_goes_only_to_those_members(tmp_path, members):
+def test_a_form_kept_to_some_groups_goes_only_to_their_members(tmp_path, members):
   anyone = public_form(tmp_path)
-  assert anyone["memberships"] == []
+  assert anyone["group_ids"] == []
   assert client.get(DOWNLOAD).status_code == 200
 
-  ruth, sam, ann = member_client("ruth", "Member"), member_client("sam", "Visitor"), member_client("ann", None)
-  choices = api_forms.membership_choices("api-test-public")
-  assert "Member" in choices and "Visitor" in choices and "" not in choices
+  greeters, ushers, choir = make_group("Greeters"), make_group("Ushers"), make_group("Choir")
+  ruth, sam, ann = member_client("ruth", (greeters,)), member_client("sam", (choir,)), member_client("ann")
+  choices = api_forms.group_choices()
+  assert {"id": greeters, "name": GROUP_PREFIX + "Greeters"} in choices
 
-  kept = api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": ["member", " Attender "]})
-  assert kept["memberships"] == ["member", "Attender"]
+  kept = api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": [ushers, greeters, greeters]})
+  assert kept["group_ids"] == sorted([ushers, greeters])
+  assert kept["groups"] == [GROUP_PREFIX + "Greeters", GROUP_PREFIX + "Ushers"]
   assert client.get(DOWNLOAD).status_code == 403
   assert ruth.get(DOWNLOAD).status_code == 200
   assert sam.get(DOWNLOAD).status_code == 403
   assert ann.get(DOWNLOAD).status_code == 403
-  assert "Member" in api_forms.membership_choices("api-test-public")
 
-  # Leaving them out of a change keeps them; an empty list is everyone again. An empty value is never a choice.
-  assert api_forms.update_template("api-test-public", {"title": "Prayer request"})["memberships"] == ["member", "Attender"]
+  # Leaving them out of a change keeps them; a group not on the site is refused; an empty list is everyone again.
+  assert api_forms.update_template("api-test-public", {"title": "Prayer request"})["group_ids"] == sorted([ushers, greeters])
   with pytest.raises(api_forms.FormProblem):
-    api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": ["Member", ""]})
-  assert api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": []})["memberships"] == []
+    api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": [greeters, 999999999]})
+  with pytest.raises(api_forms.FormProblem):
+    api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": ["Greeters"]})
+
+  # A group deleted since lets no one in: the form never opens to everyone by accident.
+  api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": [greeters]})
+  with connect() as connection:
+    connection.execute("DELETE FROM member_groups WHERE id = %s", (greeters,))
+  gone = api_forms.get_template("api-test-public")
+  assert gone["group_ids"] == [greeters] and gone["groups"] == []
+  assert ruth.get(DOWNLOAD).status_code == 403
+
+  assert api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": []})["group_ids"] == []
   assert sam.get(DOWNLOAD).status_code == 200
 
 
 def test_my_forms_lists_the_forms_offered_and_the_members_own_submissions_read_only(tmp_path, members):
-  public_form(tmp_path, memberships=["Member"])
+  greeters = make_group("Greeters")
+  public_form(tmp_path, group_ids=[greeters])
   api_forms.upload_template("api-test-anyone", form_pdf(tmp_path / "anyone.pdf"), "anyone.pdf",
                             {"title": "A form for anyone", "is_public": True}, "ruth")
   api_forms.upload_template("api-test-private", form_pdf(tmp_path / "private.pdf"), "private.pdf",
                             {"title": "Only through the API"}, "ruth")
-  ruth = member_client("ruth", "Member", connected=True)
-  sam = member_client("sam", "Visitor", connected=True)
-  ann = member_client("ann", "Member")
+  ruth = member_client("ruth", (greeters,))
+  sam = member_client("sam")
 
   assert client.get("/my-forms").status_code == 401
   offered = lambda member: [form["id"] for form in member.get("/my-forms").json()["forms"]]
   assert offered(ruth) == ["api-test-anyone", "api-test-public"]
-  assert offered(sam) == ["api-test-anyone"]
-  assert offered(ann) == []  # not connected to Planning Center
+  assert offered(sam) == ["api-test-anyone"]  # no Planning Center connection is needed
   assert ruth.get("/my-forms").json()["forms"][1]["download_url"].endswith(DOWNLOAD)
 
   # A copy Ruth downloads is hers, and so is the form sent in with it; one downloaded logged out is nobody's.
@@ -289,7 +308,7 @@ def test_my_forms_lists_the_forms_offered_and_the_members_own_submissions_read_o
   body = b"full_name=Ruth&kind=Family&" + public_forms.KEY_FIELD.encode() + b"=" + key.encode()
   sent = client.post(ADDRESS, content=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
   assert sent.status_code == 201
-  api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": []})
+  api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": []})
   client.post(ADDRESS, content=keyed(b"full_name=Someone"), headers={"Content-Type": "application/x-www-form-urlencoded"})
   assert len(submissions()) == 2
 

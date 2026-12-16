@@ -114,8 +114,8 @@ class ApiController extends ControllerBase {
         $this->formatPlural($form['page_count'], '1 page', '@count pages'),
         count($form['fields']) ? implode(', ', array_map(fn ($field) => $field['name'], $form['fields'])) : (string) $this->t('None (any names taken)'),
         $form['is_accepting'] ? (string) $this->t('Yes') : (string) $this->t('No'),
-        ['data' => ['#plain_text' => !$form['is_public'] ? (string) $this->t('No') : (!empty($form['memberships'])
-          ? (string) $this->t('Yes, for @memberships', ['@memberships' => implode(', ', $form['memberships'])])
+        ['data' => ['#plain_text' => !$form['is_public'] ? (string) $this->t('No') : (!empty($form['group_ids'])
+          ? (string) $this->t('Yes, for @groups', ['@groups' => implode(', ', $form['groups'] ?: [(string) $this->t('(a deleted group)')])])
           : (string) $this->t('Yes'))]],
         ['data' => ['#type' => 'link', '#title' => (string) $form['submission_count'], '#url' => Url::fromRoute('bible_admin.api_submissions', [], ['query' => ['form' => $form['id']]])]],
         $this->date($form['updated_at']),
