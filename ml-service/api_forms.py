@@ -47,7 +47,7 @@ TEMPLATE_COLUMNS = (
   "t.is_public, t.download_days, t.memberships"
 )
 SUBMISSION_COLUMNS = (
-  "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source"
+  "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id"
 )
 
 
@@ -423,7 +423,7 @@ def _describe_submission(row) -> dict:
   return {
     "id": row[0], "form_id": row[1], "form_title": row[2], "template_file": row[3],
     "data": json.loads(pii.decrypt(row[4])), "submitted_by": row[5], "submitted_at": row[6].isoformat(),
-    "token_id": row[7], "source": row[8],
+    "token_id": row[7], "source": row[8], "user_id": row[9],
   }
 
 
@@ -434,7 +434,8 @@ def data_fingerprint(template_id: str, data: dict) -> str:
 
 
 def submit(template_id: str, data, submitted_by: str, token_id: int | None = None, source: str = "api",
-           template: dict | None = None) -> dict:
+           template: dict | None = None, user_id: int | None = None) -> dict:
+  """Keeps a submission. user_id: the site account it came from (a copy a logged-in member downloaded), for My forms."""
   template = template or get_template(template_id)
   if not template["is_accepting"]:
     raise FormProblem("This form is not taking submissions now.")
@@ -442,9 +443,9 @@ def submit(template_id: str, data, submitted_by: str, token_id: int | None = Non
   with connect() as connection:
     row = connection.execute(
       """INSERT INTO api_form_submissions (template_id, template_file, data, token_id, submitted_by, source,
-      data_fingerprint) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+      data_fingerprint, user_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
       (template_id, template["file_name"], pii.encrypt(json.dumps(checked)), token_id,
-       " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked)),
+       " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked), user_id),
     ).fetchone()
   return get_submission(row[0])
 

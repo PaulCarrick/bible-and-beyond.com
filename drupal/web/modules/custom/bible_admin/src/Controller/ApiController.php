@@ -119,8 +119,12 @@ class ApiController extends ControllerBase {
           : (string) $this->t('Yes'))]],
         ['data' => ['#type' => 'link', '#title' => (string) $form['submission_count'], '#url' => Url::fromRoute('bible_admin.api_submissions', [], ['query' => ['form' => $form['id']]])]],
         $this->date($form['updated_at']),
-        ['data' => ['#type' => 'operations', '#links' => [
-          'download' => ['title' => $this->t('Download the PDF'), 'url' => Url::fromRoute('bible_admin.api_form_template', ['api_form_id' => $form['id']])],
+        ['data' => ['#type' => 'operations', '#links' => ($form['is_public'] && $form['is_accepting'] && count($form['fields']) ? [
+          // The public download stamps each copy with its own hidden id, so a copy from it can be sent in with the
+          // PDF's Submit button. The template itself has no id, and forms sent from it are refused.
+          'fill' => ['title' => $this->t('Download a copy to fill in'), 'url' => Url::fromUri($form['public_download_url'])],
+        ] : []) + [
+          'download' => ['title' => $this->t('Download the template (its Submit button will not work)'), 'url' => Url::fromRoute('bible_admin.api_form_template', ['api_form_id' => $form['id']])],
           'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.api_form_edit', ['api_form_id' => $form['id']])],
           'delete' => ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.api_form_delete', ['api_form_id' => $form['id']])],
         ]]],

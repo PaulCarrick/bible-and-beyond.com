@@ -17,6 +17,7 @@ import {
   fetchTranslations,
   logOut,
   resendVerification,
+  fetchMyForms,
 } from './api'
 import type { ExternalSite, KindleBook, MapInfo, MusicSong } from './api'
 import KindleShelf from './KindleShelf'
@@ -28,6 +29,7 @@ import NotesPage from './NotesPage'
 import MyListsPage from './MyListsPage'
 import MyCardsPage from './MyCardsPage'
 import MyTasksPage from './MyTasksPage'
+import MyFormsPage from './MyFormsPage'
 import SiteHelpChat from './SiteHelpChat'
 import AppointmentsPage, { INVITATION_FOCUS_KEY } from './AppointmentsPage'
 import PublicListsPage from './PublicListsPage'
@@ -190,6 +192,28 @@ function App() {
   const [user, setUser] = useState<AccountUser | null>(null)
   // Whether the first "who is logged in" answer has come (so My account does not say "log in" while it loads).
   const [isAccountKnown, setIsAccountKnown] = useState(false)
+  // My forms in the account menu (MyFormsPage.tsx): only for a member connected to Planning Center who has a form
+  // to fill in or has sent one in.
+  // (The account it was found for, so another account logging in never sees the last one's answer.)
+  const [myFormsAccount, setMyFormsAccount] = useState(0)
+  const hasMyForms = Boolean(user?.planning_center) && myFormsAccount === user?.id
+  useEffect(() => {
+    if (!user?.planning_center) {
+      return
+    }
+    let isCurrent = true
+    const accountId = user.id
+    fetchMyForms()
+      .then((found) => {
+        if (isCurrent) {
+          setMyFormsAccount(found.forms.length > 0 || found.submissions.length > 0 ? accountId : 0)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      isCurrent = false
+    }
+  }, [user?.id, user?.planning_center])
   const [resendMessage, setResendMessage] = useState('')
   // Where a note's link asked a reader to open, with a new id each time.
   const [destination, setDestination] = useState<Destination | null>(verseLink ?? bookLink)
@@ -642,6 +666,8 @@ function App() {
           onShowNotes={() => navigate('notes')}
           onShowLists={() => navigate('lists')}
           onShowCards={() => navigate('cards')}
+          onShowForms={() => navigate('forms')}
+          hasForms={hasMyForms}
           onShowTasks={() => navigate('tasks')}
           onShowAppointments={() => navigate('appointments')}
           onShowMessages={() => navigate('messages')}
@@ -807,6 +833,7 @@ function App() {
               {activeView === 'messages' && <MyMessagesPage key={`messages-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'appointments' && <AppointmentsPage key={`appointments-${user?.id ?? 'logged-out'}`} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
               {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
+              {activeView === 'forms' && <MyFormsPage key={`forms-${user?.id ?? 'logged-out'}`} onNavigate={navigate} />}
               {activeView === 'cards' && <MyCardsPage key={`cards-${user?.id ?? 'logged-out'}`} translations={translations} onNavigate={navigate} />}
               {activeView === 'lists' && <MyListsPage key={`lists-${user?.id ?? 'logged-out'}`} onOpenEntry={openListEntry} onNavigate={navigate} />}
             {activeView === 'unsubscribe' && emailLink && <UnsubscribePage token={emailLink.token} />}

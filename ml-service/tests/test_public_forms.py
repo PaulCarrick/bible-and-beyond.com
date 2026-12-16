@@ -208,8 +208,9 @@ def test_only_a_copy_downloaded_from_the_site_is_taken_once_before_it_expires(tm
 MEMBERS_DOMAIN = "form-membership-test.example"
 
 
-def member_client(name: str, membership: str | None) -> TestClient:
-  """A client logged in on the site as an account with this Planning Center membership (None for none)."""
+def member_client(name: str, membership: str | None, connected: bool = False) -> TestClient:
+  """A client logged in on the site as an account with this Planning Center membership (None for none), connected
+  to a made-up Planning Center person when asked."""
   import pii
   import pii_sql
   from accounts import hash_password, log_in
@@ -219,6 +220,8 @@ def member_client(name: str, membership: str | None) -> TestClient:
       connection, email=f"{name}@{MEMBERS_DOMAIN}", password_hash=hash_password("a-good-password"),
       email_verified_at=pii_sql.Raw("now()"),
       planning_center_membership=pii.encrypt(membership) if membership else None,
+      planning_center_person_id=f"form-test-{name}" if connected else None,
+      planning_center_org_id="form-test" if connected else None,
     )
   _, token = log_in(f"{name}@{MEMBERS_DOMAIN}", "a-good-password")
   member = TestClient(app)
@@ -260,3 +263,50 @@ def test_a_form_kept_to_some_memberships_goes_only_to_those_members(tmp_path, me
     api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": ["Member", ""]})
   assert api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": []})["memberships"] == []
   assert sam.get(DOWNLOAD).status_code == 200
+
+
+def test_my_forms_lists_the_forms_offered_and_the_members_own_submissions_read_only(tmp_path, members):
+  public_form(tmp_path, memberships=["Member"])
+  api_forms.upload_template("api-test-anyone", form_pdf(tmp_path / "anyone.pdf"), "anyone.pdf",
+                            {"title": "A form for anyone", "is_public": True}, "ruth")
+  api_forms.upload_template("api-test-private", form_pdf(tmp_path / "private.pdf"), "private.pdf",
+                            {"title": "Only through the API"}, "ruth")
+  ruth = member_client("ruth", "Member", connected=True)
+  sam = member_client("sam", "Visitor", connected=True)
+  ann = member_client("ann", "Member")
+
+  assert client.get("/my-forms").status_code == 401
+  offered = lambda member: [form["id"] for form in member.get("/my-forms").json()["forms"]]
+  assert offered(ruth) == ["api-test-anyone", "api-test-public"]
+  assert offered(sam) == ["api-test-anyone"]
+  assert offered(ann) == []  # not connected to Planning Center
+  assert ruth.get("/my-forms").json()["forms"][1]["download_url"].endswith(DOWNLOAD)
+
+  # A copy Ruth downloads is hers, and so is the form sent in with it; one downloaded logged out is nobody's.
+  copy = ruth.get(DOWNLOAD)
+  assert copy.status_code == 200
+  key = PdfReader(io.BytesIO(copy.content)).get_fields()[public_forms.KEY_FIELD]["/V"]
+  body = b"full_name=Ruth&kind=Family&" + public_forms.KEY_FIELD.encode() + b"=" + key.encode()
+  sent = client.post(ADDRESS, content=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+  assert sent.status_code == 201
+  api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": []})
+  client.post(ADDRESS, content=keyed(b"full_name=Someone"), headers={"Content-Type": "application/x-www-form-urlencoded"})
+  assert len(submissions()) == 2
+
+  mine = ruth.get("/my-forms").json()["submissions"]
+  assert [(found["form_id"], found["form_title"]) for found in mine] == [("api-test-public", "Prayer request")]
+  assert sam.get("/my-forms").json()["submissions"] == []
+
+  shown = ruth.get(f"/my-forms/submissions/{mine[0]['id']}").json()
+  for value in ({"name": "full_name", "value": "Ruth"}, {"name": "share", "value": "No"}, {"name": "kind", "value": "Family"}):
+    assert value in shown["values"]
+  pdf = ruth.get(f"/my-forms/submissions/{mine[0]['id']}/pdf")
+  assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+  assert PdfReader(io.BytesIO(pdf.content)).get_fields()["full_name"]["/V"] == "Ruth"
+
+  # Another member's, or someone logged out, cannot see it; nothing changes it.
+  assert sam.get(f"/my-forms/submissions/{mine[0]['id']}").status_code == 404
+  assert sam.get(f"/my-forms/submissions/{mine[0]['id']}/pdf").status_code == 404
+  assert client.get(f"/my-forms/submissions/{mine[0]['id']}").status_code == 401
+  assert ruth.put(f"/my-forms/submissions/{mine[0]['id']}", json={}).status_code == 405
+  assert ruth.delete(f"/my-forms/submissions/{mine[0]['id']}").status_code == 405

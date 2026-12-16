@@ -389,6 +389,10 @@ sections:
       copy gets a page listing the data. Untick <em>Taking forms</em> to stop new ones; Edit can also give the form a new
       PDF, while the forms sent in already keep the one they were made with. Deleting a form deletes every form sent in
       for it.</p>
+      <p><strong>Downloading a form.</strong> In a form's Operations, <strong>Download a copy to fill in</strong> (for a
+      public form that is taking forms) gives the copy people get from the site, stamped with its own hidden id, so its
+      Submit button works. <strong>Download the template</strong> gives the PDF as uploaded, with no id: forms sent from
+      it are refused. A form kept to some memberships downloads only for a member logged in on the public site.</p>
       <p><strong>The forms sent in</strong> (the number in the <em>Sent in</em> column, or <em>See the forms sent
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it

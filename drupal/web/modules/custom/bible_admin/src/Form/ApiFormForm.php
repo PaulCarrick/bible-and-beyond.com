@@ -143,8 +143,8 @@ class ApiFormForm extends FormBase {
       $form['public_download'] = [
         '#type' => 'item',
         '#title' => $this->t('Address to download the form'),
-        '#markup' => '<code>' . Html::escape($existing['public_download_url']) . '</code>',
-        '#description' => $this->t('Link to this, not to the PDF itself: each download is stamped with its own hidden id, and forms sent from any other copy are refused.'),
+        '#markup' => '<a href="' . Html::escape($existing['public_download_url']) . '"><code>' . Html::escape($existing['public_download_url']) . '</code></a>',
+        '#description' => $this->t('Link to this, not to the PDF itself: each download is stamped with its own hidden id, and forms sent from any other copy are refused. <em>Download the template</em> on the list gives the PDF as uploaded, with no id, so a copy from there cannot be sent in. A form kept to some memberships downloads only for a member logged in on the public site.'),
         '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
       ];
     }
