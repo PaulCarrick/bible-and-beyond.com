@@ -771,6 +771,9 @@ sections:
       Center (Sync with Planning Center copies them in, and changes them when they change there) and are only shown;
       change them in Planning Center. For an account not connected they are ordinary fields to fill in, as the member
       can on My account. They are kept encrypted.</p>
+      <p><strong>Membership</strong> (Member, Regular Attender and so on, as the church writes it in Planning
+      Center) is copied in by Sync with Planning Center for connected accounts, kept encrypted, and shown in the
+      <em>Membership</em> column of the list and on Edit. Change it in Planning Center. Members never see it.</p>
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,

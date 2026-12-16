@@ -24,7 +24,8 @@ run() takes the next batch of people in Planning Center People, in the order of 
    from Planning Center removed).
 
 4. Keeps the account in line with Planning Center (the owner's request, 2026-12-05: "check the data to see if it
-   changes during a sync, not just existence ... also emails and phones"): birthday, anniversary and postal address
+   changes during a sync, not just existence ... also emails and phones"): birthday, anniversary, postal address
+   and (2026-12-16) membership
    for every account (planning_center_details.update: only what differs is written, a value removed there is
    removed here), and, for an account the sync made, its email address and phone (_update_contact). Each change is
    counted.
@@ -109,7 +110,7 @@ def everyone() -> list[dict]:
       "child": bool(person.get("child")),
       "emails": [each["address"].strip() for each in emails if (each.get("address") or "").strip()],
       "phones": [each["number"].strip() for each in phones if (each.get("number") or "").strip()],
-      # Birthday, anniversary and postal address (planning_center_details.py).
+      # Birthday, anniversary, postal address and membership (planning_center_details.py).
       "details": planning_center_details.from_person(
         person, [included.get(("Address", each), {}) for each in person["relationships"].get("addresses") or []],
       ),
@@ -314,6 +315,7 @@ COUNTS = (
   "looked_at", "had", "connected", "created", "closed", "several", "no-address", "inactive", "child",
   "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
+  "membership_changed",
 )
 
 

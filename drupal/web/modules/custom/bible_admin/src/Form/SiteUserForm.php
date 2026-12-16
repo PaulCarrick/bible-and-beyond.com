@@ -237,7 +237,7 @@ class SiteUserForm extends FormBase {
       $address = is_array($user['address'] ?? NULL) ? $user['address'] : [];
       $form['personal_details'] = [
         '#type' => 'details',
-        '#title' => $this->t('Birthday, anniversary and address'),
+        '#title' => !empty($user['planning_center']) ? $this->t('Birthday, anniversary, address and membership') : $this->t('Birthday, anniversary and address'),
         '#open' => TRUE,
       ];
       if (!empty($user['planning_center'])) {
@@ -257,6 +257,12 @@ class SiteUserForm extends FormBase {
           '#type' => 'item',
           '#title' => $this->t('Address'),
           '#plain_text' => ($user['address_line'] ?? '') !== '' ? (string) $user['address_line'] : (string) $none,
+        ];
+        // Membership in Planning Center (2026-12-16, the owner's request: on Site users only, never on My account).
+        $form['personal_details']['membership_shown'] = [
+          '#type' => 'item',
+          '#title' => $this->t('Membership'),
+          '#plain_text' => ($user['membership'] ?? '') !== '' ? (string) $user['membership'] : (string) $none,
         ];
       }
       else {

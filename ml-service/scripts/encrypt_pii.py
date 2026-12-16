@@ -34,6 +34,7 @@ SCALAR_COLUMNS = [
     ("birthday", None, None),
     ("anniversary", None, None),
     ("postal_address", None, None),
+    ("planning_center_membership", None, None),
   ]),
   ("group_members", "id", [("email", "email_lookup", "email"), ("phone", None, None)]),
   ("member_groups", "id", [("owner_email", "owner_email_lookup", "email")]),

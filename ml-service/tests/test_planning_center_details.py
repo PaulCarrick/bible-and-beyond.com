@@ -16,6 +16,8 @@ import planning_center_group_events
 import planning_center_login
 import planning_center_schedule
 import planning_center_sync
+import site_users
+import accounts
 from accounts import hash_password, log_in
 from main import SESSION_COOKIE
 from search import connect
@@ -163,6 +165,32 @@ def test_a_sync_copies_the_details_and_then_only_their_changes(syncing):
   assert third["counts"]["birthday_changed"] == 1 and third["counts"]["address_changed"] == 0
   user_id = made_account("991000001")["id"]
   assert planning_center_details.describe(*stored(user_id)[:3])["birthday"] == "1961-05-14"
+
+
+def test_a_sync_keeps_the_membership_encrypted_for_site_users_only(syncing):
+  details = {"birthday": "", "anniversary": "", "address": None, "membership": "Regular Attender"}
+  syncing.append(person(1, emails=[f"ruth@{DOMAIN}"], details=details))
+  assert planning_center_sync.run(now=NOW)["counts"]["membership_changed"] == 1
+  user_id = made_account("991000001")["id"]
+  with connect() as connection:
+    held = connection.execute("SELECT planning_center_membership FROM users WHERE id = %s", (user_id,)).fetchone()[0]
+  assert pii.is_encrypted(held)
+  assert site_users.get_user(user_id)["membership"] == "Regular Attender"
+  assert planning_center_sync.run(now=NOW)["counts"]["membership_changed"] == 0
+  syncing[0] = person(1, emails=[f"ruth@{DOMAIN}"], details={**details, "membership": "Member"})
+  assert planning_center_sync.run(now=NOW)["counts"]["membership_changed"] == 1
+  assert site_users.get_user(user_id)["membership"] == "Member"
+  # Never on My account, and a change by hand leaves it alone.
+  with connect() as connection:
+    row = connection.execute(f"SELECT {accounts._USER_COLUMNS} FROM users WHERE id = %s", (user_id,)).fetchone()
+  assert "membership" not in accounts._describe_user(row)
+  assert planning_center_details.update(user_id, {"birthday": "", "anniversary": "", "address": None}, False) == []
+  assert site_users.get_user(user_id)["membership"] == "Member"
+
+
+def test_from_person_takes_the_membership_on_one_line():
+  assert planning_center_details.from_person({"membership": "  Regular\nAttender "}, [])["membership"] == "Regular Attender"
+  assert planning_center_details.from_person({}, [])["membership"] == ""
 
 
 def test_a_sync_made_account_follows_a_new_email_and_phone(syncing):
