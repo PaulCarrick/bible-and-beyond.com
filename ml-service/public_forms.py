@@ -408,9 +408,44 @@ def public_template(form_id: str) -> dict:
   return template
 
 
-def take(form_id: str, body: bytes, content_type: str, address: str, now: float | None = None) -> tuple[str, dict]:
-  """(kind sent, {submission_id or None, duplicate, title}) for a form sent in from a PDF's Submit button, or a
+def _key_owner(form_id: str, key) -> int | None:
+  """The member who downloaded the copy with this hidden id, if any."""
+  if not isinstance(key, str) or not key.strip():
+    return None
+  with api_forms.connect() as connection:
+    row = connection.execute(
+      "SELECT user_id FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s",
+      (_key_hash(key.strip()), form_id),
+    ).fetchone()
+  return row[0] if row else None
+
+
+def form_of_copy(body: bytes) -> str:
+  """The id of the form a filled-in PDF is a copy of, by its hidden id (an upload on My forms), or a
   PublicFormProblem."""
+  if len(body) > MAX_BODY_BYTES:
+    raise PublicFormProblem("The file is too large.", status=413)
+  if kind_of(body, "application/pdf") != "pdf":
+    raise PublicFormProblem("That file is not a PDF. Please choose the filled-in PDF of the form.")
+  key = _read_pdf(body).get(KEY_FIELD)
+  if isinstance(key, str) and key.strip():
+    with api_forms.connect() as connection:
+      row = connection.execute(
+        "SELECT template_id FROM api_form_download_keys WHERE key_hash = %s", (_key_hash(key.strip()),)
+      ).fetchone()
+    if row:
+      return row[0]
+  raise PublicFormProblem(NOT_A_COPY, status=403)
+
+
+def take(form_id: str, body: bytes, content_type: str, address: str, now: float | None = None,
+         source: str = "public", uploader_id: int | None = None, submitted_by: str = SUBMITTED_BY) -> tuple[str, dict]:
+  """(kind sent, {submission_id or None, duplicate, title, user_id}) for a form sent in from a PDF's Submit button
+  (source "public") or uploaded on My forms (source "upload", by uploader_id), or a PublicFormProblem.
+
+  The member the form belongs to (whoever downloaded the copy while logged in, else the uploader) is sent a note
+  that it came in (form_receipts.py). A copy sent from its Submit button and refused tells them too, with the
+  reason, since the PDF reader may have hidden the site's reply; an upload is answered on the page instead."""
   if len(body) > MAX_BODY_BYTES:
     raise PublicFormProblem("What was sent is too large.", status=413)
   if not body:
@@ -418,6 +453,26 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   template = public_template(form_id)
   form_id = template["id"]
   kind, values = read(body, content_type)
+  if source == "upload" and kind != "pdf":
+    raise PublicFormProblem("That file is not a PDF. Please choose the filled-in PDF of the form.")
+  try:
+    result = _take(template, values, address, now, source, uploader_id, submitted_by)
+  except PublicFormProblem as problem:
+    if source == "public" and problem.status in (403, 409, 422):
+      import form_receipts
+
+      form_receipts.tell_later(_key_owner(form_id, values.get(KEY_FIELD)), template["title"], False, str(problem))
+    raise
+  if not result["duplicate"]:
+    import form_receipts
+
+    form_receipts.tell_later(result["user_id"], template["title"], True)
+  return kind, result
+
+
+def _take(template: dict, values: dict, address: str, now: float | None, source: str, uploader_id: int | None,
+          submitted_by: str) -> dict:
+  form_id = template["id"]
   data = to_data(template, values)
   if _is_empty(data):
     raise PublicFormProblem("Nothing was filled in. Please fill in the form and send it again.")
@@ -431,10 +486,11 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   _count(form_id, address or "unknown", time.time() if now is None else now)
   fingerprint = api_forms.data_fingerprint(form_id, checked)
   key_id, used_already, user_id = _claim(form_id, values.get(KEY_FIELD), fingerprint)
+  user_id = user_id or uploader_id
   if used_already:
-    return kind, {"submission_id": None, "duplicate": True, "title": template["title"]}
+    return {"submission_id": None, "duplicate": True, "title": template["title"], "user_id": user_id}
   try:
-    submission = api_forms.submit(form_id, checked, SUBMITTED_BY, None, source="public", template=template,
+    submission = api_forms.submit(form_id, checked, submitted_by, None, source=source, template=template,
                                   user_id=user_id)
   except FormProblem as problem:
     _release(key_id)
@@ -443,7 +499,7 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
     _release(key_id)
     raise
   _record(key_id, submission["id"])
-  return kind, {"submission_id": submission["id"], "duplicate": False, "title": template["title"]}
+  return {"submission_id": submission["id"], "duplicate": False, "title": template["title"], "user_id": user_id}
 
 
 # --- The answers ----------------------------------------------------------------------------------------------------

@@ -5609,3 +5609,84 @@ div.welcome-lead > p {
   border-bottom: 1px solid #ddd;
   overflow-wrap: anywhere;
 }
+
+/* Whether a form sent from My forms was received (2026-12-16): plain to see, green or red. */
+.my-forms-answer {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid;
+  font-weight: bold;
+}
+
+.my-forms-answer.is-received {
+  color: #1e5e2a;
+  background: #e8f5ea;
+  border-color: #6cae78;
+}
+
+.my-forms-answer.is-refused {
+  color: #8a1f1f;
+  background: #fbeaea;
+  border-color: #d07a7a;
+}
+
+/* A form filled in on the site (MyFormFill.tsx). */
+.my-form-fill {
+  margin: 1rem 0 1.5rem;
+  padding: 1rem;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.my-form-section h4 {
+  margin: 1.25rem 0 0.5rem;
+}
+
+.my-form-field {
+  margin: 0.6rem 0;
+}
+
+.my-form-field label:not(.my-form-checkbox) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.my-form-field input[type="text"],
+.my-form-field textarea,
+.my-form-field select {
+  max-width: 32rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.my-form-radios {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.my-form-radios label {
+  display: block;
+  margin: 0.2rem 0;
+}
+
+.required-mark {
+  color: #b42318;
+}
+
+@media (prefers-color-scheme: dark) {
+  .my-forms-answer.is-received {
+    color: #bfe8c6;
+    background: #1d3a23;
+  }
+
+  .my-forms-answer.is-refused {
+    color: #f4c4c4;
+    background: #3d1c1c;
+  }
+
+  .my-form-fill {
+    border-color: #555;
+  }
+}

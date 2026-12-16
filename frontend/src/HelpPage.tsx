@@ -192,9 +192,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way.{' '}
           If the church offers forms to everyone or to a group you are in,{' '}
-          <em>My forms</em> is in the menu too: <em>Add a form</em> downloads one, which you fill in with Adobe Acrobat
-          or Adobe Reader and send with its own Submit button, and the forms you sent in are listed there with your
-          answers and the filled-in PDF (they cannot be changed there).{' '}
+          <em>My forms</em> is in the menu too: choose a form and <em>Fill it out here</em> on the site, or{' '}
+          <em>Download the form</em> to fill in with Adobe Acrobat or Adobe Reader and send with its own Submit button
+          (if that button does not seem to work, choose the filled-in copy under <em>Send a filled-in copy</em>). The
+          page says whether your form was received, and a note is emailed or texted to you the way you chose on Account
+          settings. The forms you sent in are listed there with your answers and the filled-in PDF (they cannot be
+          changed there).{' '}
           {offersPlanningCenter && (
             <>
               If your account is connected to Planning Center, <em>My schedule</em> is in the menu for you too, with{' '}

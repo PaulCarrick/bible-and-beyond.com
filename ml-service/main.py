@@ -37,6 +37,7 @@ from accounts import (
 import custom_cards
 import saved_cards
 import my_forms
+import public_forms
 import api_forms
 import member_task_requests
 import appointments
@@ -1572,6 +1573,49 @@ def my_forms_list(request: Request):
   they are in), and the forms they sent in."""
   user = require_user(request, "Please log in to see your forms.")
   return my_forms.my_forms(user["id"])
+
+
+@app.post("/my-forms/upload")
+async def my_forms_upload(request: Request):
+  """A filled-in copy of a form, uploaded on My forms (the body is the PDF). Answered on the page: taken, or why not."""
+  user = await run_in_threadpool(require_user, request, "Please log in to send in a form.")
+  length = request.headers.get("content-length", "")
+  if length.isdigit() and int(length) > public_forms.MAX_BODY_BYTES:
+    raise HTTPException(status_code=413, detail="The file is too large.")
+  body = await request.body()
+  if not body:
+    raise HTTPException(status_code=422, detail="Please choose the filled-in PDF of the form.")
+  forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+  address = forwarded[-1] if forwarded else (request.client.host if request.client else "unknown")
+  try:
+    return await run_in_threadpool(my_forms.upload, user["id"], body, address)
+  except public_forms.PublicFormProblem as problem:
+    logging.getLogger("my_forms").warning("A form uploaded on My forms was refused (%s): %s", problem.status, problem.log_reason)
+    raise HTTPException(status_code=problem.status, detail=str(problem))
+
+
+class FilledForm(BaseModel):
+  data: dict
+
+
+@app.get("/my-forms/{form_id}/fields")
+def my_forms_fields(form_id: str, request: Request):
+  """A form offered to the member, with its fields laid out to fill in on the site."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    return my_forms.fields(user["id"], form_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+
+
+@app.post("/my-forms/{form_id}/fill")
+def my_forms_fill(form_id: str, filled: FilledForm, request: Request):
+  """A form filled in on the site."""
+  user = require_user(request, "Please log in to send in a form.")
+  try:
+    return my_forms.fill(user["id"], form_id, filled.data)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
 
 
 @app.get("/my-forms/submissions/{submission_id}")
