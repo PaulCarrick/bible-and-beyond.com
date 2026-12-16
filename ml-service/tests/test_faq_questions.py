@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import faq
+import faq_asked
 import faq_notes
 from main import app
 from search import connect
@@ -24,6 +25,11 @@ CR = {
     {"heading": "Recovery and the Bible", "questions": ["Are the 12 Steps based on the Bible?"]},
   ],
 }
+
+
+def forget_asked(question):
+  with connect() as connection:
+    connection.execute("DELETE FROM faq_asked_questions WHERE question_key = %s", (faq_asked.question_key(question),))
 
 
 @pytest.fixture(autouse=True)
@@ -90,7 +96,11 @@ def test_the_open_question_prompt_carries_the_description(monkeypatch):
   save_settings({"faq_about": "A recovery ministry."})
   sent = []
   monkeypatch.setattr(faq, "ask_gemini", lambda question, system_prompt=faq.SYSTEM_PROMPT: sent.append(system_prompt) or "Answer")
-  faq.ask_open_question(1, "<p>How do I start?</p>")
+  forget_asked("How do I start?")  # a kept answer from an earlier run would be used instead of Gemini
+  try:
+    faq.ask_open_question(1, "<p>How do I start?</p>")
+  finally:
+    forget_asked("How do I start?")  # leave no question on the local Questions others have asked
   assert sent[0].startswith(faq.SYSTEM_PROMPT) and "A recovery ministry." in sent[0] and sent[0].endswith(faq.OPEN_QUESTION_RULES)
 
 
