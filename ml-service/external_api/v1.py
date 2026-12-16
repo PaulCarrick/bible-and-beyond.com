@@ -13,7 +13,9 @@ administrator or Website administrator (api_tokens.py). Errors are {"detail": ".
   GET  /v1/submissions/{submission_id}/pdf the filled-in form as a PDF
 
 With no token (public_router, public_forms.py), only for a template marked public:
-  POST /v1/public/forms/{form_id}/submissions  the PDF's own Submit button: the PDF, XFDF, FDF or HTML form data
+  GET  /v1/public/forms/{form_id}/form.pdf     a copy of the form stamped with its own hidden id
+  POST /v1/public/forms/{form_id}/submissions  the PDF's own Submit button: the PDF, XFDF, FDF or HTML form data,
+                                               taken only from a copy downloaded above, once
   GET  /v1/public/forms/{form_id}/submissions  a short page saying what the address is for
 """
 
@@ -187,6 +189,18 @@ async def public_submission(form_id: str, request: Request):
   return HTMLResponse(public_forms.html_answer(title, message), status_code=status, headers=PUBLIC_HEADERS)
 
 
+@public_router.get("/forms/{form_id}/form.pdf")
+def public_download(form_id: str, request: Request):
+  try:
+    content, file_name = public_forms.download(form_id, _sender_address(request))
+  except public_forms.PublicFormProblem as problem:
+    return HTMLResponse(public_forms.html_answer("Not found" if problem.status == 404 else "Not now", str(problem)),
+                        status_code=problem.status, headers=PUBLIC_HEADERS)
+  return Response(content, media_type="application/pdf", headers={
+    **PUBLIC_HEADERS, "Content-Disposition": f'attachment; filename="{file_name}"',
+  })
+
+
 @public_router.get("/forms/{form_id}/submissions")
 def public_submission_page(form_id: str):
   try:
@@ -195,6 +209,6 @@ def public_submission_page(form_id: str):
     return HTMLResponse(public_forms.html_answer("Not found", str(problem)), status_code=problem.status, headers=PUBLIC_HEADERS)
   return HTMLResponse(public_forms.html_answer(
     template["title"],
-    "This address takes the form when it is sent from its PDF's Submit button. Fill in the PDF in Adobe Acrobat "
-    "or Reader and press its Submit button.",
+    "This address takes the form when it is sent from its PDF's Submit button. Download the form from "
+    f"{api_forms.public_download_url(form_id)}, fill it in with Adobe Acrobat or Reader and press its Submit button.",
   ), headers=PUBLIC_HEADERS)

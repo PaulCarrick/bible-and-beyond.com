@@ -38,8 +38,27 @@ def public_form(tmp_path, **details) -> dict:
   )
 
 
+DOWNLOAD = "/v1/public/forms/api-test-public/form.pdf"
+
+
+def downloaded() -> bytes:
+  answer = client.get(DOWNLOAD)
+  assert answer.status_code == 200 and answer.headers["content-type"] == "application/pdf"
+  return answer.content
+
+
+def new_key() -> str:
+  """The hidden id of a new copy downloaded from the site."""
+  return PdfReader(io.BytesIO(downloaded())).get_fields()[public_forms.KEY_FIELD]["/V"]
+
+
+def keyed(body: bytes) -> bytes:
+  """HTML form data as sent from a downloaded copy."""
+  return body + b"&" + public_forms.KEY_FIELD.encode() + b"=" + new_key().encode()
+
+
 def filled_pdf_bytes(tmp_path, values: dict) -> bytes:
-  writer = PdfWriter(clone_from=PdfReader(str(form_pdf(tmp_path / "blank.pdf"))))
+  writer = PdfWriter(clone_from=PdfReader(io.BytesIO(downloaded())))
   writer.update_page_form_field_values(writer.pages[0], values, auto_regenerate=False)
   output = io.BytesIO()
   writer.write(output)
@@ -70,8 +89,9 @@ def test_only_a_form_marked_public_takes_them_and_the_address_is_given(tmp_path)
 
 def test_an_html_submit_is_kept_with_only_the_forms_fields(tmp_path):
   public_form(tmp_path)
+  key = new_key().encode()
   answer = client.post(
-    ADDRESS, content=b"full_name=Ruth+of+Moab&share=Yes&kind=Family&reply=phone&Submit=&extra=1",
+    ADDRESS, content=b"full_name=Ruth+of+Moab&share=Yes&kind=Family&reply=phone&Submit=&extra=1&fsb_download_id=" + key,
     headers={"Content-Type": "application/x-www-form-urlencoded"},
   )
   assert answer.status_code == 201
@@ -80,8 +100,12 @@ def test_an_html_submit_is_kept_with_only_the_forms_fields(tmp_path):
   assert kept["data"] == {"full_name": "Ruth of Moab", "share": True, "kind": "Family", "reply": "phone"}
   assert kept["source"] == "public" and kept["submitted_by"] == public_forms.SUBMITTED_BY and kept["token_id"] is None
   # The same again within a day is answered and not kept twice.
-  again = client.post(ADDRESS, content=b"full_name=Ruth+of+Moab&share=Yes&kind=Family&reply=phone")
+  again = client.post(ADDRESS, content=b"full_name=Ruth+of+Moab&share=Yes&kind=Family&reply=phone&fsb_download_id=" + key)
   assert again.status_code == 200 and "already" in again.text
+  assert len(submissions()) == 1
+  # The same copy cannot send other data.
+  other = client.post(ADDRESS, content=b"full_name=Someone+else&fsb_download_id=" + key)
+  assert other.status_code == 403 and "sent in already" in other.text
   assert len(submissions()) == 1
 
 
@@ -95,12 +119,14 @@ def test_the_pdf_xfdf_and_fdf_a_reader_sends_are_read_and_answered_with_fdf(tmp_
   xfdf = (
     b'<?xml version="1.0" encoding="UTF-8"?><xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">'
     b'<fields><field name="full_name"><value>Boaz</value></field><field name="share"><value>Off</value></field>'
-    b'<field name="reply"><value>email</value></field></fields></xfdf>'
+    b'<field name="reply"><value>email</value></field><field name="fsb_download_id"><value>'
+    + new_key().encode() + b'</value></field></fields></xfdf>'
   )
   assert b"Thank you" in client.post(ADDRESS, content=xfdf, headers={"Content-Type": "application/vnd.adobe.xfdf"}).content
 
   fdf = (
-    b"%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [ << /T (full_name) /V (Obed \\(son\\)) >> << /T (share) /V /Yes >> ] "
+    b"%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [ << /T (full_name) /V (Obed \\(son\\)) >> << /T (share) /V /Yes >> "
+    b"<< /T (fsb_download_id) /V (" + new_key().encode() + b") >> ] "
     b"/F (prayer.pdf) >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
   )
   assert b"Thank you" in client.post(ADDRESS, content=fdf, headers={"Content-Type": "application/vnd.fdf"}).content
@@ -126,17 +152,54 @@ def test_empty_spammy_and_wrong_forms_are_refused_and_shown_to_the_reader(tmp_pa
 def test_too_many_from_one_address_are_refused(tmp_path):
   public_form(tmp_path)
   for number in range(public_forms.PER_VISITOR_SHORT):
-    assert client.post(ADDRESS, content=f"full_name=Person+{number}".encode()).status_code == 201
-  assert client.post(ADDRESS, content=b"full_name=One+more").status_code == 429
+    assert client.post(ADDRESS, content=keyed(f"full_name=Person+{number}".encode())).status_code == 201
+  assert client.post(ADDRESS, content=keyed(b"full_name=One+more")).status_code == 429
   # Another address may still send it (the last X-Forwarded-For entry is nginx's).
-  other = client.post(ADDRESS, content=b"full_name=Elsewhere", headers={"X-Forwarded-For": "203.0.113.9, 198.51.100.7"})
+  other = client.post(ADDRESS, content=keyed(b"full_name=Elsewhere"), headers={"X-Forwarded-For": "203.0.113.9, 198.51.100.7"})
   assert other.status_code == 201
   # Ten minutes on, the first address may send again.
   public_forms.forget_counts()
-  assert client.post(ADDRESS, content=b"full_name=Later").status_code == 201
+  assert client.post(ADDRESS, content=keyed(b"full_name=Later")).status_code == 201
 
 
 def test_the_answer_to_a_reader_is_plain_ascii_with_its_brackets_escaped():
   answer = public_forms.fdf_answer("Thank you. “Prayer (urgent)” was received\\.")
   assert b"(Thank you. \"Prayer \\(urgent\\)\" was received\\\\.)" in answer
   assert answer.decode("ascii")
+
+
+def test_only_a_copy_downloaded_from_the_site_is_taken_once_before_it_expires(tmp_path):
+  template = public_form(tmp_path)
+  assert template["download_days"] == 7
+  assert template["public_download_url"].endswith("/v1/public/forms/api-test-public/form.pdf")
+  # The copy has a hidden, read-only field with its own id; each download a new one.
+  fields = PdfReader(io.BytesIO(downloaded())).get_fields()
+  assert set(fields) == {"full_name", "share", "kind", "reply", public_forms.KEY_FIELD}
+  assert new_key() != new_key()
+  # Posted without a copy, or with a made-up id: refused.
+  refused = client.post(ADDRESS, content=b"full_name=Ruth")
+  assert refused.status_code == 403 and "downloaded" in refused.text
+  assert client.post(ADDRESS, content=b"full_name=Ruth&fsb_download_id=made-up").status_code == 403
+  # An id of another form's copy is refused too.
+  api_forms.upload_template("api-test-other", form_pdf(tmp_path / "o.pdf"), "o.pdf", {"title": "Other", "is_public": True}, "ruth")
+  other = PdfReader(io.BytesIO(client.get("/v1/public/forms/api-test-other/form.pdf").content)).get_fields()
+  assert client.post(ADDRESS, content=b"full_name=Ruth&fsb_download_id=" + other[public_forms.KEY_FIELD]["/V"].encode()).status_code == 403
+  # A copy past its days is refused; the days are set on the form.
+  key = new_key()
+  with connect() as connection:
+    connection.execute("UPDATE api_form_download_keys SET expires_at = now() - interval '1 minute' WHERE template_id = 'api-test-public'")
+  assert client.post(ADDRESS, content=b"full_name=Ruth&fsb_download_id=" + key.encode()).status_code == 403
+  assert api_forms.update_template("api-test-public", {"title": "Prayer", "download_days": 30})["download_days"] == 30
+  assert api_forms.update_template("api-test-public", {"title": "Prayer"})["download_days"] == 30
+  with pytest.raises(api_forms.FormProblem):
+    api_forms.update_template("api-test-public", {"title": "Prayer", "download_days": 0})
+  key = new_key()
+  with connect() as connection:
+    days = connection.execute(
+      "SELECT round(extract(epoch FROM expires_at - created_at) / 86400) FROM api_form_download_keys ORDER BY id DESC LIMIT 1"
+    ).fetchone()[0]
+  assert days == 30
+  assert client.post(ADDRESS, content=b"full_name=Ruth&fsb_download_id=" + key.encode()).status_code == 201
+  # A form not public offers no copy.
+  api_forms.update_template("api-test-public", {"title": "Prayer", "is_public": False})
+  assert client.get(DOWNLOAD).status_code == 404

@@ -2126,8 +2126,8 @@ class BibleManager {
    * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
    * PDF, and earlier submissions keep the one they were made with).
    */
-  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, ?UploadedFile $file): array {
-    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'created_by' => $this->currentUser->getAccountName()];
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, ?UploadedFile $file): array {
+    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'created_by' => $this->currentUser->getAccountName()];
     if ($file === NULL) {
       if ($isNew) {
         throw new BibleManagerException('Choose the PDF of the form.');

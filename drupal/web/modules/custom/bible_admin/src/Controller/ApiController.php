@@ -91,7 +91,7 @@ class ApiController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('PDF forms that other applications fill in through the external API (with an API token). An application fetches the PDF, sends in the data, and can fetch the filled-in form back. A PDF with its own form fields lists them, and only those fields are taken; a PDF without fields takes any field names, and its filled-in copy gets a page listing the data. A form marked <em>public</em> can also be sent in by anyone from its PDF’s own Submit button, with no token (Edit gives the address for the button).'),
+        '#value' => $this->t('PDF forms that other applications fill in through the external API (with an API token). An application fetches the PDF, sends in the data, and can fetch the filled-in form back. A PDF with its own form fields lists them, and only those fields are taken; a PDF without fields takes any field names, and its filled-in copy gets a page listing the data. A form marked <em>public</em> can also be sent in by anyone from its PDF’s own Submit button, with no token, from a copy downloaded from the site (Edit gives the addresses for the button and for downloading).'),
       ],
       'submissions' => [
         '#type' => 'link',

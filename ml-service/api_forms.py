@@ -36,11 +36,13 @@ MAX_FIELDS = 500
 MAX_VALUE_CHARACTERS = 10_000
 MAX_DATA_CHARACTERS = 500_000
 SUBMISSIONS_PER_PAGE = 50
+DEFAULT_DOWNLOAD_DAYS = 7
+MOST_DOWNLOAD_DAYS = 365
 
 TEMPLATE_COLUMNS = (
   "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
   "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id), "
-  "t.is_public"
+  "t.is_public, t.download_days"
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source"
@@ -130,6 +132,7 @@ def _describe_template(row) -> dict:
     "file_size": row[5], "page_count": row[6], "fields": row[7], "is_accepting": row[8], "created_by": row[9],
     "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(), "submission_count": row[12],
     "is_public": row[13], "public_submit_url": public_submit_url(row[0]),
+    "public_download_url": public_download_url(row[0]), "download_days": row[14],
   }
 
 
@@ -142,12 +145,32 @@ def public_submit_url(template_id: str) -> str:
   return f"{base.rstrip('/')}/v1/public/forms/{template_id}/submissions"
 
 
+def public_download_url(template_id: str) -> str:
+  """The address where the public downloads a copy stamped with its own hidden id (public_forms.download). Only a
+  form sent from such a copy is taken."""
+  return public_submit_url(template_id).rsplit("/", 1)[0] + "/form.pdf"
+
+
 def _flag(details: dict, name: str) -> bool | None:
   value = details.get(name)
   return None if value is None else value not in (False, 0, "0", "", "false", "no")
 
 
-def _check_details(details: dict) -> tuple[str, str, bool | None, bool | None]:
+def _download_days(details: dict) -> int | None:
+  """How many days a downloaded copy may be sent in (public_forms), or None to leave it as it is."""
+  value = details.get("download_days")
+  if value is None or value == "":
+    return None
+  try:
+    days = int(value)
+  except (TypeError, ValueError) as error:
+    raise FormProblem("The days a downloaded copy may be sent in must be a whole number.") from error
+  if not 1 <= days <= MOST_DOWNLOAD_DAYS:
+    raise FormProblem(f"The days a downloaded copy may be sent in must be from 1 to {MOST_DOWNLOAD_DAYS}.")
+  return days
+
+
+def _check_details(details: dict) -> tuple[str, str, bool | None, bool | None, int | None]:
   if not isinstance(details, dict):
     raise FormProblem("The form's details could not be read.")
   try:
@@ -162,7 +185,7 @@ def _check_details(details: dict) -> tuple[str, str, bool | None, bool | None]:
     raise FormProblem(f"The description can be at most {DESCRIPTION_LIMIT} characters.")
   if any(ord(character) < 32 and character not in "\n\t" for character in description):
     raise FormProblem("The description has characters that cannot be kept.")
-  return title, description, _flag(details, "is_accepting"), _flag(details, "is_public")
+  return title, description, _flag(details, "is_accepting"), _flag(details, "is_public"), _download_days(details)
 
 
 def check_id(template_id) -> str:
@@ -234,7 +257,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   """Adds a template, or gives an existing one a new PDF (and its details). Its submissions keep the file they
   were made with."""
   template_id = check_id(template_id)
-  title, description, accepting, public = _check_details(details)
+  title, description, accepting, public, days = _check_details(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
   original_name = " ".join(Path(original_name or "").name.split())[:200]
@@ -246,15 +269,16 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, is_public, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        is_accepting, is_public, download_days, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
         page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
         is_accepting = coalesce(%s, api_form_templates.is_accepting),
-        is_public = coalesce(%s, api_form_templates.is_public), updated_at = now()""",
+        is_public = coalesce(%s, api_form_templates.is_public),
+        download_days = coalesce(%s, api_form_templates.download_days), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
-         True if accepting is None else accepting, bool(public), " ".join((created_by or "").split())[:200],
-         accepting, public),
+         True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS,
+         " ".join((created_by or "").split())[:200], accepting, public, days),
       )
       if old is not None:
         _remove_unused(connection, {old[0]})
@@ -265,14 +289,15 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
 
 
 def update_template(template_id: str, details: dict) -> dict:
-  """Changes a template's title, description, whether it takes submissions and whether the public may send it in
-  from its PDF's Submit button; never its file."""
-  title, description, accepting, public = _check_details(details)
+  """Changes a template's title, description, whether it takes submissions, whether the public may send it in
+  from its PDF's Submit button and for how many days a downloaded copy may be sent; never its file."""
+  title, description, accepting, public, days = _check_details(details)
   with connect() as connection:
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
-      is_public = coalesce(%s, is_public), updated_at = now() WHERE id = %s RETURNING id""",
-      (title, description, accepting, public, template_id),
+      is_public = coalesce(%s, is_public), download_days = coalesce(%s, download_days), updated_at = now()
+      WHERE id = %s RETURNING id""",
+      (title, description, accepting, public, days, template_id),
     ).fetchone()
   if row is None:
     raise FormProblem("That form was not found.", not_found=True)
