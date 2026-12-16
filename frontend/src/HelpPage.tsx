@@ -191,7 +191,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           still free that day (only tasks that belong to one of your groups are offered): tick the ones you would like, add a note to your group leader in the box that opens under each if you want, and press <em>Save</em> (each shows as not confirmed until
           the leader confirms it, and you are told then; you can have up to 20 waiting at a time), and{' '}
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way.{' '}
-          If your account is connected to Planning Center and the church offers forms to members like you,{' '}
+          If the church offers forms to everyone or to a group you are in,{' '}
           <em>My forms</em> is in the menu too: <em>Add a form</em> downloads one, which you fill in with Adobe Acrobat
           or Adobe Reader and send with its own Submit button, and the forms you sent in are listed there with your
           answers and the filled-in PDF (they cannot be changed there).{' '}

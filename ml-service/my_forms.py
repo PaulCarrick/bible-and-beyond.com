@@ -1,10 +1,11 @@
-"""My forms (added 2026-12-16 at the owner's request): a member logged in on the site and connected to Planning
-Center sees the API forms offered to their Planning Center membership, downloads one (a copy stamped with its own
+"""My forms (added 2026-12-16 at the owner's request): a member logged in on the site sees the API forms offered to
+their groups, downloads one (a copy stamped with its own
 hidden id, public_forms.download), and sees the forms they sent in, read only.
 
 Which forms: those an administrator marked "Anyone may send it in from the PDF's own Submit button" (the only ones a
 member can send in without an API token), that are taking forms, that have fields, and whose "Who may download it" is
-All or names the member's membership (api_forms.may_download). The account menu offers My forms when the member has any
+All or names a group the member is in (api_forms.may_download; changed from Planning Center memberships the same
+day, at the owner's request, and no longer needing a Planning Center connection). The account menu offers My forms when the member has any
 such form or has sent one in.
 
 Whose submissions: a copy downloaded while logged in records the account on its hidden id, and the form sent in with
@@ -13,33 +14,25 @@ a form sent in through the API, belongs to no member. Nothing here changes or de
 """
 
 import api_forms
-import planning_center_details
 from api_forms import FormProblem
 from search import connect
 
 MOST_SUBMISSIONS = 200
 
 
-def _member(user_id: int) -> tuple[bool, str]:
-  """(connected to Planning Center, the membership or "")."""
+def _is_open(user_id: int) -> bool:
   with connect() as connection:
-    row = connection.execute(
-      "SELECT planning_center_person_id IS NOT NULL, planning_center_membership FROM users WHERE id = %s AND disabled_at IS NULL",
-      (user_id,),
-    ).fetchone()
-  if row is None:
-    return False, ""
-  return bool(row[0]), planning_center_details.membership(row[1])
+    row = connection.execute("SELECT 1 FROM users WHERE id = %s AND disabled_at IS NULL", (user_id,)).fetchone()
+  return row is not None
 
 
 def offered_forms(user_id: int) -> list[dict]:
-  """The forms the member may download now (none unless connected to Planning Center), by title."""
-  connected, membership = _member(user_id)
-  if not connected:
+  """The forms the member may download now, by title."""
+  if not _is_open(user_id):
     return []
   forms = []
   for template in api_forms.list_templates(accepting_only=True):
-    if not template["is_public"] or not template["fields"] or not api_forms.may_download(template, membership):
+    if not template["is_public"] or not template["fields"] or not api_forms.may_download(template, user_id):
       continue
     forms.append({
       "id": template["id"], "title": template["title"], "description": template["description"],

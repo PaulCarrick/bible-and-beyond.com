@@ -108,23 +108,28 @@ class ApiFormForm extends FormBase {
       '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
     ];
     try {
-      $choices = $this->manager->apiFormMembershipChoices($existing['id'] ?? NULL);
+      $groups = $this->manager->apiFormGroupChoices();
     }
     catch (BibleManagerException $exception) {
-      $this->messenger()->addWarning($this->t('The memberships could not be read: @reason', ['@reason' => $exception->getMessage()]));
-      $choices = $existing['memberships'] ?? [];
+      $this->messenger()->addWarning($this->t('The groups could not be read: @reason', ['@reason' => $exception->getMessage()]));
+      $groups = [];
     }
     $options = [self::ALL => $this->t('All')];
-    foreach ($choices as $index => $membership) {
-      $options['m' . $index] = $membership;
+    foreach ($groups as $group) {
+      $options['g' . (int) $group['id']] = $group['name'];
     }
-    $form_state->set('membership_options', $options);
-    $held = array_map('mb_strtolower', $existing['memberships'] ?? []);
-    $chosen = array_keys(array_filter($options, fn ($label, $key) => $key !== self::ALL && in_array(mb_strtolower((string) $label), $held, TRUE), ARRAY_FILTER_USE_BOTH));
-    $form['memberships'] = [
+    // A group chosen before and deleted since still counts (no one is in it), so it stays chosen until changed.
+    foreach ($existing['group_ids'] ?? [] as $groupId) {
+      if (!isset($options['g' . (int) $groupId])) {
+        $options['g' . (int) $groupId] = $this->t('(a deleted group)');
+      }
+    }
+    $form_state->set('group_options', $options);
+    $chosen = array_map(fn ($groupId) => 'g' . (int) $groupId, $existing['group_ids'] ?? []);
+    $form['group_ids'] = [
       '#type' => 'select',
       '#title' => $this->t('Who may download it'),
-      '#description' => $this->t('<em>All</em> gives a copy to anyone. Choose memberships (from Planning Center, as the site’s accounts have them) to give it only to someone logged in on the site whose membership is one of them. Hold Ctrl (Cmd on a Mac) to choose several.'),
+      '#description' => $this->t('<em>All</em> gives a copy to anyone. Choose groups to give it only to someone logged in on the site who is a member of one of them. Hold Ctrl (Cmd on a Mac) to choose several.'),
       '#options' => $options,
       '#multiple' => TRUE,
       '#size' => min(10, count($options)),
@@ -156,7 +161,7 @@ class ApiFormForm extends FormBase {
         '#type' => 'item',
         '#title' => $this->t('Address to download the form'),
         '#markup' => '<a href="' . Html::escape($existing['public_download_url']) . '"><code>' . Html::escape($existing['public_download_url']) . '</code></a>',
-        '#description' => $this->t('Link to this, not to the PDF itself: each download is stamped with its own hidden id, and forms sent from any other copy are refused. <em>Download the template</em> on the list gives the PDF as uploaded, with no id, so a copy from there cannot be sent in. A form kept to some memberships downloads only for a member logged in on the public site.'),
+        '#description' => $this->t('Link to this, not to the PDF itself: each download is stamped with its own hidden id, and forms sent from any other copy are refused. <em>Download the template</em> on the list gives the PDF as uploaded, with no id, so a copy from there cannot be sent in. A form kept to some groups downloads only for a member of one of them logged in on the public site.'),
         '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
       ];
     }
@@ -186,9 +191,9 @@ class ApiFormForm extends FormBase {
     if ($isNew && !preg_match(self::ID_PATTERN, (string) $form_state->getValue('id'))) {
       $form_state->setErrorByName('id', $this->t('The id must be 3 to 50 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'));
     }
-    $memberships = array_filter((array) $form_state->getValue('memberships'));
-    if ($form_state->getValue('is_public') && !$memberships) {
-      $form_state->setErrorByName('memberships', $this->t('Choose All, or at least one membership.'));
+    $groupIds = array_filter((array) $form_state->getValue('group_ids'));
+    if ($form_state->getValue('is_public') && !$groupIds) {
+      $form_state->setErrorByName('group_ids', $this->t('Choose All, or at least one group.'));
     }
     $file = $this->uploadedFile();
     if ($file === NULL) {
@@ -219,7 +224,7 @@ class ApiFormForm extends FormBase {
         (bool) $form_state->getValue('is_accepting'),
         (bool) $form_state->getValue('is_public'),
         (int) $form_state->getValue('download_days'),
-        $this->chosenMemberships($form_state),
+        $this->chosenGroups($form_state),
         $this->chosenPeople($form_state),
         $this->uploadedFile(),
       );
@@ -266,15 +271,17 @@ class ApiFormForm extends FormBase {
   }
 
   /**
-   * The memberships chosen, or none (everyone) when All is among them.
+   * The group ids chosen, or none (everyone) when All is among them.
    */
-  private function chosenMemberships(FormStateInterface $form_state): array {
-    $keys = array_keys(array_filter((array) $form_state->getValue('memberships')));
+  private function chosenGroups(FormStateInterface $form_state): array {
+    $keys = array_keys(array_filter((array) $form_state->getValue('group_ids')));
     if (!$keys || in_array(self::ALL, $keys, TRUE)) {
       return [];
     }
-    $options = $form_state->get('membership_options') ?? [];
-    return array_values(array_map(fn ($key) => (string) $options[$key], array_filter($keys, fn ($key) => isset($options[$key]))));
+    $options = $form_state->get('group_options') ?? [];
+    $groupIds = array_map(fn ($key) => (int) substr((string) $key, 1), array_filter($keys, fn ($key) => isset($options[$key]) && str_starts_with((string) $key, 'g')));
+    sort($groupIds);
+    return array_values(array_unique($groupIds));
   }
 
   private function uploadedFile(): ?UploadedFile {

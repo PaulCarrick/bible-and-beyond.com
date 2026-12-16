@@ -192,13 +192,13 @@ function App() {
   const [user, setUser] = useState<AccountUser | null>(null)
   // Whether the first "who is logged in" answer has come (so My account does not say "log in" while it loads).
   const [isAccountKnown, setIsAccountKnown] = useState(false)
-  // My forms in the account menu (MyFormsPage.tsx): only for a member connected to Planning Center who has a form
-  // to fill in or has sent one in.
+  // My forms in the account menu (MyFormsPage.tsx): only for a logged-in member who has a form to fill in (open to
+  // All or kept to a group they are in) or has sent one in.
   // (The account it was found for, so another account logging in never sees the last one's answer.)
   const [myFormsAccount, setMyFormsAccount] = useState(0)
-  const hasMyForms = Boolean(user?.planning_center) && myFormsAccount === user?.id
+  const hasMyForms = Boolean(user) && myFormsAccount === user?.id
   useEffect(() => {
-    if (!user?.planning_center) {
+    if (!user) {
       return
     }
     let isCurrent = true
@@ -213,7 +213,7 @@ function App() {
     return () => {
       isCurrent = false
     }
-  }, [user?.id, user?.planning_center])
+  }, [user?.id])
   const [resendMessage, setResendMessage] = useState('')
   // Where a note's link asked a reader to open, with a new id each time.
   const [destination, setDestination] = useState<Destination | null>(verseLink ?? bookLink)

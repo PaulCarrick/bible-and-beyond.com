@@ -9,9 +9,9 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_api.py revoke-token --id=ID [--uid=UID]   only that user's token when --uid is given
     manage_api.py forms
     manage_api.py form --id=FORM
-    manage_api.py upload FILE --name=NAME --id=FORM  input {title, description, is_accepting, is_public, download_days, memberships, notify_uids, created_by}
-    manage_api.py update-form --id=FORM              input {title, description, is_accepting, is_public, download_days, memberships, notify_uids}
-    manage_api.py memberships [--form=FORM]          the Planning Center memberships to offer on the Edit page
+    manage_api.py upload FILE --name=NAME --id=FORM  input {title, description, is_accepting, is_public, download_days, group_ids, notify_uids, created_by}
+    manage_api.py update-form --id=FORM              input {title, description, is_accepting, is_public, download_days, group_ids, notify_uids}
+    manage_api.py groups                             the site's groups to offer as "Who may download it"
     manage_api.py delete-form --id=FORM
     manage_api.py template-file --id=FORM            the path of the template's PDF
     manage_api.py submissions [--form=FORM] [--page=N]
@@ -43,7 +43,7 @@ def parse_arguments(arguments=None):
   revoke.add_argument("--id", type=int, required=True)
   revoke.add_argument("--uid", type=int)
   commands.add_parser("forms")
-  commands.add_parser("memberships").add_argument("--form")
+  commands.add_parser("groups")
   for name in ("form", "update-form", "delete-form", "template-file"):
     commands.add_parser(name).add_argument("--id", required=True)
   upload = commands.add_parser("upload")
@@ -88,8 +88,8 @@ def run(arguments) -> dict:
     return {"ok": True, "forms": api_forms.list_templates()}
   if command == "form":
     return {"ok": True, "form": api_forms.get_template(arguments.id)}
-  if command == "memberships":
-    return {"ok": True, "memberships": api_forms.membership_choices(arguments.form or None)}
+  if command == "groups":
+    return {"ok": True, "groups": api_forms.group_choices()}
   if command == "template-file":
     return {"ok": True, "path": str(api_forms.template_file(arguments.id))}
   if command == "upload":

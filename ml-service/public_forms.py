@@ -322,31 +322,25 @@ def _stamp(path, key: str) -> bytes:
   return output.getvalue()
 
 
-def visitor(session_token: str | None) -> tuple[int | None, str]:
-  """(the account's id, or None when nobody is logged in; its Planning Center membership or "") for the site's
-  session cookie, if any."""
+def visitor(session_token: str | None) -> int | None:
+  """The id of the account logged in with the site's session cookie, or None when nobody is."""
   import accounts
-  import planning_center_details
 
   user = accounts.user_for_token(session_token) if session_token else None
-  if not user:
-    return None, ""
-  with api_forms.connect() as connection:
-    row = connection.execute("SELECT planning_center_membership FROM users WHERE id = %s", (user["id"],)).fetchone()
-  return user["id"], planning_center_details.membership(row[0] if row else None)
+  return user["id"] if user else None
 
 
 def download(form_id: str, address: str, now: float | None = None, session_token: str | None = None) -> tuple[bytes, str]:
   """(the PDF, its file name): a copy of a public form stamped with a new hidden id, good for the form's
-  download_days. A form kept to some memberships goes only to a visitor logged in on the site with one of them. A
+  download_days. A form kept to some groups goes only to a visitor logged in on the site who is in one of them. A
   logged-in visitor is recorded with the copy, so the form they send in shows on their My forms (my_forms.py)."""
   template = public_template(form_id)
-  user_id, membership = visitor(session_token)
-  if template["memberships"]:
+  user_id = visitor(session_token)
+  if template["group_ids"]:
     if user_id is None:
       raise PublicFormProblem("This form is for members of the church only. Please log in on the site, then "
                               "download it again.", status=403)
-    if not api_forms.may_download(template, membership):
+    if not api_forms.may_download(template, user_id):
       raise PublicFormProblem("This form is not offered to your account. Please ask the church office.", status=403)
   _count_download(form_id, address or "unknown", time.time() if now is None else now)
   key = secrets.token_urlsafe(24)
