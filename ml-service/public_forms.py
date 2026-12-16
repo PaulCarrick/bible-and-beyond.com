@@ -322,10 +322,30 @@ def _stamp(path, key: str) -> bytes:
   return output.getvalue()
 
 
-def download(form_id: str, address: str, now: float | None = None) -> tuple[bytes, str]:
+def visitor_membership(session_token: str | None) -> tuple[bool, str]:
+  """(logged in, the account's Planning Center membership or "") for the site's session cookie, if any."""
+  import accounts
+  import planning_center_details
+
+  user = accounts.user_for_token(session_token) if session_token else None
+  if not user:
+    return False, ""
+  with api_forms.connect() as connection:
+    row = connection.execute("SELECT planning_center_membership FROM users WHERE id = %s", (user["id"],)).fetchone()
+  return True, planning_center_details.membership(row[0] if row else None)
+
+
+def download(form_id: str, address: str, now: float | None = None, session_token: str | None = None) -> tuple[bytes, str]:
   """(the PDF, its file name): a copy of a public form stamped with a new hidden id, good for the form's
-  download_days."""
+  download_days. A form kept to some memberships goes only to a visitor logged in on the site with one of them."""
   template = public_template(form_id)
+  if template["memberships"]:
+    logged_in, membership = visitor_membership(session_token)
+    if not logged_in:
+      raise PublicFormProblem("This form is for members of the church only. Please log in on the site, then "
+                              "download it again.", status=403)
+    if not api_forms.may_download(template, membership):
+      raise PublicFormProblem("This form is not offered to your account. Please ask the church office.", status=403)
   _count_download(form_id, address or "unknown", time.time() if now is None else now)
   key = secrets.token_urlsafe(24)
   content = _stamp(api_forms.template_path(template["file_name"]), key)

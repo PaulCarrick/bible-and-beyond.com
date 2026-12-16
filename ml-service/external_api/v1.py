@@ -192,9 +192,11 @@ async def public_submission(form_id: str, request: Request):
 @public_router.get("/forms/{form_id}/form.pdf")
 def public_download(form_id: str, request: Request):
   try:
-    content, file_name = public_forms.download(form_id, _sender_address(request))
+    content, file_name = public_forms.download(form_id, _sender_address(request),
+                                               session_token=request.cookies.get("session"))
   except public_forms.PublicFormProblem as problem:
-    return HTMLResponse(public_forms.html_answer("Not found" if problem.status == 404 else "Not now", str(problem)),
+    title = {404: "Not found", 403: "Not for this account"}.get(problem.status, "Not now")
+    return HTMLResponse(public_forms.html_answer(title, str(problem)),
                         status_code=problem.status, headers=PUBLIC_HEADERS)
   return Response(content, media_type="application/pdf", headers={
     **PUBLIC_HEADERS, "Content-Disposition": f'attachment; filename="{file_name}"',

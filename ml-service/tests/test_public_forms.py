@@ -203,3 +203,60 @@ def test_only_a_copy_downloaded_from_the_site_is_taken_once_before_it_expires(tm
   # A form not public offers no copy.
   api_forms.update_template("api-test-public", {"title": "Prayer", "is_public": False})
   assert client.get(DOWNLOAD).status_code == 404
+
+
+MEMBERS_DOMAIN = "form-membership-test.example"
+
+
+def member_client(name: str, membership: str | None) -> TestClient:
+  """A client logged in on the site as an account with this Planning Center membership (None for none)."""
+  import pii
+  import pii_sql
+  from accounts import hash_password, log_in
+
+  with connect() as connection:
+    pii_sql.insert_user(
+      connection, email=f"{name}@{MEMBERS_DOMAIN}", password_hash=hash_password("a-good-password"),
+      email_verified_at=pii_sql.Raw("now()"),
+      planning_center_membership=pii.encrypt(membership) if membership else None,
+    )
+  _, token = log_in(f"{name}@{MEMBERS_DOMAIN}", "a-good-password")
+  member = TestClient(app)
+  member.cookies.set("session", token)
+  return member
+
+
+@pytest.fixture
+def members():
+  import pii_sql
+
+  with connect() as connection:
+    pii_sql.delete_users(connection, email_like=f"%@{MEMBERS_DOMAIN}")
+  yield
+  with connect() as connection:
+    pii_sql.delete_users(connection, email_like=f"%@{MEMBERS_DOMAIN}")
+
+
+def test_a_form_kept_to_some_memberships_goes_only_to_those_members(tmp_path, members):
+  anyone = public_form(tmp_path)
+  assert anyone["memberships"] == []
+  assert client.get(DOWNLOAD).status_code == 200
+
+  ruth, sam, ann = member_client("ruth", "Member"), member_client("sam", "Visitor"), member_client("ann", None)
+  choices = api_forms.membership_choices("api-test-public")
+  assert "Member" in choices and "Visitor" in choices and "" not in choices
+
+  kept = api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": ["member", " Attender "]})
+  assert kept["memberships"] == ["member", "Attender"]
+  assert client.get(DOWNLOAD).status_code == 403
+  assert ruth.get(DOWNLOAD).status_code == 200
+  assert sam.get(DOWNLOAD).status_code == 403
+  assert ann.get(DOWNLOAD).status_code == 403
+  assert "Member" in api_forms.membership_choices("api-test-public")
+
+  # Leaving them out of a change keeps them; an empty list is everyone again. An empty value is never a choice.
+  assert api_forms.update_template("api-test-public", {"title": "Prayer request"})["memberships"] == ["member", "Attender"]
+  with pytest.raises(api_forms.FormProblem):
+    api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": ["Member", ""]})
+  assert api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": []})["memberships"] == []
+  assert sam.get(DOWNLOAD).status_code == 200
