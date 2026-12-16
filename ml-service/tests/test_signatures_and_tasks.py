@@ -172,12 +172,19 @@ def test_a_task_is_kept_with_its_formatted_fields():
   assert task["owner_uid"] == OWNER
 
 
+def first_sunday_from(day):
+  """The first Sunday of a month on or after the day (the task counts from the real date)."""
+  while not (day.weekday() == 6 and day.day <= 7):
+    day += timedelta(days=1)
+  return day
+
+
 def test_communion_on_the_first_sunday_and_only_the_repeats_fields_kept():
   communion = admin_tasks.create_task(
     task_details(name="Communion", repeat="monthly_weekday", weekdays=["6"], weeks_of_month=["1"], first_date="2026-11-19", day_of_month=4),
     OWNER, "Paul",
   )
-  assert communion["how_often"] == "Every month on the first Sunday" and communion["next_date"] == "2026-12-06"
+  assert communion["how_often"] == "Every month on the first Sunday" and communion["next_date"] == first_sunday_from(date.today()).isoformat()
   assert communion["day_of_month"] is None and communion["weekdays"] == [6] and communion["weeks_of_month"] == [1]
   changed = admin_tasks.update_task(communion["id"], task_details(repeat="monthly_day", day_of_month="30", interval_count=6, first_date="2026-12-01"))
   assert changed["weekdays"] == [] and changed["weeks_of_month"] == [] and changed["day_of_month"] == 30
