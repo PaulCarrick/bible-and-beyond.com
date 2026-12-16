@@ -1309,6 +1309,30 @@ class BibleManager {
     return $members;
   }
 
+  /**
+   * The Planning Center memberships the site's accounts have, A to Z (a group's Import page).
+   */
+  public function groupImportMemberships(): array {
+    return $this->run(['memberships'], 'manage_groups.py')['memberships'];
+  }
+
+  /**
+   * A group's Import (2026-12-16): adds every open site account with one of the chosen memberships, skipping those
+   * in the group already; never removes anyone. Returns {added, already, matching}.
+   */
+  public function importGroupMembers(int $groupId, array $memberships): array {
+    $group = $this->getGroup($groupId);
+    $result = $this->run(['import', '--group=' . $groupId], 'manage_groups.py', $this->groupInput(['memberships' => array_values($memberships)]));
+    $this->logger->notice('@user imported @count site accounts into the group “@name” (@id) by membership (@memberships).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@count' => count($result['added']),
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+      '@memberships' => implode(', ', $memberships),
+    ]);
+    return $result;
+  }
+
   public function updateGroupMember(int $groupId, int $memberId, array $details): array {
     $group = $this->getGroup($groupId);
     $member = $this->run(['update-member', '--group=' . $groupId, '--member=' . $memberId], 'manage_groups.py', $this->groupInput($details))['member'];
