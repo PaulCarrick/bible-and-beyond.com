@@ -557,6 +557,16 @@ bible_admin.group_member_add:
     _custom_access: '\Drupal\bible_admin\GroupAccess::access'
     group_id: '\d+'
 
+# Import people into a group (2026-12-16): for now every account with the memberships chosen.
+bible_admin.group_import:
+  path: '/admin/groups/{group_id}/import'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\GroupImportForm'
+    _title: 'Import'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+
 bible_admin.group_member_edit:
   path: '/admin/groups/{group_id}/members/{member_id}/edit'
   defaults:

@@ -659,3 +659,41 @@ def test_notes_on_a_member_are_kept_per_group_newest_first(outbox):
   groups.remove_member(first["id"], in_first["id"])
   with connect() as connection:
     assert connection.execute("SELECT count(*) FROM group_member_notes WHERE member_id = %s", (in_first["id"],)).fetchone()[0] == 0
+
+
+def test_import_adds_everyone_with_the_memberships_chosen_and_never_removes_anyone():
+  """A group's Import (2026-12-16): every open account with one of the memberships, those in the group skipped."""
+  import pii
+
+  group = new_group()
+  member = account("imported-member")
+  attender = account("imported-attender")
+  visitor = account("imported-visitor")
+  closed = account("imported-closed")
+  outsider = account("not-imported")
+  with connect() as connection:
+    for user, membership in ((member, "Groups Test Member"), (attender, "  groups test   ATTENDER "),
+                             (visitor, "Groups Test Visitor"), (closed, "Groups Test Member")):
+      connection.execute("UPDATE users SET planning_center_membership = %s WHERE id = %s", (pii.encrypt(membership), user["id"]))
+    connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (closed["id"],))
+  groups.add_accounts(group["id"], [member["id"], outsider["id"]])
+
+  assert {"Groups Test Member", "groups test ATTENDER", "Groups Test Visitor"} <= set(groups.membership_choices())
+  result = groups.import_members(group["id"], {"memberships": ["Groups Test Member", "Groups Test Attender"]})
+  assert [each["user_id"] for each in result["added"]] == [attender["id"]]
+  assert result["already"] == 1 and result["matching"] == 2
+  in_group = {each["user_id"] for each in groups.list_members(group["id"])}
+  assert in_group == {member["id"], attender["id"], outsider["id"]}
+
+  again = groups.import_members(group["id"], {"memberships": ["Groups Test Visitor"]})
+  assert [each["user_id"] for each in again["added"]] == [visitor["id"]]
+  assert {each["user_id"] for each in groups.list_members(group["id"])} == in_group | {visitor["id"]}
+  with pytest.raises(GroupProblem):
+    groups.import_members(group["id"], {"memberships": []})
+
+  output = subprocess.run(
+    [sys.executable, str(TOOL), "import", f"--group={group['id']}"],
+    input=json.dumps({"memberships": ["Groups Test Member"]}), capture_output=True, text=True, check=True,
+  )
+  answer = json.loads(output.stdout)
+  assert answer["ok"] and answer["added"] == [] and answer["already"] == 1

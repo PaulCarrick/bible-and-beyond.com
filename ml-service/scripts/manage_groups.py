@@ -14,6 +14,9 @@ tool's standard input as JSON, never as arguments, so they never show in the ser
     manage_groups.py restart-schedules --group=ID --member=ID   the member's stopped scheduled emails start again
     manage_groups.py candidates --group=ID             the site's accounts not in the group yet
     manage_groups.py add-accounts --group=ID           input {user_ids: [...]}: those accounts
+    manage_groups.py memberships                       the Planning Center memberships the site's accounts have
+    manage_groups.py import --group=ID                 input {memberships: [...]}: every open account with one of
+                                                       those memberships, skipping those already in the group (never removes)
     manage_groups.py update-member --group=ID --member=ID   input {email, name, phone}
     manage_groups.py remove-member --group=ID --member=ID
     manage_groups.py email-member --group=ID --member=ID    input {subject, html or text, signature_id, sent_by}: an email to that member only;
@@ -46,9 +49,10 @@ def parse_arguments(arguments=None):
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   commands = parser.add_subparsers(dest="command", required=True)
   commands.add_parser("list").add_argument("--owner", type=int)
+  commands.add_parser("memberships")
   # The groups a site account is in (the Add to groups page; 2026-12-03).
   commands.add_parser("user-groups").add_argument("--user", type=int, required=True)
-  for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts"):
+  for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts", "import"):
     commands.add_parser(name).add_argument("--group", type=int, required=True)
   save = commands.add_parser("save")
   save.add_argument("--group", type=int)
@@ -161,6 +165,10 @@ def run(arguments) -> dict:
     return {"ok": True, "accounts": groups.list_candidates(arguments.group)}
   if command == "add-accounts":
     return {"ok": True, "members": groups.add_accounts(arguments.group, read_input().get("user_ids") or [])}
+  if command == "memberships":
+    return {"ok": True, "memberships": groups.membership_choices()}
+  if command == "import":
+    return {"ok": True, **groups.import_members(arguments.group, read_input())}
   if command == "add-schedule":
     details = read_input()
     return {"ok": True, "schedule": group_schedules.add_schedule(arguments.group, details, str(details.get("created_by", "")))}

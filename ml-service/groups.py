@@ -336,6 +336,65 @@ def add_accounts(group_id: int, user_ids: list) -> list[dict]:
   return [member for member in list_members(group_id) if member["id"] in added]
 
 
+def membership_choices() -> list[str]:
+  """The Planning Center memberships the site's accounts have ("Member", "Attender" ...), A to Z: the choices of a
+  group's Import page. Read the same way as an API form's "Who may download it" list."""
+  import api_forms
+
+  return api_forms.membership_choices()
+
+
+def import_members(group_id: int, details: dict) -> dict:
+  """A group's Import page (the owner's request, 2026-12-16; it will choose people other ways later, so it is called
+  Import): adds to the group every open site account whose Planning Center membership is one of
+  details["memberships"] (any case).
+  Someone already in the group is skipped; nobody is ever taken out (the owner's rule, 2026-12-16). Returns the
+  members added, how many were in the group already, and how many accounts have those memberships."""
+  get_group(group_id)
+  memberships = details.get("memberships") or []
+  if not isinstance(memberships, list):
+    raise GroupProblem("Please choose at least one membership.")
+  wanted = {" ".join(str(each).split()).casefold() for each in memberships if str(each).strip()}
+  if not wanted:
+    raise GroupProblem("Please choose at least one membership.")
+  with connect() as connection:
+    rows = connection.execute(
+      """
+      SELECT u.id, u.planning_center_membership,
+             EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = %s AND m.user_id = u.id)
+      FROM users u
+      WHERE u.disabled_at IS NULL AND u.planning_center_membership IS NOT NULL
+      ORDER BY u.id
+      """,
+      (group_id,),
+    ).fetchall()
+    # The membership is encrypted (pii.py), so it is matched here after decrypting.
+    matching = [(row[0], row[2]) for row in rows if " ".join((pii.decrypt(row[1]) or "").split()).casefold() in wanted]
+    new_ids = [user_id for user_id, present in matching if not present]
+    already = len(matching) - len(new_ids)
+    present = connection.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0]
+    if present + len(new_ids) > MAX_MEMBERS:
+      raise GroupProblem(
+        f"That would add {len(new_ids)} people, and a group can have at most {MAX_MEMBERS} members "
+        f"({present} now). Nobody was added."
+      )
+    added = []
+    for user_id in new_ids:
+      row = connection.execute(
+        """
+        INSERT INTO group_members (group_id, user_id, stop_token)
+        SELECT %s, %s, %s
+        WHERE NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = %s AND user_id = %s)
+        RETURNING id
+        """,
+        (group_id, user_id, secrets.token_urlsafe(24), group_id, user_id),
+      ).fetchone()
+      if row:
+        added.append(row[0])
+  members = [member for member in list_members(group_id) if member["id"] in added]
+  return {"added": members, "already": already + (len(new_ids) - len(added)), "matching": len(matching)}
+
+
 def claim_contacts(connection, user_id: int) -> list[str]:
   """Turns the contacts with this account's email address into the account itself, in every group, once the
   address is confirmed (added 2026-12-03 at the owner's request: an administrator puts someone in a group as a

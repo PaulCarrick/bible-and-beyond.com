@@ -225,6 +225,11 @@ sections:
       way each chose on the site's My account page: by email, by text, or both. Someone who has not confirmed their
       email address yet gets nothing until they do; the list says so.</p>
       <figure><img data-guide="group-member-add" alt="Add a member: Who to add, with People with an account on the site chosen and a list of accounts to tick"><figcaption>Adding site accounts: tick everyone to add.</figcaption></figure>
+      <p><strong>Import</strong>, beside Add a member, adds many people at once. Choose one or more
+      <em>Memberships</em> (from Planning Center: Member, Attender, Visitor and so on; hold Ctrl, or Cmd on a Mac, to
+      choose more than one) and click <em>Import</em>: everyone with a site account and one of those memberships is
+      added. People already in the group are skipped, and Import never takes anyone out, so it is safe to run again
+      after new people join the church.</p>
       <p>For someone <strong>without an account</strong>, choose <em>Someone without an account</em>: their email
       address, name and (for your reference) phone appear. They get emails only, never texts, as nobody has their
       agreement to texts. <em>Add and add another</em> keeps the form open for the next person. On the group's page,

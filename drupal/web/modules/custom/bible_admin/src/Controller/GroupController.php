@@ -323,6 +323,8 @@ class GroupController extends ControllerBase {
         '#type' => 'container',
         '#attributes' => ['class' => ['form-actions']],
         'add' => $button((string) $this->t('Add a member'), 'bible_admin.group_member_add', $id, TRUE),
+        // Import (2026-12-16): everyone with the Planning Center memberships chosen (GroupImportForm).
+        'import' => $button((string) $this->t('Import'), 'bible_admin.group_import', $id),
         // Every note on this group's members on one page (2026-12-03).
         'notes' => $button((string) $this->t('Member notes'), 'bible_admin.member_notes', $id),
         'edit' => $button((string) $this->t('Change the group'), 'bible_admin.group_edit', $id),
