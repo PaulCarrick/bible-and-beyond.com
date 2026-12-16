@@ -5638,37 +5638,47 @@ div.welcome-lead > p {
   border-radius: 8px;
 }
 
-.my-form-section h4 {
-  margin: 1.25rem 0 0.5rem;
+/* The PDF itself, shown by PDF.js; PDF.js needs its scrolling box absolutely placed. */
+.my-form-zoom {
+  margin: 0.5rem 0;
 }
 
-.my-form-field {
-  margin: 0.6rem 0;
+.my-form-pdf-frame {
+  position: relative;
+  height: 75vh;
+  height: 75dvh;
+  min-height: 20rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #e8e8e8;
+  overflow: hidden;
 }
 
-.my-form-field label:not(.my-form-checkbox) {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.my-form-pdf {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
 }
 
-.my-form-field input[type="text"],
-.my-form-field textarea,
-.my-form-field select {
-  max-width: 32rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.my-form-radios {
+.my-form-pdf .pdfViewer .page {
+  margin: 0.75rem auto;
   border: none;
-  padding: 0;
-  margin: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
-.my-form-radios label {
-  display: block;
-  margin: 0.2rem 0;
+.my-form-pdf-loading {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A box still to fill in. */
+.my-form-pdf .annotationLayer .my-form-missing {
+  outline: 3px solid #b42318;
+  outline-offset: 1px;
 }
 
 .required-mark {
@@ -5686,7 +5696,12 @@ div.welcome-lead > p {
     background: #3d1c1c;
   }
 
-  .my-form-fill {
+  .my-form-fill,
+  .my-form-pdf-frame {
     border-color: #555;
+  }
+
+  .my-form-pdf-frame {
+    background: #2b2b2b;
   }
 }

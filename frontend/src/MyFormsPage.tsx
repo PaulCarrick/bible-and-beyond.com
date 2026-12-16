@@ -12,7 +12,8 @@ interface MyFormsPageProps {
 // My forms (in the account icon's menu for a logged-in member who has forms; the owner's request, 2026-12-16;
 // my_forms.py): Add a form downloads a copy of one of the forms open to All or kept to a group the member is in, which they fill in and send with the PDF's own Submit button; the forms they sent in from such a copy
 // are listed below, read only (their answers, and the filled-in PDF). Since the same day (the owner's request, as a
-// PDF reader may hide the site's reply to its Submit button) a form can also be filled in on the site (MyFormFill), or
+// PDF reader may hide the site's reply to its Submit button) a form can also be filled in on the site (MyFormFill: the
+// PDF itself, shown with PDF.js), or
 // a filled-in copy uploaded here; either way the page says plainly whether it was received.
 function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   const { user } = useContext(AccountContext)
@@ -166,7 +167,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                 </p>
               )}
               {fillingId && (
-                <MyFormFill formId={fillingId} onSent={received} onCancel={() => setFillingId('')} />
+                <MyFormFill key={fillingId} formId={fillingId} onSent={received} onCancel={() => setFillingId('')} />
               )}
               <h3>Send a filled-in copy</h3>
               <p className="field-hint">

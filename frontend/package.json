@@ -12,6 +12,7 @@
   "dependencies": {
     "@youversion/platform-react-ui": "3.1.0",
     "leaflet": "1.9.4",
+    "pdfjs-dist": "6.5.438",
     "quill": "^2.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

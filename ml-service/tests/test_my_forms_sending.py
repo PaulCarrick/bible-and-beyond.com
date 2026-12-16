@@ -108,6 +108,13 @@ def test_a_form_filled_in_on_the_site_is_kept_as_the_members(tmp_path, members, 
   # A form not offered to the member is not found.
   assert ruth.get("/my-forms/api-test-public/fields").status_code == 404
   assert ruth.post("/my-forms/api-test-public/fill", json={"data": {"full_name": "Ruth"}}).status_code == 404
+  # The PDF itself, to be shown and filled in on the page, with no hidden id; only for a form offered to the member.
+  assert client.get("/my-forms/api-test-help/pdf").status_code == 401
+  shown_pdf = ruth.get("/my-forms/api-test-help/pdf")
+  assert shown_pdf.status_code == 200 and shown_pdf.headers["content-type"] == "application/pdf"
+  assert shown_pdf.content == (tmp_path / "help.pdf").read_bytes()
+  assert public_forms.KEY_FIELD.encode() not in shown_pdf.content
+  assert ruth.get("/my-forms/api-test-public/pdf").status_code == 404
 
   missing = ruth.post("/my-forms/api-test-help/fill", json={"data": {"request.amount": "40"}})
   assert missing.status_code == 422 and "Your name" in missing.json()["detail"] and "Why" in missing.json()["detail"]
