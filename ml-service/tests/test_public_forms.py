@@ -288,7 +288,7 @@ def test_my_forms_lists_the_forms_offered_and_the_members_own_submissions_read_o
   key = PdfReader(io.BytesIO(copy.content)).get_fields()[public_forms.KEY_FIELD]["/V"]
   body = b"full_name=Ruth&kind=Family&" + public_forms.KEY_FIELD.encode() + b"=" + key.encode()
   sent = client.post(ADDRESS, content=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
-  assert sent.status_code == 200
+  assert sent.status_code == 201
   api_forms.update_template("api-test-public", {"title": "Prayer request", "memberships": []})
   client.post(ADDRESS, content=keyed(b"full_name=Someone"), headers={"Content-Type": "application/x-www-form-urlencoded"})
   assert len(submissions()) == 2
