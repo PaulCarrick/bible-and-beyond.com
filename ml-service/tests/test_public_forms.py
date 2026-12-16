@@ -252,7 +252,7 @@ def test_a_form_kept_to_some_memberships_goes_only_to_those_members(tmp_path, me
   assert ruth.get(DOWNLOAD).status_code == 200
   assert sam.get(DOWNLOAD).status_code == 403
   assert ann.get(DOWNLOAD).status_code == 403
-  assert "member" in api_forms.membership_choices("api-test-public")
+  assert "Member" in api_forms.membership_choices("api-test-public")
 
   # Leaving them out of a change keeps them; an empty list is everyone again. An empty value is never a choice.
   assert api_forms.update_template("api-test-public", {"title": "Prayer request"})["memberships"] == ["member", "Attender"]
