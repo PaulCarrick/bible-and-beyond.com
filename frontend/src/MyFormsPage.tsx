@@ -100,7 +100,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                   </select>
                 </label>
                 {chosen && (
-                  <a className="primary-button" href={myFormDownloadAddress(chosen.id)} download={`${chosen.id}.pdf`}>
+                  <a className="primary-button" href={myFormDownloadAddress(chosen.link_name)} download={`${chosen.link_name}.pdf`}>
                     Download the form
                   </a>
                 )}

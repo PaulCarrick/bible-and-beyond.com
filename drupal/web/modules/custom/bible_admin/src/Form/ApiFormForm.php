@@ -70,6 +70,18 @@ class ApiFormForm extends FormBase {
       '#required' => $existing === NULL,
       '#maxlength' => 50,
     ];
+    if ($existing !== NULL) {
+      $earlier = $existing['old_link_names'] ?? [];
+      $form['link_name'] = [
+        '#type' => 'textfield',
+        '#title' => $this->t('Name in the form’s address'),
+        '#description' => $this->t('The part of the download and Submit button addresses that names the form, such as <em>/forms/<strong>prayer-request</strong>/form.pdf</em>, and the name the downloaded PDF is saved under: 3 to 50 lowercase letters, digits and hyphens. When you change it, the old addresses keep working, so links already handed out and copies already downloaded still go to this form.')
+          . ($earlier ? ' ' . $this->t('Earlier names that still work: @names.', ['@names' => implode(', ', $earlier)]) : ''),
+        '#default_value' => $existing['link_name'] ?? $existing['id'],
+        '#required' => TRUE,
+        '#maxlength' => 50,
+      ];
+    }
     $form['title'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Title'),
@@ -191,6 +203,9 @@ class ApiFormForm extends FormBase {
     if ($isNew && !preg_match(self::ID_PATTERN, (string) $form_state->getValue('id'))) {
       $form_state->setErrorByName('id', $this->t('The id must be 3 to 50 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'));
     }
+    if (!$isNew && !preg_match(self::ID_PATTERN, (string) $form_state->getValue('link_name'))) {
+      $form_state->setErrorByName('link_name', $this->t('The name in the address must be 3 to 50 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'));
+    }
     $groupIds = array_filter((array) $form_state->getValue('group_ids'));
     if ($form_state->getValue('is_public') && !$groupIds) {
       $form_state->setErrorByName('group_ids', $this->t('Choose All, or at least one group.'));
@@ -227,6 +242,7 @@ class ApiFormForm extends FormBase {
         $this->chosenGroups($form_state),
         $this->chosenPeople($form_state),
         $this->uploadedFile(),
+        $existingId === NULL ? NULL : (string) $form_state->getValue('link_name'),
       );
     }
     catch (BibleManagerException $exception) {

@@ -35,8 +35,9 @@ def offered_forms(user_id: int) -> list[dict]:
     if not template["is_public"] or not template["fields"] or not api_forms.may_download(template, user_id):
       continue
     forms.append({
-      "id": template["id"], "title": template["title"], "description": template["description"],
-      "download_url": api_forms.public_download_url(template["id"]), "download_days": template["download_days"],
+      "id": template["id"], "link_name": template["link_name"], "title": template["title"],
+      "description": template["description"], "download_url": api_forms.public_download_url(template["link_name"]),
+      "download_days": template["download_days"],
     })
   return sorted(forms, key=lambda form: form["title"].casefold())
 

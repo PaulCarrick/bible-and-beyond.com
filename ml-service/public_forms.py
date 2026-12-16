@@ -335,6 +335,7 @@ def download(form_id: str, address: str, now: float | None = None, session_token
   download_days. A form kept to some groups goes only to a visitor logged in on the site who is in one of them. A
   logged-in visitor is recorded with the copy, so the form they send in shows on their My forms (my_forms.py)."""
   template = public_template(form_id)
+  form_id = template["id"]
   user_id = visitor(session_token)
   if template["group_ids"]:
     if user_id is None:
@@ -352,7 +353,7 @@ def download(form_id: str, address: str, now: float | None = None, session_token
       VALUES (%s, %s, now() + make_interval(days => %s), %s)""",
       (form_id, _key_hash(key), template["download_days"], user_id),
     )
-  return content, f"{form_id}.pdf"
+  return content, f"{template['link_name']}.pdf"
 
 
 def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int | None]:
@@ -392,9 +393,10 @@ def _record(key_id: int, submission_id: int) -> None:
 # --- Taking a form ------------------------------------------------------------------------------------------------
 
 def public_template(form_id: str) -> dict:
-  """The template, if the public may send it in; else "not found" (whether it exists is not given away)."""
+  """The template named in a public address (its link name, a link name it had before, or its id), if the public
+  may send it in; else "not found" (whether it exists is not given away)."""
   try:
-    template = api_forms.get_template(form_id)
+    template = api_forms.find_by_link_name(form_id)
   except FormProblem as problem:
     raise PublicFormProblem("This form was not found.", status=404) from problem
   if not template["is_public"] or not template["fields"]:
@@ -412,6 +414,7 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   if not body:
     raise PublicFormProblem("Nothing was sent.")
   template = public_template(form_id)
+  form_id = template["id"]
   kind, values = read(body, content_type)
   data = to_data(template, values)
   if _is_empty(data):
