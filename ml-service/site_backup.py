@@ -33,6 +33,7 @@ choose Database (the first two) and Files (the third):
             files/library-pages/...          the pages of PDFs kept with "Preserve original pages"
             files/maps/...                   the maps as uploaded and the copies the site shows (maps.py)
             files/verse-images/...           the verse a day pictures and their thumbnails (verse_images.py)
+            files/api-forms/...              the external API's form templates (api_forms.py), if any
 
 and in each zip a manifest.json (the backup's name stem, the part, the names of all the zips of the backup,
 when it was taken, the note, a few counts). Restoring takes any of the zips of one backup and restores what
@@ -77,6 +78,7 @@ import verse_images
 import head_shots
 import saved_cards
 import voicemail
+import api_forms
 import audio_books
 import kindle_books
 import site_icons
@@ -113,6 +115,7 @@ LIBRARY_IMAGES = "files/library-images/"
 LIBRARY_PAGES = "files/library-pages/"
 MAPS = "files/maps/"
 VERSE_IMAGES = "files/verse-images/"
+API_FORMS = "files/api-forms/"
 # Small files of ml-service/data that are part of the site (the service settings file itself can live
 # elsewhere, see settings_path()).
 DATA_FILES = ["api_bible_usage.json"]
@@ -462,6 +465,7 @@ def _build_files_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, rep
   counts["Original pages of PDFs"] = _add_folder(archive, document_import.pages_folder(), LIBRARY_PAGES)
   counts["Map files"] = _add_folder(archive, maps.maps_folder(), MAPS)
   counts["Verse a day picture files"] = _add_folder(archive, verse_images.images_folder(), VERSE_IMAGES)
+  counts["API form templates"] = _add_folder(archive, api_forms.folder(), API_FORMS)
 
 
 def _dump_drupal(target: Path):
@@ -657,6 +661,8 @@ def _restore_parts(sources: dict, scratch: Path, report):
     _extract_folder(archive, MAPS, maps.maps_folder())
     # The verse a day pictures (older backups have none).
     _extract_folder(archive, VERSE_IMAGES, verse_images.images_folder())
+    # The external API's form templates, named as their rows in the database part say (older backups have none).
+    _extract_folder(archive, API_FORMS, api_forms.folder())
 
   if "drupal-database" in sources:
     archive = sources["drupal-database"]

@@ -16,7 +16,7 @@ sections:
     title: Getting around
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
-      page), Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
+      page), API forms, API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
       Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
@@ -367,6 +367,44 @@ sections:
       <figure><img data-guide="conversation-post" alt="A post with its replies and the delete buttons"><figcaption>One post, with its replies.</figcaption></figure>
       <p>Who may write is set per member on Site users (<em>Conversations</em>); anyone may read. Those with
       <em>Get Conversation Posts</em> ticked on Site users are emailed every new post and reply.</p>
+
+  - id: api
+    title: The external API (API tokens and API forms)
+    permissions: ['use the api']
+    body: |
+      <p>The <strong>external API</strong> lets another application (a church app, a kiosk, another website) use this
+      site: for now, fetch PDF forms, send in the data of a filled-in form, and fetch the filled-in form back. Only
+      administrators and Website administrators may use it, through a token.</p>
+      <p><strong>API tokens.</strong> Under <em>Make a token</em>, say what it is for and when it stops working, then
+      <strong>Make the token</strong>. The token is shown <strong>once</strong>, at the top of the page: copy it into the
+      other application, which sends it with every request as <code>Authorization: Bearer</code> followed by the token.
+      Only its first characters are kept here afterwards, so a lost token cannot be shown again: make a new one and
+      revoke the old one. A token works only while your account may use the API: if your role is taken away or your
+      account is blocked, it stops within five minutes. <strong>Revoke</strong> stops it at once. Administrators see
+      everyone's tokens.</p>
+      <p><strong>API forms.</strong> <strong>Upload a form template</strong> takes a PDF (up to 50 MB, without a
+      password), an id the applications use (such as <em>prayer-request</em>), a title and a description. A PDF with its
+      own form fields (made in Acrobat, say) lists them, and only those fields are taken: a checkbox takes true or false,
+      a list or a set of radio buttons one of its choices. A PDF without fields takes any field names, and its filled-in
+      copy gets a page listing the data. Untick <em>Taking forms</em> to stop new ones; Edit can also give the form a new
+      PDF, while the forms sent in already keep the one they were made with. Deleting a form deletes every form sent in
+      for it.</p>
+      <p><strong>The forms sent in</strong> (the number in the <em>Sent in</em> column, or <em>See the forms sent
+      in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
+      <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it
+      usually holds people's names, addresses and phone numbers.</p>
+      <p><strong>Versions.</strong> The API's address says its version: <code>/api/v1/...</code>. When the API has to
+      change, a version 2 is added beside it, and applications written for version 1 keep working. The forms themselves
+      have no version.</p>
+      <p>What an application can ask (each needs the token):</p>
+      <ul>
+        <li><code>GET /api/v1/forms</code>: the forms taking submissions, with their fields.</li>
+        <li><code>GET /api/v1/forms/<em>id</em></code>: one form; <code>.../template</code>: its PDF.</li>
+        <li><code>POST /api/v1/forms/<em>id</em>/submissions</code> with <code>{"data": {"field": "value"}}</code>: sends a form in, and answers its number.</li>
+        <li><code>GET /api/v1/forms/<em>id</em>/submissions</code>: the forms sent in for it, newest first.</li>
+        <li><code>GET /api/v1/submissions/<em>number</em></code>: one with its data; <code>.../pdf</code>: the filled-in PDF.</li>
+        <li><code>GET /api/v1/me</code>: whose token it is.</li>
+      </ul>
 
   - id: external-sites
     title: External sites

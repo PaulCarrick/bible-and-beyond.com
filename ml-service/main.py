@@ -156,6 +156,7 @@ import planning_center_schedule
 import message_files
 import kindle_books
 import site_icons
+import external_api
 from site_settings import get_public_settings, get_settings, is_login_required
 
 # Comma-separated list. The live site calls /api on its own domain, so it needs no entry.
@@ -179,7 +180,8 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # sign-in and account pages, what the page frame needs (the title, the icons), the links in our emails and
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
 OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal", "/appointment-file", "/appointment-calendar"}
-OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/")
+# The external API (/v1/...) checks its own API tokens (external_api), so Login required does not apply to it.
+OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/", "/v1/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
 
@@ -218,6 +220,11 @@ app.add_middleware(
   allow_methods=["*"],
   allow_headers=["*"],
 )
+
+
+# The external API, one router per version (external_api/__init__.py): /v1/... now, /v2/... beside it later.
+for external_api_router in external_api.ROUTERS:
+  app.include_router(external_api_router)
 
 
 @app.get("/health")

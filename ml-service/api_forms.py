@@ -1,0 +1,444 @@
+"""Form templates and their submissions for the external API (added 2026-12-16 at the owner's request).
+
+An administrator uploads a PDF as a form template on the Drupal "API forms" page. Another application, with an API
+token (api_tokens.py), fetches the template, sends in the data of a filled-in form, and fetches the result back as
+JSON or as the template's PDF with the data written into it.
+
+The PDF's own form fields (AcroForm), when it has them, are read with pypdf when it is uploaded and listed with the
+template: a submission may then only name those fields, a checkbox takes true or false, a radio or choice one of its
+options. A PDF without fields takes any field names; its filled-in copy is the template with a page listing the data
+added at the end.
+
+Files: data/api-forms/templates/<template id>-<random>.pdf (API_FORMS_FOLDER overrides data/api-forms; git- and
+docker-ignored with data/, in the backup's Files part). A new upload is a new file: each submission records the file
+it was made against, so its filled-in copy stays the same when the template is replaced, and an old file is deleted
+once no submission and no template uses it. Submissions' data is kept encrypted (pii.encrypt), since it is likely to
+hold people's names, addresses and phone numbers; it is never logged.
+"""
+
+import io
+import json
+import os
+import re
+import secrets
+from pathlib import Path
+
+import pii
+from formatted_text import FormattedTextProblem, one_line
+from search import connect
+
+ID_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$")
+TITLE_LIMIT = 200
+DESCRIPTION_LIMIT = 5000
+MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_TEMPLATES = 500
+MAX_FIELDS = 500
+MAX_VALUE_CHARACTERS = 10_000
+MAX_DATA_CHARACTERS = 500_000
+SUBMISSIONS_PER_PAGE = 50
+
+TEMPLATE_COLUMNS = (
+  "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
+  "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id)"
+)
+SUBMISSION_COLUMNS = "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id"
+
+
+class FormProblem(FormattedTextProblem):
+  """A template or submission cannot be kept or found; the text says why. not_found: it does not exist."""
+
+  def __init__(self, message: str, not_found: bool = False):
+    super().__init__(message)
+    self.not_found = not_found
+
+
+def folder() -> Path:
+  return Path(os.environ.get("API_FORMS_FOLDER", Path(__file__).parent / "data" / "api-forms"))
+
+
+def templates_folder() -> Path:
+  return folder() / "templates"
+
+
+def template_path(file_name: str) -> Path:
+  if not re.fullmatch(r"[a-z0-9-]+-[0-9a-f]{16}\.pdf", file_name or ""):
+    raise FormProblem("That form's file was not found.", not_found=True)
+  return templates_folder() / file_name
+
+
+# --- Reading a PDF's fields -------------------------------------------------------------------------------------
+
+def _text(value) -> str:
+  return str(value).lstrip("/") if value is not None else ""
+
+
+def read_fields(data: bytes) -> tuple[int, list[dict]]:
+  """(pages, fields) of a PDF. Each field: {name, type (text, checkbox, radio, choice), options, multiline}.
+  Signature fields and push buttons cannot be filled in by data and are left out."""
+  from pypdf import PdfReader
+  from pypdf.errors import PdfReadError
+
+  try:
+    reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):
+      raise FormProblem("The PDF is locked with a password. Upload one without a password.")
+    page_count = len(reader.pages)
+    found = reader.get_fields() or {}
+  except FormProblem:
+    raise
+  except (PdfReadError, ValueError, KeyError, TypeError, OSError) as error:
+    raise FormProblem("The file could not be read as a PDF.") from error
+  if page_count == 0:
+    raise FormProblem("The PDF has no pages.")
+  fields = []
+  for name, field in found.items():
+    kind = field.get("/FT")
+    flags = int(field.get("/Ff") or 0)
+    options: list[str] = []
+    if kind == "/Tx":
+      entry = {"name": name, "type": "text", "multiline": bool(flags & 4096)}
+    elif kind == "/Btn":
+      if flags & 65536:  # a push button
+        continue
+      states = [_text(state) for state in (field.get("/_States_") or []) if _text(state) != "Off"]
+      if flags & 32768:
+        entry = {"name": name, "type": "radio"}
+        options = states
+      else:
+        entry = {"name": name, "type": "checkbox", "on_value": states[0] if states else "Yes"}
+    elif kind == "/Ch":
+      entry = {"name": name, "type": "choice", "editable": bool(flags & 262144)}
+      for option in field.get("/Opt") or []:
+        options.append(_text(option[-1] if isinstance(option, list) else option))
+    else:
+      continue
+    entry["options"] = options
+    fields.append(entry)
+    if len(fields) > MAX_FIELDS:
+      raise FormProblem(f"The PDF has more than {MAX_FIELDS} fields.")
+  return page_count, fields
+
+
+# --- Templates --------------------------------------------------------------------------------------------------
+
+def _describe_template(row) -> dict:
+  return {
+    "id": row[0], "title": row[1], "description": row[2], "file_name": row[3], "original_name": row[4],
+    "file_size": row[5], "page_count": row[6], "fields": row[7], "is_accepting": row[8], "created_by": row[9],
+    "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(), "submission_count": row[12],
+  }
+
+
+def _check_details(details: dict) -> tuple[str, str, bool | None]:
+  if not isinstance(details, dict):
+    raise FormProblem("The form's details could not be read.")
+  try:
+    title = one_line(details.get("title"), "title", TITLE_LIMIT)
+  except FormattedTextProblem as problem:
+    raise FormProblem(str(problem)) from problem
+  description = details.get("description") or ""
+  if not isinstance(description, str):
+    raise FormProblem("The description could not be read.")
+  description = description.replace("\r\n", "\n").strip()
+  if len(description) > DESCRIPTION_LIMIT:
+    raise FormProblem(f"The description can be at most {DESCRIPTION_LIMIT} characters.")
+  if any(ord(character) < 32 and character not in "\n\t" for character in description):
+    raise FormProblem("The description has characters that cannot be kept.")
+  accepting = details.get("is_accepting")
+  accepting = None if accepting is None else accepting not in (False, 0, "0", "", "false", "no")
+  return title, description, accepting
+
+
+def check_id(template_id) -> str:
+  if not isinstance(template_id, str) or not ID_PATTERN.match(template_id):
+    raise FormProblem("The id must be 3 to 50 lowercase letters, digits and hyphens, such as prayer-request.")
+  return template_id
+
+
+def _read_upload(path: Path) -> bytes:
+  if not path.is_file():
+    raise FormProblem("The uploaded file was not found.")
+  if path.stat().st_size > MAX_FILE_BYTES:
+    raise FormProblem(f"The PDF is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.")
+  data = path.read_bytes()
+  if not data.lstrip(b"\x00\t\r\n ")[:5] == b"%PDF-":
+    raise FormProblem("The file is not a PDF.")
+  return data
+
+
+def _store(template_id: str, data: bytes) -> str:
+  templates_folder().mkdir(parents=True, exist_ok=True)
+  file_name = f"{template_id}-{secrets.token_hex(8)}.pdf"
+  temporary = templates_folder() / (file_name + ".part")
+  temporary.write_bytes(data)
+  temporary.replace(templates_folder() / file_name)
+  return file_name
+
+
+def _remove_unused(connection, file_names: set[str]) -> None:
+  """Deletes the files no template and no submission uses any more."""
+  for file_name in file_names:
+    used = connection.execute(
+      "SELECT EXISTS (SELECT 1 FROM api_form_templates WHERE file_name = %s) OR "
+      "EXISTS (SELECT 1 FROM api_form_submissions WHERE template_file = %s)",
+      (file_name, file_name),
+    ).fetchone()[0]
+    if not used:
+      try:
+        template_path(file_name).unlink(missing_ok=True)
+      except FormProblem:
+        pass
+
+
+def list_templates(accepting_only: bool = False) -> list[dict]:
+  with connect() as connection:
+    rows = connection.execute(
+      f"SELECT {TEMPLATE_COLUMNS} FROM api_form_templates t {'WHERE t.is_accepting' if accepting_only else ''} "
+      "ORDER BY lower(t.title), t.id"
+    ).fetchall()
+  return [_describe_template(row) for row in rows]
+
+
+def get_template(template_id: str) -> dict:
+  with connect() as connection:
+    row = connection.execute(f"SELECT {TEMPLATE_COLUMNS} FROM api_form_templates t WHERE t.id = %s", (template_id,)).fetchone()
+  if row is None:
+    raise FormProblem("That form was not found.", not_found=True)
+  return _describe_template(row)
+
+
+def template_file(template_id: str) -> Path:
+  path = template_path(get_template(template_id)["file_name"])
+  if not path.is_file():
+    raise FormProblem("That form's file is missing on the server.", not_found=True)
+  return path
+
+
+def upload_template(template_id, upload: Path, original_name: str, details: dict, created_by: str) -> dict:
+  """Adds a template, or gives an existing one a new PDF (and its details). Its submissions keep the file they
+  were made with."""
+  template_id = check_id(template_id)
+  title, description, accepting = _check_details(details)
+  data = _read_upload(upload)
+  page_count, fields = read_fields(data)
+  original_name = " ".join(Path(original_name or "").name.split())[:200]
+  file_name = _store(template_id, data)
+  try:
+    with connect() as connection:
+      old = connection.execute("SELECT file_name FROM api_form_templates WHERE id = %s", (template_id,)).fetchone()
+      if old is None and connection.execute("SELECT count(*) FROM api_form_templates").fetchone()[0] >= MAX_TEMPLATES:
+        raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
+      connection.execute(
+        """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
+        is_accepting, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
+        file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
+        page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
+        is_accepting = coalesce(%s, api_form_templates.is_accepting), updated_at = now()""",
+        (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
+         True if accepting is None else accepting, " ".join((created_by or "").split())[:200], accepting),
+      )
+      if old is not None:
+        _remove_unused(connection, {old[0]})
+  except Exception:
+    (templates_folder() / file_name).unlink(missing_ok=True)
+    raise
+  return get_template(template_id)
+
+
+def update_template(template_id: str, details: dict) -> dict:
+  """Changes a template's title, description and whether it takes submissions; never its file."""
+  title, description, accepting = _check_details(details)
+  with connect() as connection:
+    row = connection.execute(
+      """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
+      updated_at = now() WHERE id = %s RETURNING id""",
+      (title, description, accepting, template_id),
+    ).fetchone()
+  if row is None:
+    raise FormProblem("That form was not found.", not_found=True)
+  return get_template(template_id)
+
+
+def delete_template(template_id: str) -> dict:
+  """Deletes a template with all its submissions and files."""
+  template = get_template(template_id)
+  with connect() as connection:
+    files = {row[0] for row in connection.execute(
+      "SELECT DISTINCT template_file FROM api_form_submissions WHERE template_id = %s", (template_id,),
+    ).fetchall()} | {template["file_name"]}
+    connection.execute("DELETE FROM api_form_templates WHERE id = %s", (template_id,))
+    _remove_unused(connection, files)
+  return template
+
+
+# --- Submissions ------------------------------------------------------------------------------------------------
+
+def _check_value(field: dict | None, name: str, value):
+  """The value as kept: text, or true/false for a checkbox."""
+  if field is not None and field["type"] == "checkbox":
+    if not isinstance(value, bool):
+      raise FormProblem(f"The field “{name}” is a checkbox: send true or false.")
+    return value
+  if value is None:
+    return ""
+  if isinstance(value, bool):
+    value = "Yes" if value else "No"
+  if isinstance(value, (int, float)):
+    value = str(value)
+  if not isinstance(value, str):
+    raise FormProblem(f"The field “{name}” must be text, a number or true/false.")
+  if len(value) > MAX_VALUE_CHARACTERS:
+    raise FormProblem(f"The field “{name}” can be at most {MAX_VALUE_CHARACTERS} characters.")
+  if any(ord(character) < 32 and character not in "\n\t\r" for character in value):
+    raise FormProblem(f"The field “{name}” has characters that cannot be kept.")
+  if field is not None and field["type"] in ("radio", "choice") and value and field["options"]:
+    if value not in field["options"] and not field.get("editable"):
+      raise FormProblem(f"The field “{name}” must be one of: " + ", ".join(field["options"]) + ".")
+  return value
+
+
+def check_data(template: dict, data) -> dict:
+  """The submitted data, checked against the template's fields (any names when the PDF has none)."""
+  if not isinstance(data, dict) or not data:
+    raise FormProblem("Send the form's data as an object of field names and values, such as {\"data\": {\"name\": \"Ruth\"}}.")
+  fields = {field["name"]: field for field in template["fields"]}
+  if fields:
+    unknown = [name for name in data if name not in fields]
+    if unknown:
+      raise FormProblem("This form has no field " + ", ".join(f"“{name}”" for name in unknown[:10]) + ". "
+                        "Its fields are listed with the form.")
+  elif len(data) > MAX_FIELDS:
+    raise FormProblem(f"A form can have at most {MAX_FIELDS} fields.")
+  checked = {}
+  for name, value in data.items():
+    if not isinstance(name, str) or not name.strip() or len(name) > 200:
+      raise FormProblem("Each field name must be text of up to 200 characters.")
+    checked[name] = _check_value(fields.get(name), name, value)
+  if len(json.dumps(checked)) > MAX_DATA_CHARACTERS:
+    raise FormProblem("The form's data is too large.")
+  return checked
+
+
+def _describe_submission(row) -> dict:
+  return {
+    "id": row[0], "form_id": row[1], "form_title": row[2], "template_file": row[3],
+    "data": json.loads(pii.decrypt(row[4])), "submitted_by": row[5], "submitted_at": row[6].isoformat(),
+    "token_id": row[7],
+  }
+
+
+def submit(template_id: str, data, submitted_by: str, token_id: int | None = None) -> dict:
+  template = get_template(template_id)
+  if not template["is_accepting"]:
+    raise FormProblem("This form is not taking submissions now.")
+  checked = check_data(template, data)
+  with connect() as connection:
+    row = connection.execute(
+      """INSERT INTO api_form_submissions (template_id, template_file, data, token_id, submitted_by)
+      VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+      (template_id, template["file_name"], pii.encrypt(json.dumps(checked)), token_id,
+       " ".join((submitted_by or "").split())[:200]),
+    ).fetchone()
+  return get_submission(row[0])
+
+
+def get_submission(submission_id: int) -> dict:
+  with connect() as connection:
+    row = connection.execute(
+      f"SELECT {SUBMISSION_COLUMNS} FROM api_form_submissions s JOIN api_form_templates t ON t.id = s.template_id WHERE s.id = %s",
+      (submission_id,),
+    ).fetchone()
+  if row is None:
+    raise FormProblem("That submission was not found.", not_found=True)
+  return _describe_submission(row)
+
+
+def list_submissions(template_id: str | None = None, page: int = 1, per_page: int = SUBMISSIONS_PER_PAGE) -> dict:
+  """Newest first, one form's or every form's: {submissions (without their data), total, page, per_page}."""
+  per_page = max(1, min(int(per_page), 200))
+  page = max(1, int(page))
+  where = "WHERE s.template_id = %s" if template_id else ""
+  parameters = (template_id,) if template_id else ()
+  with connect() as connection:
+    total = connection.execute(f"SELECT count(*) FROM api_form_submissions s {where}", parameters).fetchone()[0]
+    rows = connection.execute(
+      f"""SELECT {SUBMISSION_COLUMNS} FROM api_form_submissions s JOIN api_form_templates t ON t.id = s.template_id
+      {where} ORDER BY s.submitted_at DESC, s.id DESC LIMIT %s OFFSET %s""",
+      (*parameters, per_page, (page - 1) * per_page),
+    ).fetchall()
+  submissions = []
+  for row in rows:
+    submission = _describe_submission(row)
+    del submission["data"]
+    submissions.append(submission)
+  return {"submissions": submissions, "total": total, "page": page, "per_page": per_page}
+
+
+def delete_submission(submission_id: int) -> dict:
+  submission = get_submission(submission_id)
+  with connect() as connection:
+    connection.execute("DELETE FROM api_form_submissions WHERE id = %s", (submission_id,))
+    _remove_unused(connection, {submission["template_file"]})
+  return submission
+
+
+# --- The filled-in PDF ------------------------------------------------------------------------------------------
+
+def _data_page(title: str, data: dict) -> bytes:
+  """A page (or more) listing the data, for a template whose PDF has no fields."""
+  from reportlab.lib.pagesizes import letter
+  from reportlab.lib.styles import getSampleStyleSheet
+  from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+  from xml.sax.saxutils import escape
+
+  styles = getSampleStyleSheet()
+  output = io.BytesIO()
+  rows = [[Paragraph(f"<b>{escape(name)}</b>", styles["BodyText"]),
+           Paragraph(escape(str(value)).replace("\n", "<br/>"), styles["BodyText"])] for name, value in data.items()]
+  table = Table(rows, colWidths=[160, 340])
+  table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, "#999999")]))
+  SimpleDocTemplate(output, pagesize=letter, title=title).build(
+    [Paragraph(escape(title), styles["Heading2"]), Spacer(1, 8), table]
+  )
+  return output.getvalue()
+
+
+def filled_pdf(submission_id: int) -> tuple[bytes, str]:
+  """(PDF bytes, file name) of a submission: the template it was made with, its fields filled in."""
+  from pypdf import PdfReader, PdfWriter
+  from pypdf.generic import NameObject, BooleanObject
+
+  submission = get_submission(submission_id)
+  path = template_path(submission["template_file"])
+  if not path.is_file():
+    raise FormProblem("The form's file is missing on the server.", not_found=True)
+  reader = PdfReader(str(path))
+  if reader.is_encrypted:
+    reader.decrypt("")
+  writer = PdfWriter(clone_from=reader)
+  fields = reader.get_fields() or {}
+  data = submission["data"]
+  if fields:
+    values = {}
+    for name, value in data.items():
+      field = fields.get(name)
+      if field is None:
+        continue
+      if isinstance(value, bool):
+        states = [str(state) for state in (field.get("/_States_") or []) if str(state) != "/Off"]
+        values[name] = (states[0] if states else "/Yes") if value else "/Off"
+      elif field.get("/FT") == "/Btn":
+        values[name] = "/" + str(value) if value else "/Off"
+      else:
+        values[name] = str(value)
+    for page in writer.pages:
+      if page.get("/Annots"):
+        writer.update_page_form_field_values(page, values, auto_regenerate=False)
+    writer._root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(True)
+  else:
+    for page in PdfReader(io.BytesIO(_data_page(submission["form_title"], data))).pages:
+      writer.add_page(page)
+  output = io.BytesIO()
+  writer.write(output)
+  return output.getvalue(), f"{submission['form_id']}-{submission['id']}.pdf"

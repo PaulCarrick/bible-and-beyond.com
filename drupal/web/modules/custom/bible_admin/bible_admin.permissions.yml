@@ -62,3 +62,13 @@ listen to voicemail:
   title: 'Listen to voicemail'
   description: 'See, play and delete the messages callers leave on the site''s voice number, and call them back (with Place voice calls).'
   restrict access: true
+
+use the api:
+  title: 'Use the external API'
+  description: 'Make API tokens for other applications, and upload the form templates of the external API and read the forms sent in through it. Only give it to roles that may see what people send in.'
+  restrict access: true
+
+administer api tokens:
+  title: 'Manage everyone''s API tokens'
+  description: 'See every API token, whoever made it, and revoke any of them.'
+  restrict access: true

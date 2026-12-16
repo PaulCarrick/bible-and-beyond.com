@@ -45,3 +45,9 @@ def no_real_verse_images(tmp_path, monkeypatch):
   """Tests never write pictures into the real data/verse-images."""
   monkeypatch.setenv("VERSE_IMAGES_FOLDER", str(tmp_path / "verse-images"))
   monkeypatch.setenv("MESSAGE_CARDS_FOLDER", str(tmp_path / "message-cards"))
+
+
+@pytest.fixture(autouse=True)
+def no_real_api_forms(tmp_path, monkeypatch):
+  """Tests never write form templates into the real data/api-forms."""
+  monkeypatch.setenv("API_FORMS_FOLDER", str(tmp_path / "api-forms"))
