@@ -69,9 +69,11 @@ class PublicFormProblem(Exception):
   """The form was not taken; the text says why, in words for the person who filled it in. status: the HTTP status
   for an HTML answer."""
 
-  def __init__(self, message: str, status: int = 422):
+  def __init__(self, message: str, status: int = 422, log_reason: str | None = None):
     super().__init__(message)
     self.status = status
+    # What the log may say: the message, unless it could hold the person's answers.
+    self.log_reason = message if log_reason is None else log_reason
 
 
 def forget_counts() -> None:
@@ -238,8 +240,40 @@ def to_data(template: dict, values: dict) -> dict:
   return data
 
 
-def _is_empty(data: dict) -> bool:
-  return not any(value is True or (isinstance(value, str) and value.strip()) for value in data.values())
+_presets: dict[str, dict] = {}
+
+
+def _template_presets(template: dict) -> dict:
+  """The values the template PDF itself has filled in already (a choice or radio set in advance),
+  read once for each template file."""
+  file_name = template.get("file_name")
+  if not file_name:
+    return {}
+  with _lock:
+    if file_name in _presets:
+      return _presets[file_name]
+  try:
+    presets = to_data(template, _read_pdf(api_forms.template_path(file_name).read_bytes()))
+  except (PublicFormProblem, OSError):
+    presets = {}
+  with _lock:
+    _presets[file_name] = presets
+  return presets
+
+
+def _is_empty(data: dict, presets: dict | None = None) -> bool:
+  """True when nothing was filled in: no value, or only the values the template came with."""
+  presets = presets or {}
+
+  def filled(name: str, value) -> bool:
+    if value is True:
+      return presets.get(name) is not True
+    if isinstance(value, str) and value.strip():
+      preset = presets.get(name)
+      return not (isinstance(preset, str) and preset.strip() == value.strip())
+    return False
+
+  return not any(filled(name, value) for name, value in data.items())
 
 
 # --- The counts ---------------------------------------------------------------------------------------------------
@@ -406,9 +440,44 @@ def public_template(form_id: str) -> dict:
   return template
 
 
-def take(form_id: str, body: bytes, content_type: str, address: str, now: float | None = None) -> tuple[str, dict]:
-  """(kind sent, {submission_id or None, duplicate, title}) for a form sent in from a PDF's Submit button, or a
+def _key_owner(form_id: str, key) -> int | None:
+  """The member who downloaded the copy with this hidden id, if any."""
+  if not isinstance(key, str) or not key.strip():
+    return None
+  with api_forms.connect() as connection:
+    row = connection.execute(
+      "SELECT user_id FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s",
+      (_key_hash(key.strip()), form_id),
+    ).fetchone()
+  return row[0] if row else None
+
+
+def form_of_copy(body: bytes) -> str:
+  """The id of the form a filled-in PDF is a copy of, by its hidden id (an upload on My forms), or a
   PublicFormProblem."""
+  if len(body) > MAX_BODY_BYTES:
+    raise PublicFormProblem("The file is too large.", status=413)
+  if kind_of(body, "application/pdf") != "pdf":
+    raise PublicFormProblem("That file is not a PDF. Please choose the filled-in PDF of the form.")
+  key = _read_pdf(body).get(KEY_FIELD)
+  if isinstance(key, str) and key.strip():
+    with api_forms.connect() as connection:
+      row = connection.execute(
+        "SELECT template_id FROM api_form_download_keys WHERE key_hash = %s", (_key_hash(key.strip()),)
+      ).fetchone()
+    if row:
+      return row[0]
+  raise PublicFormProblem(NOT_A_COPY, status=403)
+
+
+def take(form_id: str, body: bytes, content_type: str, address: str, now: float | None = None,
+         source: str = "public", uploader_id: int | None = None, submitted_by: str = SUBMITTED_BY) -> tuple[str, dict]:
+  """(kind sent, {submission_id or None, duplicate, title, user_id}) for a form sent in from a PDF's Submit button
+  (source "public") or uploaded on My forms (source "upload", by uploader_id), or a PublicFormProblem.
+
+  The member the form belongs to (whoever downloaded the copy while logged in, else the uploader) is sent a note
+  that it came in (form_receipts.py). A copy sent from its Submit button and refused tells them too, with the
+  reason, since the PDF reader may have hidden the site's reply; an upload is answered on the page instead."""
   if len(body) > MAX_BODY_BYTES:
     raise PublicFormProblem("What was sent is too large.", status=413)
   if not body:
@@ -416,8 +485,28 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   template = public_template(form_id)
   form_id = template["id"]
   kind, values = read(body, content_type)
+  if source == "upload" and kind != "pdf":
+    raise PublicFormProblem("That file is not a PDF. Please choose the filled-in PDF of the form.")
+  try:
+    result = _take(template, values, address, now, source, uploader_id, submitted_by)
+  except PublicFormProblem as problem:
+    if source == "public" and problem.status in (403, 409, 422):
+      import form_receipts
+
+      form_receipts.tell_later(_key_owner(form_id, values.get(KEY_FIELD)), template["title"], False, str(problem))
+    raise
+  if not result["duplicate"]:
+    import form_receipts
+
+    form_receipts.tell_later(result["user_id"], template["title"], True)
+  return kind, result
+
+
+def _take(template: dict, values: dict, address: str, now: float | None, source: str, uploader_id: int | None,
+          submitted_by: str) -> dict:
+  form_id = template["id"]
   data = to_data(template, values)
-  if _is_empty(data):
+  if _is_empty(data, _template_presets(template)):
     raise PublicFormProblem("Nothing was filled in. Please fill in the form and send it again.")
   links = sum(len(LINK_PATTERN.findall(value)) for value in data.values() if isinstance(value, str))
   if links > MOST_LINKS:
@@ -425,23 +514,24 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   try:
     checked = api_forms.check_data(template, data)
   except FormProblem as problem:
-    raise PublicFormProblem(str(problem)) from problem
+    raise PublicFormProblem(str(problem), log_reason="The answers did not pass the form's checks.") from problem
   _count(form_id, address or "unknown", time.time() if now is None else now)
   fingerprint = api_forms.data_fingerprint(form_id, checked)
   key_id, used_already, user_id = _claim(form_id, values.get(KEY_FIELD), fingerprint)
+  user_id = user_id or uploader_id
   if used_already:
-    return kind, {"submission_id": None, "duplicate": True, "title": template["title"]}
+    return {"submission_id": None, "duplicate": True, "title": template["title"], "user_id": user_id}
   try:
-    submission = api_forms.submit(form_id, checked, SUBMITTED_BY, None, source="public", template=template,
+    submission = api_forms.submit(form_id, checked, submitted_by, None, source=source, template=template,
                                   user_id=user_id)
   except FormProblem as problem:
     _release(key_id)
-    raise PublicFormProblem(str(problem)) from problem
+    raise PublicFormProblem(str(problem), log_reason="The form could not be saved.") from problem
   except Exception:
     _release(key_id)
     raise
   _record(key_id, submission["id"])
-  return kind, {"submission_id": submission["id"], "duplicate": False, "title": template["title"]}
+  return {"submission_id": submission["id"], "duplicate": False, "title": template["title"], "user_id": user_id}
 
 
 # --- The answers ----------------------------------------------------------------------------------------------------

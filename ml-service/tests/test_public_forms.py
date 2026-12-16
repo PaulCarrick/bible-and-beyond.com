@@ -137,12 +137,16 @@ def test_the_pdf_xfdf_and_fdf_a_reader_sends_are_read_and_answered_with_fdf(tmp_
   assert kept["Obed (son)"] == {"full_name": "Obed (son)", "share": True}
 
 
-def test_empty_spammy_and_wrong_forms_are_refused_and_shown_to_the_reader(tmp_path):
+def test_empty_spammy_and_wrong_forms_are_refused_and_shown_to_the_reader(tmp_path, caplog):
   public_form(tmp_path)
   assert client.post(ADDRESS, content=b"full_name=&share=Off").status_code == 422
   links = "+".join(f"https://spam{number}.example" for number in range(6)).encode()
   assert client.post(ADDRESS, content=b"full_name=" + links).status_code == 422
+  caplog.clear()
   assert client.post(ADDRESS, content=b"full_name=Ruth&kind=Nothing+like+it").status_code == 422
+  # The log says why it was refused, never the answers.
+  assert "was refused (422): The answers did not pass the form's checks." in caplog.text
+  assert "Ruth" not in caplog.text and "Nothing like it" not in caplog.text
   # A reader gets the reason in the FDF's Status, with 200 so it shows it.
   refused = client.post(ADDRESS, content=b"%FDF-1.2\nnot really", headers={"Content-Type": "application/vnd.fdf"})
   assert refused.status_code == 200 and b"/Status (" in refused.content and b"could not be read" in refused.content

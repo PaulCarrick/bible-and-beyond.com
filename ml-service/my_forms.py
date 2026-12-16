@@ -11,13 +11,22 @@ such form or has sent one in.
 Whose submissions: a copy downloaded while logged in records the account on its hidden id, and the form sent in with
 that id records the account too (api_form_submissions.user_id, migration 118). A copy downloaded while logged out, or
 a form sent in through the API, belongs to no member. Nothing here changes or deletes a submission.
+
+Two more ways to send a form in (added the same day at the owner's request, as a PDF reader may hide the site's
+reply to its Submit button): upload the filled-in copy here (upload: it must be a copy downloaded from the site, by its
+hidden id, and is answered on the page), or fill the form in on the site itself (fields, fill: a web form made from
+the PDF's fields by form_layout.py). Either way the member is sent a note that it came in (form_receipts.py).
 """
 
 import api_forms
+import form_layout
+import public_forms
 from api_forms import FormProblem
 from search import connect
 
 MOST_SUBMISSIONS = 200
+FILLED_A_DAY = 20
+_layouts: dict[str, list[dict]] = {}
 
 
 def _is_open(user_id: int) -> bool:
@@ -94,3 +103,94 @@ def submission_pdf(user_id: int, submission_id: int) -> tuple[bytes, str]:
   """(the filled-in PDF, its file name) of one of the member's own submissions."""
   _own_submission(user_id, submission_id)
   return api_forms.filled_pdf(submission_id)
+
+
+def _name(user_id: int) -> str:
+  with connect() as connection:
+    row = connection.execute("SELECT first_name, last_name, username FROM users WHERE id = %s", (user_id,)).fetchone()
+  if row is None:
+    return "A member"
+  name = " ".join(part for part in (row[0], row[1]) if part) or row[2] or "A member"
+  return f"{name} (on My forms)"
+
+
+def upload(user_id: int, body: bytes, address: str) -> dict:
+  """Takes a filled-in copy of a form uploaded on My forms: {submission_id, duplicate, title}, or a
+  public_forms.PublicFormProblem saying why not, in words for the member."""
+  if not _is_open(user_id):
+    raise public_forms.PublicFormProblem("Please log in to send in a form.", status=401)
+  form_id = public_forms.form_of_copy(body)
+  _, result = public_forms.take(form_id, body, "application/pdf", address, source="upload", uploader_id=user_id,
+                                submitted_by=_name(user_id))
+  return {key: result[key] for key in ("submission_id", "duplicate", "title")}
+
+
+def _offered(user_id: int, form_id: str) -> dict:
+  if not any(form["id"] == form_id for form in offered_forms(user_id)):
+    raise FormProblem("That form was not found.", not_found=True)
+  return api_forms.get_template(form_id)
+
+
+def _layout(template: dict) -> list[dict]:
+  """The template's fields laid out for the site, read once for each PDF file."""
+  file_name = template["file_name"]
+  if file_name not in _layouts:
+    data = api_forms.template_path(file_name).read_bytes()
+    _layouts[file_name] = form_layout.layout(data, template["fields"], {public_forms.KEY_FIELD})
+  return _layouts[file_name]
+
+
+def fields(user_id: int, form_id: str) -> dict:
+  """A form offered to the member, with its fields to fill in on the site: {id, title, description, fields}."""
+  template = _offered(user_id, form_id)
+  return {"id": template["id"], "title": template["title"], "description": template["description"],
+          "fields": _layout(template)}
+
+
+def _filled_lately(user_id: int) -> int:
+  with connect() as connection:
+    return connection.execute(
+      """SELECT count(*) FROM api_form_submissions WHERE user_id = %s AND source = 'site'
+      AND submitted_at > now() - interval '1 day'""",
+      (user_id,),
+    ).fetchone()[0]
+
+
+def fill(user_id: int, form_id: str, data) -> dict:
+  """Takes a form filled in on the site: {submission_id, duplicate, title}, or a FormProblem in words for the
+  member. Only the form's own fields are kept; the ones marked required must be filled in."""
+  template = _offered(user_id, form_id)
+  if not isinstance(data, dict):
+    raise FormProblem("Please fill in the form.")
+  kept = {}
+  missing = []
+  for field in _layout(template):
+    value = data.get(field["name"])
+    if field["type"] == "checkbox":
+      kept[field["name"]] = value is True
+      filled = value is True
+    else:
+      text = "" if value is None or isinstance(value, (dict, list)) else str(value)
+      text = text.replace("\r\n", "\n").replace("\r", "\n")
+      if field["type"] in ("radio", "choice") and not text:
+        filled = False
+      else:
+        kept[field["name"]] = text
+        filled = bool(text.strip())
+    if field["required"] and not filled:
+      missing.append(field["label"])
+  if missing:
+    raise FormProblem("Please fill in: " + "; ".join(missing[:10]) + ("; and more." if len(missing) > 10 else "."))
+  if not any(value is True or (isinstance(value, str) and value.strip()) for value in kept.values()):
+    raise FormProblem("Nothing was filled in.")
+  checked = api_forms.check_data(template, kept)
+  if api_forms.sent_lately(template["id"], api_forms.data_fingerprint(template["id"], checked)):
+    return {"submission_id": None, "duplicate": True, "title": template["title"]}
+  if _filled_lately(user_id) >= FILLED_A_DAY:
+    raise FormProblem("You have sent in as many forms as you can today. Please try again tomorrow.")
+  submission = api_forms.submit(template["id"], checked, _name(user_id), None, source="site", template=template,
+                                user_id=user_id)
+  import form_receipts
+
+  form_receipts.tell_later(user_id, template["title"], True)
+  return {"submission_id": submission["id"], "duplicate": False, "title": template["title"]}

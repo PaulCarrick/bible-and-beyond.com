@@ -19,6 +19,7 @@ With no token (public_router, public_forms.py), only for a template marked publi
   GET  /v1/public/forms/{form_id}/submissions  a short page saying what the address is for
 """
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
@@ -30,6 +31,8 @@ import api_forms
 import api_tokens
 import public_forms
 from api_forms import FormProblem
+
+logger = logging.getLogger(__name__)
 
 VERSION = "1.0"
 
@@ -183,6 +186,8 @@ async def public_submission(form_id: str, request: Request):
     title, message, status = "Received", public_forms.thanks(result), 201 if result["submission_id"] else 200
   except public_forms.PublicFormProblem as problem:
     title, message, status = "Not sent", str(problem), problem.status
+    # Why it was refused, never the answers: the PDF reader may not have shown the person its reply.
+    logger.warning("A form sent in to %s was refused (%s): %s", form_id[:60], status, problem.log_reason)
   if kind in ("pdf", "fdf", "xfdf"):
     # A PDF reader shows the /Status of an FDF answer in a box, and nothing useful for an error status.
     return Response(public_forms.fdf_answer(message), media_type="application/vnd.fdf", headers=PUBLIC_HEADERS)

@@ -15,6 +15,8 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   monkeypatch.setenv("NEW_ACCOUNT_EMAILS", "off")
   # No emails about forms sent in (test_form_submission_emails turns them on with the senders faked).
   monkeypatch.setenv("FORM_SUBMISSION_EMAILS", "off")
+  # No notes to members about their forms (test_my_forms turns them on with the senders faked).
+  monkeypatch.setenv("FORM_RECEIPTS", "off")
   # No embeddings made in the background after an upload (embed_later.py).
   monkeypatch.setenv("EMBED_AUTOMATICALLY", "off")
 

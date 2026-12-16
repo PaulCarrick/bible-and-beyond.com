@@ -2166,3 +2166,52 @@ export function myFormDownloadAddress(linkName: string): string {
 export function myFormSubmissionPdfAddress(id: number): string {
   return `${mlServiceUrl}/my-forms/submissions/${id}/pdf`
 }
+
+// Sending a form in from My forms (2026-12-16): a filled-in copy uploaded, or the form filled in on the site.
+export interface MyFormSent {
+  submission_id: number | null
+  duplicate: boolean
+  title: string
+}
+
+export interface MyFormField {
+  name: string
+  label: string
+  type: 'text' | 'checkbox' | 'radio' | 'choice'
+  options: string[]
+  multiline: boolean
+  editable: boolean
+  required: boolean
+  section: string
+}
+
+export interface MyFormToFill {
+  id: string
+  title: string
+  description: string
+  fields: MyFormField[]
+}
+
+export async function uploadMyForm(file: File): Promise<MyFormSent> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/upload`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/pdf' },
+    body: file,
+  }))
+}
+
+export async function fetchMyFormFields(formId: string): Promise<MyFormToFill> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/${encodeURIComponent(formId)}/fields`, {
+    credentials: 'include', cache: 'no-store',
+  }))
+}
+
+export async function fillMyForm(formId: string, data: Record<string, string | boolean>): Promise<MyFormSent> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/${encodeURIComponent(formId)}/fill`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  }))
+}
