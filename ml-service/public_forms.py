@@ -10,13 +10,18 @@ public on the Drupal "API forms" page takes them here instead, at
 form as any of the four formats its Submit action offers: the whole PDF, XFDF, FDF or HTML (form encoding). Only the
 template's own fields are kept; anything else the reader sends (buttons, fields added later) is left out.
 
-There is no token, so the form is open to anyone with its address. To keep out junk and floods:
+There is no token, so the form must come from a copy downloaded from the site (added the same day at the owner's
+request): GET /api/v1/public/forms/{form_id}/form.pdf stamps each copy with a hidden, read-only field (KEY_FIELD) holding
+a random id, kept only as a SHA-256 in api_form_download_keys. A form sent in is taken only with the id of a copy of
+that form, once, within the form's download_days of its download (set on its Edit page, 7 to start); the same data sent again with a used id is answered as received.
+Anyone can still download a copy and send it, but each copy sends one form, and posting made-up data straight to the
+address without a copy is refused. The Submit action must send every field (Acrobat's default), or at least KEY_FIELD.
+Downloads are counted too (PER_VISITOR_DOWNLOADS an hour from one address for each form). Besides that:
   - only a template marked public, taking forms, with fields of its own; any other id answers "not found";
   - at most 20 MB a request (nginx too), and the usual limits on each value and on the whole data;
   - at most PER_VISITOR_SHORT forms in ten minutes and PER_VISITOR_DAY a day from one address, and PER_FORM_DAY a
     day for each form from everyone (kept in memory; a restart clears them; nginx adds 3 a minute per address);
   - nothing filled in is refused, and so is text with more than MOST_LINKS web addresses (link spam);
-  - the same data sent in again within a day is answered as received and not kept twice.
 The sender's address is used only for the counts, as a keyed hash in memory; it is never stored or logged, and
 neither is the data (which api_forms keeps encrypted).
 
@@ -45,6 +50,10 @@ PER_VISITOR_DAY = 20
 PER_FORM_DAY = 500
 DAY_SECONDS = 24 * 60 * 60
 MOST_LINKS = 5
+KEY_FIELD = "fsb_download_id"
+PER_VISITOR_DOWNLOADS = 30
+DOWNLOAD_SECONDS = 60 * 60
+NOT_A_COPY = "This copy of the form was not downloaded from our site, or it has expired. Please download the form again, fill it in and send it."
 SUBMITTED_BY = "The public (the PDF's Submit button)"
 LINK_PATTERN = re.compile(r"https?://|www\.", re.IGNORECASE)
 OFF_VALUES = {"", "off", "no", "false", "0"}
@@ -53,6 +62,7 @@ _secret = secrets.token_bytes(32)
 _lock = threading.Lock()
 _visitor_times: dict[str, list[float]] = {}
 _form_times: dict[str, list[float]] = {}
+_download_times: dict[str, list[float]] = {}
 
 
 class PublicFormProblem(Exception):
@@ -68,6 +78,7 @@ def forget_counts() -> None:
   with _lock:
     _visitor_times.clear()
     _form_times.clear()
+    _download_times.clear()
 
 
 # --- Reading what the reader sent -------------------------------------------------------------------------------
@@ -255,6 +266,113 @@ def _count(form_id: str, address: str, now: float) -> None:
     form.append(now)
 
 
+def _count_download(form_id: str, address: str, now: float) -> None:
+  key = _visitor_key(address, "download\n" + form_id)
+  with _lock:
+    for stale in [key for key, times in _download_times.items() if not [moment for moment in times if now - moment < DOWNLOAD_SECONDS]]:
+      del _download_times[stale]
+    times = _download_times.setdefault(key, [])
+    times[:] = [moment for moment in times if now - moment < DOWNLOAD_SECONDS]
+    if len(times) >= PER_VISITOR_DOWNLOADS:
+      raise PublicFormProblem("Too many copies were downloaded from here. Please try again later.", status=429)
+    times.append(now)
+
+
+# --- The hidden id of each copy downloaded ----------------------------------------------------------------------
+
+def _key_hash(key: str) -> str:
+  return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def _stamp(path, key: str) -> bytes:
+  """The template's PDF with a hidden, read-only text field KEY_FIELD holding key."""
+  from pypdf import PdfReader, PdfWriter
+  from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
+
+  writer = PdfWriter(clone_from=PdfReader(str(path)))
+  page = writer.pages[0]
+  field = DictionaryObject({
+    NameObject("/FT"): NameObject("/Tx"),
+    NameObject("/T"): TextStringObject(KEY_FIELD),
+    NameObject("/V"): TextStringObject(key),
+    NameObject("/Ff"): NumberObject(1),  # read-only
+    NameObject("/Type"): NameObject("/Annot"),
+    NameObject("/Subtype"): NameObject("/Widget"),
+    NameObject("/Rect"): ArrayObject([FloatObject(0), FloatObject(0), FloatObject(0), FloatObject(0)]),
+    NameObject("/F"): NumberObject(2 | 32),  # hidden, not viewable
+    NameObject("/P"): page.indirect_reference,
+  })
+  reference = writer._add_object(field)
+  annotations = page.get("/Annots")
+  annotations = annotations.get_object() if annotations is not None else None
+  if annotations is None:
+    annotations = ArrayObject()
+    page[NameObject("/Annots")] = annotations
+  annotations.append(reference)
+  root = writer._root_object
+  if "/AcroForm" not in root:
+    root[NameObject("/AcroForm")] = DictionaryObject({NameObject("/Fields"): ArrayObject()})
+  form = root["/AcroForm"].get_object()
+  if "/Fields" not in form:
+    form[NameObject("/Fields")] = ArrayObject()
+  form["/Fields"].get_object().append(reference)
+  form[NameObject("/NeedAppearances")] = BooleanObject(True)
+  output = io.BytesIO()
+  writer.write(output)
+  return output.getvalue()
+
+
+def download(form_id: str, address: str, now: float | None = None) -> tuple[bytes, str]:
+  """(the PDF, its file name): a copy of a public form stamped with a new hidden id, good for the form's
+  download_days."""
+  template = public_template(form_id)
+  _count_download(form_id, address or "unknown", time.time() if now is None else now)
+  key = secrets.token_urlsafe(24)
+  content = _stamp(api_forms.template_path(template["file_name"]), key)
+  with api_forms.connect() as connection:
+    connection.execute("DELETE FROM api_form_download_keys WHERE expires_at < now() - interval '30 days'")
+    connection.execute(
+      """INSERT INTO api_form_download_keys (template_id, key_hash, expires_at)
+      VALUES (%s, %s, now() + make_interval(days => %s))""",
+      (form_id, _key_hash(key), template["download_days"]),
+    )
+  return content, f"{form_id}.pdf"
+
+
+def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool]:
+  """(the key's row id, False) once claimed for this form; (None, True) when it was used already for the same data;
+  else a PublicFormProblem."""
+  if not isinstance(key, str) or not key.strip():
+    raise PublicFormProblem(NOT_A_COPY, status=403)
+  with api_forms.connect() as connection:
+    row = connection.execute(
+      """UPDATE api_form_download_keys SET used_at = now(), data_fingerprint = %s
+      WHERE key_hash = %s AND template_id = %s AND used_at IS NULL AND expires_at > now() RETURNING id""",
+      (fingerprint, _key_hash(key.strip()), form_id),
+    ).fetchone()
+    if row:
+      return row[0], False
+    used = connection.execute(
+      "SELECT data_fingerprint FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s AND used_at IS NOT NULL",
+      (_key_hash(key.strip()), form_id),
+    ).fetchone()
+  if used and used[0] == fingerprint:
+    return None, True
+  if used:
+    raise PublicFormProblem("This copy of the form was sent in already. Please download the form again to send another.", status=403)
+  raise PublicFormProblem(NOT_A_COPY, status=403)
+
+
+def _release(key_id: int) -> None:
+  with api_forms.connect() as connection:
+    connection.execute("UPDATE api_form_download_keys SET used_at = NULL, data_fingerprint = NULL WHERE id = %s", (key_id,))
+
+
+def _record(key_id: int, submission_id: int) -> None:
+  with api_forms.connect() as connection:
+    connection.execute("UPDATE api_form_download_keys SET submission_id = %s WHERE id = %s", (submission_id, key_id))
+
+
 # --- Taking a form ------------------------------------------------------------------------------------------------
 
 def public_template(form_id: str) -> dict:
@@ -290,12 +408,19 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   except FormProblem as problem:
     raise PublicFormProblem(str(problem)) from problem
   _count(form_id, address or "unknown", time.time() if now is None else now)
-  if api_forms.sent_lately(form_id, api_forms.data_fingerprint(form_id, checked)):
+  fingerprint = api_forms.data_fingerprint(form_id, checked)
+  key_id, used_already = _claim(form_id, values.get(KEY_FIELD), fingerprint)
+  if used_already:
     return kind, {"submission_id": None, "duplicate": True, "title": template["title"]}
   try:
     submission = api_forms.submit(form_id, checked, SUBMITTED_BY, None, source="public", template=template)
   except FormProblem as problem:
+    _release(key_id)
     raise PublicFormProblem(str(problem)) from problem
+  except Exception:
+    _release(key_id)
+    raise
+  _record(key_id, submission["id"])
   return kind, {"submission_id": submission["id"], "duplicate": False, "title": template["title"]}
 
 

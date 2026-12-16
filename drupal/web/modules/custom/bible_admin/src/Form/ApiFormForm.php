@@ -90,8 +90,19 @@ class ApiFormForm extends FormBase {
     $form['is_public'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Anyone may send it in from the PDF’s own Submit button'),
-      '#description' => $this->t('For a PDF filled in by the public in Adobe Acrobat or Reader: its Submit button sends the form here with no API token. Only the PDF’s own fields are kept, so the PDF needs form fields. Set the Submit button’s action to <em>Submit a form</em>, with the address below, and choose PDF, XFDF, FDF or HTML. To keep out junk, one address may send at most 5 forms in ten minutes and 20 a day, empty forms and forms full of web addresses are refused, and the same form sent twice in a day is kept once.'),
+      '#description' => $this->t('For a PDF filled in by the public in Adobe Acrobat or Reader: its Submit button sends the form here with no API token. Only the PDF’s own fields are kept, so the PDF needs form fields. Set the Submit button’s action to <em>Submit a form</em>, with the address below, and choose PDF, XFDF, FDF or HTML. People must download the form from the download address below: each copy gets its own hidden id, and a form is taken only from such a copy, once, within the days set below of its download. To keep out junk, one address may send at most 5 forms in ten minutes and 20 a day, and empty forms and forms full of web addresses are refused.'),
       '#default_value' => $existing['is_public'] ?? FALSE,
+    ];
+    $form['download_days'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Days a downloaded copy may be sent in'),
+      '#description' => $this->t('Each copy downloaded gets its own hidden id, which can send in one form within this many days of the download (1 to 365).'),
+      '#min' => 1,
+      '#max' => 365,
+      '#step' => 1,
+      '#required' => TRUE,
+      '#default_value' => $existing['download_days'] ?? 7,
+      '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
     ];
     if ($existing !== NULL) {
       $form['public_address'] = [
@@ -101,6 +112,13 @@ class ApiFormForm extends FormBase {
         '#description' => $existing['is_public']
           ? $this->t('Forms sent to it are listed with the others, sent in by “The public”.')
           : $this->t('It takes nothing until the box above is ticked and saved.'),
+        '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
+      ];
+      $form['public_download'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Address to download the form'),
+        '#markup' => '<code>' . Html::escape($existing['public_download_url']) . '</code>',
+        '#description' => $this->t('Link to this, not to the PDF itself: each download is stamped with its own hidden id, and forms sent from any other copy are refused.'),
         '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
       ];
     }
@@ -158,6 +176,7 @@ class ApiFormForm extends FormBase {
         (string) $form_state->getValue('description'),
         (bool) $form_state->getValue('is_accepting'),
         (bool) $form_state->getValue('is_public'),
+        (int) $form_state->getValue('download_days'),
         $this->uploadedFile(),
       );
     }

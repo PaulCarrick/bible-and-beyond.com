@@ -410,9 +410,13 @@ sections:
       Adobe Acrobat, give the PDF a button whose action is <em>Submit a form</em>, with that address, and choose PDF,
       XFDF, FDF or HTML. Someone filling it in with Acrobat or Reader presses it and is told it was received; their
       form is listed with the others, sent in by "The public". No token is needed, so only the PDF's own fields are
-      kept, and the form needs fields. To keep out junk: one address may send at most 5 forms in ten minutes and 20
-      a day, a form at most 500 a day; empty forms and forms full of web addresses are refused; the same form sent
-      twice in a day is kept once. Browsers' own PDF viewers (Chrome, Edge, Safari) mostly do not carry out a Submit
+      kept, and the form needs fields. <strong>People must download the form from the download address</strong>
+      Edit shows (link to that, not to the PDF): each copy downloaded is stamped with its own hidden id, and a form
+      is taken only from such a copy, once, within the <em>Days a downloaded copy may be sent in</em> set on Edit (7
+      to start). Data posted to the address without a copy is refused. The Submit button must send every field
+      (Acrobat's default). To keep out junk too: one address may send at most 5 forms in ten minutes and 20 a day, a
+      form at most 500 a day, and download 30 copies an hour; empty forms and forms full of web addresses are
+      refused. Browsers' own PDF viewers (Chrome, Edge, Safari) mostly do not carry out a Submit
       button, so tell people to use Adobe Acrobat or Reader.</p>
 
   - id: external-sites
