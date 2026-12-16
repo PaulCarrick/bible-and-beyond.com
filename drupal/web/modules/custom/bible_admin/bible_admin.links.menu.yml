@@ -156,3 +156,15 @@ bible_admin.appointments:
   description: 'The members'' appointments: record an answer for someone who replied to the email, add or remove people.'
   route_name: bible_admin.appointments
   parent: system.admin
+
+bible_admin.api_forms:
+  title: 'API forms'
+  description: 'PDF form templates that other applications fill in through the external API, and the forms they sent in.'
+  route_name: bible_admin.api_forms
+  parent: system.admin
+
+bible_admin.api_tokens:
+  title: 'API tokens'
+  description: 'Tokens that let another application use the external API in your name.'
+  route_name: bible_admin.api_tokens
+  parent: system.admin

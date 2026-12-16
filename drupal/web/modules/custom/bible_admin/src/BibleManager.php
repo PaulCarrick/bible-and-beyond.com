@@ -2047,6 +2047,183 @@ class BibleManager {
   }
 
   /**
+   * The largest form template PDF the external API takes (api_forms.MAX_FILE_BYTES).
+   */
+  public const MAX_API_FORM_BYTES = 50 * 1024 * 1024;
+
+  /**
+   * The external API's tokens (api_tokens.py): the current user's, or everyone's when $everyone is TRUE (for those
+   * with "administer api tokens"). Each: id, drupal_uid, drupal_name, name, token_start, created_at, expires_at,
+   * last_used_at, revoked_at, status (active, expired, revoked). Never the token itself.
+   */
+  public function listApiTokens(bool $everyone = FALSE): array {
+    $arguments = $everyone ? ['tokens'] : ['tokens', '--uid=' . (int) $this->currentUser->id()];
+    return $this->run($arguments, 'manage_api.py')['tokens'];
+  }
+
+  /**
+   * Makes a token for the current user. The answer's "token" is the only time it is seen: show it once, never log it.
+   */
+  public function createApiToken(string $name, int $expiresInDays): array {
+    $token = $this->run(['create-token', '--uid=' . (int) $this->currentUser->id()], 'manage_api.py', $this->groupInput([
+      'name' => $name,
+      'expires_in_days' => $expiresInDays,
+      'drupal_name' => $this->currentUser->getAccountName(),
+    ]))['token'];
+    $this->logger->notice('@user made the API token “@name” (@start…).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@name' => $token['name'],
+      '@start' => $token['token_start'],
+    ]);
+    return $token;
+  }
+
+  /**
+   * Revokes a token: the current user's own, or anyone's for those with "administer api tokens".
+   */
+  public function revokeApiToken(int $tokenId): array {
+    $arguments = ['revoke-token', '--id=' . $tokenId];
+    if (!$this->currentUser->hasPermission('administer api tokens')) {
+      $arguments[] = '--uid=' . (int) $this->currentUser->id();
+    }
+    $token = $this->run($arguments, 'manage_api.py')['token'];
+    $this->logger->notice('@user revoked the API token “@name” (@start…) of @owner.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@name' => $token['name'],
+      '@start' => $token['token_start'],
+      '@owner' => $token['drupal_name'],
+    ]);
+    return $token;
+  }
+
+  /**
+   * The token the current user may see: their own, or anyone's for those with "administer api tokens".
+   */
+  public function getApiToken(int $tokenId): array {
+    $everyone = $this->currentUser->hasPermission('administer api tokens');
+    foreach ($this->listApiTokens($everyone) as $token) {
+      if ((int) $token['id'] === $tokenId) {
+        return $token;
+      }
+    }
+    throw new BibleManagerException('That token was not found.');
+  }
+
+  /**
+   * The form templates of the external API (api_forms.py), by title: id, title, description, file_name,
+   * original_name, file_size, page_count, fields, is_accepting, created_by, created_at, updated_at, submission_count.
+   */
+  public function listApiForms(): array {
+    return $this->run(['forms'], 'manage_api.py')['forms'];
+  }
+
+  public function getApiForm(string $formId): array {
+    return $this->run(['form', '--id=' . $formId], 'manage_api.py')['form'];
+  }
+
+  /**
+   * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
+   * PDF, and earlier submissions keep the one they were made with).
+   */
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, ?UploadedFile $file): array {
+    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'created_by' => $this->currentUser->getAccountName()];
+    if ($file === NULL) {
+      if ($isNew) {
+        throw new BibleManagerException('Choose the PDF of the form.');
+      }
+      $form = $this->run(['update-form', '--id=' . $formId], 'manage_api.py', $this->groupInput($details))['form'];
+    }
+    else {
+      $directory = $this->uploadRoot() . '/' . bin2hex(random_bytes(16));
+      if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
+        throw new BibleManagerException('The upload could not be saved.');
+      }
+      try {
+        $file->move($directory, 'upload.pdf');
+        $form = $this->run(
+          ['upload', $directory . '/upload.pdf', '--name=' . $file->getClientOriginalName(), '--id=' . $formId],
+          'manage_api.py',
+          $this->groupInput($details),
+        )['form'];
+      }
+      finally {
+        $this->fileSystem->deleteRecursive($directory);
+      }
+    }
+    $this->logger->notice('@user @change the API form “@title” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@change' => $isNew ? 'added' : ($file === NULL ? 'changed' : 'uploaded a new PDF for'),
+      '@title' => $form['title'],
+      '@id' => $form['id'],
+    ]);
+    return $form;
+  }
+
+  public function deleteApiForm(string $formId): array {
+    $form = $this->run(['delete-form', '--id=' . $formId], 'manage_api.py')['form'];
+    $this->logger->notice('@user deleted the API form “@title” (@id) with its @count submissions.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@title' => $form['title'],
+      '@id' => $form['id'],
+      '@count' => $form['submission_count'],
+    ]);
+    return $form;
+  }
+
+  /**
+   * The path of a template's PDF on this server, for the download route.
+   */
+  public function apiFormTemplatePath(string $formId): string {
+    return $this->run(['template-file', '--id=' . $formId], 'manage_api.py')['path'];
+  }
+
+  /**
+   * Submissions, newest first, 50 a page, one form's or all: {submissions (without data), total, page, per_page}.
+   */
+  public function listApiSubmissions(?string $formId, int $page): array {
+    $arguments = ['submissions', '--page=' . max(1, $page)];
+    if ($formId !== NULL && $formId !== '') {
+      $arguments[] = '--form=' . $formId;
+    }
+    return $this->run($arguments, 'manage_api.py');
+  }
+
+  /**
+   * One submission with its data (decrypted). Never logged.
+   */
+  public function getApiSubmission(int $submissionId): array {
+    return $this->run(['submission', '--id=' . $submissionId], 'manage_api.py')['submission'];
+  }
+
+  public function deleteApiSubmission(int $submissionId): array {
+    $submission = $this->run(['delete-submission', '--id=' . $submissionId], 'manage_api.py')['submission'];
+    $this->logger->notice('@user deleted submission @id of the API form “@title”.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@id' => $submissionId,
+      '@title' => $submission['form_title'],
+    ]);
+    return $submission;
+  }
+
+  /**
+   * The filled-in PDF of a submission: [bytes, file name]. Made in the private upload folder and deleted at once.
+   */
+  public function apiSubmissionPdf(int $submissionId): array {
+    $directory = $this->uploadRoot() . '/' . bin2hex(random_bytes(16));
+    if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
+      throw new BibleManagerException('The filled-in form could not be made.');
+    }
+    try {
+      $result = $this->run(['filled', '--id=' . $submissionId, '--output=' . $directory . '/filled.pdf'], 'manage_api.py');
+      $content = (string) file_get_contents($directory . '/filled.pdf');
+    }
+    finally {
+      $this->fileSystem->deleteRecursive($directory);
+    }
+    return [$content, (string) $result['file_name']];
+  }
+
+  /**
    * The connections of the Connect page (connecting.py), in order: id, name, description_html, description_text,
    * address, position, is_shown, created_by, created_at, updated_at.
    */

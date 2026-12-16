@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\bible_admin\Form;
+
+use Drupal\bible_admin\BibleManager;
+use Drupal\bible_admin\BibleManagerException;
+use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+
+/**
+ * Uploads a form template of the external API, or changes one (a new PDF is then optional). The Python tool
+ * (ml-service/scripts/manage_api.py) checks everything again, including that the file is a PDF it can read.
+ */
+class ApiFormForm extends FormBase {
+
+  private const ID_PATTERN = '/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/';
+
+  public function __construct(protected BibleManager $manager) {}
+
+  public static function create(ContainerInterface $container): static {
+    return new static($container->get('bible_admin.manager'));
+  }
+
+  public function getFormId(): string {
+    return 'bible_admin_api_form';
+  }
+
+  public function buildForm(array $form, FormStateInterface $form_state, ?string $api_form_id = NULL): array {
+    $form['#cache'] = ['max-age' => 0];
+    $existing = NULL;
+    if ($api_form_id !== NULL) {
+      try {
+        $existing = $this->manager->getApiForm($api_form_id);
+      }
+      catch (BibleManagerException $exception) {
+        $this->messenger()->addError($exception->getMessage());
+        return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the API forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
+      }
+      $form_state->set('api_form_id', $existing['id']);
+    }
+
+    $form['upload_file'] = [
+      '#type' => 'file',
+      '#title' => $existing === NULL ? $this->t('The PDF') : $this->t('A new PDF (optional)'),
+      '#description' => $existing === NULL
+        ? $this->t('A PDF of up to @size MB, without a password. If it has its own form fields (made in Acrobat, say), they are listed and only those fields are taken.', ['@size' => BibleManager::MAX_API_FORM_BYTES / 1048576])
+        : $this->t('Leave this empty to keep the present PDF (@name, @count). A new one is used for the forms sent in from now on; those sent in already keep the PDF they were made with.', [
+          '@name' => $existing['original_name'] ?: $existing['id'] . '.pdf',
+          '@count' => $this->formatPlural((int) $existing['page_count'], '1 page', '@count pages'),
+        ]),
+      '#attributes' => ['accept' => '.pdf,application/pdf'],
+    ];
+    $form['id'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Id'),
+      '#description' => $existing === NULL
+        ? $this->t('How applications name the form: 3 to 50 lowercase letters, digits and hyphens, such as <em>prayer-request</em>. It cannot be changed later.')
+        : $this->t('Applications name the form by this; it cannot be changed.'),
+      '#default_value' => $existing['id'] ?? '',
+      '#disabled' => $existing !== NULL,
+      '#required' => $existing === NULL,
+      '#maxlength' => 50,
+    ];
+    $form['title'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Title'),
+      '#default_value' => $existing['title'] ?? '',
+      '#required' => TRUE,
+      '#maxlength' => 200,
+    ];
+    $form['description'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Description (optional)'),
+      '#description' => $this->t('Plain text, given to applications with the form.'),
+      '#default_value' => $existing['description'] ?? '',
+      '#rows' => 3,
+    ];
+    $form['is_accepting'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Taking forms'),
+      '#description' => $this->t('Untick to stop new forms being sent in. It is then left out of the API’s list of forms, while those sent in already can still be fetched.'),
+      '#default_value' => $existing['is_accepting'] ?? TRUE,
+    ];
+    if ($existing !== NULL && $existing['fields']) {
+      $form['fields'] = [
+        '#type' => 'details',
+        '#title' => $this->formatPlural(count($existing['fields']), 'Its 1 field', 'Its @count fields'),
+        'table' => [
+          '#type' => 'table',
+          '#header' => [$this->t('Name'), $this->t('Kind'), $this->t('Choices')],
+          '#rows' => array_map(fn ($field) => [
+            ['data' => ['#plain_text' => $field['name']]],
+            $field['type'],
+            ['data' => ['#plain_text' => implode(', ', $field['options'] ?? [])]],
+          ], $existing['fields']),
+        ],
+      ];
+    }
+    $form['actions'] = ['#type' => 'actions'];
+    $form['actions']['submit'] = ['#type' => 'submit', '#value' => $existing === NULL ? $this->t('Upload the form') : $this->t('Save')];
+    $form['actions']['cancel'] = ['#type' => 'link', '#title' => $this->t('Cancel'), '#url' => Url::fromRoute('bible_admin.api_forms'), '#attributes' => ['class' => ['button']]];
+    return $form;
+  }
+
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    $isNew = $form_state->get('api_form_id') === NULL;
+    if ($isNew && !preg_match(self::ID_PATTERN, (string) $form_state->getValue('id'))) {
+      $form_state->setErrorByName('id', $this->t('The id must be 3 to 50 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'));
+    }
+    $file = $this->uploadedFile();
+    if ($file === NULL) {
+      if ($isNew) {
+        $form_state->setErrorByName('upload_file', $this->t('Choose the PDF of the form.'));
+      }
+      return;
+    }
+    if (!$file->isValid()) {
+      $form_state->setErrorByName('upload_file', $this->t('The file could not be uploaded: @reason', ['@reason' => $file->getErrorMessage()]));
+    }
+    elseif (strtolower($file->getClientOriginalExtension()) !== 'pdf') {
+      $form_state->setErrorByName('upload_file', $this->t('The file must be a PDF.'));
+    }
+    elseif ($file->getSize() > BibleManager::MAX_API_FORM_BYTES) {
+      $form_state->setErrorByName('upload_file', $this->t('The PDF is larger than @size MB.', ['@size' => BibleManager::MAX_API_FORM_BYTES / 1048576]));
+    }
+  }
+
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+    $existingId = $form_state->get('api_form_id');
+    try {
+      $saved = $this->manager->saveApiForm(
+        $existingId ?? (string) $form_state->getValue('id'),
+        $existingId === NULL,
+        (string) $form_state->getValue('title'),
+        (string) $form_state->getValue('description'),
+        (bool) $form_state->getValue('is_accepting'),
+        $this->uploadedFile(),
+      );
+    }
+    catch (BibleManagerException $exception) {
+      // Stay on the form, with what was typed, so it can be corrected (the file has to be chosen again).
+      $this->messenger()->addError($exception->getMessage());
+      $form_state->setRebuild();
+      return;
+    }
+    $this->messenger()->addStatus(count($saved['fields'])
+      ? $this->formatPlural(count($saved['fields']), 'Saved “@title”, with 1 field.', 'Saved “@title”, with @count fields.', ['@title' => $saved['title']])
+      : $this->t('Saved “@title”. Its PDF has no form fields, so applications may send any field names.', ['@title' => $saved['title']]));
+    $form_state->setRedirect('bible_admin.api_forms');
+  }
+
+  private function uploadedFile(): ?UploadedFile {
+    $files = $this->getRequest()->files->get('files');
+    $file = is_array($files) ? ($files['upload_file'] ?? NULL) : NULL;
+    return $file instanceof UploadedFile ? $file : NULL;
+  }
+
+}

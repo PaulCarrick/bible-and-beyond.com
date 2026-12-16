@@ -30,4 +30,5 @@ permissions:
   - 'use text format faq_note'
   - 'use text format group_email'
   - 'use external sites'
+  - 'use the api'
   - 'view the administration theme'

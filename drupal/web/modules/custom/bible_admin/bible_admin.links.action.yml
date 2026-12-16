@@ -112,3 +112,9 @@ bible_admin.connecting_add_action:
   title: 'Add a connection'
   appears_on:
     - bible_admin.connecting
+
+bible_admin.api_form_add_action:
+  route_name: bible_admin.api_form_add
+  title: 'Upload a form template'
+  appears_on:
+    - bible_admin.api_forms

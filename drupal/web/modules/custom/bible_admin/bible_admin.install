@@ -287,3 +287,17 @@ function bible_admin_update_11012(): string {
   }
   return $done ? ucfirst(implode(', ', $done)) . '.' : 'Nothing to do.';
 }
+
+/**
+ * Lets the Website administrator role use the external API (its tokens and forms; 2026-12-16). The administrator role
+ * has every permission. New sites get it from config/install.
+ */
+function bible_admin_update_11013(): string {
+  $role = Role::load('website_administrator');
+  if (!$role || $role->hasPermission('use the api')) {
+    return 'Nothing to do.';
+  }
+  $role->grantPermission('use the api');
+  $role->save();
+  return 'Let the ' . $role->label() . ' role use the external API.';
+}

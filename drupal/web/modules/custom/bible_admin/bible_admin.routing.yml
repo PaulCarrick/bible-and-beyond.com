@@ -668,7 +668,7 @@ bible_admin.guide:
     _controller: '\Drupal\bible_admin\Controller\AdminGuideController::build'
     _title: 'Admin guide'
   requirements:
-    _permission: 'administer bibles+administer site settings+administer site users+administer faq notes+administer backups+lead groups+administer groups+keep signatures and tasks+administer signatures and tasks+use external sites'
+    _permission: 'administer bibles+administer site settings+administer site users+administer faq notes+administer backups+lead groups+administer groups+keep signatures and tasks+administer signatures and tasks+use external sites+use the api'
 
 # Backing up the whole site into a zip saved on the administrator's computer, and restoring it from one
 # (site_backup.py). Restoring replaces Drupal's own database too, so it is for administrators only. The page
@@ -1180,3 +1180,99 @@ bible_admin.appointment_edit:
   requirements:
     _permission: 'administer site users'
     appointment_id: '\d+'
+
+# The external API (ml-service/external_api, api_tokens.py, api_forms.py): the tokens other applications use, and the
+# form templates and the forms sent in through it. "use the api" is the same permission the API itself asks Drupal
+# about for each token.
+bible_admin.api_tokens:
+  path: '/admin/api-tokens'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::tokens'
+    _title: 'API tokens'
+  requirements:
+    _permission: 'use the api'
+
+bible_admin.api_token_revoke:
+  path: '/admin/api-tokens/{token_id}/revoke'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\RevokeApiTokenForm'
+    _title: 'Revoke an API token'
+  requirements:
+    _permission: 'use the api'
+    token_id: '\d+'
+
+bible_admin.api_forms:
+  path: '/admin/api-forms'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::forms'
+    _title: 'API forms'
+  requirements:
+    _permission: 'use the api'
+
+bible_admin.api_form_add:
+  path: '/admin/api-forms/add'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\ApiFormForm'
+    _title: 'Upload a form template'
+  requirements:
+    _permission: 'use the api'
+
+bible_admin.api_form_edit:
+  path: '/admin/api-forms/{api_form_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\ApiFormForm'
+    _title: 'Change a form template'
+  requirements:
+    _permission: 'use the api'
+    api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
+
+bible_admin.api_form_delete:
+  path: '/admin/api-forms/{api_form_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteApiFormForm'
+    _title: 'Delete a form template'
+  requirements:
+    _permission: 'use the api'
+    api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
+
+bible_admin.api_form_template:
+  path: '/admin/api-forms/{api_form_id}/template'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::template'
+  requirements:
+    _permission: 'use the api'
+    api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
+
+bible_admin.api_submissions:
+  path: '/admin/api-forms/submissions'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::submissions'
+    _title: 'Forms sent in'
+  requirements:
+    _permission: 'use the api'
+
+bible_admin.api_submission:
+  path: '/admin/api-forms/submissions/{submission_id}'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::submission'
+    _title: 'A form sent in'
+  requirements:
+    _permission: 'use the api'
+    submission_id: '\d+'
+
+bible_admin.api_submission_pdf:
+  path: '/admin/api-forms/submissions/{submission_id}/pdf'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::submissionPdf'
+  requirements:
+    _permission: 'use the api'
+    submission_id: '\d+'
+
+bible_admin.api_submission_delete:
+  path: '/admin/api-forms/submissions/{submission_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteApiSubmissionForm'
+    _title: 'Delete a form sent in'
+  requirements:
+    _permission: 'use the api'
+    submission_id: '\d+'

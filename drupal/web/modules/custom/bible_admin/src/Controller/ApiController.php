@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\bible_admin\Controller;
+
+use Drupal\bible_admin\BibleManager;
+use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\Form\ApiTokenForm;
+use Drupal\Component\Utility\Html;
+use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Datetime\DateFormatterInterface;
+use Drupal\Core\Render\Markup;
+use Drupal\Core\Url;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * The pages of the external API (2026-12-16, the owner's request): API tokens (each user's own, everyone's for those
+ * with "administer api tokens"), the form templates, and the forms sent in through the API. The API itself is in
+ * ml-service/external_api; it is versioned (/api/v1/...), the forms are not.
+ */
+class ApiController extends ControllerBase {
+
+  public function __construct(protected BibleManager $manager, protected DateFormatterInterface $dateFormatter) {}
+
+  public static function create(ContainerInterface $container): static {
+    return new static($container->get('bible_admin.manager'), $container->get('date.formatter'));
+  }
+
+  public function tokens(): array {
+    $everyone = $this->currentUser()->hasPermission('administer api tokens');
+    $build = [
+      '#cache' => ['max-age' => 0],
+      'intro' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('A token lets another application use the external API in your name: give it to that application, which sends it with every request as <code>Authorization: Bearer <em>token</em></code>. The API is at the site’s address followed by <code>/api/v1</code>, for example <code>https://freestudy.bible/api/v1/forms</code>. A token works only while your account may use the API: if your role is taken away or your account is blocked, it stops within five minutes. Treat a token like a password, and revoke it when the application no longer needs it.'),
+      ],
+      'make' => $this->formBuilder()->getForm(ApiTokenForm::class),
+    ];
+    try {
+      $tokens = $this->manager->listApiTokens($everyone);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $build;
+    }
+    $rows = [];
+    foreach ($tokens as $token) {
+      $row = [
+        ['data' => ['#plain_text' => $token['name']]],
+        ['data' => ['#markup' => '<code>' . Html::escape($token['token_start']) . '…</code>']],
+      ];
+      if ($everyone) {
+        $row[] = ['data' => ['#plain_text' => $token['drupal_name']]];
+      }
+      $row[] = $this->date($token['created_at']);
+      $row[] = $token['expires_at'] ? $this->date($token['expires_at']) : (string) $this->t('Never');
+      $row[] = $token['last_used_at'] ? $this->date($token['last_used_at']) : (string) $this->t('Not yet');
+      $row[] = match ($token['status']) {
+        'revoked' => (string) $this->t('Revoked @when', ['@when' => $this->date($token['revoked_at'])]),
+        'expired' => (string) $this->t('Expired'),
+        default => (string) $this->t('Working'),
+      };
+      $row[] = $token['status'] === 'active'
+        ? ['data' => ['#type' => 'link', '#title' => $this->t('Revoke'), '#url' => Url::fromRoute('bible_admin.api_token_revoke', ['token_id' => $token['id']])]]
+        : '';
+      $rows[] = $row;
+    }
+    $header = [$this->t('Name'), $this->t('Starts with')];
+    if ($everyone) {
+      $header[] = $this->t('Made by');
+    }
+    array_push($header, $this->t('Made'), $this->t('Stops working'), $this->t('Last used'), $this->t('Status'), $this->t('Operations'));
+    $build['tokens'] = [
+      '#type' => 'table',
+      '#caption' => $everyone ? $this->t('Everyone’s tokens') : $this->t('Your tokens'),
+      '#header' => $header,
+      '#rows' => $rows,
+      '#empty' => $this->t('There are no tokens yet.'),
+    ];
+    return $build;
+  }
+
+  public function forms(): array {
+    $build = [
+      '#cache' => ['max-age' => 0],
+      'intro' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('PDF forms that other applications fill in through the external API (with an API token). An application fetches the PDF, sends in the data, and can fetch the filled-in form back. A PDF with its own form fields lists them, and only those fields are taken; a PDF without fields takes any field names, and its filled-in copy gets a page listing the data.'),
+      ],
+      'submissions' => [
+        '#type' => 'link',
+        '#title' => $this->t('See the forms sent in'),
+        '#url' => Url::fromRoute('bible_admin.api_submissions'),
+        '#attributes' => ['class' => ['button']],
+      ],
+    ];
+    try {
+      $forms = $this->manager->listApiForms();
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $build;
+    }
+    $rows = [];
+    foreach ($forms as $form) {
+      $rows[] = [
+        ['data' => ['#markup' => '<strong>' . Html::escape($form['title']) . '</strong><br><code>' . Html::escape($form['id']) . '</code>']],
+        $this->formatPlural($form['page_count'], '1 page', '@count pages'),
+        count($form['fields']) ? implode(', ', array_map(fn ($field) => $field['name'], $form['fields'])) : (string) $this->t('None (any names taken)'),
+        $form['is_accepting'] ? (string) $this->t('Yes') : (string) $this->t('No'),
+        ['data' => ['#type' => 'link', '#title' => (string) $form['submission_count'], '#url' => Url::fromRoute('bible_admin.api_submissions', [], ['query' => ['form' => $form['id']]])]],
+        $this->date($form['updated_at']),
+        ['data' => ['#type' => 'operations', '#links' => [
+          'download' => ['title' => $this->t('Download the PDF'), 'url' => Url::fromRoute('bible_admin.api_form_template', ['api_form_id' => $form['id']])],
+          'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.api_form_edit', ['api_form_id' => $form['id']])],
+          'delete' => ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.api_form_delete', ['api_form_id' => $form['id']])],
+        ]]],
+      ];
+    }
+    $build['forms'] = [
+      '#type' => 'table',
+      '#caption' => $this->t('Form templates'),
+      '#header' => [$this->t('Form'), $this->t('Pages'), $this->t('Fields'), $this->t('Taking forms'), $this->t('Sent in'), $this->t('Changed'), $this->t('Operations')],
+      '#rows' => $rows,
+      '#empty' => $this->t('There are no form templates yet. Use Upload a form template.'),
+    ];
+    return $build;
+  }
+
+  public function template(string $api_form_id): BinaryFileResponse {
+    try {
+      $path = $this->manager->apiFormTemplatePath($api_form_id);
+    }
+    catch (BibleManagerException) {
+      throw new NotFoundHttpException();
+    }
+    if (!preg_match('/\.pdf$/', $path) || !is_file($path)) {
+      throw new NotFoundHttpException();
+    }
+    $response = new BinaryFileResponse($path, 200, [
+      'Content-Type' => 'application/pdf',
+      'Cache-Control' => 'private, no-store',
+      'X-Content-Type-Options' => 'nosniff',
+    ], FALSE);
+    $response->setContentDisposition('attachment', $api_form_id . '.pdf');
+    return $response;
+  }
+
+  public function submissions(): array {
+    $request = $this->getRequest();
+    $formId = (string) $request->query->get('form', '');
+    $page = max(1, (int) $request->query->get('page', 1));
+    $build = ['#cache' => ['max-age' => 0]];
+    try {
+      $forms = $this->manager->listApiForms();
+      $answer = $this->manager->listApiSubmissions($formId === '' ? NULL : $formId, $page);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $build;
+    }
+
+    // A form to keep one template's (a GET, so the address can be kept and the pages linked). Every part of the
+    // options is escaped above, so it is passed as markup.
+    $options = '<option value="">' . Html::escape((string) $this->t('All forms')) . '</option>';
+    foreach ($forms as $form) {
+      $options .= '<option value="' . Html::escape($form['id']) . '"' . ($form['id'] === $formId ? ' selected' : '') . '>' . Html::escape($form['title']) . '</option>';
+    }
+    $build['filter'] = [
+      '#type' => 'inline_template',
+      '#template' => '<form method="get" class="form--inline clearfix"><div class="form-item"><label for="api-submissions-form">{{ label }}</label> <select id="api-submissions-form" name="form" class="form-select">{{ options }}</select></div> <input type="submit" class="button" value="{{ show }}"></form>',
+      '#context' => ['label' => $this->t('Form'), 'options' => Markup::create($options), 'show' => $this->t('Show')],
+    ];
+
+    $rows = [];
+    foreach ($answer['submissions'] as $submission) {
+      $rows[] = [
+        (string) $submission['id'],
+        ['data' => ['#plain_text' => $submission['form_title']]],
+        $this->date($submission['submitted_at']),
+        ['data' => ['#plain_text' => $submission['submitted_by']]],
+        ['data' => ['#type' => 'operations', '#links' => [
+          'view' => ['title' => $this->t('View'), 'url' => Url::fromRoute('bible_admin.api_submission', ['submission_id' => $submission['id']])],
+          'pdf' => ['title' => $this->t('Download the filled-in PDF'), 'url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']])],
+          'delete' => ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.api_submission_delete', ['submission_id' => $submission['id']])],
+        ]]],
+      ];
+    }
+    $build['count'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => $this->formatPlural((int) $answer['total'], '1 form sent in.', '@count forms sent in.'),
+    ];
+    $build['submissions'] = [
+      '#type' => 'table',
+      '#header' => [$this->t('Number'), $this->t('Form'), $this->t('Sent in'), $this->t('Sent by'), $this->t('Operations')],
+      '#rows' => $rows,
+      '#empty' => $this->t('No forms have been sent in yet.'),
+    ];
+    $pages = (int) ceil($answer['total'] / max(1, $answer['per_page']));
+    if ($pages > 1) {
+      $links = [];
+      foreach (['previous' => $page - 1, 'next' => $page + 1] as $key => $target) {
+        if ($target >= 1 && $target <= $pages) {
+          $query = ['page' => $target] + ($formId === '' ? [] : ['form' => $formId]);
+          $links[$key] = [
+            'title' => $key === 'previous' ? $this->t('‹ Newer') : $this->t('Older ›'),
+            'url' => Url::fromRoute('bible_admin.api_submissions', [], ['query' => $query]),
+          ];
+        }
+      }
+      $build['pages'] = [
+        '#theme' => 'links',
+        '#links' => $links,
+        '#heading' => ['text' => $this->t('Page @page of @pages', ['@page' => $page, '@pages' => $pages]), 'level' => 'p'],
+        '#attributes' => ['class' => ['inline']],
+      ];
+    }
+    return $build;
+  }
+
+  public function submission(string $submission_id): array {
+    try {
+      $submission = $this->manager->getApiSubmission((int) $submission_id);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return ['#cache' => ['max-age' => 0], 'back' => ['#type' => 'link', '#title' => $this->t('Back to the forms sent in'), '#url' => Url::fromRoute('bible_admin.api_submissions')]];
+    }
+    $rows = [];
+    foreach ($submission['data'] as $name => $value) {
+      $shown = is_bool($value) ? ($value ? (string) $this->t('Yes (ticked)') : (string) $this->t('No')) : (string) $value;
+      $rows[] = [
+        ['data' => ['#plain_text' => (string) $name]],
+        ['data' => ['#markup' => nl2br(Html::escape($shown), FALSE)]],
+      ];
+    }
+    return [
+      '#cache' => ['max-age' => 0],
+      'details' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('<strong>@form</strong>, number @id, sent in @when through the API token of @who.', [
+          '@form' => $submission['form_title'],
+          '@id' => $submission['id'],
+          '@when' => $this->date($submission['submitted_at']),
+          '@who' => $submission['submitted_by'],
+        ]),
+      ],
+      'data' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Field'), $this->t('Value')],
+        '#rows' => $rows,
+      ],
+      'actions' => [
+        '#type' => 'actions',
+        'pdf' => ['#type' => 'link', '#title' => $this->t('Download the filled-in PDF'), '#url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']]), '#attributes' => ['class' => ['button', 'button--primary']]],
+        'delete' => ['#type' => 'link', '#title' => $this->t('Delete'), '#url' => Url::fromRoute('bible_admin.api_submission_delete', ['submission_id' => $submission['id']]), '#attributes' => ['class' => ['button']]],
+        'back' => ['#type' => 'link', '#title' => $this->t('Back to the forms sent in'), '#url' => Url::fromRoute('bible_admin.api_submissions', [], ['query' => ['form' => $submission['form_id']]]), '#attributes' => ['class' => ['button']]],
+      ],
+    ];
+  }
+
+  public function submissionPdf(string $submission_id): Response {
+    try {
+      [$content, $fileName] = $this->manager->apiSubmissionPdf((int) $submission_id);
+    }
+    catch (BibleManagerException) {
+      throw new NotFoundHttpException();
+    }
+    return new Response($content, 200, [
+      'Content-Type' => 'application/pdf',
+      'Content-Disposition' => 'attachment; filename="' . preg_replace('/[^a-z0-9.-]/', '', $fileName) . '"',
+      'Cache-Control' => 'private, no-store',
+      'X-Content-Type-Options' => 'nosniff',
+    ]);
+  }
+
+  private function date(?string $iso): string {
+    $time = $iso ? strtotime($iso) : FALSE;
+    return $time === FALSE ? '' : $this->dateFormatter->format($time, 'short');
+  }
+
+}
