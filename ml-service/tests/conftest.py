@@ -13,6 +13,8 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   monkeypatch.setenv("AUDIO_BOOKS_FOLDER", str(tmp_path / "audio-books"))
   # No emails about new accounts (test_new_account_emails turns them on with the senders faked).
   monkeypatch.setenv("NEW_ACCOUNT_EMAILS", "off")
+  # No emails about forms sent in (test_form_submission_emails turns them on with the senders faked).
+  monkeypatch.setenv("FORM_SUBMISSION_EMAILS", "off")
   # No embeddings made in the background after an upload (embed_later.py).
   monkeypatch.setenv("EMBED_AUTOMATICALLY", "off")
 
