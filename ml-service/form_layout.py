@@ -169,7 +169,7 @@ def layout(data: bytes, fields: list[dict], leave_out: set[str] = frozenset()) -
       label = label.rstrip("*").rstrip(":").strip()
     if place and place["read_only"]:
       required = False
-    if not label or label.lower() in {option.lower() for option in field.get("options") or []}:
+    if not label or label.lower() in {option.lower() for option in (field.get("options") or []) + (field.get("labels") or [])}:
       label = readable(name.rsplit(".", 1)[-1])
     section = readable(name.split(".", 1)[0]) if "." in name else ""
     order = (place["page"], -round(place["top"] / SAME_LINE_POINTS), place["left"]) if place else (10 ** 6, 0, index)

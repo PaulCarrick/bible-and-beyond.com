@@ -86,6 +86,27 @@ def test_a_read_only_box_is_never_required_even_when_its_words_end_in_a_star(tmp
   assert not by_name["office.case_number"]["required"]
 
 
+def test_a_list_that_sends_short_values_takes_them_and_the_words_it_shows(tmp_path, monkeypatch):
+  page = canvas.Canvas(str(tmp_path / "state.pdf"))
+  page.drawString(50, 705, "State*:")
+  page.acroForm.choice(name="applicant.state", x=100, y=700, width=150, height=20,
+                       options=[("Alabama", "AL"), ("Washington", "WA")], value="WA")
+  page.save()
+  data = (tmp_path / "state.pdf").read_bytes()
+  _, fields = api_forms.read_fields(data)
+  assert fields[0]["options"] == ["AL", "WA"] and fields[0]["labels"] == ["Alabama", "Washington"]
+  template = {"fields": fields}
+  assert api_forms.check_data(template, {"applicant.state": "WA"}) == {"applicant.state": "WA"}
+  assert api_forms.check_data(template, {"applicant.state": "Washington"}) == {"applicant.state": "WA"}
+  with pytest.raises(api_forms.FormProblem, match="Alabama, Washington"):
+    api_forms.check_data(template, {"applicant.state": "XX"})
+  # A template kept before the labels were read is read again from its PDF.
+  monkeypatch.setattr(api_forms, "template_path", lambda file_name: tmp_path / file_name)
+  older = {"file_name": "state.pdf", "fields": [
+    {"name": "applicant.state", "type": "choice", "editable": False, "options": ["Alabama", "Washington"]}]}
+  assert api_forms.check_data(older, {"applicant.state": "WA"}) == {"applicant.state": "WA"}
+
+
 def test_a_filled_in_copy_uploaded_on_my_forms_is_taken_and_answered_on_the_page(tmp_path, members, notes):
   public_form(tmp_path)
   ruth = member_client("ruth")
