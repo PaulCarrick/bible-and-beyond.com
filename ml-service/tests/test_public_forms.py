@@ -209,7 +209,7 @@ MEMBERS_DOMAIN = "form-groups-test.example"
 GROUP_PREFIX = "Form test group "
 
 
-def test_group(name: str) -> int:
+def make_group(name: str) -> int:
   import groups
 
   return groups.save_group(None, {"name": GROUP_PREFIX + name}, 9999, "Form tests", "")["id"]
@@ -253,7 +253,7 @@ def test_a_form_kept_to_some_groups_goes_only_to_their_members(tmp_path, members
   assert anyone["group_ids"] == []
   assert client.get(DOWNLOAD).status_code == 200
 
-  greeters, ushers, choir = test_group("Greeters"), test_group("Ushers"), test_group("Choir")
+  greeters, ushers, choir = make_group("Greeters"), make_group("Ushers"), make_group("Choir")
   ruth, sam, ann = member_client("ruth", (greeters,)), member_client("sam", (choir,)), member_client("ann")
   choices = api_forms.group_choices()
   assert {"id": greeters, "name": GROUP_PREFIX + "Greeters"} in choices
@@ -286,7 +286,7 @@ def test_a_form_kept_to_some_groups_goes_only_to_their_members(tmp_path, members
 
 
 def test_my_forms_lists_the_forms_offered_and_the_members_own_submissions_read_only(tmp_path, members):
-  greeters = test_group("Greeters")
+  greeters = make_group("Greeters")
   public_form(tmp_path, group_ids=[greeters])
   api_forms.upload_template("api-test-anyone", form_pdf(tmp_path / "anyone.pdf"), "anyone.pdf",
                             {"title": "A form for anyone", "is_public": True}, "ruth")
