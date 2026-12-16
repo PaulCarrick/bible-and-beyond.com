@@ -7,13 +7,15 @@ pages: page by page, top to bottom, left to right. Each field gets words to show
   2. the words printed beside it on the page: to the right of a checkbox ("Medical bill summary ..."), to the left
      of anything else ("Signature*:", "May we contact the payee ...?"), on the same line;
   3. its name made readable ("applicant.full_name" is "Full name").
-A field is marked required when the PDF says so (its Ff flag 2), or its words end in "*". A dotted name's first part
+A field is marked required when the PDF says so (its Ff flag 2), or its words end in "*", unless it is read only (its
+Ff flag 1): an office box such as "Case number*" is the church's to fill in, never the member's. A dotted name's first part
 gives the section it is listed under ("applicant.full_name" is under "Applicant").
 """
 
 import io
 import re
 
+READ_ONLY_FLAG = 1
 REQUIRED_FLAG = 2
 SAME_LINE_POINTS = 4
 FARTHEST_WORD_GAP = 24
@@ -75,7 +77,7 @@ def _widgets(reader) -> dict:
       found[name] = {
         "page": page_number, "top": top, "left": left, "right": right, "bottom": bottom,
         "tooltip": str(tooltip).strip() if tooltip else "", "required": bool(flags & REQUIRED_FLAG),
-        "page_height": float(page.mediabox.height),
+        "read_only": bool(flags & READ_ONLY_FLAG), "page_height": float(page.mediabox.height),
       }
   return found
 
@@ -165,6 +167,8 @@ def layout(data: bytes, fields: list[dict], leave_out: set[str] = frozenset()) -
     if label.endswith("*"):
       required = True
       label = label.rstrip("*").rstrip(":").strip()
+    if place and place["read_only"]:
+      required = False
     if not label or label.lower() in {option.lower() for option in field.get("options") or []}:
       label = readable(name.rsplit(".", 1)[-1])
     section = readable(name.split(".", 1)[0]) if "." in name else ""

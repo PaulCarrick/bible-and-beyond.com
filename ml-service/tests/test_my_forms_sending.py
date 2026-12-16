@@ -71,6 +71,21 @@ def test_the_fields_are_laid_out_with_the_words_beside_them(tmp_path):
   assert form_layout.readable("full_name") == "Full name"
 
 
+def test_a_read_only_box_is_never_required_even_when_its_words_end_in_a_star(tmp_path):
+  page = canvas.Canvas(str(tmp_path / "office.pdf"))
+  page.drawString(50, 765, "Your name*:")
+  page.acroForm.textfield(name="applicant.full_name", x=130, y=760, width=200, height=20)
+  page.drawString(50, 725, "Case number*:")
+  page.acroForm.textfield(name="office.case_number", x=130, y=720, width=100, height=20, fieldFlags="readOnly")
+  page.save()
+  data = (tmp_path / "office.pdf").read_bytes()
+  _, fields = api_forms.read_fields(data)
+  by_name = {field["name"]: field for field in form_layout.layout(data, fields)}
+  assert by_name["applicant.full_name"]["required"]
+  assert by_name["office.case_number"]["label"] == "Case number"
+  assert not by_name["office.case_number"]["required"]
+
+
 def test_a_filled_in_copy_uploaded_on_my_forms_is_taken_and_answered_on_the_page(tmp_path, members, notes):
   public_form(tmp_path)
   ruth = member_client("ruth")
