@@ -519,14 +519,15 @@ def data_fingerprint(template_id: str, data: dict) -> str:
 
 
 def submit(template_id: str, data, submitted_by: str, token_id: int | None = None, source: str = "api",
-           template: dict | None = None, user_id: int | None = None) -> dict:
+           template: dict | None = None, user_id: int | None = None, checks: bool = True) -> dict:
   """Keeps a submission. user_id: the site account it came from (a copy a logged-in member downloaded), for My forms.
+  checks False (an administrator's upload) keeps the data as given, even when the form is not taking submissions.
   The people chosen on the form's Edit page are then emailed about it, in the background
   (form_submission_emails.notify_later)."""
   template = template or get_template(template_id)
-  if not template["is_accepting"]:
+  if checks and not template["is_accepting"]:
     raise FormProblem("This form is not taking submissions now.")
-  checked = check_data(template, data)
+  checked = check_data(template, data) if checks else data
   with connect() as connection:
     row = connection.execute(
       """INSERT INTO api_form_submissions (template_id, template_file, data, token_id, submitted_by, source,

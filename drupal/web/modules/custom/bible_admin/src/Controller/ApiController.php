@@ -126,6 +126,7 @@ class ApiController extends ControllerBase {
           'fill' => ['title' => $this->t('Download a copy to fill in'), 'url' => Url::fromUri($form['public_download_url'])],
         ] : []) + [
           'download' => ['title' => $this->t('Download the template (its Submit button will not work)'), 'url' => Url::fromRoute('bible_admin.api_form_template', ['api_form_id' => $form['id']])],
+          'upload_filled' => ['title' => $this->t('Upload a filled-in form'), 'url' => Url::fromRoute('bible_admin.api_form_upload_filled', ['api_form_id' => $form['id']])],
           'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.api_form_edit', ['api_form_id' => $form['id']])],
           'delete' => ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.api_form_delete', ['api_form_id' => $form['id']])],
         ]]],

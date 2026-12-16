@@ -72,6 +72,8 @@ def how_it_came(submission: dict) -> str:
     return "Uploaded as a filled-in PDF on My forms by a member"
   if submission.get("source") == "site":
     return "Filled in on the site, on My forms, by a member"
+  if submission.get("source") == "admin":
+    return "Uploaded as a filled-in PDF by " + (submission.get("submitted_by") or "an administrator")
   if submission.get("source") == "public":
     if submission.get("user_id"):
       return "From the PDF's own Submit button, on a copy a member downloaded while logged in (see My forms)"

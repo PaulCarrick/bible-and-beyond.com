@@ -398,6 +398,10 @@ sections:
       public form that is taking forms) gives the copy people get from the site, stamped with its own hidden id, so its
       Submit button works. <strong>Download the template</strong> gives the PDF as uploaded, with no id: forms sent from
       it are refused. A form kept to some groups downloads only for a member of one of them logged in on the public site.</p>
+      <p><strong>Upload a filled-in form</strong> (in a form's Operations) keeps a filled-in PDF that someone saved but
+      could not send (Acrobat refused it, or the form was replaced) as a form sent in, marked as uploaded by you. None of
+      the checks of the Submit button apply; it only has to be a PDF holding the form's fields. A copy a logged-in member
+      downloaded then shows on their My forms, and they are told it came in.</p>
       <p><strong>The forms sent in</strong> (the number in the <em>Sent in</em> column, or <em>See the forms sent
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it

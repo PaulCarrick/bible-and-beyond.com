@@ -167,3 +167,30 @@ def test_the_note_goes_the_members_way_and_never_holds_the_answers(members, monk
   assert emails[0]["To"].startswith("ruth@")
   subject, lines, words = form_receipts.compose("Prayer request", False, "It has expired.")
   assert "not received" in subject and "It has expired." in words
+
+
+def test_an_administrator_uploads_a_filled_in_copy_with_none_of_the_checks(tmp_path, members, notes):
+  public_form(tmp_path)
+  ruth = member_client("ruth")
+  saved = copy_of(ruth, {"full_name": "Ruth of Moab", "kind": "Family"})
+  # The form stopped taking submissions since she saved it; an administrator's upload is kept anyway.
+  api_forms.update_template("api-test-public", {"title": "Prayer request", "is_accepting": False})
+  kept = public_forms.admin_upload("api-test-public", saved, "boaz")
+  assert kept["source"] == "admin" and kept["data"]["full_name"] == "Ruth of Moab"
+  assert kept["submitted_by"] == "boaz (uploaded on the API forms page)"
+  assert ruth.get("/my-forms").json()["submissions"][0]["id"] == kept["id"]
+  assert notes[-1][1:] == ("Prayer request", True, "")
+  # Her copy now counts as sent in, so its Submit button cannot send it a second time.
+  api_forms.update_template("api-test-public", {"title": "Prayer request", "is_accepting": True})
+  again = ruth.post("/my-forms/upload", content=saved, headers={"Content-Type": "application/pdf"})
+  assert again.status_code == 403
+  assert len(submissions()) == 1
+
+  # A copy nobody filled in, or one without a hidden id, is kept too; not a PDF or another form's PDF is refused.
+  blank = public_forms.admin_upload("api-test-public", form_pdf(tmp_path / "blank.pdf").read_bytes(), "boaz")
+  assert blank["user_id"] is None and len(submissions()) == 2
+  with pytest.raises(public_forms.PublicFormProblem):
+    public_forms.admin_upload("api-test-public", b"full_name=Ruth", "boaz")
+  with pytest.raises(public_forms.PublicFormProblem, match="none of the form's fields"):
+    public_forms.admin_upload("api-test-public", labelled_pdf(tmp_path / "help.pdf").read_bytes(), "boaz")
+  assert len(submissions()) == 2

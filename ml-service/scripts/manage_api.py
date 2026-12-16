@@ -50,6 +50,10 @@ def parse_arguments(arguments=None):
   upload.add_argument("file")
   upload.add_argument("--name", default="")
   upload.add_argument("--id", required=True)
+  filled_upload = commands.add_parser("upload-filled")
+  filled_upload.add_argument("file")
+  filled_upload.add_argument("--id", required=True)
+  filled_upload.add_argument("--by", default="")
   submissions = commands.add_parser("submissions")
   submissions.add_argument("--form")
   submissions.add_argument("--page", type=int, default=1)
@@ -97,6 +101,15 @@ def run(arguments) -> dict:
     return {"ok": True, "form": api_forms.upload_template(
       arguments.id, Path(arguments.file), arguments.name, details, str(details.get("created_by") or ""),
     )}
+  if command == "upload-filled":
+    import public_forms
+
+    try:
+      submission = public_forms.admin_upload(arguments.id, Path(arguments.file).read_bytes(), arguments.by)
+    except public_forms.PublicFormProblem as problem:
+      raise FormProblem(str(problem)) from problem
+    del submission["data"]
+    return {"ok": True, "submission": submission}
   if command == "update-form":
     return {"ok": True, "form": api_forms.update_template(arguments.id, read_details())}
   if command == "delete-form":

@@ -2195,6 +2195,33 @@ class BibleManager {
     return $form;
   }
 
+  /**
+   * Keeps a filled-in PDF of an API form as a form sent in, uploaded by the current user, without the checks a copy
+   * from the public meets (public_forms.admin_upload). Logged by form and submission number, never the answers.
+   */
+  public function uploadFilledApiForm(string $formId, UploadedFile $file): array {
+    $directory = $this->uploadRoot() . '/' . bin2hex(random_bytes(16));
+    if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
+      throw new BibleManagerException('The upload could not be saved.');
+    }
+    try {
+      $file->move($directory, 'filled.pdf');
+      $submission = $this->run(
+        ['upload-filled', $directory . '/filled.pdf', '--id=' . $formId, '--by=' . $this->currentUser->getAccountName()],
+        'manage_api.py',
+      )['submission'];
+    }
+    finally {
+      $this->fileSystem->deleteRecursive($directory);
+    }
+    $this->logger->notice('@user uploaded a filled-in copy of the API form @id (submission @submission).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@id' => $formId,
+      '@submission' => $submission['id'],
+    ]);
+    return $submission;
+  }
+
   public function deleteApiForm(string $formId): array {
     $form = $this->run(['delete-form', '--id=' . $formId], 'manage_api.py')['form'];
     $this->logger->notice('@user deleted the API form “@title” (@id) with its @count submissions.', [

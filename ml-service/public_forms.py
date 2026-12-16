@@ -566,3 +566,39 @@ def thanks(result: dict) -> str:
   if result["duplicate"]:
     return f"Thank you. “{result['title']}” was received already."
   return f"Thank you. “{result['title']}” was received."
+
+
+# --- An administrator's upload ------------------------------------------------------------------------------------
+
+def admin_upload(form_id: str, body: bytes, uploaded_by: str) -> dict:
+  """Keeps a filled-in PDF an administrator uploaded on the API forms page (one a person saved but could not send):
+  only the form's fields, with none of the checks a copy from the public meets (hidden id, expiry, counts, empty,
+  links, the form's own checks, taking forms). A hidden id of this form, if the copy has one, ties it to the member
+  who downloaded it (My forms) and marks that copy as sent in. Refused only when it is not a PDF or holds none of the
+  form's fields (the wrong form)."""
+  template = api_forms.get_template(form_id)
+  if len(body) > MAX_BODY_BYTES:
+    raise PublicFormProblem("The file is too large.", status=413)
+  if kind_of(body, "application/pdf") != "pdf":
+    raise PublicFormProblem("That file is not a PDF. Please choose the filled-in PDF of the form.")
+  values = _read_pdf(body)
+  names = {field["name"] for field in template["fields"]}
+  if names and not names & set(values):
+    raise PublicFormProblem("This PDF has none of the form's fields. Is it a copy of another form?")
+  data = to_data(template, values)
+  key = values.get(KEY_FIELD)
+  user_id = _key_owner(form_id, key)
+  submission = api_forms.submit(form_id, data, f"{' '.join((uploaded_by or 'an administrator').split())} (uploaded on the API forms page)",
+                                source="admin", template=template, user_id=user_id, checks=False)
+  if isinstance(key, str) and key.strip():
+    with api_forms.connect() as connection:
+      connection.execute(
+        """UPDATE api_form_download_keys SET used_at = COALESCE(used_at, now()),
+        submission_id = COALESCE(submission_id, %s) WHERE key_hash = %s AND template_id = %s""",
+        (submission["id"], _key_hash(key.strip()), form_id),
+      )
+  if user_id:
+    import form_receipts
+
+    form_receipts.tell_later(user_id, template["title"], True)
+  return submission
