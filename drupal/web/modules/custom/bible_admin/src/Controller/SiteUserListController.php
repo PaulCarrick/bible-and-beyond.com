@@ -133,6 +133,8 @@ class SiteUserListController extends ControllerBase {
             'aria-label' => !empty($user['planning_center']) ? $this->t('Connected to Planning Center') : $this->t('Not connected to Planning Center'),
           ]),
         ]],
+        // Membership in Planning Center ("Member", "Regular Attender" ...; 2026-12-16), "" for none.
+        ['data' => ['#plain_text' => (string) ($user['membership'] ?? '')]],
         ['data' => ['#plain_text' => number_format((int) $user['note_count'])]],
         ['data' => ['#plain_text' => $this->formatDate($user['created_at'])]],
         ['data' => ['#plain_text' => $user['last_login_at'] ? $this->formatDate($user['last_login_at']) : $this->t('Never')]],
@@ -155,6 +157,7 @@ class SiteUserListController extends ControllerBase {
         $this->t('Share lists'),
         $this->t('Texts'),
         $this->t('Planning Center'),
+        $this->t('Membership'),
         $this->t('Notes'),
         $this->t('Set up'),
         $this->t('Last login'),

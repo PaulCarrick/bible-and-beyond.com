@@ -36,7 +36,7 @@ _COLUMNS = """
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
   users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login,
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
-  users.planning_center_sync_created_at, users.share_faq_questions
+  users.planning_center_sync_created_at, users.share_faq_questions, users.planning_center_membership
 """
 
 
@@ -98,6 +98,9 @@ def _describe(row) -> dict:
     "made_by_sync_at": row[31].isoformat() if row[31] else None,
     # Share my FAQ questions (2026-12-11): the questions this account asks go on "Questions others have asked".
     "share_faq_questions": row[32],
+    # Membership in Planning Center ("Member", "Regular Attender" ...; planning_center_details.py, 2026-12-16):
+    # administrators only, never on My account. "" for none.
+    "membership": planning_center_details.membership(row[33]),
   }
 
 

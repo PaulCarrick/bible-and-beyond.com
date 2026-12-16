@@ -1,4 +1,4 @@
-"""Birthday, anniversary and postal address from Planning Center People (2026-12-05, the owner's request: "Yes, import
+"""Birthday, anniversary, postal address and membership from Planning Center People (2026-12-05, the owner's request: "Yes, import
 them"; "check the data to see if it changes during a sync, not just existence").
 
 The Planning Center sync (planning_center_sync.py) gives each account the values Planning Center has now
@@ -11,7 +11,12 @@ compared.
 An account not connected to Planning Center has no one to keep them, so there they are typed in by hand (the owner's
 rule, 2026-12-05: "Only read only on the form if the account is connected"): set_by_hand, from My account
 (PUT /account/details) and the Site users Edit page (scripts/manage_users.py details). It refuses a connected
-account."""
+account.
+
+Membership (2026-12-16, the owner's request: "Only on site users not my account"): Planning Center's free-text
+membership ("Member", "Regular Attender" ...), kept encrypted in users.planning_center_membership (migration 116). The
+sync keeps it current like the others; it is never typed in by hand, and only the Site users page shows it
+(site_users.py), so describe leaves it out."""
 
 import json
 import re
@@ -20,6 +25,7 @@ from datetime import date
 import pii
 from search import connect
 
+MEMBERSHIP_LIMIT = 100
 ADDRESS_FIELDS = ("street_line_1", "street_line_2", "city", "state", "zip", "country_code")
 FIELD_LIMIT = 200
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
@@ -54,13 +60,24 @@ def _address(addresses: list[dict]) -> dict | None:
   return fields if any(fields.values()) else None
 
 
+def _membership(text) -> str:
+  """Planning Center's membership on one line, trimmed ("" for none)."""
+  return " ".join(CONTROL_CHARACTERS.sub(" ", str(text or "")).split())[:MEMBERSHIP_LIMIT]
+
+
 def from_person(person: dict, addresses: list[dict]) -> dict:
-  """{birthday, anniversary, address} as Planning Center has them now ("" and None for none)."""
+  """{birthday, anniversary, address, membership} as Planning Center has them now ("" and None for none)."""
   return {
     "birthday": _date(person.get("birthdate")),
     "anniversary": _date(person.get("anniversary")),
     "address": _address(addresses),
+    "membership": _membership(person.get("membership")),
   }
+
+
+def membership(stored: str | None) -> str:
+  """The stored membership, decrypted ("" for none). For the Site users page only."""
+  return pii.decrypt(stored) or ""
 
 
 def describe(birthday: str | None, anniversary: str | None, postal_address: str | None) -> dict:
@@ -78,17 +95,22 @@ def describe(birthday: str | None, anniversary: str | None, postal_address: str 
 
 
 def update(user_id: int, wanted: dict, from_planning_center: bool = True) -> list[str]:
-  """Writes the values that differ from the account's; answers which changed (birthday, anniversary, address).
+  """Writes the values that differ from the account's; answers which changed (birthday, anniversary, address, and
+  membership when wanted has it: a change by hand never touches it).
   from_planning_center: the sync's copy (planning_center_details_at is set), not a change by hand."""
   with connect() as connection:
     row = connection.execute(
-      "SELECT birthday, anniversary, postal_address FROM users WHERE id = %s", (user_id,)
+      "SELECT birthday, anniversary, postal_address, planning_center_membership FROM users WHERE id = %s", (user_id,)
     ).fetchone()
     if not row:
       return []
-    held = describe(*row)
-    changed = [name for name in ("birthday", "anniversary", "address") if (held[name] or None) != (wanted.get(name) or None)]
-    columns = {"birthday": "birthday", "anniversary": "anniversary", "address": "postal_address"}
+    held = {**describe(*row[:3]), "membership": membership(row[3])}
+    names = ("birthday", "anniversary", "address") + (("membership",) if "membership" in wanted else ())
+    changed = [name for name in names if (held[name] or None) != (wanted.get(name) or None)]
+    columns = {
+      "birthday": "birthday", "anniversary": "anniversary", "address": "postal_address",
+      "membership": "planning_center_membership",
+    }
     for name in changed:
       value = wanted.get(name)
       if name == "address":
