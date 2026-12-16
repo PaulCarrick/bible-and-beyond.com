@@ -322,26 +322,28 @@ def _stamp(path, key: str) -> bytes:
   return output.getvalue()
 
 
-def visitor_membership(session_token: str | None) -> tuple[bool, str]:
-  """(logged in, the account's Planning Center membership or "") for the site's session cookie, if any."""
+def visitor(session_token: str | None) -> tuple[int | None, str]:
+  """(the account's id, or None when nobody is logged in; its Planning Center membership or "") for the site's
+  session cookie, if any."""
   import accounts
   import planning_center_details
 
   user = accounts.user_for_token(session_token) if session_token else None
   if not user:
-    return False, ""
+    return None, ""
   with api_forms.connect() as connection:
     row = connection.execute("SELECT planning_center_membership FROM users WHERE id = %s", (user["id"],)).fetchone()
-  return True, planning_center_details.membership(row[0] if row else None)
+  return user["id"], planning_center_details.membership(row[0] if row else None)
 
 
 def download(form_id: str, address: str, now: float | None = None, session_token: str | None = None) -> tuple[bytes, str]:
   """(the PDF, its file name): a copy of a public form stamped with a new hidden id, good for the form's
-  download_days. A form kept to some memberships goes only to a visitor logged in on the site with one of them."""
+  download_days. A form kept to some memberships goes only to a visitor logged in on the site with one of them. A
+  logged-in visitor is recorded with the copy, so the form they send in shows on their My forms (my_forms.py)."""
   template = public_template(form_id)
+  user_id, membership = visitor(session_token)
   if template["memberships"]:
-    logged_in, membership = visitor_membership(session_token)
-    if not logged_in:
+    if user_id is None:
       raise PublicFormProblem("This form is for members of the church only. Please log in on the site, then "
                               "download it again.", status=403)
     if not api_forms.may_download(template, membership):
@@ -352,32 +354,32 @@ def download(form_id: str, address: str, now: float | None = None, session_token
   with api_forms.connect() as connection:
     connection.execute("DELETE FROM api_form_download_keys WHERE expires_at < now() - interval '30 days'")
     connection.execute(
-      """INSERT INTO api_form_download_keys (template_id, key_hash, expires_at)
-      VALUES (%s, %s, now() + make_interval(days => %s))""",
-      (form_id, _key_hash(key), template["download_days"]),
+      """INSERT INTO api_form_download_keys (template_id, key_hash, expires_at, user_id)
+      VALUES (%s, %s, now() + make_interval(days => %s), %s)""",
+      (form_id, _key_hash(key), template["download_days"], user_id),
     )
   return content, f"{form_id}.pdf"
 
 
-def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool]:
-  """(the key's row id, False) once claimed for this form; (None, True) when it was used already for the same data;
-  else a PublicFormProblem."""
+def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int | None]:
+  """(the key's row id, False, the member who downloaded the copy or None) once claimed for this form; (None, True,
+  None) when it was used already for the same data; else a PublicFormProblem."""
   if not isinstance(key, str) or not key.strip():
     raise PublicFormProblem(NOT_A_COPY, status=403)
   with api_forms.connect() as connection:
     row = connection.execute(
       """UPDATE api_form_download_keys SET used_at = now(), data_fingerprint = %s
-      WHERE key_hash = %s AND template_id = %s AND used_at IS NULL AND expires_at > now() RETURNING id""",
+      WHERE key_hash = %s AND template_id = %s AND used_at IS NULL AND expires_at > now() RETURNING id, user_id""",
       (fingerprint, _key_hash(key.strip()), form_id),
     ).fetchone()
     if row:
-      return row[0], False
+      return row[0], False, row[1]
     used = connection.execute(
       "SELECT data_fingerprint FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s AND used_at IS NOT NULL",
       (_key_hash(key.strip()), form_id),
     ).fetchone()
   if used and used[0] == fingerprint:
-    return None, True
+    return None, True, None
   if used:
     raise PublicFormProblem("This copy of the form was sent in already. Please download the form again to send another.", status=403)
   raise PublicFormProblem(NOT_A_COPY, status=403)
@@ -429,11 +431,12 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
     raise PublicFormProblem(str(problem)) from problem
   _count(form_id, address or "unknown", time.time() if now is None else now)
   fingerprint = api_forms.data_fingerprint(form_id, checked)
-  key_id, used_already = _claim(form_id, values.get(KEY_FIELD), fingerprint)
+  key_id, used_already, user_id = _claim(form_id, values.get(KEY_FIELD), fingerprint)
   if used_already:
     return kind, {"submission_id": None, "duplicate": True, "title": template["title"]}
   try:
-    submission = api_forms.submit(form_id, checked, SUBMITTED_BY, None, source="public", template=template)
+    submission = api_forms.submit(form_id, checked, SUBMITTED_BY, None, source="public", template=template,
+                                  user_id=user_id)
   except FormProblem as problem:
     _release(key_id)
     raise PublicFormProblem(str(problem)) from problem

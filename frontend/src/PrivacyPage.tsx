@@ -72,7 +72,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 11, 2026</p>
+      <p className="privacy-updated">Last updated: December 16, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -132,6 +132,11 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           <strong>Messages to you.</strong> When the site&rsquo;s administrators send you a message, it is kept with your
           account, with who sent it and when you first saw it; you see them in the banner and on My messages. They are
           not emailed or texted.
+        </li>
+        <li>
+          <strong>Forms you send in.</strong> A form you download from My forms while logged in, and send in with its
+          Submit button, is kept with your account (its answers encrypted), so you can see it on My forms; the
+          church&rsquo;s administrators see it too.
         </li>
         <li>
           <strong>Tasks you are scheduled for.</strong> If the site&rsquo;s administrators schedule you for a task on a

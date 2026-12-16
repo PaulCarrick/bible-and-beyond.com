@@ -36,6 +36,8 @@ from accounts import (
 )
 import custom_cards
 import saved_cards
+import my_forms
+import api_forms
 import member_task_requests
 import appointments
 import site_help_chat
@@ -1562,6 +1564,38 @@ def saved_cards_delete(card_id: int, request: Request):
   except saved_cards.SavedCardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   return {"deleted": card_id}
+
+
+@app.get("/my-forms")
+def my_forms_list(request: Request):
+  """My forms (my_forms.py): the API forms the logged-in member may download (only when connected to Planning
+  Center, and only those offered to their membership), and the forms they sent in."""
+  user = require_user(request, "Please log in to see your forms.")
+  return my_forms.my_forms(user["id"])
+
+
+@app.get("/my-forms/submissions/{submission_id}")
+def my_forms_submission(submission_id: int, request: Request):
+  """One of the member's own submitted forms with its values, read only."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    return my_forms.submission(user["id"], submission_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+
+
+@app.get("/my-forms/submissions/{submission_id}/pdf")
+def my_forms_submission_pdf(submission_id: int, request: Request):
+  """One of the member's own submitted forms as its filled-in PDF, to view."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    content, file_name = my_forms.submission_pdf(user["id"], submission_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+  return Response(content, media_type="application/pdf", headers={
+    "Content-Disposition": f'inline; filename="{file_name}"', "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  })
 
 
 @app.get("/search-maps")
