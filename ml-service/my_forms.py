@@ -14,8 +14,9 @@ a form sent in through the API, belongs to no member. Nothing here changes or de
 
 Two more ways to send a form in (added the same day at the owner's request, as a PDF reader may hide the site's
 reply to its Submit button): upload the filled-in copy here (upload: it must be a copy downloaded from the site, by its
-hidden id, and is answered on the page), or fill the form in on the site itself (fields, fill: a web form made from
-the PDF's fields by form_layout.py). Either way the member is sent a note that it came in (form_receipts.py).
+hidden id, and is answered on the page), or fill the form in on the site itself (template_pdf shows the PDF itself in
+the page with PDF.js, its fields fillable in place, the owner's request the same day; fill takes the values, checked
+against the fields form_layout.py reads, and the server fills in the PDF). Either way the member is sent a note that it came in (form_receipts.py).
 """
 
 import api_forms
@@ -129,6 +130,13 @@ def _offered(user_id: int, form_id: str) -> dict:
   if not any(form["id"] == form_id for form in offered_forms(user_id)):
     raise FormProblem("That form was not found.", not_found=True)
   return api_forms.get_template(form_id)
+
+
+def template_pdf(user_id: int, form_id: str) -> tuple[bytes, str]:
+  """(the form's PDF as uploaded, its file name), for a form offered to the member, to be shown and filled in on the
+  page (MyFormFill, PDF.js). It has no hidden id: what is filled in there is sent as values (fill)."""
+  template = _offered(user_id, form_id)
+  return api_forms.template_path(template["file_name"]).read_bytes(), f"{template['link_name']}.pdf"
 
 
 def _layout(template: dict) -> list[dict]:

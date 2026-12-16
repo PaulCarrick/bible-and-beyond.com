@@ -71,6 +71,42 @@ def test_the_fields_are_laid_out_with_the_words_beside_them(tmp_path):
   assert form_layout.readable("full_name") == "Full name"
 
 
+def test_a_read_only_box_is_never_required_even_when_its_words_end_in_a_star(tmp_path):
+  page = canvas.Canvas(str(tmp_path / "office.pdf"))
+  page.drawString(50, 765, "Your name*:")
+  page.acroForm.textfield(name="applicant.full_name", x=130, y=760, width=200, height=20)
+  page.drawString(50, 725, "Case number*:")
+  page.acroForm.textfield(name="office.case_number", x=130, y=720, width=100, height=20, fieldFlags="readOnly")
+  page.save()
+  data = (tmp_path / "office.pdf").read_bytes()
+  _, fields = api_forms.read_fields(data)
+  by_name = {field["name"]: field for field in form_layout.layout(data, fields)}
+  assert by_name["applicant.full_name"]["required"]
+  assert by_name["office.case_number"]["label"] == "Case number"
+  assert not by_name["office.case_number"]["required"]
+
+
+def test_a_list_that_sends_short_values_takes_them_and_the_words_it_shows(tmp_path, monkeypatch):
+  page = canvas.Canvas(str(tmp_path / "state.pdf"))
+  page.drawString(50, 705, "State*:")
+  page.acroForm.choice(name="applicant.state", x=100, y=700, width=150, height=20,
+                       options=[("Alabama", "AL"), ("Washington", "WA")], value="WA")
+  page.save()
+  data = (tmp_path / "state.pdf").read_bytes()
+  _, fields = api_forms.read_fields(data)
+  assert fields[0]["options"] == ["AL", "WA"] and fields[0]["labels"] == ["Alabama", "Washington"]
+  template = {"fields": fields}
+  assert api_forms.check_data(template, {"applicant.state": "WA"}) == {"applicant.state": "WA"}
+  assert api_forms.check_data(template, {"applicant.state": "Washington"}) == {"applicant.state": "WA"}
+  with pytest.raises(api_forms.FormProblem, match="Alabama, Washington"):
+    api_forms.check_data(template, {"applicant.state": "XX"})
+  # A template kept before the labels were read is read again from its PDF.
+  monkeypatch.setattr(api_forms, "template_path", lambda file_name: tmp_path / file_name)
+  older = {"file_name": "state.pdf", "fields": [
+    {"name": "applicant.state", "type": "choice", "editable": False, "options": ["Alabama", "Washington"]}]}
+  assert api_forms.check_data(older, {"applicant.state": "WA"}) == {"applicant.state": "WA"}
+
+
 def test_a_filled_in_copy_uploaded_on_my_forms_is_taken_and_answered_on_the_page(tmp_path, members, notes):
   public_form(tmp_path)
   ruth = member_client("ruth")
@@ -108,6 +144,13 @@ def test_a_form_filled_in_on_the_site_is_kept_as_the_members(tmp_path, members, 
   # A form not offered to the member is not found.
   assert ruth.get("/my-forms/api-test-public/fields").status_code == 404
   assert ruth.post("/my-forms/api-test-public/fill", json={"data": {"full_name": "Ruth"}}).status_code == 404
+  # The PDF itself, to be shown and filled in on the page, with no hidden id; only for a form offered to the member.
+  assert client.get("/my-forms/api-test-help/pdf").status_code == 401
+  shown_pdf = ruth.get("/my-forms/api-test-help/pdf")
+  assert shown_pdf.status_code == 200 and shown_pdf.headers["content-type"] == "application/pdf"
+  assert shown_pdf.content == (tmp_path / "help.pdf").read_bytes()
+  assert public_forms.KEY_FIELD.encode() not in shown_pdf.content
+  assert ruth.get("/my-forms/api-test-public/pdf").status_code == 404
 
   missing = ruth.post("/my-forms/api-test-help/fill", json={"data": {"request.amount": "40"}})
   assert missing.status_code == 422 and "Your name" in missing.json()["detail"] and "Why" in missing.json()["detail"]

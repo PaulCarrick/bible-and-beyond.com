@@ -1608,6 +1608,19 @@ def my_forms_fields(form_id: str, request: Request):
     raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
 
 
+@app.get("/my-forms/{form_id}/pdf")
+def my_forms_template_pdf(form_id: str, request: Request):
+  """A form offered to the member, as its PDF, to be shown and filled in on the page."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    content, file_name = my_forms.template_pdf(user["id"], form_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+  return Response(content, media_type="application/pdf", headers={
+    "Content-Disposition": f'inline; filename="{file_name}"', "Cache-Control": "private, no-store",
+  })
+
+
 @app.post("/my-forms/{form_id}/fill")
 def my_forms_fill(form_id: str, filled: FilledForm, request: Request):
   """A form filled in on the site."""

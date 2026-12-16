@@ -115,7 +115,7 @@ def test_a_template_is_listed_with_its_fields_and_served(tmp_path):
   fields = {field["name"]: field for field in template["fields"]}
   assert fields["full_name"]["type"] == "text"
   assert fields["share"]["type"] == "checkbox"
-  assert fields["kind"] == {"name": "kind", "type": "choice", "editable": False, "options": ["Healing", "Family"]}
+  assert fields["kind"] == {"name": "kind", "type": "choice", "editable": False, "options": ["Healing", "Family"], "labels": ["Healing", "Family"]}
   assert fields["reply"]["type"] == "radio" and fields["reply"]["options"] == ["email", "phone"]
 
   token = api_tokens.create_token(ALLOWED_UID, "ruth", "App")["token"]

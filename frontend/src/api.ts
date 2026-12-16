@@ -2207,6 +2207,10 @@ export async function fetchMyFormFields(formId: string): Promise<MyFormToFill> {
   }))
 }
 
+export function myFormPdfAddress(formId: string): string {
+  return `${mlServiceUrl}/my-forms/${encodeURIComponent(formId)}/pdf`
+}
+
 export async function fillMyForm(formId: string, data: Record<string, string | boolean>): Promise<MyFormSent> {
   return readJson(await fetch(`${mlServiceUrl}/my-forms/${encodeURIComponent(formId)}/fill`, {
     method: 'POST',

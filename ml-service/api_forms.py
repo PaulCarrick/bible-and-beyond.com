@@ -83,7 +83,9 @@ def _text(value) -> str:
 
 def read_fields(data: bytes) -> tuple[int, list[dict]]:
   """(pages, fields) of a PDF. Each field: {name, type (text, checkbox, radio, choice), options, multiline}.
-  Signature fields and push buttons cannot be filled in by data and are left out."""
+  A choice field's options are the values it saves and sends; when the PDF shows other words for them (a State list
+  that saves "WA" and shows "Washington") those are in labels, in the same order. Signature fields and push buttons
+  cannot be filled in by data and are left out."""
   from pypdf import PdfReader
   from pypdf.errors import PdfReadError
 
@@ -117,8 +119,12 @@ def read_fields(data: bytes) -> tuple[int, list[dict]]:
         entry = {"name": name, "type": "checkbox", "on_value": states[0] if states else "Yes"}
     elif kind == "/Ch":
       entry = {"name": name, "type": "choice", "editable": bool(flags & 262144)}
+      labels = []
       for option in field.get("/Opt") or []:
-        options.append(_text(option[-1] if isinstance(option, list) else option))
+        pair = isinstance(option, list) and len(option) >= 2
+        options.append(_text(option[0] if pair else option[-1] if isinstance(option, list) else option))
+        labels.append(_text(option[1] if pair else option[-1] if isinstance(option, list) else option))
+      entry["labels"] = labels
     else:
       continue
     entry["options"] = options
@@ -477,16 +483,31 @@ def _check_value(field: dict | None, name: str, value):
   if any(ord(character) < 32 and character not in "\n\t\r" for character in value):
     raise FormProblem(f"The field “{name}” has characters that cannot be kept.")
   if field is not None and field["type"] in ("radio", "choice") and value and field["options"]:
+    labels = field.get("labels") or []
+    if value not in field["options"] and value in labels:
+      value = field["options"][labels.index(value)]
     if value not in field["options"] and not field.get("editable"):
-      raise FormProblem(f"The field “{name}” must be one of: " + ", ".join(field["options"]) + ".")
+      raise FormProblem(f"The field “{name}” must be one of: " + ", ".join(labels or field["options"]) + ".")
   return value
+
+
+def _current_fields(template: dict) -> list[dict]:
+  """The template's fields; read again from its PDF when they were kept before choice fields had labels (before
+  2026-12-16 a list such as State kept only the words shown, "Washington", and refused the "WA" it sends)."""
+  fields = template.get("fields") or []
+  if any(field.get("type") == "choice" and "labels" not in field for field in fields) and template.get("file_name"):
+    try:
+      return read_fields(template_path(template["file_name"]).read_bytes())[1]
+    except (FormProblem, OSError):
+      return fields
+  return fields
 
 
 def check_data(template: dict, data) -> dict:
   """The submitted data, checked against the template's fields (any names when the PDF has none)."""
   if not isinstance(data, dict) or not data:
     raise FormProblem("Send the form's data as an object of field names and values, such as {\"data\": {\"name\": \"Ruth\"}}.")
-  fields = {field["name"]: field for field in template["fields"]}
+  fields = {field["name"]: field for field in _current_fields(template)}
   if fields:
     unknown = [name for name in data if name not in fields]
     if unknown:
