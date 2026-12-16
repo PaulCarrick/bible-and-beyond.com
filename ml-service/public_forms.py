@@ -240,8 +240,40 @@ def to_data(template: dict, values: dict) -> dict:
   return data
 
 
-def _is_empty(data: dict) -> bool:
-  return not any(value is True or (isinstance(value, str) and value.strip()) for value in data.values())
+_presets: dict[str, dict] = {}
+
+
+def _template_presets(template: dict) -> dict:
+  """The values the template PDF itself has filled in already (a choice or radio set in advance),
+  read once for each template file."""
+  file_name = template.get("file_name")
+  if not file_name:
+    return {}
+  with _lock:
+    if file_name in _presets:
+      return _presets[file_name]
+  try:
+    presets = to_data(template, _read_pdf(api_forms.template_path(file_name).read_bytes()))
+  except (PublicFormProblem, OSError):
+    presets = {}
+  with _lock:
+    _presets[file_name] = presets
+  return presets
+
+
+def _is_empty(data: dict, presets: dict | None = None) -> bool:
+  """True when nothing was filled in: no value, or only the values the template came with."""
+  presets = presets or {}
+
+  def filled(name: str, value) -> bool:
+    if value is True:
+      return presets.get(name) is not True
+    if isinstance(value, str) and value.strip():
+      preset = presets.get(name)
+      return not (isinstance(preset, str) and preset.strip() == value.strip())
+    return False
+
+  return not any(filled(name, value) for name, value in data.items())
 
 
 # --- The counts ---------------------------------------------------------------------------------------------------
@@ -474,7 +506,7 @@ def _take(template: dict, values: dict, address: str, now: float | None, source:
           submitted_by: str) -> dict:
   form_id = template["id"]
   data = to_data(template, values)
-  if _is_empty(data):
+  if _is_empty(data, _template_presets(template)):
     raise PublicFormProblem("Nothing was filled in. Please fill in the form and send it again.")
   links = sum(len(LINK_PATTERN.findall(value)) for value in data.values() if isinstance(value, str))
   if links > MOST_LINKS:
