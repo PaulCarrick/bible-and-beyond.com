@@ -237,10 +237,11 @@ def test_planning_centers_html_descriptions_are_cleaned_and_kept_as_html():
 
 def test_the_admin_lists_reads_and_deletes_only_the_sites_record_of_a_send(pco, monkeypatch):
   planning_center_forms.save_form(FORM_ID, {"is_offered": True}, "Tests")
+  ruth = member_client("ruth")
   with connect() as connection:
     connection.execute("UPDATE users SET first_name = 'Ruth', last_name = 'Moab' WHERE email_lookup = %s",
                        (pii.email_lookup("ruth@" + MEMBERS_DOMAIN),))
-  assert member_client("ruth").post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD}).json()["received"]
+  assert ruth.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD}).json()["received"]
 
   listed = planning_center_forms.admin_sends(FORM_ID)
   assert listed["total"] == 1 and {"id": FORM_ID, "title": "Benevolence Request (test)"} in listed["forms"]
