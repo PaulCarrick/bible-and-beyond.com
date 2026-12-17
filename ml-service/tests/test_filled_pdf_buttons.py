@@ -28,6 +28,7 @@ def test_the_filled_pdf_is_not_redrawn_by_the_viewer_and_has_pictures_of_its_ans
     "data": {"prayer": "no_thank_you", "best_time": "Evenings"},
   })
   monkeypatch.setattr(api_forms, "template_path", lambda name: tmp_path / name)
+  monkeypatch.setattr(api_forms, "get_template", lambda form_id: {"is_public": False})
 
   content, _name = api_forms.filled_pdf(7)
 

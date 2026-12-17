@@ -154,19 +154,23 @@ def notice(submission: dict, url: str, timezone: str, attached: bool | None = No
     zone = ZoneInfo(timezone or "UTC")
   except Exception:
     zone = ZoneInfo("UTC")
-  when = datetime.fromisoformat(submission["submitted_at"]).astimezone(zone).strftime("%a %b %-d, %Y %-I:%M %p")
+  updated = bool(submission.get("updated_at"))
+  moment = submission["updated_at"] if updated else submission["submitted_at"]
+  when = datetime.fromisoformat(moment).astimezone(zone).strftime("%a %b %-d, %Y %-I:%M %p")
   title = submission.get("form_title") or submission.get("form_id") or "A form"
   site = site_settings.get_settings()["site_title"] or "the site"
   lines = [
-    f"A form was sent in on {site}.", "",
-    f"Form: {title}", f"How: {how_it_came(submission)}", f"When: {when}", "",
+    # A form sent in again from its filled-in PDF replaces the earlier one (public_forms.py; 2026-12-17).
+    f"A form was updated on {site}: it was sent in again in place of the earlier one." if updated
+    else f"A form was sent in on {site}.", "",
+    f"Form: {title}", f"How: {submission['updated_by'] if updated else how_it_came(submission)}", f"When: {when}", "",
     "The answers are not in the words of this email, to keep them private.",
   ]
   if attachment_words(attached):
     lines += ["", *attachment_words(attached), ""]
   # No link to the admin site (Paul, 2026-12-17): most who get this are office staff, not administrators, and the
   # link only confused them. url is still read and passed, so a link can come back without touching the callers.
-  return f"Form sent in: {title}", "\n".join(lines) + "\n"
+  return f"{'Form updated' if updated else 'Form sent in'}: {title}", "\n".join(lines) + "\n"
 
 
 def notify(submission: dict, uids: list[int], user_ids: list[int] | None = None) -> int:
