@@ -691,6 +691,23 @@ def _data_page(title: str, data: dict) -> bytes:
   return output.getvalue()
 
 
+def button_values_as_names(writer) -> None:
+  """Every checkbox and radio group's value written as a PDF name (/yes), as the PDF standard asks. pypdf's
+  update_page_form_field_values with auto_regenerate=False stores a radio group's "/yes" as text; Acrobat then finds
+  no button for it, and any script reading that field's value stops with "InvalidGetError: Get not possible" (2026-12-17:
+  the Benevolence form's Submit buttons did nothing on a filled-in copy)."""
+  from pypdf.generic import NameObject
+
+  for page in writer.pages:
+    for reference in page.get("/Annots") or []:
+      widget = reference.get_object()
+      parent = widget.get("/Parent")
+      field = parent.get_object() if parent is not None and "/T" not in widget else widget
+      value = field.get("/V")
+      if field.get("/FT") == "/Btn" and value is not None and not isinstance(value, NameObject):
+        field[NameObject("/V")] = NameObject("/" + str(value).lstrip("/"))
+
+
 def filled_pdf(submission_id: int) -> tuple[bytes, str]:
   """(PDF bytes, file name) of a submission: the template it was made with, its fields filled in."""
   from pypdf import PdfReader, PdfWriter
@@ -722,6 +739,7 @@ def filled_pdf(submission_id: int) -> tuple[bytes, str]:
     for page in writer.pages:
       if page.get("/Annots"):
         writer.update_page_form_field_values(page, values, auto_regenerate=False)
+    button_values_as_names(writer)
     # The fields' own pictures are used, not redrawn by the viewer: pypdf draws each text box it fills, and the
     # buttons have their ticked pictures. With NeedAppearances on (the Benevolence form had it), some viewers drew no
     # radio answer at all (2026-12-17: "No, thank you" did not show), so it is turned off even when the form sets it.

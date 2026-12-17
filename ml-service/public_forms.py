@@ -337,6 +337,7 @@ def _stamp(path, key: str, values: dict[str, str] | None = None, need_appearance
     for each_page in writer.pages:
       if values and each_page.get("/Annots"):
         writer.update_page_form_field_values(each_page, values, auto_regenerate=False)
+  api_forms.button_values_as_names(writer)
   page = writer.pages[0]
   field = DictionaryObject({
     NameObject("/FT"): NameObject("/Tx"),
