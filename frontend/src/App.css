@@ -5675,6 +5675,24 @@ div.welcome-lead > p {
   justify-content: center;
 }
 
+/* Why the form was not sent, above the form so it is in view; room left for the header pinned on a phone. */
+.my-form-problem {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #b42318;
+  border-radius: 6px;
+  scroll-margin-top: 5rem;
+}
+
+.my-form-problem p {
+  margin: 0;
+}
+
+.my-form-problem .my-form-missing-list {
+  margin-top: 0.35rem;
+  font-size: 0.9em;
+}
+
 /* A box still to fill in. */
 .my-form-pdf .annotationLayer .my-form-missing {
   outline: 3px solid #b42318;
