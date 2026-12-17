@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\Component\Utility\Xss;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -47,6 +48,13 @@ class PlanningCenterFormForm extends FormBase {
       '#tag' => 'p',
       '#value' => $this->t('<strong>@name</strong>, from Planning Center. Change its questions there; the site reads them each time a member opens the form.', ['@name' => $existing['name']]),
     ];
+    if (($existing['description_html'] ?? '') !== '') {
+      // Planning Center keeps descriptions as HTML; the ML service has cleaned it, and Drupal filters it again.
+      $form['description'] = [
+        '#type' => 'container',
+        'text' => ['#markup' => Xss::filterAdmin($existing['description_html'])],
+      ];
+    }
     $rows = [];
     foreach ($existing['fields'] as $field) {
       $rows[] = [
@@ -97,7 +105,12 @@ class PlanningCenterFormForm extends FormBase {
     ];
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'];
-    $form['actions']['cancel'] = ['#type' => 'link', '#title' => $this->t('Cancel'), '#url' => Url::fromRoute('bible_admin.api_forms')];
+    $form['actions']['cancel'] = [
+      '#type' => 'link',
+      '#title' => $this->t('Cancel'),
+      '#url' => Url::fromRoute('bible_admin.api_forms'),
+      '#attributes' => ['class' => ['button']],
+    ];
     return $form;
   }
 

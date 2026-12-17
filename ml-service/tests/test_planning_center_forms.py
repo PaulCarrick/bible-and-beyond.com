@@ -224,3 +224,12 @@ def test_a_member_without_a_name_is_asked_for_one_and_the_daily_limit_holds(pco,
   monkeypatch.setattr(planning_center_forms, "SENT_A_DAY", 1)
   over = ann.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": {**GOOD, "2": "Rent"}})
   assert over.status_code == 422 and "tomorrow" in over.json()["detail"]
+
+
+def test_planning_centers_html_descriptions_are_cleaned_and_kept_as_html():
+  described = planning_center_forms._description(
+    '<div><em>Benevolence: noun<br>1. Goodwill</em><script>alert(1)</script></div>'
+  )
+  assert described["html"] == "<em>Benevolence: noun<br>1. Goodwill</em>"
+  assert described["text"] == "Benevolence: noun\n1. Goodwill"
+  assert planning_center_forms._description(None) == {"html": "", "text": ""}

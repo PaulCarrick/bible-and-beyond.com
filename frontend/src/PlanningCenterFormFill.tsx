@@ -98,7 +98,9 @@ function PlanningCenterFormFill({ formId, onSent, onCancel }: PlanningCenterForm
         {field.required && field.kind !== 'boolean' && <span className="required-mark" aria-hidden="true"> *</span>}
       </>
     )
-    const hint = field.description && <span className="field-hint pc-form-hint">{field.description}</span>
+    const hint = field.description && (
+      <span className="field-hint pc-form-hint pc-form-html" dangerouslySetInnerHTML={{ __html: field.description }} />
+    )
     const isMissing = missing.includes(field.id)
     const className = isMissing ? 'pc-form-field is-missing' : 'pc-form-field'
     if (field.kind === 'heading') {
@@ -205,7 +207,9 @@ function PlanningCenterFormFill({ formId, onSent, onCancel }: PlanningCenterForm
   return (
     <div className="my-form-fill pc-form">
       {form && <h3>{form.title}</h3>}
-      {form?.description && <p className="field-hint">{form.description}</p>}
+      {form?.description_html && (
+        <div className="pc-form-description pc-form-html" dangerouslySetInnerHTML={{ __html: form.description_html }} />
+      )}
       {form && (
         <p className="field-hint">
           Your answers go to the church’s Planning Center. The questions marked * must be answered. Some of your own

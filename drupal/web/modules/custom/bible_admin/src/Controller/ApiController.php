@@ -175,7 +175,7 @@ class ApiController extends ControllerBase {
         ['data' => ['#markup' => '<strong>' . Html::escape($form['name']) . '</strong>' . ($form['description'] !== '' ? '<br>' . Html::escape(mb_strimwidth($form['description'], 0, 160, '…')) : '')]],
         ['data' => ['#plain_text' => $offered]],
         ['data' => ['#type' => 'operations', '#links' => [
-          'edit' => ['title' => $this->t('Offer or change'), 'url' => Url::fromRoute('bible_admin.planning_center_form_edit', ['planning_center_form_id' => $form['id']])],
+          'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.planning_center_form_edit', ['planning_center_form_id' => $form['id']])],
         ]]],
       ];
     }

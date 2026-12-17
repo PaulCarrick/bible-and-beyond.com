@@ -28,6 +28,8 @@ interface ListedForm {
   id: string
   title: string
   description: string
+  // A Planning Center form's description as HTML cleaned on the server; '' for a PDF form.
+  descriptionHtml: string
   pdf: MyForm | null
 }
 
@@ -57,9 +59,9 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
     return fetchMyForms()
       .then((found) => {
         const listed: ListedForm[] = [
-          ...found.forms.map((form) => ({ key: form.id, id: form.id, title: form.title, description: form.description, pdf: form })),
+          ...found.forms.map((form) => ({ key: form.id, id: form.id, title: form.title, description: form.description, descriptionHtml: '', pdf: form })),
           ...(found.planning_center_forms ?? []).map((form) => ({
-            key: PLANNING_CENTER + form.id, id: form.id, title: form.title, description: form.description, pdf: null,
+            key: PLANNING_CENTER + form.id, id: form.id, title: form.title, description: form.description, descriptionHtml: form.description_html, pdf: null,
           })),
         ].sort((first, second) => first.title.localeCompare(second.title))
         const sent: ListedSubmission[] = [
@@ -210,7 +212,9 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                   </a>
                 )}
               </div>
-              {chosen?.description && <p className="field-hint">{chosen.description}</p>}
+              {chosen && fillingId !== chosen.key && (chosen.descriptionHtml
+                ? <div className="pc-form-description pc-form-html" dangerouslySetInnerHTML={{ __html: chosen.descriptionHtml }} />
+                : chosen.description && <p className="field-hint">{chosen.description}</p>)}
               {chosen?.pdf && (
                 <p className="field-hint">
                   A downloaded copy must be sent within {chosen.pdf.download_days === 1 ? 'a day' : `${chosen.pdf.download_days} days`},
