@@ -10,7 +10,8 @@ member can still change any of them before sending the form in.
 Only text boxes and lists are filled in, never a checkbox, a radio button or a read-only box (the church's own), and
 a list only with one of its own choices (a state written "Washington" chooses "WA" when that is how the list says it).
 Administrators' fields, such as the Planning Center membership, are never offered. Birthdays and anniversaries are
-written YYYY-MM-DD, as they are kept.
+written YYYY-MM-DD, as they are kept. A box that takes only so many characters (the PDF's /MaxLen) gets a phone
+number written shorter, "(360) 555-1234" or its digits, rather than cut off (fitted).
 """
 
 import planning_center_details
@@ -64,8 +65,30 @@ def _choice(field: dict, value: str) -> str | None:
   return value if field.get("editable") or not options else None
 
 
-def values_for(fields: list[dict], member: dict[str, str], read_only: set[str] | frozenset = frozenset()) -> dict[str, str]:
-  """{field name: value} for the form's fields (api_forms.read_fields) named after one of the member's details."""
+def fitted(name: str, value: str, max_length) -> str:
+  """value for a box that takes at most max_length characters (None or 0 for any number): a phone number too long
+  as "+1 (360) 555-1234" is written "(360) 555-1234", then as its digits; anything else is left as it is."""
+  try:
+    most = int(max_length or 0)
+  except (TypeError, ValueError):
+    most = 0
+  if most <= 0 or len(value) <= most or name.strip().casefold() != "phone":
+    return value
+  digits = "".join(character for character in value if character.isdigit())
+  if len(digits) == 11 and digits.startswith("1"):
+    digits = digits[1:]
+  shorter = [f"({digits[:3]}) {digits[3:6]}-{digits[6:]}", f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"] \
+    if len(digits) == 10 else []
+  for each in shorter + [digits]:
+    if each and len(each) <= most:
+      return each
+  return value
+
+
+def values_for(fields: list[dict], member: dict[str, str], read_only: set[str] | frozenset = frozenset(),
+               max_lengths: dict[str, int] | None = None) -> dict[str, str]:
+  """{field name: value} for the form's fields (api_forms.read_fields) named after one of the member's details,
+  each fitted to its box's max_lengths."""
   values = {}
   for field in fields:
     name = field["name"]
@@ -79,12 +102,13 @@ def values_for(fields: list[dict], member: dict[str, str], read_only: set[str] |
       value = _choice(field, value)
       if value is None:
         continue
-    values[name] = value
+    values[name] = fitted(name, value, (max_lengths or {}).get(name))
   return values
 
 
-def for_member(fields: list[dict], user_id: int, read_only: set[str] | frozenset = frozenset()) -> dict[str, str]:
+def for_member(fields: list[dict], user_id: int, read_only: set[str] | frozenset = frozenset(),
+               max_lengths: dict[str, int] | None = None) -> dict[str, str]:
   """values_for with the member's own details."""
   if not any(field["name"].strip().casefold() in MEMBER_FIELDS for field in fields):
     return {}
-  return values_for(fields, member_values(user_id), read_only)
+  return values_for(fields, member_values(user_id), read_only, max_lengths)
