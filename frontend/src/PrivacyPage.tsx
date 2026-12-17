@@ -72,7 +72,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 16, 2026</p>
+      <p className="privacy-updated">Last updated: December 17, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -96,6 +96,13 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           version of it that cannot be turned back into the password. If you set up your account with a phone number
           instead of an email address, we keep that number to log you in, and text it only a code to confirm it, a
           password reset link you ask for, and the texts you choose.
+        </li>
+        <li>
+          <strong>Your encryption password</strong>, if the site&rsquo;s administrators chose you to be emailed about
+          forms sent in and you set one in Account settings. Unlike your login password, it has to be kept so that it
+          can be used: the filled-in form attached to those emails is encrypted with it. It is stored encrypted, never
+          shown or sent to anyone, and it must differ from the password you log in with. Remove it in Account settings
+          and the emails come without the form.
         </li>
         <li>
           <strong>Your first name, last name and phone number,</strong> if you choose to give them. All three are

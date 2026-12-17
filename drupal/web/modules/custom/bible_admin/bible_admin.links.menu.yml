@@ -158,8 +158,8 @@ bible_admin.appointments:
   parent: system.admin
 
 bible_admin.api_forms:
-  title: 'API forms'
-  description: 'PDF form templates that other applications fill in through the external API, and the forms they sent in.'
+  title: 'Forms'
+  description: 'PDF forms that members and others fill in, who is emailed about them, and the forms sent in.'
   route_name: bible_admin.api_forms
   parent: system.admin
 

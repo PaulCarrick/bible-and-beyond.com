@@ -48,7 +48,7 @@ class ApiFormForm extends FormBase {
       }
       catch (BibleManagerException $exception) {
         $this->messenger()->addError($exception->getMessage());
-        return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the API forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
+        return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
       }
       $form_state->set('api_form_id', $existing['id']);
     }
@@ -164,7 +164,7 @@ class ApiFormForm extends FormBase {
     $form['notify_user_ids'] = [
       '#type' => 'select',
       '#title' => $this->t('Email these people when a form is sent in'),
-      '#description' => $this->t('Any of the site’s users with an email address, such as the office staff; they need not be administrators. Each one gets an email for every form sent in, however it comes (the API, the PDF’s own Submit button or My forms), saying which form and when, with a link to it on <em>Forms sent in</em> for those who may use the admin site. The answers are not put in the email, to keep them private. Hold Ctrl (Cmd on a Mac) to choose several, or to take someone off.'),
+      '#description' => $this->t('Any of the site’s users with an email address, such as the office staff; they need not be administrators. Each one gets an email for every form sent in, however it comes (the API, the PDF’s own Submit button or My forms), saying which form and when, with a link to it on <em>Forms sent in</em> for those who may use the admin site. The filled-in PDF is attached only encrypted with the person’s own encryption password, set under Account settings on the main site; without one they get the email without the PDF. Hold Ctrl (Cmd on a Mac) to choose several, or to take someone off.'),
       '#options' => $people,
       '#multiple' => TRUE,
       '#size' => max(3, min(12, count($people))),

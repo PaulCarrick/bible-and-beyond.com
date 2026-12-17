@@ -1092,6 +1092,16 @@ export async function setShareFaqQuestions(share: boolean): Promise<AccountUser>
   return user
 }
 
+// The Encryption password on My account (EncryptionPasswordSection.tsx): the form PDFs emailed to the member are
+// encrypted with it. Both empty remove it.
+export async function setEncryptionPassword(password: string, passwordConfirmation: string): Promise<AccountUser> {
+  const user = await accountRequest('encryption-password', 'PUT', { password, password_confirmation: passwordConfirmation })
+  if (!user) {
+    throw new Error('Please log in again.')
+  }
+  return user
+}
+
 // The "Two-step login" checkbox on My account.
 export async function setTwoStep(enabled: boolean): Promise<AccountUser> {
   const user = await accountRequest('two-step', 'PUT', { enabled })

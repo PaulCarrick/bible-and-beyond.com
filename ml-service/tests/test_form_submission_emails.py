@@ -143,3 +143,53 @@ def test_an_older_choice_of_drupal_users_still_gets_the_email_once_per_address(m
   submission = {"id": 5, "form_title": "Prayer request", "submitted_at": "2026-12-17T15:00:00+00:00", "source": "public"}
   assert form_submission_emails.notify(submission, [4], [naomi]) == 2
   assert sent == ["naomi@form-emails-test.example", "boaz@example.org"]
+
+
+def test_the_pdf_is_attached_encrypted_with_each_persons_own_password(monkeypatch):
+  """2026-12-17, the owner's choice: each person sets an encryption password on My account; without one they get
+  the notice alone, asking them to set one."""
+  import io
+
+  import accounts
+  from accounts import AccountProblem
+  from pypdf import PdfReader
+  from reportlab.pdfgen import canvas
+
+  with connect() as connection:
+    naomi = pii_sql.insert_user(connection, email="naomi@form-emails-test.example", password_hash=accounts.hash_password("login password"), first_name="Naomi")
+    orpah = pii_sql.insert_user(connection, email="orpah@form-emails-test.example", password_hash="x", first_name="Orpah")
+  with pytest.raises(AccountProblem):
+    accounts.set_encryption_password(naomi, "short", "short")
+  with pytest.raises(AccountProblem):
+    accounts.set_encryption_password(naomi, "Forms only 123", "Forms only 124")
+  with pytest.raises(AccountProblem):
+    accounts.set_encryption_password(naomi, "login password", "login password")
+  user = accounts.set_encryption_password(naomi, "Forms only 123", "Forms only 123")
+  assert user["encryption_password_set"] is True and "Forms only" not in str(user)
+  with connect() as connection:
+    stored = connection.execute("SELECT form_encryption_password FROM users WHERE id = %s", (naomi,)).fetchone()[0]
+  assert "Forms only" not in stored
+
+  page = io.BytesIO()
+  drawing = canvas.Canvas(page)
+  drawing.drawString(100, 700, "Secret answers")
+  drawing.save()
+  monkeypatch.setenv("FORM_SUBMISSION_EMAILS", "on")
+  monkeypatch.setattr(form_submission_emails, "filled_pdf", lambda submission: (page.getvalue(), "prayer-5.pdf"))
+  monkeypatch.setattr(form_submission_emails, "recipients", lambda uids: {"url": "", "timezone": "UTC", "recipients": []})
+  monkeypatch.setattr(site_settings, "get_settings", lambda: {"site_title": "Free Study Bible"})
+  sent = []
+  monkeypatch.setattr(form_submission_emails, "send", lambda to, subject, text, attachment: sent.append((to, text, attachment)))
+  submission = {"id": 5, "form_title": "Prayer request", "submitted_at": "2026-12-17T15:00:00+00:00", "source": "public"}
+  assert form_submission_emails.notify(submission, [], [naomi, orpah]) == 2
+  by_address = {each[0]: each for each in sent}
+  _, text, attachment = by_address["naomi@form-emails-test.example"]
+  assert attachment[1] == "prayer-5.pdf" and b"Secret answers" not in attachment[0]
+  reader = PdfReader(io.BytesIO(attachment[0]))
+  assert reader.is_encrypted and not reader.decrypt("wrong password") and reader.decrypt("Forms only 123")
+  assert "Secret answers" in reader.pages[0].extract_text()
+  assert "encrypted" in text and "Forms only" not in text
+  _, text, attachment = by_address["orpah@form-emails-test.example"]
+  assert attachment is None and "set an encryption password" in text
+
+  assert accounts.set_encryption_password(naomi, "", "")["encryption_password_set"] is False

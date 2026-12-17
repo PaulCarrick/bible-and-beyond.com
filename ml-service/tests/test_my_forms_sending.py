@@ -207,7 +207,7 @@ def test_an_administrator_uploads_a_filled_in_copy_with_none_of_the_checks(tmp_p
   api_forms.update_template("api-test-public", {"title": "Prayer request", "is_accepting": False})
   kept = public_forms.admin_upload("api-test-public", saved, "boaz")
   assert kept["source"] == "admin" and kept["data"]["full_name"] == "Ruth of Moab"
-  assert kept["submitted_by"] == "boaz (uploaded on the API forms page)"
+  assert kept["submitted_by"] == "boaz (uploaded on the Forms page)"
   assert ruth.get("/my-forms").json()["submissions"][0]["id"] == kept["id"]
   assert notes[-1][1:] == ("Prayer request", True, "")
   # Her copy now counts as sent in, so its Submit button cannot send it a second time.

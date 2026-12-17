@@ -1872,6 +1872,18 @@ div.welcome-lead > p {
   font-size: 1.3rem;
 }
 
+/* A password box with its Show / Hide button beside it (EncryptionPasswordSection). */
+.password-with-show {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.password-with-show input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* "Close your account" at the foot of My account (CloseAccountSection): a red outlined button, as the site's
    other buttons are outlined, so it is plainly not the main action. */
 .close-account {

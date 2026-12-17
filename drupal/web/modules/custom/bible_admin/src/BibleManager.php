@@ -2196,7 +2196,7 @@ class BibleManager {
         $this->fileSystem->deleteRecursive($directory);
       }
     }
-    $this->logger->notice('@user @change the API form “@title” (@id).', [
+    $this->logger->notice('@user @change the form “@title” (@id).', [
       '@user' => $this->currentUser->getAccountName(),
       '@change' => $isNew ? 'added' : ($file === NULL ? 'changed' : 'uploaded a new PDF for'),
       '@title' => $form['title'],
@@ -2224,7 +2224,7 @@ class BibleManager {
     finally {
       $this->fileSystem->deleteRecursive($directory);
     }
-    $this->logger->notice('@user uploaded a filled-in copy of the API form @id (submission @submission).', [
+    $this->logger->notice('@user uploaded a filled-in copy of the form @id (submission @submission).', [
       '@user' => $this->currentUser->getAccountName(),
       '@id' => $formId,
       '@submission' => $submission['id'],
@@ -2234,7 +2234,7 @@ class BibleManager {
 
   public function deleteApiForm(string $formId): array {
     $form = $this->run(['delete-form', '--id=' . $formId], 'manage_api.py')['form'];
-    $this->logger->notice('@user deleted the API form “@title” (@id) with its @count submissions.', [
+    $this->logger->notice('@user deleted the form “@title” (@id) with its @count submissions.', [
       '@user' => $this->currentUser->getAccountName(),
       '@title' => $form['title'],
       '@id' => $form['id'],
@@ -2270,7 +2270,7 @@ class BibleManager {
 
   public function deleteApiSubmission(int $submissionId): array {
     $submission = $this->run(['delete-submission', '--id=' . $submissionId], 'manage_api.py')['submission'];
-    $this->logger->notice('@user deleted submission @id of the API form “@title”.', [
+    $this->logger->notice('@user deleted submission @id of the form “@title”.', [
       '@user' => $this->currentUser->getAccountName(),
       '@id' => $submissionId,
       '@title' => $submission['form_title'],
