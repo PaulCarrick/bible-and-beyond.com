@@ -446,18 +446,10 @@ def sends(user_id: int) -> list[dict]:
           for row in rows]
 
 
-def sent_answers(user_id: int, send_id: int) -> dict:
-  """One of the member's own sends with its answers as Planning Center now has them, in the form's order."""
-  with connect() as connection:
-    row = connection.execute(
-      """SELECT id, form_id, form_name, submission_id, sent_at FROM planning_center_form_sends
-      WHERE id = %s AND user_id = %s""",
-      (send_id, user_id),
-    ).fetchone()
-  if row is None or not row[3]:
-    raise FormsProblem("That form was not found.", not_found=True)
+def _answers(form_id: str, submission_id: str) -> list[dict]:
+  """A submission's answers as Planning Center now has them, in the form's order: [{name, value}]. Only reads."""
   items, included = _ask(
-    planning_center.get_all, f"people/v2/forms/{row[1]}/form_submissions/{row[3]}/form_submission_values",
+    planning_center.get_all, f"people/v2/forms/{form_id}/form_submissions/{submission_id}/form_submission_values",
     {"include": "form_field"},
   )
   fields_by_id = {key[1]: value for key, value in included.items() if key[0] == "FormField"}
@@ -473,5 +465,91 @@ def sent_answers(user_id: int, send_id: int) -> dict:
       joined[-1]["value"] += f", {value['value']}"
     else:
       joined.append({"name": value["name"], "value": value["value"]})
+  return joined
+
+
+def sent_answers(user_id: int, send_id: int) -> dict:
+  """One of the member's own sends with its answers as Planning Center now has them, in the form's order."""
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT id, form_id, form_name, submission_id, sent_at FROM planning_center_form_sends
+      WHERE id = %s AND user_id = %s""",
+      (send_id, user_id),
+    ).fetchone()
+  if row is None or not row[3]:
+    raise FormsProblem("That form was not found.", not_found=True)
   return {"id": row[0], "form_id": row[1], "form_title": row[2], "submitted_at": row[4].isoformat(),
-          "values": joined}
+          "values": _answers(row[1], row[3])}
+
+
+# The Drupal admin's list of forms members sent to Planning Center from the site (2026-12-17, the owner's request:
+# "the same way as the FSB forms ... we can delete them", no editing). Deleting removes only the site's record: the
+# submission stays in Planning Center, which is the church's record of it, and nothing is ever sent there from here.
+ADMIN_PER_PAGE = 50
+_ADMIN_COLUMNS = """s.id, s.form_id, s.form_name, s.submission_id, s.sent_at, s.user_id,
+  u.first_name, u.last_name, u.username"""
+
+
+def _admin_describe(row) -> dict:
+  name = " ".join(part for part in ((row[6] or "").strip(), (row[7] or "").strip()) if part)
+  if row[5] is None:
+    sent_by = "(an account since deleted)"
+  else:
+    sent_by = name or (row[8] or "").strip() or f"Account {row[5]}"
+  return {"id": row[0], "form_id": row[1], "form_title": row[2], "submission_id": row[3],
+          "submitted_at": row[4].isoformat(), "user_id": row[5], "submitted_by": sent_by}
+
+
+def admin_sends(form_id: str | None = None, page: int = 1) -> dict:
+  """Every send, newest first, ADMIN_PER_PAGE a page, optionally one form's: {sends, total, page, per_page, forms}."""
+  page = max(1, int(page))
+  where, parameters = ("WHERE s.form_id = %s", [form_id]) if form_id else ("", [])
+  with connect() as connection:
+    total = connection.execute(f"SELECT count(*) FROM planning_center_form_sends s {where}", parameters).fetchone()[0]
+    rows = connection.execute(
+      f"""SELECT {_ADMIN_COLUMNS} FROM planning_center_form_sends s LEFT JOIN users u ON u.id = s.user_id {where}
+      ORDER BY s.sent_at DESC, s.id DESC LIMIT %s OFFSET %s""",
+      [*parameters, ADMIN_PER_PAGE, (page - 1) * ADMIN_PER_PAGE],
+    ).fetchall()
+    forms = connection.execute(
+      """SELECT form_id, (array_agg(form_name ORDER BY sent_at DESC))[1] FROM planning_center_form_sends
+      GROUP BY form_id ORDER BY 2"""
+    ).fetchall()
+  return {"sends": [_admin_describe(row) for row in rows], "total": total, "page": page,
+          "per_page": ADMIN_PER_PAGE, "forms": [{"id": form[0], "title": form[1]} for form in forms]}
+
+
+def _admin_row(send_id: int):
+  with connect() as connection:
+    row = connection.execute(
+      f"""SELECT {_ADMIN_COLUMNS} FROM planning_center_form_sends s LEFT JOIN users u ON u.id = s.user_id
+      WHERE s.id = %s""",
+      (send_id,),
+    ).fetchone()
+  if row is None:
+    raise FormsProblem("That form sent to Planning Center was not found.", not_found=True)
+  return row
+
+
+def admin_send(send_id: int, with_answers: bool = True) -> dict:
+  """One send with its answers read back from Planning Center (only read). When Planning Center cannot be asked, or
+  no longer has it, the send is still given, with answers_problem saying why."""
+  send = _admin_describe(_admin_row(send_id))
+  send["values"], send["answers_problem"] = [], ""
+  if with_answers:
+    if not send["submission_id"]:
+      send["answers_problem"] = "Planning Center gave no number for this submission, so its answers cannot be read."
+    else:
+      try:
+        send["values"] = _answers(send["form_id"], send["submission_id"])
+      except FormsProblem as problem:
+        send["answers_problem"] = str(problem)
+  return send
+
+
+def delete_send(send_id: int) -> dict:
+  """Deletes the site's record of a send (never anything in Planning Center). Returns what it was."""
+  send = _admin_describe(_admin_row(send_id))
+  with connect() as connection:
+    connection.execute("DELETE FROM planning_center_form_sends WHERE id = %s", (send_id,))
+  return send

@@ -406,6 +406,11 @@ sections:
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it
       usually holds people's names, addresses and phone numbers.</p>
+      <p><strong>Planning Center forms sent in</strong> (<em>See the Planning Center forms sent in</em> under the
+      Planning Center forms): newest first, for one form or all of them, with who sent each and when. The site keeps
+      only that record; <strong>View</strong> reads the answers from Planning Center each time. <strong>Delete</strong>
+      removes the site's record only (it also leaves the member's <em>Forms you sent in</em>); the submission stays in
+      Planning Center. Nothing here can be changed, so nothing is sent to Planning Center again.</p>
       <p><strong>Versions.</strong> The API's address says its version: <code>/api/v1/...</code>. When the API has to
       change, a version 2 is added beside it, and applications written for version 1 keep working. The forms themselves
       have no version.</p>

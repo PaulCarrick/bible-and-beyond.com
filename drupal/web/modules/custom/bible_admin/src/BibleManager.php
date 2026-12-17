@@ -2286,6 +2286,41 @@ class BibleManager {
   /**
    * Submissions, newest first, 50 a page, one form's or all: {submissions (without data), total, page, per_page}.
    */
+  /**
+   * The Planning Center forms members sent from the site, newest first: {sends, total, page, per_page, forms}.
+   */
+  public function listPlanningCenterSends(?string $formId, int $page): array {
+    $arguments = ['sends', '--page=' . max(1, $page)];
+    if ($formId !== NULL && $formId !== '') {
+      $arguments[] = '--form=' . $formId;
+    }
+    return $this->run($arguments, 'manage_planning_center_forms.py');
+  }
+
+  /**
+   * One Planning Center form sent in, with its answers read back from Planning Center (only read; never logged).
+   */
+  public function getPlanningCenterSend(int $sendId, bool $withAnswers = TRUE): array {
+    $arguments = ['send', '--id=' . $sendId];
+    if (!$withAnswers) {
+      $arguments[] = '--no-answers';
+    }
+    return $this->run($arguments, 'manage_planning_center_forms.py')['send'];
+  }
+
+  /**
+   * Deletes the site's record of a Planning Center form sent in. The submission itself stays in Planning Center.
+   */
+  public function deletePlanningCenterSend(int $sendId): array {
+    $send = $this->run(['delete-send', '--id=' . $sendId], 'manage_planning_center_forms.py')['send'];
+    $this->logger->notice('@user deleted the site’s record @id of the Planning Center form “@title”.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@id' => $sendId,
+      '@title' => $send['form_title'],
+    ]);
+    return $send;
+  }
+
   public function listApiSubmissions(?string $formId, int $page): array {
     $arguments = ['submissions', '--page=' . max(1, $page)];
     if ($formId !== NULL && $formId !== '') {
