@@ -111,7 +111,7 @@ def how_it_came(submission: dict) -> str:
     if submission.get("user_id"):
       return "From the PDF's own Submit button, on a copy a member downloaded while logged in (see My forms)"
     return "From the PDF's own Submit button"
-  return f"Through the API, by {submission.get('submitted_by') or 'an application'}"
+  return f"Sent in by another program, for {submission.get('submitted_by') or 'an administrator'}"
 
 
 def encrypted_pdf(pdf: bytes, password: str) -> bytes:
@@ -171,11 +171,6 @@ def notice(submission: dict, url: str, timezone: str, attached: bool | None = No
     ]
   else:
     lines.append("Those who may use the admin site can read them on its Forms sent in page.")
-  lines += [
-    "",
-    "You get this email because an administrator chose you on this form's Edit page (Forms, on the admin site).",
-    "Ask them if you should no longer get it.",
-  ]
   return f"Form sent in: {title}", "\n".join(lines) + "\n"
 
 
@@ -209,6 +204,7 @@ def notify(submission: dict, uids: list[int], user_ids: list[int] | None = None)
     except Exception as problem:
       logger.error("Form submission %s: the PDF could not be made (%s).", submission.get("id"), type(problem).__name__)
   sent = 0
+  with_pdf = 0
   for person in everyone:
     attachment = None
     if "password" not in person:
@@ -228,9 +224,14 @@ def notify(submission: dict, uids: list[int], user_ids: list[int] | None = None)
     try:
       send(person["email"], subject, text, attachment)
       sent += 1
+      with_pdf += 1 if attachment else 0
     except Exception as problem:
       logger.error("Form submission %s: an email was not sent (%s).", submission.get("id"), type(problem).__name__)
-  logger.info("Form submission %s: %s emails sent.", submission.get("id"), sent)
+  # A warning, not info, so the live service's journal keeps it: it is how anyone can tell the emails went (counts only,
+  # never addresses).
+  logger.warning(
+    "Form submission %s: %s of %s emails sent, %s with the encrypted PDF.", submission.get("id"), sent, len(everyone), with_pdf
+  )
   return sent
 
 
