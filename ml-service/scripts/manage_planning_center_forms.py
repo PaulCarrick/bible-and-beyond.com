@@ -7,6 +7,9 @@ written for the administrator, and the exit status is not 0. Details go on the s
     manage_planning_center_forms.py list               the church's forms in use, with what the site offers
     manage_planning_center_forms.py get --id=FORM      one form with its fields and anything that stops it being offered
     manage_planning_center_forms.py save --id=FORM --by=NAME   input {is_offered, group_ids}
+    manage_planning_center_forms.py sends [--form=FORM] [--page=N]   forms members sent to Planning Center, newest first
+    manage_planning_center_forms.py send --id=N [--no-answers]  one of them, with its answers read back (only read)
+    manage_planning_center_forms.py delete-send --id=N  deletes the site's record only, never Planning Center's
 """
 
 import argparse
@@ -29,6 +32,13 @@ def parse_arguments(arguments=None):
   save = commands.add_parser("save")
   save.add_argument("--id", required=True)
   save.add_argument("--by", default="")
+  sends = commands.add_parser("sends")
+  sends.add_argument("--form", default="")
+  sends.add_argument("--page", type=int, default=1)
+  send = commands.add_parser("send")
+  send.add_argument("--id", type=int, required=True)
+  send.add_argument("--no-answers", action="store_true")
+  commands.add_parser("delete-send").add_argument("--id", type=int, required=True)
   return parser.parse_args(arguments)
 
 
@@ -37,6 +47,12 @@ def run(arguments) -> dict:
     return {"ok": True, **planning_center_forms.list_forms()}
   if arguments.command == "get":
     return {"ok": True, "form": planning_center_forms.get_form(arguments.id)}
+  if arguments.command == "sends":
+    return {"ok": True, **planning_center_forms.admin_sends(arguments.form or None, arguments.page)}
+  if arguments.command == "send":
+    return {"ok": True, "send": planning_center_forms.admin_send(arguments.id, not arguments.no_answers)}
+  if arguments.command == "delete-send":
+    return {"ok": True, "send": planning_center_forms.delete_send(arguments.id)}
   try:
     details = json.loads(sys.stdin.read() or "{}")
   except json.JSONDecodeError as error:

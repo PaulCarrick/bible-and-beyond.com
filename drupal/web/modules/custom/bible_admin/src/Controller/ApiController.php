@@ -153,8 +153,14 @@ class ApiController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('The People forms made in Planning Center. Offer one to let members fill it in on <em>My forms</em> on the site; their answers go straight to Planning Center, which sends its own notifications and runs the form’s workflows, as when the form is filled in on Church Center. The site keeps only when each member sent which form, not the answers.'),
+        '#value' => $this->t('The People forms made in Planning Center. Offer one to let members fill it in on <em>My forms</em> on the site; their answers go straight to Planning Center, which sends its own notifications and runs the form’s workflows, as when the form is filled in on Church Center. The site keeps only when each member sent which form, not the answers; those are read back from Planning Center.'),
       ],
+    ];
+    $section['sent'] = [
+      '#type' => 'link',
+      '#title' => $this->t('See the Planning Center forms sent in'),
+      '#url' => Url::fromRoute('bible_admin.planning_center_sends'),
+      '#attributes' => ['class' => ['button']],
     ];
     try {
       $list = $this->manager->listPlanningCenterForms();
@@ -186,6 +192,130 @@ class ApiController extends ControllerBase {
       '#empty' => $this->t('Planning Center has no forms in use.'),
     ];
     return $section;
+  }
+
+  /**
+   * The Planning Center forms members sent from My forms, like the forms sent in: View (the answers read back from
+   * Planning Center) and Delete (the site's record only). No editing: the answers live in Planning Center.
+   */
+  public function planningCenterSends(Request $request): array {
+    $formId = (string) $request->query->get('form', '');
+    $page = max(1, (int) $request->query->get('page', 1));
+    $build = ['#cache' => ['max-age' => 0]];
+    try {
+      $answer = $this->manager->listPlanningCenterSends($formId === '' ? NULL : $formId, $page);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $build;
+    }
+    $build['intro'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => $this->t('Planning Center forms that members filled in on <em>My forms</em>. Their answers are in Planning Center; View reads them from there. Delete removes only this site’s record; the submission stays in Planning Center.'),
+    ];
+    $options = '<option value="">' . Html::escape((string) $this->t('All forms')) . '</option>';
+    foreach ($answer['forms'] as $form) {
+      $options .= '<option value="' . Html::escape($form['id']) . '"' . ($form['id'] === $formId ? ' selected' : '') . '>' . Html::escape($form['title']) . '</option>';
+    }
+    $build['filter'] = [
+      '#type' => 'inline_template',
+      '#template' => '<form method="get" class="form--inline clearfix"><div class="form-item"><label for="planning-center-sends-form">{{ label }}</label> <select id="planning-center-sends-form" name="form" class="form-select">{{ options }}</select></div> <input type="submit" class="button" value="{{ show }}"></form>',
+      '#context' => ['label' => $this->t('Form'), 'options' => Markup::create($options), 'show' => $this->t('Show')],
+    ];
+    $rows = [];
+    foreach ($answer['sends'] as $send) {
+      $rows[] = [
+        (string) $send['id'],
+        ['data' => ['#plain_text' => $send['form_title']]],
+        $this->date($send['submitted_at']),
+        ['data' => ['#plain_text' => $send['submitted_by']]],
+        ['data' => ['#type' => 'operations', '#links' => [
+          'view' => ['title' => $this->t('View'), 'url' => Url::fromRoute('bible_admin.planning_center_send', ['send_id' => $send['id']])],
+          'delete' => ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.planning_center_send_delete', ['send_id' => $send['id']])],
+        ]]],
+      ];
+    }
+    $build['count'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => $this->formatPlural((int) $answer['total'], '1 form sent in.', '@count forms sent in.'),
+    ];
+    $build['sends'] = [
+      '#type' => 'table',
+      '#header' => [$this->t('Number'), $this->t('Form'), $this->t('Sent in'), $this->t('Sent by'), $this->t('Operations')],
+      '#rows' => $rows,
+      '#empty' => $this->t('No Planning Center forms have been sent in from the site yet.'),
+    ];
+    $pages = (int) ceil($answer['total'] / max(1, $answer['per_page']));
+    if ($pages > 1) {
+      $links = [];
+      foreach (['previous' => $page - 1, 'next' => $page + 1] as $key => $target) {
+        if ($target >= 1 && $target <= $pages) {
+          $query = ['page' => $target] + ($formId === '' ? [] : ['form' => $formId]);
+          $links[$key] = [
+            'title' => $key === 'previous' ? $this->t('‹ Newer') : $this->t('Older ›'),
+            'url' => Url::fromRoute('bible_admin.planning_center_sends', [], ['query' => $query]),
+          ];
+        }
+      }
+      $build['pages'] = [
+        '#theme' => 'links',
+        '#links' => $links,
+        '#heading' => ['text' => $this->t('Page @page of @pages', ['@page' => $page, '@pages' => $pages]), 'level' => 'p'],
+        '#attributes' => ['class' => ['inline']],
+      ];
+    }
+    $build['back'] = ['#type' => 'link', '#title' => $this->t('Back to Forms'), '#url' => Url::fromRoute('bible_admin.api_forms'), '#attributes' => ['class' => ['button']]];
+    return $build;
+  }
+
+  public function planningCenterSend(string $send_id): array {
+    try {
+      $send = $this->manager->getPlanningCenterSend((int) $send_id);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return ['#cache' => ['max-age' => 0], 'back' => ['#type' => 'link', '#title' => $this->t('Back to the Planning Center forms sent in'), '#url' => Url::fromRoute('bible_admin.planning_center_sends'), '#attributes' => ['class' => ['button']]]];
+    }
+    $rows = [];
+    foreach ($send['values'] as $value) {
+      $rows[] = [
+        ['data' => ['#plain_text' => $value['name']]],
+        ['data' => ['#markup' => nl2br(Html::escape($value['value']), FALSE)]],
+      ];
+    }
+    return [
+      '#cache' => ['max-age' => 0],
+      'details' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('<strong>@form</strong>, number @id, sent in @when by @who from <em>My forms</em>.', [
+          '@form' => $send['form_title'],
+          '@id' => $send['id'],
+          '@when' => $this->date($send['submitted_at']),
+          '@who' => $send['submitted_by'],
+        ]),
+      ],
+      'problem' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('Its answers could not be read from Planning Center: @reason', ['@reason' => $send['answers_problem']]),
+        '#access' => $send['answers_problem'] !== '',
+      ],
+      'data' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Question'), $this->t('Answer')],
+        '#rows' => $rows,
+        '#empty' => $this->t('No answers.'),
+        '#access' => $send['answers_problem'] === '',
+      ],
+      'actions' => [
+        '#type' => 'actions',
+        'delete' => ['#type' => 'link', '#title' => $this->t('Delete'), '#url' => Url::fromRoute('bible_admin.planning_center_send_delete', ['send_id' => $send['id']]), '#attributes' => ['class' => ['button']]],
+        'back' => ['#type' => 'link', '#title' => $this->t('Back to the Planning Center forms sent in'), '#url' => Url::fromRoute('bible_admin.planning_center_sends', [], ['query' => ['form' => $send['form_id']]]), '#attributes' => ['class' => ['button']]],
+      ],
+    ];
   }
 
   public function template(string $api_form_id): BinaryFileResponse {

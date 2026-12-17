@@ -1245,6 +1245,32 @@ bible_admin.planning_center_form_edit:
     _permission: 'use the api'
     planning_center_form_id: '\d{1,20}'
 
+bible_admin.planning_center_sends:
+  path: '/admin/api-forms/planning-center/sent'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::planningCenterSends'
+    _title: 'Planning Center forms sent in'
+  requirements:
+    _permission: 'use the api'
+
+bible_admin.planning_center_send:
+  path: '/admin/api-forms/planning-center/sent/{send_id}'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\ApiController::planningCenterSend'
+    _title: 'A Planning Center form sent in'
+  requirements:
+    _permission: 'use the api'
+    send_id: '\d+'
+
+bible_admin.planning_center_send_delete:
+  path: '/admin/api-forms/planning-center/sent/{send_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeletePlanningCenterSendForm'
+    _title: 'Delete a Planning Center form sent in'
+  requirements:
+    _permission: 'use the api'
+    send_id: '\d+'
+
 bible_admin.api_form_delete:
   path: '/admin/api-forms/{api_form_id}/delete'
   defaults:

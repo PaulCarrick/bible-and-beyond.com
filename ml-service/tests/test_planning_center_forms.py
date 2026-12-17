@@ -233,3 +233,33 @@ def test_planning_centers_html_descriptions_are_cleaned_and_kept_as_html():
   assert described["html"] == "<em>Benevolence: noun<br>1. Goodwill</em>"
   assert described["text"] == "Benevolence: noun\n1. Goodwill"
   assert planning_center_forms._description(None) == {"html": "", "text": ""}
+
+
+def test_the_admin_lists_reads_and_deletes_only_the_sites_record_of_a_send(pco, monkeypatch):
+  planning_center_forms.save_form(FORM_ID, {"is_offered": True}, "Tests")
+  ruth = member_client("ruth")
+  with connect() as connection:
+    connection.execute("UPDATE users SET first_name = 'Ruth', last_name = 'Moab' WHERE email_lookup = %s",
+                       (pii.email_lookup("ruth@" + MEMBERS_DOMAIN),))
+  assert ruth.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD}).json()["received"]
+
+  listed = planning_center_forms.admin_sends(FORM_ID)
+  assert listed["total"] == 1 and {"id": FORM_ID, "title": "Benevolence Request (test)"} in listed["forms"]
+  send = listed["sends"][0]
+  assert (send["form_title"], send["submitted_by"]) == ("Benevolence Request (test)", "Ruth Moab")
+
+  shown = planning_center_forms.admin_send(send["id"])
+  assert shown["values"][0] == {"name": "What do you need?", "value": "Groceries"} and shown["answers_problem"] == ""
+
+  # Planning Center not answering still shows the record, with words saying why.
+  monkeypatch.setattr(httpx, "get", lambda *arguments, **keywords: Answer(500, {}))
+  planning_center._cache.clear()
+  failed = planning_center_forms.admin_send(send["id"])
+  assert failed["values"] == [] and failed["answers_problem"]
+
+  posted_before = len(pco)
+  assert planning_center_forms.delete_send(send["id"])["id"] == send["id"]
+  assert len(pco) == posted_before  # nothing was sent to Planning Center
+  assert planning_center_forms.admin_sends(FORM_ID)["total"] == 0
+  with pytest.raises(FormsProblem):
+    planning_center_forms.admin_send(send["id"])
