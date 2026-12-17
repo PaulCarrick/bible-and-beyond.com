@@ -1,11 +1,11 @@
-"""Planning Center (planningcenteronline.com) API, read only (set up 2026-12-05 at the owner's request, not used by
-any page yet): People, Groups and Services (who is scheduled). https://developer.planning.center/docs: a JSON:API
+"""Planning Center (planningcenteronline.com) API (set up 2026-12-05 at the owner's request): People, Groups and Services (who is scheduled). https://developer.planning.center/docs: a JSON:API
 at https://api.planningcenteronline.com, signed in with a Personal Access Token, its Application ID and Secret as
 HTTP Basic (Site settings, Planning Center; service_settings "planning_center_app_id", "planning_center_secret").
 It sees what the account that made the token may see, so make it with a user given only the products and
 permissions the site needs. Limit: about 100 requests every 20 seconds; a 429 says how long to wait. Answers are
 kept in memory for a minute. What comes back is members' personal information: keep it out of logs, and encrypt
-addresses and phones (pii.py) before storing any."""
+addresses and phones (pii.py) before storing any. It only reads, except post(), which sends a member's answers to a
+People form (planning_center_forms.py, 2026-12-17)."""
 
 import threading
 import time
@@ -111,6 +111,44 @@ def get(path: str, params: dict | None = None) -> dict:
       _cache.clear()
     _cache[wanted] = (time.monotonic() + (_pace["keep"] if _pace else CACHE_SECONDS), answer)
   return answer
+
+
+def post(path: str, body: dict) -> dict:
+  """POST a JSON:API body to https://api.planningcenteronline.com/<path>; Planning Center's answer as JSON. Never
+  kept or tried again (it may have been taken even when no answer came). A refusal raises PlanningCenterProblem with
+  the reason Planning Center gave, when it gave one."""
+  app_id, secret = _credentials()
+  if not (app_id and secret):
+    raise PlanningCenterProblem("No Planning Center Application ID and Secret are set (Site settings, Planning Center).")
+  _wait_turn()
+  try:
+    response = httpx.post(
+      f"{API_ADDRESS}/{path.lstrip('/')}", json=body, auth=(app_id, secret),
+      headers={"User-Agent": USER_AGENT, "Content-Type": "application/vnd.api+json"}, timeout=TIMEOUT_SECONDS,
+    )
+  except httpx.HTTPError as error:
+    raise PlanningCenterProblem(f"Planning Center could not be reached ({type(error).__name__}).") from error
+  if response.status_code not in (200, 201):
+    raise PlanningCenterProblem(_refusal(response), response.status_code)
+  try:
+    return response.json()
+  except ValueError:
+    return {}
+
+
+def _refusal(response) -> str:
+  """Planning Center's own words for a refused POST (its JSON:API errors), else the usual explanation."""
+  try:
+    errors = response.json().get("errors") or []
+  except (ValueError, AttributeError):
+    errors = []
+  words = []
+  for error in errors[:5]:
+    if isinstance(error, dict):
+      text = str(error.get("detail") or error.get("title") or "").strip()
+      if text and text not in words:
+        words.append(text[:300])
+  return "; ".join(words) if words and response.status_code == 422 else _explain(response.status_code)
 
 
 def _explain(status: int) -> str:

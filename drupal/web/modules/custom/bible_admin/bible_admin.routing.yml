@@ -1236,6 +1236,15 @@ bible_admin.api_form_edit:
     _permission: 'use the api'
     api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
 
+bible_admin.planning_center_form_edit:
+  path: '/admin/api-forms/planning-center/{planning_center_form_id}'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\PlanningCenterFormForm'
+    _title: 'Offer a Planning Center form'
+  requirements:
+    _permission: 'use the api'
+    planning_center_form_id: '\d{1,20}'
+
 bible_admin.api_form_delete:
   path: '/admin/api-forms/{api_form_id}/delete'
   defaults:

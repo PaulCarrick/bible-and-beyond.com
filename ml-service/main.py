@@ -37,6 +37,7 @@ from accounts import (
 import custom_cards
 import saved_cards
 import my_forms
+import planning_center_forms
 import api_forms
 import member_task_requests
 import appointments
@@ -1566,16 +1567,57 @@ def saved_cards_delete(card_id: int, request: Request):
   return {"deleted": card_id}
 
 
+class FilledForm(BaseModel):
+  data: dict
+
+
 @app.get("/my-forms")
 def my_forms_list(request: Request):
   """My forms (my_forms.py): the API forms the logged-in member may download (those open to All or kept to a group
   they are in), and the forms they sent in."""
   user = require_user(request, "Please log in to see your forms.")
-  return my_forms.my_forms(user["id"])
+  answer = my_forms.my_forms(user["id"])
+  answer["planning_center_forms"] = planning_center_forms.offered(user["id"])
+  answer["planning_center_sent"] = planning_center_forms.sends(user["id"])
+  return answer
 
 
-class FilledForm(BaseModel):
-  data: dict
+def _planning_center_form_error(problem: planning_center_forms.FormsProblem) -> HTTPException:
+  if problem.not_found:
+    return HTTPException(status_code=404, detail=str(problem))
+  if problem.status is not None and problem.status != 422:
+    return HTTPException(status_code=502, detail=str(problem))
+  return HTTPException(status_code=422, detail=str(problem))
+
+
+@app.get("/my-forms/planning-center/{form_id}/fields")
+def my_planning_center_form_fields(form_id: str, request: Request):
+  """A Planning Center form offered to the member (planning_center_forms.py), with its questions to fill in."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    return planning_center_forms.fields(user["id"], form_id)
+  except planning_center_forms.FormsProblem as problem:
+    raise _planning_center_form_error(problem)
+
+
+@app.post("/my-forms/planning-center/{form_id}/send")
+def my_planning_center_form_send(form_id: str, filled: FilledForm, request: Request):
+  """Sends the member's answers to a Planning Center form straight to Planning Center."""
+  user = require_user(request, "Please log in to send in a form.")
+  try:
+    return planning_center_forms.send(user["id"], form_id, filled.data)
+  except planning_center_forms.FormsProblem as problem:
+    raise _planning_center_form_error(problem)
+
+
+@app.get("/my-forms/planning-center/sent/{send_id}")
+def my_planning_center_form_sent(send_id: int, request: Request):
+  """One Planning Center form the member sent, with its answers read back from Planning Center."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    return planning_center_forms.sent_answers(user["id"], send_id)
+  except planning_center_forms.FormsProblem as problem:
+    raise _planning_center_form_error(problem)
 
 
 @app.get("/my-forms/{form_id}/fields")

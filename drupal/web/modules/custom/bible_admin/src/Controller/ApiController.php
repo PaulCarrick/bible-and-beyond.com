@@ -139,7 +139,53 @@ class ApiController extends ControllerBase {
       '#rows' => $rows,
       '#empty' => $this->t('There are no form templates yet. Use Upload a form template.'),
     ];
+    $build['planning_center'] = $this->planningCenterForms();
     return $build;
+  }
+
+  /**
+   * The church's Planning Center People forms, each offered or not on the members' My forms page
+   * (planning_center_forms.py). The forms are made and changed in Planning Center; members' answers go straight there.
+   */
+  private function planningCenterForms(): array {
+    $section = [
+      'heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Planning Center forms')],
+      'intro' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('The People forms made in Planning Center. Offer one to let members fill it in on <em>My forms</em> on the site; their answers go straight to Planning Center, which sends its own notifications and runs the form’s workflows, as when the form is filled in on Church Center. The site keeps only when each member sent which form, not the answers.'),
+      ],
+    ];
+    try {
+      $list = $this->manager->listPlanningCenterForms();
+    }
+    catch (BibleManagerException $exception) {
+      $section['problem'] = ['#type' => 'html_tag', '#tag' => 'p', '#value' => $this->t('Planning Center’s forms could not be read: @reason', ['@reason' => $exception->getMessage()])];
+      return $section;
+    }
+    $rows = [];
+    foreach ($list['forms'] as $form) {
+      $offered = (string) $this->t('No');
+      if ($form['is_offered']) {
+        $offered = !empty($form['group_ids'])
+          ? (string) $this->t('Yes, for @groups', ['@groups' => implode(', ', $form['groups'] ?: [(string) $this->t('(a deleted group)')])])
+          : (string) $this->t('Yes, to every member');
+      }
+      $rows[] = [
+        ['data' => ['#markup' => '<strong>' . Html::escape($form['name']) . '</strong>' . ($form['description'] !== '' ? '<br>' . Html::escape(mb_strimwidth($form['description'], 0, 160, '…')) : '')]],
+        ['data' => ['#plain_text' => $offered]],
+        ['data' => ['#type' => 'operations', '#links' => [
+          'edit' => ['title' => $this->t('Offer or change'), 'url' => Url::fromRoute('bible_admin.planning_center_form_edit', ['planning_center_form_id' => $form['id']])],
+        ]]],
+      ];
+    }
+    $section['forms'] = [
+      '#type' => 'table',
+      '#header' => [$this->t('Form'), $this->t('On My forms'), $this->t('Operations')],
+      '#rows' => $rows,
+      '#empty' => $this->t('Planning Center has no forms in use.'),
+    ];
+    return $section;
   }
 
   public function template(string $api_form_id): BinaryFileResponse {

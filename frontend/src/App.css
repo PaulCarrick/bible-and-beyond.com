@@ -5650,6 +5650,51 @@ div.welcome-lead > p {
   border-radius: 8px;
 }
 
+/* A Planning Center form filled in on the site as a web form (PlanningCenterFormFill.tsx). */
+.pc-form .pc-form-field,
+.pc-form .pc-form-heading {
+  margin: 0 0 1rem;
+}
+
+.pc-form fieldset.pc-form-field {
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.pc-form .pc-form-field > label,
+.pc-form fieldset.pc-form-field > label {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+
+.pc-form .pc-form-field input[type="text"],
+.pc-form .pc-form-field input[type="tel"],
+.pc-form .pc-form-field input[type="date"],
+.pc-form .pc-form-field select,
+.pc-form .pc-form-field textarea {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  margin-top: 0.2rem;
+  box-sizing: border-box;
+}
+
+.pc-form .pc-form-field .checkbox-label {
+  display: block;
+}
+
+.pc-form .pc-form-hint {
+  display: block;
+}
+
+.pc-form .pc-form-field.is-missing input,
+.pc-form .pc-form-field.is-missing textarea,
+.pc-form .pc-form-field.is-missing select,
+.pc-form fieldset.pc-form-field.is-missing {
+  outline: 2px solid #b42318;
+}
+
 /* The PDF itself, shown by PDF.js; PDF.js needs its scrolling box absolutely placed. */
 .my-form-zoom {
   margin: 0.5rem 0;

@@ -206,7 +206,9 @@ function App() {
     fetchMyForms()
       .then((found) => {
         if (isCurrent) {
-          setMyFormsAccount(found.forms.length > 0 || found.submissions.length > 0 ? accountId : 0)
+          setMyFormsAccount(found.forms.length > 0 || found.submissions.length > 0
+            || (found.planning_center_forms?.length ?? 0) > 0 || (found.planning_center_sent?.length ?? 0) > 0
+            ? accountId : 0)
         }
       })
       .catch(() => undefined)
