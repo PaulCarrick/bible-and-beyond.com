@@ -79,6 +79,8 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
   const [isShown, setIsShown] = useState(false)
   const [scale, setScale] = useState('page-width')
   const [problem, setProblem] = useState('')
+  const [missingLabels, setMissingLabels] = useState<string[]>([])
+  const problemRef = useRef<HTMLDivElement | null>(null)
   const [isSending, setIsSending] = useState(false)
 
   useEffect(() => {
@@ -150,6 +152,13 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
     }
   }, [formId])
 
+  // Brings a message into view when it appears: it sits above the form, which may be scrolled out of sight.
+  useEffect(() => {
+    if (problem) {
+      problemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [problem, missingLabels])
+
   function zoom(value: string) {
     setScale(value)
     if (pdfViewerRef.current) {
@@ -157,7 +166,8 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
     }
   }
 
-  // Marks the boxes of the fields still to fill in, and brings the first into view.
+  // Marks the boxes of the fields still to fill in, and scrolls the form (not the page) to the first, so the
+  // message above the form stays in view.
   function markMissing(names: string[]) {
     const container = containerRef.current
     if (!container) {
@@ -174,7 +184,10 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
         }
       }
     }
-    first?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (first) {
+      const top = first.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+      container.scrollTo({ top: Math.max(0, top - container.clientHeight / 3), behavior: 'smooth' })
+    }
   }
 
   function send() {
@@ -187,16 +200,22 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       .filter((field) => field.required)
       .filter((field) => (field.type === 'checkbox' ? values[field.name] !== true : !String(values[field.name] ?? '').trim()))
     if (missing.length > 0) {
-      setProblem(`Please fill in: ${missing.map((field) => field.label).join('; ')}.`)
+      setProblem(
+        missing.length === 1
+          ? 'The form was not sent: 1 required box is empty. It is outlined in red on the form.'
+          : `The form was not sent: ${missing.length} required boxes are empty. They are outlined in red on the form.`,
+      )
+      setMissingLabels(missing.map((field) => shortLabel(field.label)))
       markMissing(missing.map((field) => field.name))
       return
     }
     markMissing([])
+    setMissingLabels([])
     setIsSending(true)
     setProblem('')
     fillMyForm(form.id, values)
       .then(onSent)
-      .catch((error: Error) => setProblem(error.message))
+      .catch((error: Error) => setProblem(`The form was not sent: ${error.message}`))
       .finally(() => setIsSending(false))
   }
 
@@ -218,13 +237,19 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
           </select>
         </label>
       </div>
+      {problem && (
+        <div ref={problemRef} className="error my-form-problem" role="alert">
+          <p>{problem}</p>
+          {missingLabels.length > 0 && <p className="my-form-missing-list">Still empty: {missingLabels.join('; ')}.</p>}
+        </div>
+      )}
       <div className="my-form-pdf-frame">
         <div ref={containerRef} className="my-form-pdf" tabIndex={-1}>
           <div ref={viewerRef} className="pdfViewer" />
         </div>
         {!isShown && !problem && <p className="my-form-pdf-loading">Loading the form…</p>}
       </div>
-      {problem && <p className="error" role="alert">{problem}</p>}
+      {problem && <p className="error">Not sent: see the message above the form.</p>}
       <div className="note-actions">
         <button type="button" className="primary-button" disabled={isSending || !isShown} onClick={send}>
           {isSending ? 'Sending…' : 'Send the form'}
@@ -235,6 +260,13 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       </div>
     </div>
   )
+}
+
+// A field's words as a short name for the list of empty boxes: the first line, the closing "*" dropped, cut at
+// 40 characters.
+function shortLabel(label: string): string {
+  const firstLine = label.split(/[\n:]/)[0].replace(/\s*\*\s*$/, '').trim() || label.trim()
+  return firstLine.length > 40 ? `${firstLine.slice(0, 39).trimEnd()}…` : firstLine
 }
 
 export default MyFormFill
