@@ -321,7 +321,7 @@ def test_every_email_gets_a_date_and_a_message_id_from_the_senders_domain():
 
   kept = contact.EmailMessage()
   kept["Message-ID"] = "<one@example.test>"
-  kept["Date"] = "Thu, 17 Dec 2026 16:00:00 GMT"
+  kept["Date"] = "Thu, 17 Dec 2026 16:00:00 +0000"
   contact.add_identity_headers(kept)
   assert kept["Message-ID"] == "<one@example.test>"
-  assert kept["Date"] == "Thu, 17 Dec 2026 16:00:00 GMT"
+  assert kept["Date"] == "Thu, 17 Dec 2026 16:00:00 +0000"
