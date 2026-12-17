@@ -2192,15 +2192,6 @@ export interface MyFormToFill {
   fields: MyFormField[]
 }
 
-export async function uploadMyForm(file: File): Promise<MyFormSent> {
-  return readJson(await fetch(`${mlServiceUrl}/my-forms/upload`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/pdf' },
-    body: file,
-  }))
-}
-
 export async function fetchMyFormFields(formId: string): Promise<MyFormToFill> {
   return readJson(await fetch(`${mlServiceUrl}/my-forms/${encodeURIComponent(formId)}/fields`, {
     credentials: 'include', cache: 'no-store',

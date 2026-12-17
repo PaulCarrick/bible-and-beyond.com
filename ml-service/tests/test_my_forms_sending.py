@@ -107,27 +107,14 @@ def test_a_list_that_sends_short_values_takes_them_and_the_words_it_shows(tmp_pa
   assert api_forms.check_data(older, {"applicant.state": "WA"}) == {"applicant.state": "WA"}
 
 
-def test_a_filled_in_copy_uploaded_on_my_forms_is_taken_and_answered_on_the_page(tmp_path, members, notes):
+def test_members_cannot_upload_a_filled_in_copy_on_my_forms(tmp_path, members, notes):
+  # Only administrators upload a filled-in PDF (the API forms page); the owner's rule, 2026-12-17.
   public_form(tmp_path)
   ruth = member_client("ruth")
-  assert client.post("/my-forms/upload", content=b"%PDF-1.4").status_code == 401
-
   sent = ruth.post("/my-forms/upload", content=copy_of(ruth, {"full_name": "Ruth of Moab", "kind": "Family"}),
                    headers={"Content-Type": "application/pdf"})
-  assert sent.status_code == 200, sent.text
-  assert sent.json()["title"] == "Prayer request" and sent.json()["duplicate"] is False
-  [kept] = submissions()
-  assert kept["source"] == "upload" and kept["data"]["full_name"] == "Ruth of Moab"
-  assert ruth.get("/my-forms").json()["submissions"][0]["id"] == kept["id"]
-  assert len(notes) == 1 and notes[0][1:] == ("Prayer request", True, "")
-
-  # Not a PDF, not a copy from the site, or nothing filled in: refused with words for the member.
-  assert ruth.post("/my-forms/upload", content=b"full_name=Ruth").status_code == 422
-  not_a_copy = ruth.post("/my-forms/upload", content=form_pdf(tmp_path / "blank.pdf").read_bytes())
-  assert not_a_copy.status_code == 403 and "not downloaded from our site" in not_a_copy.json()["detail"]
-  empty = ruth.post("/my-forms/upload", content=copy_of(ruth, {}))
-  assert empty.status_code == 422 and "Nothing was filled in" in empty.json()["detail"]
-  assert len(submissions()) == 1 and len(notes) == 1
+  assert sent.status_code in (404, 405)
+  assert submissions() == [] and notes == []
 
 
 def test_a_form_filled_in_on_the_site_is_kept_as_the_members(tmp_path, members, notes):
@@ -225,8 +212,7 @@ def test_an_administrator_uploads_a_filled_in_copy_with_none_of_the_checks(tmp_p
   assert notes[-1][1:] == ("Prayer request", True, "")
   # Her copy now counts as sent in, so its Submit button cannot send it a second time.
   api_forms.update_template("api-test-public", {"title": "Prayer request", "is_accepting": True})
-  again = ruth.post("/my-forms/upload", content=saved, headers={"Content-Type": "application/pdf"})
-  assert again.status_code == 403
+  client.post("/v1/public/forms/api-test-public/submissions", content=saved, headers={"Content-Type": "application/pdf"})
   assert len(submissions()) == 1
 
   # A copy nobody filled in, or one without a hidden id, is kept too; not a PDF or another form's PDF is refused.

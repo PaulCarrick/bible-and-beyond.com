@@ -115,17 +115,6 @@ def _name(user_id: int) -> str:
   return f"{name} (on My forms)"
 
 
-def upload(user_id: int, body: bytes, address: str) -> dict:
-  """Takes a filled-in copy of a form uploaded on My forms: {submission_id, duplicate, title}, or a
-  public_forms.PublicFormProblem saying why not, in words for the member."""
-  if not _is_open(user_id):
-    raise public_forms.PublicFormProblem("Please log in to send in a form.", status=401)
-  form_id = public_forms.form_of_copy(body)
-  _, result = public_forms.take(form_id, body, "application/pdf", address, source="upload", uploader_id=user_id,
-                                submitted_by=_name(user_id))
-  return {key: result[key] for key in ("submission_id", "duplicate", "title")}
-
-
 def _offered(user_id: int, form_id: str) -> dict:
   if not any(form["id"] == form_id for form in offered_forms(user_id)):
     raise FormProblem("That form was not found.", not_found=True)
