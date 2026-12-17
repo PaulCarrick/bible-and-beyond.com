@@ -1,47 +1,45 @@
-"""A filled-in form whose buttons have no Off picture still draws the chosen radio button (2026-12-17)."""
+"""A filled-in form keeps its own pictures of the answers, so every viewer shows the chosen radio button (2026-12-17)."""
 
 import io
 
-from pypdf import PdfReader, PdfWriter
-from pypdf.generic import NameObject, NullObject, StreamObject
+from pypdf import PdfReader
+from pypdf.generic import BooleanObject, NameObject
 from reportlab.pdfgen import canvas
 
 import api_forms
 
 
-def _form_with_null_off_pictures() -> bytes:
+def _form() -> bytes:
   output = io.BytesIO()
   page = canvas.Canvas(output)
   for number, choice in enumerate(["yes", "no", "no_thank_you"]):
     page.acroForm.radio(name="prayer", value=choice, selected=False, x=72, y=700 - 30 * number, size=14)
-  page.acroForm.checkbox(name="by_email", x=72, y=560, size=14)
+  page.acroForm.textfield(name="best_time", x=72, y=560, width=200, height=20)
   page.showPage()
   page.save()
-  writer = PdfWriter(clone_from=PdfReader(io.BytesIO(output.getvalue())))
-  for reference in writer.pages[0]["/Annots"]:
-    widget = reference.get_object()
-    for look in ("/N", "/D"):
-      states = widget["/AP"].get(look)
-      if states is not None:
-        states.get_object()[NameObject("/Off")] = NullObject()
-  result = io.BytesIO()
-  writer.write(result)
-  return result.getvalue()
+  return output.getvalue()
 
 
-def test_buttons_without_an_off_picture_get_an_empty_one_and_keep_their_on_pictures():
-  writer = PdfWriter(clone_from=PdfReader(io.BytesIO(_form_with_null_off_pictures())))
-  writer.update_page_form_field_values(writer.pages[0], {"prayer": "/no_thank_you"}, auto_regenerate=False)
-  api_forms._draw_missing_off_states(writer)
-  output = io.BytesIO()
-  writer.write(output)
-  reader = PdfReader(io.BytesIO(output.getvalue()))
+def test_the_filled_pdf_is_not_redrawn_by_the_viewer_and_has_pictures_of_its_answers(tmp_path, monkeypatch):
+  template = tmp_path / "form.pdf"
+  template.write_bytes(_form())
+  monkeypatch.setattr(api_forms, "get_submission", lambda submission_id: {
+    "id": submission_id, "form_id": "test-form", "form_title": "Test", "template_file": "form.pdf",
+    "data": {"prayer": "no_thank_you", "best_time": "Evenings"},
+  })
+  monkeypatch.setattr(api_forms, "template_path", lambda name: tmp_path / name)
+
+  content, _name = api_forms.filled_pdf(7)
+
+  reader = PdfReader(io.BytesIO(content))
+  assert reader.trailer["/Root"]["/AcroForm"][NameObject("/NeedAppearances")] == BooleanObject(False)
   chosen = []
   for reference in reader.pages[0]["/Annots"]:
     widget = reference.get_object()
-    states = widget["/AP"]["/N"]
-    assert isinstance(states["/Off"].get_object(), StreamObject)
-    assert len([state for state in states if state != "/Off"]) == 1
-    if widget.get("/AS") not in (None, "/Off"):
+    name = widget.get("/T") or widget["/Parent"].get_object().get("/T")
+    if name == "best_time":
+      assert widget["/AP"]["/N"].get_object().get_data()
+      assert b"Evenings" in widget["/AP"]["/N"].get_object().get_data()
+    elif widget.get("/AS") not in (None, "/Off"):
       chosen.append(widget["/AS"])
   assert chosen == ["/no_thank_you"]

@@ -668,50 +668,6 @@ def _data_page(title: str, data: dict) -> bytes:
   return output.getvalue()
 
 
-def _draw_missing_off_states(writer) -> None:
-  """Give every checkbox and radio button a real, empty "Off" picture where the form has none (or a null one).
-
-  Some forms (the Benevolence intake, 2026-12-17) leave each button's Off picture null. Viewers that redraw the fields
-  then showed only the first button of a radio group as chosen: "No, thank you", the third prayer button, looked unticked
-  though the PDF said it was the answer. With a real Off picture each button is drawn from its own pictures."""
-  from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject, NullObject
-
-  for page in writer.pages:
-    for reference in page.get("/Annots") or []:
-      widget = reference.get_object()
-      if widget.get("/Subtype") != "/Widget":
-        continue
-      parent = widget.get("/Parent")
-      kind = widget.get("/FT") or (parent.get_object().get("/FT") if parent is not None else None)
-      appearance = widget.get("/AP")
-      if kind != "/Btn" or appearance is None:
-        continue
-      appearance = appearance.get_object()
-      rectangle = [float(number) for number in widget.get("/Rect") or [0, 0, 0, 0]]
-      width = abs(rectangle[2] - rectangle[0])
-      height = abs(rectangle[3] - rectangle[1])
-      for look in ("/N", "/D"):
-        states = appearance.get(look)
-        if states is None:
-          continue
-        states = states.get_object()
-        if not isinstance(states, DictionaryObject):
-          continue
-        if len([state for state in states if state != "/Off"]) == 0:
-          continue
-        current = states.get("/Off")
-        if current is not None and not isinstance(current.get_object(), NullObject):
-          continue
-        empty = DecodedStreamObject()
-        empty.set_data(b"")
-        empty.update({
-          NameObject("/Type"): NameObject("/XObject"),
-          NameObject("/Subtype"): NameObject("/Form"),
-          NameObject("/BBox"): ArrayObject([FloatObject(0), FloatObject(0), FloatObject(width), FloatObject(height)]),
-        })
-        states[NameObject("/Off")] = writer._add_object(empty)
-
-
 def filled_pdf(submission_id: int) -> tuple[bytes, str]:
   """(PDF bytes, file name) of a submission: the template it was made with, its fields filled in."""
   from pypdf import PdfReader, PdfWriter
@@ -743,8 +699,10 @@ def filled_pdf(submission_id: int) -> tuple[bytes, str]:
     for page in writer.pages:
       if page.get("/Annots"):
         writer.update_page_form_field_values(page, values, auto_regenerate=False)
-    _draw_missing_off_states(writer)
-    writer._root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(True)
+    # The fields' own pictures are used, not redrawn by the viewer: pypdf draws each text box it fills, and the
+    # buttons have their ticked pictures. With NeedAppearances on (the Benevolence form had it), some viewers drew no
+    # radio answer at all (2026-12-17: "No, thank you" did not show), so it is turned off even when the form sets it.
+    writer._root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(False)
   else:
     for page in PdfReader(io.BytesIO(_data_page(submission["form_title"], data))).pages:
       writer.add_page(page)
