@@ -64,6 +64,13 @@ def test_from_person_takes_the_main_address_and_real_dates():
   assert planning_center_details.from_person({}, [])["address"] is None
 
 
+def test_a_street_given_only_on_line_2_is_moved_to_line_1():
+  details = planning_center_details.from_person({}, [{"street_line_2": "12 Main St", "city": "Eastsound", "primary": True}])
+  assert details["address"]["street_line_1"] == "12 Main St" and details["address"]["street_line_2"] == ""
+  both = {"street_line_1": "12 Main St", "street_line_2": "Apt 3"}
+  assert planning_center_details.street_first(both) == both
+
+
 def test_update_writes_encrypted_and_only_what_changed():
   user_id = account()
   wanted = {"birthday": "1961-05-04", "anniversary": "1985-06-01", "address": ADDRESS}

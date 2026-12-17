@@ -57,7 +57,15 @@ def _address(addresses: list[dict]) -> dict | None:
     next((each for each in addresses if (each.get("location") or "").casefold() == "home"), addresses[0]),
   )
   fields = {name: str(chosen.get(name) or "").strip()[:FIELD_LIMIT] for name in ADDRESS_FIELDS}
-  return fields if any(fields.values()) else None
+  return street_first(fields) if any(fields.values()) else None
+
+
+def street_first(fields: dict) -> dict:
+  """The address with its street on line 1: a street given only on line 2 (as some Planning Center records have
+  it) is moved up, so forms filled with street_line_1 get it."""
+  if not fields.get("street_line_1") and fields.get("street_line_2"):
+    return {**fields, "street_line_1": fields["street_line_2"], "street_line_2": ""}
+  return fields
 
 
 def _membership(text) -> str:
@@ -158,7 +166,7 @@ def set_by_hand(user_id: int, birthday: str, anniversary: str, address: dict | N
   wanted = {
     "birthday": _checked_date("birthday", birthday, today),
     "anniversary": _checked_date("anniversary", anniversary, today),
-    "address": fields if any(fields.values()) else None,
+    "address": street_first(fields) if any(fields.values()) else None,
   }
   return update(user_id, wanted, from_planning_center=False)
 
