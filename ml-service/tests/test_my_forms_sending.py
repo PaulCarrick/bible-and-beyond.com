@@ -163,7 +163,7 @@ def test_the_member_hears_when_a_copy_sent_from_its_submit_button_comes_in_or_is
   copy = copy_of(ruth, {"full_name": "Ruth"})
   assert client.post(ADDRESS, content=copy, headers={"Content-Type": "application/pdf"}).status_code == 200
   assert len(notes) == 1 and notes[0][2] is True
-  # The same copy with other answers is refused, and Ruth is told why, as the PDF reader may hide the reply.
+  # The same copy with other answers replaces her form; the reader says so, and no second note is sent.
   other = copy_of(ruth, {"full_name": "Ruth"})
   key = PdfReader(io.BytesIO(copy)).get_fields()[public_forms.KEY_FIELD]["/V"]
   writer = PdfWriter(clone_from=PdfReader(io.BytesIO(other)))
@@ -171,11 +171,14 @@ def test_the_member_hears_when_a_copy_sent_from_its_submit_button_comes_in_or_is
                                        auto_regenerate=False)
   output = io.BytesIO()
   writer.write(output)
-  client.post(ADDRESS, content=output.getvalue(), headers={"Content-Type": "application/pdf"})
-  assert len(notes) == 2 and notes[1][2] is False and "sent in already" in notes[1][3]
+  replaced = client.post(ADDRESS, content=output.getvalue(), headers={"Content-Type": "application/pdf"})
+  assert replaced.status_code == 200 and b"updated" in replaced.content
+  [kept] = api_forms.list_submissions("api-test-public")["submissions"]
+  assert api_forms.get_submission(kept["id"])["data"]["full_name"] == "Someone else"
+  assert len(notes) == 1
   # A copy downloaded logged out belongs to nobody, so nobody is told.
   client.post(ADDRESS, content=b"full_name=Nobody", headers={"Content-Type": "application/x-www-form-urlencoded"})
-  assert len(notes) == 2
+  assert len(notes) == 1
 
 
 def test_the_note_goes_the_members_way_and_never_holds_the_answers(members, monkeypatch):
