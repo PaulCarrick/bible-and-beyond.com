@@ -2159,7 +2159,12 @@ export interface MyFormSubmissionDetails extends MyFormSubmission {
   values: { name: string, value: string }[]
 }
 
-export async function fetchMyForms(): Promise<{ forms: MyForm[], submissions: MyFormSubmission[] }> {
+export async function fetchMyForms(): Promise<{
+  forms: MyForm[]
+  submissions: MyFormSubmission[]
+  planning_center_forms?: PlanningCenterForm[]
+  planning_center_sent?: MyFormSubmission[]
+}> {
   return readJson(await fetch(`${mlServiceUrl}/my-forms`, { credentials: 'include', cache: 'no-store' }))
 }
 
@@ -2221,5 +2226,54 @@ export async function fillMyForm(formId: string, data: Record<string, string | b
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data }),
+  }))
+}
+
+// Planning Center forms on My forms (PlanningCenterFormFill.tsx, planning_center_forms.py, 2026-12-17): forms made in
+// Planning Center, filled in on the site; the answers go straight to Planning Center.
+export interface PlanningCenterForm {
+  id: string
+  title: string
+  description: string
+}
+
+export type PlanningCenterAddress = Record<'street_line_1' | 'street_line_2' | 'city' | 'state' | 'zip' | 'country_code', string>
+
+export type PlanningCenterAnswer = string | boolean | string[] | PlanningCenterAddress
+
+export interface PlanningCenterField {
+  id: string
+  kind: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'phone' | 'address' | 'select' | 'checkboxes' | 'heading'
+  label: string
+  description: string
+  required: boolean
+  options: { id: string, label: string }[]
+}
+
+export interface PlanningCenterFormToFill extends PlanningCenterForm {
+  fields: PlanningCenterField[]
+  prefill: Record<string, PlanningCenterAnswer>
+}
+
+export async function fetchPlanningCenterFormFields(formId: string): Promise<PlanningCenterFormToFill> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/planning-center/${encodeURIComponent(formId)}/fields`, {
+    credentials: 'include', cache: 'no-store',
+  }))
+}
+
+export async function sendPlanningCenterForm(
+  formId: string, data: Record<string, PlanningCenterAnswer>,
+): Promise<{ received: boolean, send: MyFormSubmission }> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/planning-center/${encodeURIComponent(formId)}/send`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  }))
+}
+
+export async function fetchPlanningCenterSent(id: number): Promise<MyFormSubmissionDetails> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/planning-center/sent/${id}`, {
+    credentials: 'include', cache: 'no-store',
   }))
 }

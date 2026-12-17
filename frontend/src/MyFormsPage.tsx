@@ -1,8 +1,11 @@
 import { useContext, useEffect, useState } from 'react'
-import { fetchMyFormSubmission, fetchMyForms, myFormDownloadAddress, myFormSubmissionPdfAddress } from './api'
+import {
+  fetchMyFormSubmission, fetchMyForms, fetchPlanningCenterSent, myFormDownloadAddress, myFormSubmissionPdfAddress,
+} from './api'
 import type { MyForm, MyFormSent, MyFormSubmission, MyFormSubmissionDetails } from './api'
 import { AccountContext } from './AccountContext'
 import MyFormFill from './MyFormFill'
+import PlanningCenterFormFill from './PlanningCenterFormFill'
 import type { View } from './views'
 
 interface MyFormsPageProps {
@@ -15,15 +18,34 @@ interface MyFormsPageProps {
 // PDF reader may hide the site's reply to its Submit button) a form can also be filled in on the site (MyFormFill: the
 // PDF itself, shown with PDF.js), and the page says plainly whether it was received. Only administrators upload a
 // filled-in PDF (Upload a filled-in form on the Drupal API forms page; the owner's rule, 2026-12-17).
+// Forms made in Planning Center (2026-12-17, the owner's request; planning_center_forms.py) are in the same list,
+// filled in on the site as a web form (PlanningCenterFormFill) and sent straight to Planning Center; they have no
+// download or PDF, and their answers are read back from Planning Center.
+
+// A form on the page: a PDF form of the site, or a Planning Center form (its key starts with PLANNING_CENTER).
+interface ListedForm {
+  key: string
+  id: string
+  title: string
+  description: string
+  pdf: MyForm | null
+}
+
+interface ListedSubmission extends MyFormSubmission {
+  key: string
+  isPlanningCenter: boolean
+}
+
+const PLANNING_CENTER = 'planning-center:'
 function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   const { user } = useContext(AccountContext)
-  const [forms, setForms] = useState<MyForm[] | null>(null)
-  const [submissions, setSubmissions] = useState<MyFormSubmission[]>([])
+  const [forms, setForms] = useState<ListedForm[] | null>(null)
+  const [submissions, setSubmissions] = useState<ListedSubmission[]>([])
   const [chosenId, setChosenId] = useState('')
   const [problem, setProblem] = useState('')
   // The submission whose answers are open, and what was fetched for each.
-  const [openId, setOpenId] = useState(0)
-  const [details, setDetails] = useState<Record<number, MyFormSubmissionDetails>>({})
+  const [openKey, setOpenKey] = useState('')
+  const [details, setDetails] = useState<Record<string, MyFormSubmissionDetails>>({})
   // The form being filled in on the site, and the answer to the last form sent.
   const [fillingId, setFillingId] = useState('')
   const [answer, setAnswer] = useState<{ received: boolean, words: string } | null>(null)
@@ -31,14 +53,26 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   const [isChecking, setIsChecking] = useState(false)
   const [checkResult, setCheckResult] = useState('')
 
-  function load(): Promise<MyFormSubmission[] | null> {
+  function load(): Promise<ListedSubmission[] | null> {
     return fetchMyForms()
       .then((found) => {
-        setForms(found.forms)
-        setSubmissions(found.submissions)
-        setChosenId((current) => (found.forms.some((form) => form.id === current) ? current : found.forms[0]?.id ?? ''))
+        const listed: ListedForm[] = [
+          ...found.forms.map((form) => ({ key: form.id, id: form.id, title: form.title, description: form.description, pdf: form })),
+          ...(found.planning_center_forms ?? []).map((form) => ({
+            key: PLANNING_CENTER + form.id, id: form.id, title: form.title, description: form.description, pdf: null,
+          })),
+        ].sort((first, second) => first.title.localeCompare(second.title))
+        const sent: ListedSubmission[] = [
+          ...found.submissions.map((submission) => ({ ...submission, key: `pdf-${submission.id}`, isPlanningCenter: false })),
+          ...(found.planning_center_sent ?? []).map((submission) => ({
+            ...submission, key: `planning-center-${submission.id}`, isPlanningCenter: true,
+          })),
+        ].sort((first, second) => second.submitted_at.localeCompare(first.submitted_at))
+        setForms(listed)
+        setSubmissions(sent)
+        setChosenId((current) => (listed.some((form) => form.key === current) ? current : listed[0]?.key ?? ''))
         setProblem('')
-        return found.submissions
+        return sent
       })
       .catch((error: Error) => {
         setProblem(error.message)
@@ -47,7 +81,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   }
 
   function checkAgain() {
-    const before = new Set(submissions.map((submission) => submission.id))
+    const before = new Set(submissions.map((submission) => submission.key))
     setIsChecking(true)
     setCheckResult('')
     load().then((found) => {
@@ -56,7 +90,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
         return
       }
       const time = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-      const added = found.filter((submission) => !before.has(submission.id)).length
+      const added = found.filter((submission) => !before.has(submission.key)).length
       const count = found.length === 1 ? '1 form' : `${found.length} forms`
       setCheckResult(added > 0
         ? `Checked at ${time}: ${added === 1 ? '1 new form' : `${added} new forms`} came in, ${count} in all.`
@@ -70,17 +104,29 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
     }
   }, [user])
 
-  function toggle(submission: MyFormSubmission) {
-    if (openId === submission.id) {
-      setOpenId(0)
+  function toggle(submission: ListedSubmission) {
+    if (openKey === submission.key) {
+      setOpenKey('')
       return
     }
-    setOpenId(submission.id)
-    if (!details[submission.id]) {
-      fetchMyFormSubmission(submission.id)
-        .then((found) => setDetails((current) => ({ ...current, [submission.id]: found })))
+    setOpenKey(submission.key)
+    if (!details[submission.key]) {
+      const fetchDetails = submission.isPlanningCenter ? fetchPlanningCenterSent : fetchMyFormSubmission
+      fetchDetails(submission.id)
+        .then((found) => setDetails((current) => ({ ...current, [submission.key]: found })))
         .catch((error: Error) => setProblem(error.message))
     }
+  }
+
+  function sentToPlanningCenter(title: string, isNew: boolean) {
+    setFillingId('')
+    setAnswer({
+      received: true,
+      words: isNew
+        ? `Thank you. “${title}” was sent to the church. It is listed under Forms you sent in.`
+        : `“${title}” was sent already. You do not need to send it again.`,
+    })
+    load()
   }
 
   function received(sent: MyFormSent) {
@@ -108,7 +154,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
     )
   }
 
-  const chosen = forms?.find((form) => form.id === chosenId)
+  const chosen = forms?.find((form) => form.key === chosenId)
 
   return (
     <div className="welcome my-forms">
@@ -144,7 +190,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                     setFillingId('')
                   }}>
                     {forms.map((form) => (
-                      <option key={form.id} value={form.id}>
+                      <option key={form.key} value={form.key}>
                         {form.title}
                       </option>
                     ))}
@@ -153,27 +199,35 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                 {chosen && (
                   <button type="button" className="primary-button" onClick={() => {
                     setAnswer(null)
-                    setFillingId(chosen.id)
+                    setFillingId(chosen.key)
                   }}>
                     Fill it out here
                   </button>
                 )}
-                {chosen && (
-                  <a className="secondary-button" href={myFormDownloadAddress(chosen.link_name)} download={`${chosen.link_name}.pdf`}>
+                {chosen?.pdf && (
+                  <a className="secondary-button" href={myFormDownloadAddress(chosen.pdf.link_name)} download={`${chosen.pdf.link_name}.pdf`}>
                     Download the form
                   </a>
                 )}
               </div>
               {chosen?.description && <p className="field-hint">{chosen.description}</p>}
-              {chosen && (
+              {chosen?.pdf && (
                 <p className="field-hint">
-                  A downloaded copy must be sent within {chosen.download_days === 1 ? 'a day' : `${chosen.download_days} days`},
+                  A downloaded copy must be sent within {chosen.pdf.download_days === 1 ? 'a day' : `${chosen.pdf.download_days} days`},
                   and each copy sends one form. If its Submit button does not seem to work, fill it out here
                   instead.
                 </p>
               )}
-              {fillingId && (
+              {fillingId && !fillingId.startsWith(PLANNING_CENTER) && (
                 <MyFormFill key={fillingId} formId={fillingId} onSent={received} onCancel={() => setFillingId('')} />
+              )}
+              {fillingId.startsWith(PLANNING_CENTER) && (
+                <PlanningCenterFormFill
+                  key={fillingId}
+                  formId={fillingId.slice(PLANNING_CENTER.length)}
+                  onSent={sentToPlanningCenter}
+                  onCancel={() => setFillingId('')}
+                />
               )}
             </>
           )}
@@ -198,10 +252,10 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
           ) : (
             <ul className="my-forms-list">
               {submissions.map((submission) => {
-                const shown = details[submission.id]
-                const isOpen = openId === submission.id
+                const shown = details[submission.key]
+                const isOpen = openKey === submission.key
                 return (
-                  <li key={submission.id} className="my-forms-item">
+                  <li key={submission.key} className="my-forms-item">
                     <p>
                       <strong>{submission.form_title}</strong>{' '}
                       <span className="field-hint">
@@ -215,16 +269,18 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                       <button type="button" className="secondary-button small-button" aria-expanded={isOpen} onClick={() => toggle(submission)}>
                         {isOpen ? 'Hide the answers' : 'See the answers'}
                       </button>
-                      <a className="secondary-button small-button" href={myFormSubmissionPdfAddress(submission.id)} target="_blank" rel="noopener noreferrer">
-                        Open the filled-in PDF
-                      </a>
+                      {!submission.isPlanningCenter && (
+                        <a className="secondary-button small-button" href={myFormSubmissionPdfAddress(submission.id)} target="_blank" rel="noopener noreferrer">
+                          Open the filled-in PDF
+                        </a>
+                      )}
                     </div>
                     {isOpen && !shown && <p>Loading…</p>}
                     {isOpen && shown && (
                       <table className="my-forms-answers">
                         <tbody>
-                          {shown.values.map((value) => (
-                            <tr key={value.name}>
+                          {shown.values.map((value, index) => (
+                            <tr key={`${index}-${value.name}`}>
                               <th scope="row">{value.name}</th>
                               <td>{value.value || '—'}</td>
                             </tr>

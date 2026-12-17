@@ -2142,6 +2142,39 @@ class BibleManager {
     return $this->run(['forms'], 'manage_api.py')['forms'];
   }
 
+  /**
+   * The church's Planning Center forms in use, with whether the site offers each and to which groups
+   * (planning_center_forms.py): {forms, group_choices}.
+   */
+  public function listPlanningCenterForms(): array {
+    return $this->run(['list'], 'manage_planning_center_forms.py');
+  }
+
+  /**
+   * One Planning Center form with its fields and anything that stops the site offering it.
+   */
+  public function getPlanningCenterForm(string $formId): array {
+    return $this->run(['get', '--id=' . $formId], 'manage_planning_center_forms.py')['form'];
+  }
+
+  /**
+   * Offers a Planning Center form on My forms (or stops), to everyone or to members of the groups given.
+   */
+  public function savePlanningCenterForm(string $formId, bool $isOffered, array $groupIds): array {
+    $form = $this->run(
+      ['save', '--id=' . $formId, '--by=' . $this->currentUser->getAccountName()],
+      'manage_planning_center_forms.py',
+      $this->groupInput(['is_offered' => $isOffered, 'group_ids' => array_values(array_map('intval', $groupIds))]),
+    )['form'];
+    $this->logger->notice('@user @change the Planning Center form “@title” (@id) on My forms.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@change' => $isOffered ? 'offered' : 'stopped offering',
+      '@title' => $form['name'],
+      '@id' => $form['id'],
+    ]);
+    return $form;
+  }
+
   public function getApiForm(string $formId): array {
     return $this->run(['form', '--id=' . $formId], 'manage_api.py')['form'];
   }
