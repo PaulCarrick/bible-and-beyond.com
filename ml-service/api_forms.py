@@ -699,7 +699,10 @@ def filled_pdf(submission_id: int) -> tuple[bytes, str]:
     for page in writer.pages:
       if page.get("/Annots"):
         writer.update_page_form_field_values(page, values, auto_regenerate=False)
-    writer._root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(True)
+    # The fields' own pictures are used, not redrawn by the viewer: pypdf draws each text box it fills, and the
+    # buttons have their ticked pictures. With NeedAppearances on (the Benevolence form had it), some viewers drew no
+    # radio answer at all (2026-12-17: "No, thank you" did not show), so it is turned off even when the form sets it.
+    writer._root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(False)
   else:
     for page in PdfReader(io.BytesIO(_data_page(submission["form_title"], data))).pages:
       writer.add_page(page)

@@ -69,7 +69,7 @@ def test_a_form_sent_in_is_emailed_to_the_chosen_people_without_its_answers(tmp_
   assert [each[0] for each in sent] == ["ruth@example.org", "boaz@example.org"]
   subject, text = sent[0][1], sent[0][2]
   assert subject == "Form sent in: Prayer request"
-  assert f"https://cms.example.org/admin/api-forms/submissions/{submission['id']}" in text
+  assert "cms.example.org" not in text and "admin site" not in text
   assert "PDF's own Submit button" in text and "Free Study Bible" in text
   assert "Naomi" not in text and "Secret" not in text
 

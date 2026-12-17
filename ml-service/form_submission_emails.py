@@ -7,8 +7,8 @@ hold Drupal users in notify_uids; they keep getting the emails until the form is
 them in the new list (matched by address) and clears the old one.
 
 When a form is kept (api_forms.submit, from the API, the PDF's own Submit button or My forms), each chosen account
-that is still open and has an email address gets a plain email: the form's title, how and when it came, and a link
-to it on the admin site (useful only to those who may open it there). **The answers are never in the email's own
+that is still open and has an email address gets a plain email: the form's title, how and when it came
+(no admin link: most who get it are not administrators). **The answers are never in the email's own
 words**, as they are likely to hold people's names, addresses and phone numbers. **The filled-in PDF is attached
 only encrypted** (AES-256) with the person's own encryption password, set on My account (accounts.
 set_encryption_password; the owner's choice, 2026-12-17: nothing secret travels with the email). Someone without
@@ -164,13 +164,8 @@ def notice(submission: dict, url: str, timezone: str, attached: bool | None = No
   ]
   if attachment_words(attached):
     lines += ["", *attachment_words(attached), ""]
-  if url:
-    lines += [
-      "If you may use the admin site, read them, or download the filled-in PDF, there:",
-      f"{url.rstrip('/')}/{submission['id']}",
-    ]
-  else:
-    lines.append("Those who may use the admin site can read them on its Forms sent in page.")
+  # No link to the admin site (Paul, 2026-12-17): most who get this are office staff, not administrators, and the
+  # link only confused them. url is still read and passed, so a link can come back without touching the callers.
   return f"Form sent in: {title}", "\n".join(lines) + "\n"
 
 
