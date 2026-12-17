@@ -5723,3 +5723,8 @@ div.welcome-lead > p {
     background: #2b2b2b;
   }
 }
+
+/* A form's own Submit button on My forms sends the form (MyFormFill.tsx). */
+.my-form-pdf .buttonWidgetAnnotation.pushButton {
+  cursor: pointer;
+}
