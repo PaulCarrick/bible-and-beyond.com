@@ -27,16 +27,41 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   // The form being filled in on the site, and the answer to the last form sent.
   const [fillingId, setFillingId] = useState('')
   const [answer, setAnswer] = useState<{ received: boolean, words: string } | null>(null)
+  // Check again: whether it is asking, and what the last check found (the owner, 2026-12-17: a click showed nothing).
+  const [isChecking, setIsChecking] = useState(false)
+  const [checkResult, setCheckResult] = useState('')
 
-  function load() {
-    fetchMyForms()
+  function load(): Promise<MyFormSubmission[] | null> {
+    return fetchMyForms()
       .then((found) => {
         setForms(found.forms)
         setSubmissions(found.submissions)
         setChosenId((current) => (found.forms.some((form) => form.id === current) ? current : found.forms[0]?.id ?? ''))
         setProblem('')
+        return found.submissions
       })
-      .catch((error: Error) => setProblem(error.message))
+      .catch((error: Error) => {
+        setProblem(error.message)
+        return null
+      })
+  }
+
+  function checkAgain() {
+    const before = new Set(submissions.map((submission) => submission.id))
+    setIsChecking(true)
+    setCheckResult('')
+    load().then((found) => {
+      setIsChecking(false)
+      if (found === null) {
+        return
+      }
+      const time = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+      const added = found.filter((submission) => !before.has(submission.id)).length
+      const count = found.length === 1 ? '1 form' : `${found.length} forms`
+      setCheckResult(added > 0
+        ? `Checked at ${time}: ${added === 1 ? '1 new form' : `${added} new forms`} came in, ${count} in all.`
+        : `Checked at ${time}: nothing new came in. ${found.length === 0 ? 'No forms yet.' : `${count} in all, listed below.`}`)
+    })
   }
 
   useEffect(() => {
@@ -159,9 +184,14 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
         <section className="my-forms-sent">
           <h2>Forms you sent in</h2>
           <p>
-            <button type="button" className="secondary-button small-button" onClick={load}>
-              Check again
+            <button type="button" className="secondary-button small-button" onClick={checkAgain} disabled={isChecking}>
+              {isChecking ? 'Checking…' : 'Check again'}
             </button>
+            {checkResult && (
+              <span className="field-hint my-forms-check" role="status">
+                {' '}{checkResult}
+              </span>
+            )}
           </p>
           {submissions.length === 0 ? (
             <p>None yet. A form you fill in here, or download here and send in, shows here.</p>
