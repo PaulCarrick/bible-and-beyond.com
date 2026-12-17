@@ -41,6 +41,7 @@ from html import escape
 from urllib.parse import parse_qs
 
 import api_forms
+import form_prefill
 from api_forms import FormProblem
 
 MAX_BODY_BYTES = 20 * 1024 * 1024
@@ -318,12 +319,21 @@ def _key_hash(key: str) -> str:
   return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
-def _stamp(path, key: str) -> bytes:
-  """The template's PDF with a hidden, read-only text field KEY_FIELD holding key."""
+def _stamp(path, key: str, values: dict[str, str] | None = None) -> bytes:
+  """The template's PDF with a hidden, read-only text field KEY_FIELD holding key, and its fields named in values
+  filled in with them (the member's own details, form_prefill.py), leaving out read-only ones."""
   from pypdf import PdfReader, PdfWriter
   from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
 
-  writer = PdfWriter(clone_from=PdfReader(str(path)))
+  reader = PdfReader(str(path))
+  writer = PdfWriter(clone_from=reader)
+  if values:
+    found = reader.get_fields() or {}
+    values = {name: value for name, value in values.items()
+              if name in found and not int(found[name].get("/Ff") or 0) & 1}
+    for each_page in writer.pages:
+      if values and each_page.get("/Annots"):
+        writer.update_page_form_field_values(each_page, values, auto_regenerate=False)
   page = writer.pages[0]
   field = DictionaryObject({
     NameObject("/FT"): NameObject("/Tx"),
@@ -379,7 +389,9 @@ def download(form_id: str, address: str, now: float | None = None, session_token
       raise PublicFormProblem("This form is not offered to your account. Please ask the church office.", status=403)
   _count_download(form_id, address or "unknown", time.time() if now is None else now)
   key = secrets.token_urlsafe(24)
-  content = _stamp(api_forms.template_path(template["file_name"]), key)
+  # A member logged in gets a copy with their own details filled in (form_prefill.py; 2026-12-17).
+  prefill = form_prefill.for_member(template["fields"], user_id) if user_id is not None else {}
+  content = _stamp(api_forms.template_path(template["file_name"]), key, prefill)
   with api_forms.connect() as connection:
     connection.execute("DELETE FROM api_form_download_keys WHERE expires_at < now() - interval '30 days'")
     connection.execute(

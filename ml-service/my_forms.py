@@ -21,6 +21,7 @@ against the fields form_layout.py reads, and the server fills in the PDF). Eithe
 
 import api_forms
 import form_layout
+import form_prefill
 import public_forms
 from api_forms import FormProblem
 from search import connect
@@ -138,10 +139,14 @@ def _layout(template: dict) -> list[dict]:
 
 
 def fields(user_id: int, form_id: str) -> dict:
-  """A form offered to the member, with its fields to fill in on the site: {id, title, description, fields}."""
+  """A form offered to the member, with its fields to fill in on the site: {id, title, description, fields,
+  prefill}. prefill holds the member's own details for the fields named after them (form_prefill.py), which the page
+  puts in the PDF before it is shown."""
   template = _offered(user_id, form_id)
+  laid_out = _layout(template)
+  read_only = {field["name"] for field in laid_out if field.get("read_only")}
   return {"id": template["id"], "title": template["title"], "description": template["description"],
-          "fields": _layout(template)}
+          "fields": laid_out, "prefill": form_prefill.for_member(template["fields"], user_id, read_only)}
 
 
 def _filled_lately(user_id: int) -> int:
