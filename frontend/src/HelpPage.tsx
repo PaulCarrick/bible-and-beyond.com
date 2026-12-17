@@ -194,7 +194,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           If the church offers forms to everyone or to a group you are in,{' '}
           <em>My forms</em> is in the menu too: choose a form and <em>Fill it out here</em> (the form itself opens in the page: type in its boxes, then press <em>Send the form</em>), or{' '}
           <em>Download the form</em> to fill in with Adobe Acrobat or Adobe Reader and send with its own Submit button
-          (if that button does not seem to work, choose the filled-in copy under <em>Send a filled-in copy</em>). The
+          (if that button does not seem to work, use <em>Fill it out here</em> instead). The
           page says whether your form was received, and a note is emailed or texted to you the way you chose on Account
           settings. The forms you sent in are listed there with your answers and the filled-in PDF (they cannot be
           changed there).{' '}

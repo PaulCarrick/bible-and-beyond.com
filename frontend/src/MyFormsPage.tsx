@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, useState } from 'react'
-import { fetchMyFormSubmission, fetchMyForms, myFormDownloadAddress, myFormSubmissionPdfAddress, uploadMyForm } from './api'
+import { useContext, useEffect, useState } from 'react'
+import { fetchMyFormSubmission, fetchMyForms, myFormDownloadAddress, myFormSubmissionPdfAddress } from './api'
 import type { MyForm, MyFormSent, MyFormSubmission, MyFormSubmissionDetails } from './api'
 import { AccountContext } from './AccountContext'
 import MyFormFill from './MyFormFill'
@@ -13,8 +13,8 @@ interface MyFormsPageProps {
 // my_forms.py): Add a form downloads a copy of one of the forms open to All or kept to a group the member is in, which they fill in and send with the PDF's own Submit button; the forms they sent in from such a copy
 // are listed below, read only (their answers, and the filled-in PDF). Since the same day (the owner's request, as a
 // PDF reader may hide the site's reply to its Submit button) a form can also be filled in on the site (MyFormFill: the
-// PDF itself, shown with PDF.js), or
-// a filled-in copy uploaded here; either way the page says plainly whether it was received.
+// PDF itself, shown with PDF.js), and the page says plainly whether it was received. Only administrators upload a
+// filled-in PDF (Upload a filled-in form on the Drupal API forms page; the owner's rule, 2026-12-17).
 function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   const { user } = useContext(AccountContext)
   const [forms, setForms] = useState<MyForm[] | null>(null)
@@ -24,11 +24,9 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   // The submission whose answers are open, and what was fetched for each.
   const [openId, setOpenId] = useState(0)
   const [details, setDetails] = useState<Record<number, MyFormSubmissionDetails>>({})
-  // The form being filled in on the site, the answer to the last form sent, and an upload on its way.
+  // The form being filled in on the site, and the answer to the last form sent.
   const [fillingId, setFillingId] = useState('')
   const [answer, setAnswer] = useState<{ received: boolean, words: string } | null>(null)
-  const [isUploading, setIsUploading] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
 
   function load() {
     fetchMyForms()
@@ -69,23 +67,6 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
         : `Thank you. “${sent.title}” was received. It is listed under Forms you sent in, and a note is on its way to you.`,
     })
     load()
-  }
-
-  function upload(file: File | undefined) {
-    if (!file) {
-      return
-    }
-    setIsUploading(true)
-    setAnswer(null)
-    uploadMyForm(file)
-      .then(received)
-      .catch((error: Error) => setAnswer({ received: false, words: `Not received: ${error.message}` }))
-      .finally(() => {
-        setIsUploading(false)
-        if (fileInput.current) {
-          fileInput.current.value = ''
-        }
-      })
   }
 
   if (!user) {
@@ -162,22 +143,13 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
               {chosen && (
                 <p className="field-hint">
                   A downloaded copy must be sent within {chosen.download_days === 1 ? 'a day' : `${chosen.download_days} days`},
-                  and each copy sends one form. If its Submit button does not seem to work, upload the filled-in copy
-                  below instead.
+                  and each copy sends one form. If its Submit button does not seem to work, fill it out here
+                  instead.
                 </p>
               )}
               {fillingId && (
                 <MyFormFill key={fillingId} formId={fillingId} onSent={received} onCancel={() => setFillingId('')} />
               )}
-              <h3>Send a filled-in copy</h3>
-              <p className="field-hint">
-                Filled in a copy you downloaded here? Choose it and it is sent in; this page says whether it was received.
-              </p>
-              <p>
-                <input ref={fileInput} type="file" accept="application/pdf,.pdf" disabled={isUploading}
-                  aria-label="The filled-in PDF of the form" onChange={(event) => upload(event.target.files?.[0])} />
-                {isUploading && <span className="field-hint"> Sending…</span>}
-              </p>
             </>
           )}
         </section>

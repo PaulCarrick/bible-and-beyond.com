@@ -134,7 +134,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           not emailed or texted.
         </li>
         <li>
-          <strong>Forms you send in.</strong> A form you fill in on My forms, upload there, or download there while
+          <strong>Forms you send in.</strong> A form you fill in on My forms, or download there while
           logged in and send in with its Submit button, is kept with your account (its answers encrypted), so you can
           see it on My forms; the church&rsquo;s administrators see it too. A note that it came in (never your answers)
           is emailed or texted to you the way you chose.

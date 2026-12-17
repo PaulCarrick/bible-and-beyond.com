@@ -3,8 +3,8 @@ refused (added 2026-12-16 at the owner's request: a PDF reader may hide the site
 have been disabled" bar did, so the member must hear some other way).
 
 It goes the way the member chose on My account (sms.deliver): an email to a confirmed address, a text, or both. Only
-members with an open account get one, that is a form sent from a copy downloaded while logged in, uploaded on My
-forms, or filled in on the site. It names the form and links to My forms; it never holds the answers. It runs in a
+members with an open account get one, that is a form sent from a copy downloaded while logged in (sent from its
+Submit button or uploaded by an administrator), or filled in on the site. It names the form and links to My forms; it never holds the answers. It runs in a
 thread of its own, so whoever sent the form is answered at once; a failure is logged without addresses.
 FORM_RECEIPTS=off stops them (the tests set it).
 """
