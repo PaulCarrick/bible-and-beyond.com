@@ -72,6 +72,25 @@ function valuesOf(pdfDocument: PDFDocumentProxy, fields: Map<string, PdfFieldBox
   return values
 }
 
+// Starts the fields named after the member's details (first_name, email, city ...) with what the site knows of them
+// (the owner's request, 2026-12-17): put in the annotation storage before the pages are drawn, so they show filled in
+// and are read back by valuesOf like anything typed. Only text boxes and lists the member can change.
+function prefill(pdfDocument: PDFDocumentProxy, fields: Map<string, PdfFieldBox[]>, values: Record<string, string>) {
+  const storage = pdfDocument.annotationStorage
+  for (const [name, value] of Object.entries(values)) {
+    for (const box of fields.get(name) ?? []) {
+      if (!box.id || box.editable === false) {
+        continue
+      }
+      if (box.type === 'text') {
+        storage.setValue(box.id, { value })
+      } else if (box.type === 'combobox' || box.type === 'listbox') {
+        storage.setValue(box.id, { value: [value] })
+      }
+    }
+  }
+}
+
 // A form filled in on the site (shown with a key of its form, so another form starts afresh) (My forms, the owner's request, 2026-12-16): the form's own PDF shown in the page with
 // PDF.js, its fields filled in where they stand on it. Send the form sends what was typed to the site, which checks it
 // as it checks every form and fills in the PDF itself; the page then says it was received, or what is missing.
@@ -114,6 +133,7 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       }
       documentRef.current = pdfDocument
       fieldsRef.current = ((await pdfDocument.getFieldObjects()) ?? new Map()) as Map<string, PdfFieldBox[]>
+      prefill(pdfDocument, fieldsRef.current, found.prefill ?? {})
       eventBus = new viewer.EventBus()
       const linkService = new viewer.PDFLinkService({ eventBus, externalLinkTarget: viewer.LinkTarget.BLANK })
       const pdfViewer = new viewer.PDFViewer({

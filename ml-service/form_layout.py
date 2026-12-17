@@ -177,6 +177,7 @@ def layout(data: bytes, fields: list[dict], leave_out: set[str] = frozenset()) -
       "name": name, "label": label, "type": field["type"], "options": field.get("options") or [],
       "multiline": bool(field.get("multiline")), "editable": bool(field.get("editable")),
       "on_value": field.get("on_value"), "required": required, "section": section,
+      "read_only": bool(place and place["read_only"]),
     }))
   ordered.sort(key=lambda item: (item[0], item[1]))
   return [item[2] for item in ordered]

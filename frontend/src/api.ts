@@ -2190,6 +2190,9 @@ export interface MyFormToFill {
   title: string
   description: string
   fields: MyFormField[]
+  // The member's own details for the fields named after them (first_name, email, city ...), put in the PDF before
+  // it is shown (form_prefill.py).
+  prefill?: Record<string, string>
 }
 
 export async function fetchMyFormFields(formId: string): Promise<MyFormToFill> {
