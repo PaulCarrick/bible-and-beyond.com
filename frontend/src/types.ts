@@ -516,6 +516,10 @@ export interface AccountUser {
   // Share my FAQ questions (My account; 2026-12-11): the questions this account asks go on "Questions others have
   // asked". On to start.
   share_faq_questions?: boolean
+  // Encryption password (My account; 2026-12-17): whether one is set (never the password), and whether an
+  // administrator chose this account to be emailed about forms sent in (then My account offers it).
+  encryption_password_set?: boolean
+  receives_forms?: boolean
 }
 
 // What the Set up account form sends.

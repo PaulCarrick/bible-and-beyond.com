@@ -24,6 +24,11 @@ class ApiFormForm extends FormBase {
 
   private const ALL = 'all';
 
+  /**
+   * The site accounts offered as the people to email, as the ML service gave them (with drupal_uid).
+   */
+  protected array $notifyPeople = [];
+
   public function __construct(protected BibleManager $manager) {}
 
   public static function create(ContainerInterface $container): static {
@@ -43,7 +48,7 @@ class ApiFormForm extends FormBase {
       }
       catch (BibleManagerException $exception) {
         $this->messenger()->addError($exception->getMessage());
-        return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the API forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
+        return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
       }
       $form_state->set('api_form_id', $existing['id']);
     }
@@ -148,16 +153,22 @@ class ApiFormForm extends FormBase {
       '#default_value' => $chosen ?: [self::ALL],
       '#states' => ['visible' => [':input[name="is_public"]' => ['checked' => TRUE]]],
     ];
-    $people = $this->notifyCandidates();
+    try {
+      $people = $this->notifyCandidates();
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addWarning($this->t('The site users could not be read: @reason', ['@reason' => $exception->getMessage()]));
+      $people = [];
+    }
     $form_state->set('notify_candidates', $people);
-    $form['notify_uids'] = [
+    $form['notify_user_ids'] = [
       '#type' => 'select',
       '#title' => $this->t('Email these people when a form is sent in'),
-      '#description' => $this->t('Each one gets an email for every form sent in, however it comes (the API, the PDF’s own Submit button or My forms), with a link to it on <em>Forms sent in</em>. The answers are not put in the email, to keep them private. Only people who may use the API are listed. Hold Ctrl (Cmd on a Mac) to choose several, or to take someone off.'),
+      '#description' => $this->t('Any of the site’s users with an email address, such as the office staff; they need not be administrators. Each one gets an email for every form sent in, however it comes (the API, the PDF’s own Submit button or My forms), saying which form and when, with a link to it on <em>Forms sent in</em> for those who may use the admin site. The filled-in PDF is attached only encrypted with the person’s own encryption password, set under Account settings on the main site; without one they get the email without the PDF. Hold Ctrl (Cmd on a Mac) to choose several, or to take someone off.'),
       '#options' => $people,
       '#multiple' => TRUE,
-      '#size' => max(3, min(10, count($people))),
-      '#default_value' => array_values(array_intersect(array_map('intval', $existing['notify_uids'] ?? []), array_keys($people))),
+      '#size' => max(3, min(12, count($people))),
+      '#default_value' => $this->peopleChosenBefore($existing, $people),
     ];
     if ($existing !== NULL) {
       $form['public_address'] = [
@@ -262,28 +273,53 @@ class ApiFormForm extends FormBase {
   }
 
   /**
-   * Active Drupal users with an address who may use the API (so may open the forms sent in): uid => "Name (address)".
+   * The site's open accounts with an address: site user id => "Name (address)".
    */
   private function notifyCandidates(): array {
     $options = [];
-    $uids = \Drupal::entityQuery('user')->accessCheck(FALSE)->condition('status', 1)->condition('uid', 0, '>')->execute();
-    foreach (User::loadMultiple($uids) as $account) {
-      if ($account->hasPermission('use the api') && $account->getEmail()) {
-        $options[(int) $account->id()] = $account->getDisplayName() . ' (' . $account->getEmail() . ')';
+    $this->notifyPeople = $this->manager->apiFormNotifyChoices();
+    foreach ($this->notifyPeople as $person) {
+      $label = ($person['name'] !== '' ? $person['name'] . ' (' . $person['email'] . ')' : $person['email']);
+      if (empty($person['confirmed'])) {
+        $label .= ' ' . $this->t('(address not confirmed)');
       }
+      $options[(int) $person['id']] = $label;
     }
-    natcasesort($options);
     return $options;
   }
 
   /**
-   * The Drupal user ids chosen to be emailed, only among those offered.
+   * The site users already chosen, and those standing for an older choice of Drupal users (notify_uids, before
+   * 2026-12-17): the site account linked to that Drupal user, else the one with the same email address. Saving
+   * the form keeps them in the new list and clears the old one.
+   */
+  private function peopleChosenBefore(?array $existing, array $people): array {
+    $chosen = array_map('intval', $existing['notify_user_ids'] ?? []);
+    $oldUids = array_map('intval', $existing['notify_uids'] ?? []);
+    if ($oldUids) {
+      $addresses = [];
+      foreach (User::loadMultiple($oldUids) as $account) {
+        if ($account->getEmail()) {
+          $addresses[mb_strtolower($account->getEmail())] = (int) $account->id();
+        }
+      }
+      foreach ($this->notifyPeople as $person) {
+        if (in_array((int) ($person['drupal_uid'] ?? 0), $oldUids, TRUE) || isset($addresses[mb_strtolower($person['email'])])) {
+          $chosen[] = (int) $person['id'];
+        }
+      }
+    }
+    return array_values(array_intersect(array_unique($chosen), array_keys($people)));
+  }
+
+  /**
+   * The site user ids chosen to be emailed, only among those offered.
    */
   private function chosenPeople(FormStateInterface $form_state): array {
     $offered = array_keys($form_state->get('notify_candidates') ?? []);
-    $uids = array_values(array_intersect(array_map('intval', array_keys(array_filter((array) $form_state->getValue('notify_uids')))), $offered));
-    sort($uids);
-    return $uids;
+    $userIds = array_values(array_intersect(array_map('intval', array_keys(array_filter((array) $form_state->getValue('notify_user_ids')))), $offered));
+    sort($userIds);
+    return $userIds;
   }
 
   /**

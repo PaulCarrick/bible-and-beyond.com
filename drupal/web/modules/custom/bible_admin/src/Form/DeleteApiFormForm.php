@@ -34,7 +34,7 @@ class DeleteApiFormForm extends ConfirmFormBase {
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
-      return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the API forms'), '#url' => $this->getCancelUrl()]];
+      return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the forms'), '#url' => $this->getCancelUrl()]];
     }
     $form_state->set('api_form_id', $this->apiForm['id']);
     $form = parent::buildForm($form, $form_state);

@@ -579,7 +579,7 @@ def admin_upload(form_id: str, body: bytes, uploaded_by: str) -> dict:
   data = to_data(template, values)
   key = values.get(KEY_FIELD)
   user_id = _key_owner(form_id, key)
-  submission = api_forms.submit(form_id, data, f"{' '.join((uploaded_by or 'an administrator').split())} (uploaded on the API forms page)",
+  submission = api_forms.submit(form_id, data, f"{' '.join((uploaded_by or 'an administrator').split())} (uploaded on the Forms page)",
                                 source="admin", template=template, user_id=user_id, checks=False)
   if isinstance(key, str) and key.strip():
     with api_forms.connect() as connection:

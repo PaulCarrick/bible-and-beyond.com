@@ -2154,11 +2154,21 @@ class BibleManager {
   }
 
   /**
+   * The site's open accounts with an email address, to offer as the people emailed when a form is sent in:
+   * [{id, name, email, confirmed, drupal_uid}], by name.
+   */
+  public function apiFormNotifyChoices(): array {
+    return $this->run(['notify-choices'], 'manage_api.py')['people'];
+  }
+
+  /**
    * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
    * PDF, and earlier submissions keep the one they were made with).
    */
-  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $groupIds, array $notifyUids, ?UploadedFile $file, ?string $linkName = NULL): array {
-    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'group_ids' => array_values(array_map('intval', $groupIds)), 'notify_uids' => array_values(array_map('intval', $notifyUids)), 'created_by' => $this->currentUser->getAccountName()];
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $groupIds, array $notifyUserIds, ?UploadedFile $file, ?string $linkName = NULL): array {
+    // The people emailed are site accounts (notify_user_ids); an older choice of Drupal users (notify_uids) was put
+    // into that list on the Edit page, so it is cleared here.
+    $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'group_ids' => array_values(array_map('intval', $groupIds)), 'notify_user_ids' => array_values(array_map('intval', $notifyUserIds)), 'notify_uids' => [], 'created_by' => $this->currentUser->getAccountName()];
     if ($linkName !== NULL && $linkName !== '') {
       // A new name keeps the old addresses working (api_forms._set_link_name).
       $details['link_name'] = $linkName;
@@ -2186,7 +2196,7 @@ class BibleManager {
         $this->fileSystem->deleteRecursive($directory);
       }
     }
-    $this->logger->notice('@user @change the API form “@title” (@id).', [
+    $this->logger->notice('@user @change the form “@title” (@id).', [
       '@user' => $this->currentUser->getAccountName(),
       '@change' => $isNew ? 'added' : ($file === NULL ? 'changed' : 'uploaded a new PDF for'),
       '@title' => $form['title'],
@@ -2214,7 +2224,7 @@ class BibleManager {
     finally {
       $this->fileSystem->deleteRecursive($directory);
     }
-    $this->logger->notice('@user uploaded a filled-in copy of the API form @id (submission @submission).', [
+    $this->logger->notice('@user uploaded a filled-in copy of the form @id (submission @submission).', [
       '@user' => $this->currentUser->getAccountName(),
       '@id' => $formId,
       '@submission' => $submission['id'],
@@ -2224,7 +2234,7 @@ class BibleManager {
 
   public function deleteApiForm(string $formId): array {
     $form = $this->run(['delete-form', '--id=' . $formId], 'manage_api.py')['form'];
-    $this->logger->notice('@user deleted the API form “@title” (@id) with its @count submissions.', [
+    $this->logger->notice('@user deleted the form “@title” (@id) with its @count submissions.', [
       '@user' => $this->currentUser->getAccountName(),
       '@title' => $form['title'],
       '@id' => $form['id'],
@@ -2260,7 +2270,7 @@ class BibleManager {
 
   public function deleteApiSubmission(int $submissionId): array {
     $submission = $this->run(['delete-submission', '--id=' . $submissionId], 'manage_api.py')['submission'];
-    $this->logger->notice('@user deleted submission @id of the API form “@title”.', [
+    $this->logger->notice('@user deleted submission @id of the form “@title”.', [
       '@user' => $this->currentUser->getAccountName(),
       '@id' => $submissionId,
       '@title' => $submission['form_title'],

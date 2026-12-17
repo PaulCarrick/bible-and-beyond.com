@@ -1215,7 +1215,7 @@ bible_admin.api_forms:
   path: '/admin/api-forms'
   defaults:
     _controller: '\Drupal\bible_admin\Controller\ApiController::forms'
-    _title: 'API forms'
+    _title: 'Forms'
   requirements:
     _permission: 'use the api'
 

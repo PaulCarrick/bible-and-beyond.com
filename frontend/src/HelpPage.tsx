@@ -1068,6 +1068,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             Standard Bible.
           </li>
           <li>
+            <strong>Encryption password.</strong> If the site&rsquo;s administrators chose you to be emailed when
+            certain forms are sent in (office staff, say), <em>Account settings</em> has an <em>Encryption password</em>.
+            Set one (not your login password) and each of those emails carries the filled-in form as a PDF that opens
+            only with it; until you do, the emails only say that a form came in.
+          </li>
+          <li>
             <strong>Two-step login.</strong> If you want more security, tick <em>Two-step login</em> on{' '}
             <em>Account settings</em>. After your password we then send a link, by email or text message (you choose
             each time), and you are logged in once you open it on any device and press <em>Yes, log me in</em>. Tick{' '}

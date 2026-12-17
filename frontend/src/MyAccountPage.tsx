@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { deleteVerseSubscription, fetchVerseSubscription, savePhone, saveVerseSubscription, setDefaultBible, setShareFaqQuestions, setTwoStep, setUsername } from './api'
 import { useBibleChoices } from './bibleChoices'
 import ChangePasswordSection from './ChangePasswordSection'
+import EncryptionPasswordSection from './EncryptionPasswordSection'
 import PlanningCenterSection from './PlanningCenterSection'
 import CloseAccountSection from './CloseAccountSection'
 import HeadShotSection from './HeadShotSection'
@@ -354,6 +355,9 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
         </div>
       </form>
       <PersonalDetailsSection user={user} onUserChanged={onUserChanged} />
+      {(user.receives_forms || user.encryption_password_set) && (
+        <EncryptionPasswordSection user={user} onUserChanged={onUserChanged} />
+      )}
       <MessagePermissionsSection />
       <ChangePasswordSection />
       {offersPlanningCenter && (

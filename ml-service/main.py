@@ -2152,6 +2152,22 @@ def account_default_bible(body: DefaultBibleRequest, request: Request):
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
 
+class EncryptionPasswordRequest(BaseModel):
+  # No max_length: FastAPI would echo a refused value, a password, in its error (as for the login password).
+  password: str
+  password_confirmation: str
+
+
+@app.put("/account/encryption-password")
+def account_encryption_password(body: EncryptionPasswordRequest, request: Request):
+  """The logged-in member's encryption password for the form PDFs emailed to them (My account). Empty removes it."""
+  user = require_user(request, "Please log in to change your account.")
+  try:
+    return {"user": accounts.set_encryption_password(user["id"], body.password, body.password_confirmation)}
+  except AccountProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
 class ShareFaqQuestionsRequest(BaseModel):
   share: bool
 

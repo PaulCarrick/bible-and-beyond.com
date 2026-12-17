@@ -133,7 +133,8 @@ _USER_COLUMNS = """
   users.login_phone IS NOT NULL, users.share_lists, users.head_shot_version,
   EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, ''),
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
-  COALESCE(users.default_bible, ''), users.share_faq_questions
+  COALESCE(users.default_bible, ''), users.share_faq_questions, users.form_encryption_password IS NOT NULL,
+  EXISTS (SELECT 1 FROM api_form_templates aft WHERE users.id = ANY(aft.notify_user_ids))
 """
 
 
@@ -185,6 +186,11 @@ def _describe_user(row) -> dict:
     # Share my FAQ questions (My account; 2026-12-11): the questions this account asks go on "Questions others have
     # asked" (faq_asked.py). On to start.
     "share_faq_questions": row[27],
+    # Encryption password (My account; 2026-12-17): the filled-in PDFs emailed to this account about forms sent in
+    # are encrypted with it (form_submission_emails.py). Never the password itself, only whether one is set, and
+    # whether an administrator chose this account to be emailed about a form (then My account offers it).
+    "encryption_password_set": row[28],
+    "receives_forms": row[29],
   }
 
 
@@ -360,6 +366,31 @@ def set_default_bible(user_id: int, bible: str) -> dict:
   with connect() as connection:
     row = connection.execute(
       f"UPDATE users SET default_bible = %s WHERE id = %s RETURNING {_USER_COLUMNS}", (checked, user_id)
+    ).fetchone()
+  if row is None:
+    raise AccountProblem("Please log in again.", 401)
+  return _describe_user(row)
+
+
+def set_encryption_password(user_id: int, password: str, confirmation: str) -> dict:
+  """The member's encryption password (My account): the filled-in PDFs of forms emailed to them are encrypted with
+  it (form_submission_emails.py). The same length rules as a login password, and never the login password itself,
+  as this one is kept so that it can be used (encrypted with pii.encrypt), not as a one-way hash. An empty password
+  and confirmation remove it."""
+  if password == "" and confirmation == "":
+    stored = None
+  else:
+    check_new_password(password, confirmation)
+    with connect() as connection:
+      row = connection.execute("SELECT password_hash FROM users WHERE id = %s", (user_id,)).fetchone()
+    if row is None:
+      raise AccountProblem("Please log in again.", 401)
+    if row[0] and password_matches(password, row[0]):
+      raise AccountProblem("Please choose an encryption password that is not the password you log in with.")
+    stored = pii.encrypt(password)
+  with connect() as connection:
+    row = connection.execute(
+      f"UPDATE users SET form_encryption_password = %s WHERE id = %s RETURNING {_USER_COLUMNS}", (stored, user_id)
     ).fetchone()
   if row is None:
     raise AccountProblem("Please log in again.", 401)

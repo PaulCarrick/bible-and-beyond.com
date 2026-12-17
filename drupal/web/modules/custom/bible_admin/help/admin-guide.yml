@@ -16,8 +16,8 @@ sections:
     title: Getting around
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
-      page), API forms, API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
-      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      page), API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
+      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
@@ -374,7 +374,7 @@ sections:
       <em>Get Conversation Posts</em> ticked on Site users are emailed every new post and reply.</p>
 
   - id: api
-    title: The external API (API tokens and API forms)
+    title: Forms and the external API (Forms and API tokens)
     permissions: ['use the api']
     body: |
       <p>The <strong>external API</strong> lets another application (a church app, a kiosk, another website) use this
@@ -387,7 +387,7 @@ sections:
       revoke the old one. A token works only while your account may use the API: if your role is taken away or your
       account is blocked, it stops within five minutes. <strong>Revoke</strong> stops it at once. Administrators see
       everyone's tokens.</p>
-      <p><strong>API forms.</strong> <strong>Upload a form template</strong> takes a PDF (up to 50 MB, without a
+      <p><strong>Forms</strong> (called API forms until December 2026). <strong>Upload a form template</strong> takes a PDF (up to 50 MB, without a
       password), an id the applications use (such as <em>prayer-request</em>), a title and a description. A PDF with its
       own form fields (made in Acrobat, say) lists them, and only those fields are taken: a checkbox takes true or false,
       a list or a set of radio buttons one of its choices. A PDF without fields takes any field names, and its filled-in
@@ -441,10 +441,14 @@ sections:
       member of one of them gets a copy; anyone else is told the form is not for them. Choosing All with some groups
       counts as All. Logged-in members find the forms open to them under <em>My forms</em> in the account menu.</p>
       <p><strong>Email these people when a form is sent in.</strong> On a form's Edit page, choose who gets an email
-      each time that form is sent in, however it comes (the API, the PDF's own Submit button or My forms). Only
-      people who may use the API are listed. The email names the form and says how and when it came, with a link
-      to it on <em>Forms sent in</em>; the answers are not put in the email, to keep them private. Choose no one to
-      send no emails.</p>
+      each time that form is sent in, however it comes (the API, the PDF's own Submit button or My forms). Any of
+      the site's users with an email address can be chosen, several at once, such as the office staff; they need not
+      be administrators (add them on Site users first). The email names the form and says how and when it came,
+      with a link to it on <em>Forms sent in</em> for those who may use the admin site; the answers are not in
+      the words of the email. <strong>The filled-in PDF is attached only encrypted</strong>, with the person's own
+      <em>Encryption password</em>, which they set under Account settings on the main site (it appears there once
+      they are chosen for a form). Someone who has not set one gets the email without the PDF, with a line asking
+      them to set one. Nobody sends or learns anyone's password. Choose no one to send no emails.</p>
 
   - id: external-sites
     title: External sites

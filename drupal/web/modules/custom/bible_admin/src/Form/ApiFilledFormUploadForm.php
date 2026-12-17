@@ -36,7 +36,7 @@ class ApiFilledFormUploadForm extends FormBase {
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
-      return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the API forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
+      return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the forms'), '#url' => Url::fromRoute('bible_admin.api_forms')]];
     }
     $form_state->set('api_form_id', $apiForm['id']);
     $form_state->set('api_form_title', $apiForm['title']);
