@@ -1224,7 +1224,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           for texts (message and data rates may apply). Reply <strong>STOP</strong> to any text to end them
           (<strong>START</strong> turns them back on), or <strong>HELP</strong> for help; or untick{' '}
           <em>Send via SMS</em> on My account. If you chose texts only and they stop (you replied STOP), your messages
-          come by email until you turn texts back on, so you miss nothing. The emails about your account (confirming
+          come by email until you turn texts back on, and a text that cannot be sent comes by email instead, so you miss
+          nothing. The emails about your account (confirming
           your address, a password reset) always come by email and are never texted, except for an account set up with
           a phone number, whose code and reset link are texted.
         </p>

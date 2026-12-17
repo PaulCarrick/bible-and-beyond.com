@@ -179,9 +179,10 @@ def delivery_for_user(connection, user_id: int) -> tuple[bool, str | None]:
 
 
 def deliver(user_id: int, send_the_email, words: str, link: str = "", picture=None) -> dict:
-  """Sends one notice the way the member chose. send_the_email() sends the email and raises if it cannot. Raises
-  when the notice reached the member by no way they chose, so the caller can try again; a text that fails beside
-  an email that went is only logged. With a picture (a message_cards.MessageCard) the text goes as an MMS with
+  """Sends one notice the way the member chose. send_the_email() sends the email and raises if it cannot. A text
+  that fails beside an email that went is only logged; a member who chose texts only gets the email instead when
+  their text fails and they have a confirmed address. Raises when the notice reached the member no way at all, so
+  the caller can try again. With a picture (a message_cards.MessageCard) the text goes as an MMS with
   it. An account with no email address and no number to text gets nothing and nothing is raised. Returns
   {"email": sent?, "text": sent?}."""
   with connect() as connection:
@@ -199,8 +200,29 @@ def deliver(user_id: int, send_the_email, words: str, link: str = "", picture=No
     except Exception as problem:
       logger.error("Text for member %s not sent: %s", user_id, type(problem).__name__)
     if not sent["text"] and not by_email:
-      raise TextNotSent("The text could not be sent.")
+      # Texts only, and the text failed (Telnyx refused it or could not be reached): the email instead, when the
+      # member has a confirmed address (Paul's request, 2026-12-17), so the notice is never lost to a text.
+      if not _can_email(user_id):
+        raise TextNotSent("The text could not be sent.")
+      try:
+        send_the_email()
+      except Exception as problem:
+        raise TextNotSent("Neither the text nor the email could be sent.") from problem
+      sent["email"] = True
+      logger.warning("Text for member %s not sent; the email went instead.", user_id)
   return sent
+
+
+def _can_email(user_id: int) -> bool:
+  """Whether a member who chose texts only may be sent the email in place of a failed text: an open account with
+  a confirmed email address."""
+  with connect() as connection:
+    row = connection.execute(
+      """SELECT 1 FROM users WHERE id = %s AND email IS NOT NULL AND email_verified_at IS NOT NULL
+      AND disabled_at IS NULL""",
+      (user_id,),
+    ).fetchone()
+  return row is not None
 
 
 def site_address(path: str = "") -> str:
