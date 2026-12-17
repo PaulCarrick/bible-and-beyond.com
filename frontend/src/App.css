@@ -5651,6 +5651,22 @@ div.welcome-lead > p {
 }
 
 /* A Planning Center form filled in on the site as a web form (PlanningCenterFormFill.tsx). */
+/* A Planning Center description, kept there as HTML and cleaned on the server. */
+.pc-form-description {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.pc-form-html p,
+.pc-form-html div,
+.pc-form-html ul,
+.pc-form-html ol {
+  margin: 0 0 0.5em;
+}
+
+.pc-form-html > :last-child {
+  margin-bottom: 0;
+}
+
 .pc-form .pc-form-field,
 .pc-form .pc-form-heading {
   margin: 0 0 1rem;

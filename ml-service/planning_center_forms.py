@@ -27,6 +27,7 @@ import re
 
 import api_forms
 import form_prefill
+import formatted_text
 import pii
 import planning_center
 from planning_center import PlanningCenterProblem
@@ -67,6 +68,24 @@ def _ask(call, *arguments):
 
 # The forms and their fields, from Planning Center
 
+def _description(value) -> dict:
+  """A description from Planning Center, which keeps them as HTML: {"html": cleaned with the admin editors' allowlist,
+  "text": its words}. Anything that cannot be cleaned is shown as its plain words."""
+  raw = str(value or "").strip()
+  if not raw:
+    return {"html": "", "text": ""}
+  try:
+    return formatted_text.clean({"html": raw}, "description", False)
+  except formatted_text.FormattedTextProblem:
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", raw)).strip()
+    return {"html": formatted_text.text_to_html(text), "text": text}
+
+
+def _with_description(details: dict, value) -> dict:
+  described = _description(value)
+  return {**details, "description": described["text"], "description_html": described["html"]}
+
+
 def _planning_center_forms() -> list[dict]:
   """The church's forms that are in use (not archived or deleted), by name."""
   items, _ = _ask(planning_center.get_all, "people/v2/forms")
@@ -74,10 +93,10 @@ def _planning_center_forms() -> list[dict]:
   for item in items:
     if item.get("archived_at") or item.get("archived") or item.get("deleted_at") or item.get("active") is False:
       continue
-    forms.append({
+    forms.append(_with_description({
       "id": str(item["id"]), "name": str(item.get("name") or "").strip() or f"Form {item['id']}",
-      "description": str(item.get("description") or "").strip(), "public_url": item.get("public_url") or "",
-    })
+      "public_url": item.get("public_url") or "",
+    }, item.get("description")))
   return sorted(forms, key=lambda form: form["name"].casefold())
 
 
@@ -90,12 +109,12 @@ def _form(form_id: str) -> dict:
     if problem.status == 404:
       raise FormsProblem("That form was not found.", not_found=True) from problem
     raise FormsProblem(str(problem), status=problem.status) from problem
-  return {
+  return _with_description({
     "id": str(item.get("id") or form_id), "name": str(item.get("name") or "").strip() or f"Form {form_id}",
-    "description": str(item.get("description") or "").strip(), "public_url": item.get("public_url") or "",
+    "public_url": item.get("public_url") or "",
     "in_use": not (item.get("archived_at") or item.get("archived") or item.get("deleted_at")
                    or item.get("active") is False),
-  }
+  }, item.get("description"))
 
 
 def form_fields(form_id: str) -> list[dict]:
@@ -113,7 +132,7 @@ def form_fields(form_id: str) -> list[dict]:
     field_type = str(item.get("field_type") or "")
     fields.append({
       "id": str(item["id"]), "type": field_type, "kind": KINDS.get(field_type),
-      "label": str(item.get("label") or "").strip(), "description": str(item.get("description") or "").strip(),
+      "label": str(item.get("label") or "").strip(), "description": _description(item.get("description"))["html"],
       "required": bool(item.get("required")) and not conditional, "conditional": conditional,
       "options": [{"id": str(option["id"]), "label": str(option.get("label") or "").strip()} for option in options],
     })
@@ -211,7 +230,8 @@ def offered(user_id: int) -> list[dict]:
     except FormsProblem:
       continue
     if form["in_use"]:
-      forms.append({"id": form["id"], "title": form["name"], "description": form["description"]})
+      forms.append({"id": form["id"], "title": form["name"], "description": form["description"],
+                    "description_html": form["description_html"]})
   return sorted(forms, key=lambda form: form["title"].casefold())
 
 
@@ -243,6 +263,7 @@ def fields(user_id: int, form_id: str) -> dict:
   form = _offered_form(user_id, form_id)
   shown = [field for field in form_fields(form["id"]) if field["kind"]]
   return {"id": form["id"], "title": form["name"], "description": form["description"],
+          "description_html": form["description_html"],
           "fields": [{key: field[key] for key in ("id", "kind", "label", "description", "required", "options")}
                      for field in shown],
           "prefill": _prefill(shown, form_prefill.member_values(user_id))}

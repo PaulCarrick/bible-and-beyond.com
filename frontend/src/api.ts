@@ -2234,7 +2234,9 @@ export async function fillMyForm(formId: string, data: Record<string, string | b
 export interface PlanningCenterForm {
   id: string
   title: string
+  // Its words, and the same as HTML cleaned on the server (Planning Center keeps descriptions as HTML).
   description: string
+  description_html: string
 }
 
 export type PlanningCenterAddress = Record<'street_line_1' | 'street_line_2' | 'city' | 'state' | 'zip' | 'country_code', string>
@@ -2245,6 +2247,7 @@ export interface PlanningCenterField {
   id: string
   kind: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'phone' | 'address' | 'select' | 'checkboxes' | 'heading'
   label: string
+  // HTML cleaned on the server.
   description: string
   required: boolean
   options: { id: string, label: string }[]
