@@ -261,6 +261,16 @@ class ApiController extends ControllerBase {
           '@who' => $submission['submitted_by'],
         ]),
       ],
+      // A form sent in again from its filled-in PDF replaces this one (public_forms.py; 2026-12-17).
+      'updated' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('Updated @when: sent in again by @who in place of the earlier answers.', [
+          '@when' => $submission['updated_at'] ? $this->date($submission['updated_at']) : '',
+          '@who' => $submission['updated_by'] ?? '',
+        ]),
+        '#access' => !empty($submission['updated_at']),
+      ],
       'data' => [
         '#type' => 'table',
         '#header' => [$this->t('Field'), $this->t('Value')],

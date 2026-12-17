@@ -50,7 +50,8 @@ TEMPLATE_COLUMNS = (
   "t.notify_user_ids"
 )
 SUBMISSION_COLUMNS = (
-  "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id"
+  "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id, "
+  "s.updated_at, s.updated_by"
 )
 
 
@@ -563,6 +564,7 @@ def _describe_submission(row) -> dict:
     "id": row[0], "form_id": row[1], "form_title": row[2], "template_file": row[3],
     "data": json.loads(pii.decrypt(row[4])), "submitted_by": row[5], "submitted_at": row[6].isoformat(),
     "token_id": row[7], "source": row[8], "user_id": row[9],
+    "updated_at": row[10].isoformat() if row[10] else None, "updated_by": row[11],
   }
 
 
@@ -590,6 +592,27 @@ def submit(template_id: str, data, submitted_by: str, token_id: int | None = Non
        " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked), user_id),
     ).fetchone()
   submission = get_submission(row[0])
+  if template.get("notify_uids") or template.get("notify_user_ids"):
+    import form_submission_emails
+
+    form_submission_emails.notify_later(submission, template.get("notify_uids") or [], template.get("notify_user_ids") or [])
+  return submission
+
+
+def replace(submission_id: int, data: dict, updated_by: str, template: dict | None = None) -> dict:
+  """Puts checked data in place of a submission's (a form sent in again from its filled-in PDF, public_forms.py) and
+  emails the people chosen on the form's Edit page that it was updated."""
+  submission = get_submission(submission_id)
+  template = template or get_template(submission["form_id"])
+  checked = check_data(template, data)
+  with connect() as connection:
+    connection.execute(
+      """UPDATE api_form_submissions SET data = %s, data_fingerprint = %s, updated_at = now(), updated_by = %s
+      WHERE id = %s""",
+      (pii.encrypt(json.dumps(checked)), data_fingerprint(submission["form_id"], checked),
+       " ".join((updated_by or "").split())[:200], submission_id),
+    )
+  submission = get_submission(submission_id)
   if template.get("notify_uids") or template.get("notify_user_ids"):
     import form_submission_emails
 
@@ -708,4 +731,10 @@ def filled_pdf(submission_id: int) -> tuple[bytes, str]:
       writer.add_page(page)
   output = io.BytesIO()
   writer.write(output)
-  return output.getvalue(), f"{submission['form_id']}-{submission['id']}.pdf"
+  content = output.getvalue()
+  if fields:
+    # Its Submit button sends it in again in place of this submission (public_forms.replacing_copy; 2026-12-17).
+    import public_forms
+
+    content = public_forms.replacing_copy(submission, content)
+  return content, f"{submission['form_id']}-{submission['id']}.pdf"

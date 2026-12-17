@@ -103,9 +103,16 @@ def test_an_html_submit_is_kept_with_only_the_forms_fields(tmp_path):
   again = client.post(ADDRESS, content=b"full_name=Ruth+of+Moab&share=Yes&kind=Family&reply=phone&fsb_download_id=" + key)
   assert again.status_code == 200 and "already" in again.text
   assert len(submissions()) == 1
-  # The same copy cannot send other data.
-  other = client.post(ADDRESS, content=b"full_name=Someone+else&fsb_download_id=" + key)
-  assert other.status_code == 403 and "sent in already" in other.text
+  # The same copy sent again with other answers replaces the one it sent (the owner's rule, 2026-12-17).
+  other = client.post(ADDRESS, content=b"full_name=Ruth+of+Moab&share=Yes&kind=Healing&reply=phone&fsb_download_id=" + key)
+  assert other.status_code == 201 and "updated" in other.text
+  [kept] = submissions()
+  assert kept["data"]["kind"] == "Healing" and kept["updated_at"] and kept["updated_by"] == public_forms.SUBMITTED_BY
+  # Once its copy has expired it is not taken.
+  with connect() as connection:
+    connection.execute("UPDATE api_form_download_keys SET expires_at = now() - interval '1 minute' WHERE template_id = 'api-test-public'")
+  late = client.post(ADDRESS, content=b"full_name=Someone+else&fsb_download_id=" + key)
+  assert late.status_code == 403 and "sent in already" in late.text
   assert len(submissions()) == 1
 
 
@@ -381,3 +388,30 @@ def test_the_name_in_the_address_can_be_changed_and_the_old_addresses_keep_worki
     api_forms.upload_template("api-test-requests", form_pdf(tmp_path / "third.pdf"), "third.pdf", {"title": "Third"}, "ruth")
   assert api_forms.get_template("api-test-other")["link_name"] == "api-test-other"
   assert api_forms.get_template("api-test-public")["title"] == "Prayer"
+
+
+def test_a_submissions_filled_in_pdf_sent_in_again_replaces_it(tmp_path):
+  """Staff fill in the ministry part of a submission's filled-in PDF and press its Submit button (2026-12-17)."""
+  public_form(tmp_path)
+  key = new_key().encode()
+  assert client.post(ADDRESS, content=b"full_name=Ruth&kind=Family&reply=email&fsb_download_id=" + key).status_code == 201
+  [kept] = submissions()
+  content, _name = api_forms.filled_pdf(kept["id"])
+  fields = PdfReader(io.BytesIO(content)).get_fields()
+  assert fields["full_name"]["/V"] == "Ruth"
+  copy_key = fields[public_forms.KEY_FIELD]["/V"].encode()
+  assert copy_key != key
+  # Unchanged: answered as received already.
+  same = client.post(ADDRESS, content=b"full_name=Ruth&kind=Family&reply=email&fsb_download_id=" + copy_key)
+  assert same.status_code == 200 and "already" in same.text
+  # Changed: it replaces the submission, and no new one is made.
+  changed = client.post(ADDRESS, content=b"full_name=Ruth&share=Yes&kind=Family&reply=phone&fsb_download_id=" + copy_key)
+  assert changed.status_code == 201 and "updated" in changed.text
+  [updated] = submissions()
+  assert updated["id"] == kept["id"]
+  assert updated["data"] == {"full_name": "Ruth", "share": True, "kind": "Family", "reply": "phone"}
+  assert updated["submitted_at"] == kept["submitted_at"] and updated["updated_at"]
+  # A form not taking the PDF's Submit button gets no such id in its filled-in PDF.
+  api_forms.update_template("api-test-public", {"title": "Prayer", "is_public": False})
+  content, _name = api_forms.filled_pdf(kept["id"])
+  assert public_forms.KEY_FIELD not in PdfReader(io.BytesIO(content)).get_fields()

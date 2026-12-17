@@ -54,6 +54,8 @@ MOST_LINKS = 5
 KEY_FIELD = "fsb_download_id"
 PER_VISITOR_DOWNLOADS = 30
 DOWNLOAD_SECONDS = 60 * 60
+# How long a submission's filled-in PDF may be sent in again to replace it (replacing_copy).
+REPLACING_DAYS = 90
 NOT_A_COPY = "This copy of the form was not downloaded from our site, or it has expired. Please download the form again, fill it in and send it."
 SUBMITTED_BY = "The public (the PDF's Submit button)"
 LINK_PATTERN = re.compile(r"https?://|www\.", re.IGNORECASE)
@@ -319,13 +321,14 @@ def _key_hash(key: str) -> str:
   return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
-def _stamp(path, key: str, values: dict[str, str] | None = None) -> bytes:
-  """The template's PDF with a hidden, read-only text field KEY_FIELD holding key, and its fields named in values
-  filled in with them (the member's own details, form_prefill.py), leaving out read-only ones."""
+def _stamp(path, key: str, values: dict[str, str] | None = None, need_appearances: bool = True) -> bytes:
+  """The template's PDF (path, or the bytes of a PDF) with a hidden, read-only text field KEY_FIELD holding key, and
+  its fields named in values filled in with them (the member's own details, form_prefill.py), leaving out read-only
+  ones. need_appearances False keeps the PDF's own pictures of its answers (a filled-in copy, api_forms.filled_pdf)."""
   from pypdf import PdfReader, PdfWriter
   from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
 
-  reader = PdfReader(str(path))
+  reader = PdfReader(io.BytesIO(path) if isinstance(path, bytes) else str(path))
   writer = PdfWriter(clone_from=reader)
   if values:
     found = reader.get_fields() or {}
@@ -360,7 +363,7 @@ def _stamp(path, key: str, values: dict[str, str] | None = None) -> bytes:
   if "/Fields" not in form:
     form[NameObject("/Fields")] = ArrayObject()
   form["/Fields"].get_object().append(reference)
-  form[NameObject("/NeedAppearances")] = BooleanObject(True)
+  form[NameObject("/NeedAppearances")] = BooleanObject(need_appearances)
   output = io.BytesIO()
   writer.write(output)
   return output.getvalue()
@@ -402,9 +405,12 @@ def download(form_id: str, address: str, now: float | None = None, session_token
   return content, f"{template['link_name']}.pdf"
 
 
-def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int | None]:
-  """(the key's row id, False, the member who downloaded the copy or None) once claimed for this form; (None, True,
-  None) when it was used already for the same data; else a PublicFormProblem."""
+def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int | None, int | None]:
+  """(the key's row id, False, the member who downloaded the copy or None, None) once claimed for this form; (None,
+  True, None, None) when it was used already for the same data; (the key's row id, False, its member, the submission
+  to replace) when a copy that was sent in already, or a submission's filled-in PDF, is sent with other answers and
+  has not expired (the owner's rule, 2026-12-17: a form sent in again replaces the earlier one); else a
+  PublicFormProblem."""
   if not isinstance(key, str) or not key.strip():
     raise PublicFormProblem(NOT_A_COPY, status=403)
   with api_forms.connect() as connection:
@@ -414,16 +420,42 @@ def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int |
       (fingerprint, _key_hash(key.strip()), form_id),
     ).fetchone()
     if row:
-      return row[0], False, row[1]
+      return row[0], False, row[1], None
     used = connection.execute(
-      "SELECT data_fingerprint FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s AND used_at IS NOT NULL",
+      """SELECT id, data_fingerprint, submission_id, user_id, expires_at > now() FROM api_form_download_keys
+      WHERE key_hash = %s AND template_id = %s AND used_at IS NOT NULL""",
       (_key_hash(key.strip()), form_id),
     ).fetchone()
-  if used and used[0] == fingerprint:
-    return None, True, None
+  if used and used[1] == fingerprint:
+    return None, True, None, None
+  if used and used[2] is not None and used[4]:
+    return used[0], False, used[3], used[2]
   if used:
     raise PublicFormProblem("This copy of the form was sent in already. Please download the form again to send another.", status=403)
   raise PublicFormProblem(NOT_A_COPY, status=403)
+
+
+def replacing_copy(submission: dict, content: bytes) -> bytes:
+  """A submission's filled-in PDF (content) with a hidden id that lets its Submit button send it in again in place of
+  that submission, for REPLACING_DAYS (staff fill in the ministry part and press Submit; 2026-12-17). Only for a
+  form whose Submit button the site takes (marked public); else the PDF as it is. Whoever has the copy may replace
+  the submission: it comes encrypted to the people chosen to get it, or from the admin site."""
+  try:
+    template = api_forms.get_template(submission["form_id"])
+  except FormProblem:
+    return content
+  if not template.get("is_public"):
+    return content
+  key = secrets.token_urlsafe(24)
+  stamped = _stamp(content, key, need_appearances=False)
+  with api_forms.connect() as connection:
+    connection.execute(
+      """INSERT INTO api_form_download_keys (template_id, key_hash, expires_at, user_id, used_at, submission_id,
+      data_fingerprint) VALUES (%s, %s, now() + make_interval(days => %s), %s, now(), %s, %s)""",
+      (submission["form_id"], _key_hash(key), REPLACING_DAYS, submission.get("user_id"), submission["id"],
+       api_forms.data_fingerprint(submission["form_id"], submission["data"])),
+    )
+  return stamped
 
 
 def _release(key_id: int) -> None:
@@ -488,7 +520,7 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
 
       form_receipts.tell_later(_key_owner(form_id, values.get(KEY_FIELD)), template["title"], False, str(problem))
     raise
-  if not result["duplicate"]:
+  if not result["duplicate"] and not result.get("replaced"):
     import form_receipts
 
     form_receipts.tell_later(result["user_id"], template["title"], True)
@@ -509,9 +541,18 @@ def _take(template: dict, values: dict, address: str, now: float | None, source:
     raise PublicFormProblem(str(problem), log_reason="The answers did not pass the form's checks.") from problem
   _count(form_id, address or "unknown", time.time() if now is None else now)
   fingerprint = api_forms.data_fingerprint(form_id, checked)
-  key_id, used_already, user_id = _claim(form_id, values.get(KEY_FIELD), fingerprint)
+  key_id, used_already, user_id, replacing = _claim(form_id, values.get(KEY_FIELD), fingerprint)
   if used_already:
     return {"submission_id": None, "duplicate": True, "title": template["title"], "user_id": user_id}
+  if replacing is not None:
+    try:
+      submission = api_forms.replace(replacing, checked, submitted_by, template)
+    except FormProblem as problem:
+      raise PublicFormProblem(str(problem), log_reason="The form could not be saved.") from problem
+    with api_forms.connect() as connection:
+      connection.execute("UPDATE api_form_download_keys SET data_fingerprint = %s WHERE id = %s", (fingerprint, key_id))
+    return {"submission_id": submission["id"], "duplicate": False, "replaced": True, "title": template["title"],
+            "user_id": user_id}
   try:
     submission = api_forms.submit(form_id, checked, submitted_by, None, source=source, template=template,
                                   user_id=user_id)
@@ -556,6 +597,8 @@ def html_answer(title: str, message: str) -> str:
 def thanks(result: dict) -> str:
   if result["duplicate"]:
     return f"Thank you. “{result['title']}” was received already."
+  if result.get("replaced"):
+    return f"Thank you. “{result['title']}” was updated."
   return f"Thank you. “{result['title']}” was received."
 
 
