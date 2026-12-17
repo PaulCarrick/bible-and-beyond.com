@@ -116,6 +116,16 @@ def test_the_member_is_told_when_a_leader_confirms(setup):
   assert "confirmation_notice" not in again and len(setup["sent"]) == count
 
 
+def test_a_texts_only_member_whose_text_fails_is_told_by_email(setup, monkeypatch):
+  import sms
+  monkeypatch.setattr(scheduled_tasks.sms, "delivery_for_user", lambda connection, user_id: (False, "+15552345678"))
+  monkeypatch.setattr(sms, "send_text", lambda number, text: False)
+  added = member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-12-20", TODAY)
+  count = len(setup["sent"])
+  assert member_task_requests.tell_confirmed(added["scheduled"]["id"]) == "Told by email"
+  assert len(setup["sent"]) == count + 1 and setup["sent"][-1]["To"] == f"grace@{DOMAIN}"
+
+
 def test_the_endpoints_need_a_login(setup, monkeypatch):
   client = TestClient(main.app)
   assert client.get("/scheduled-tasks/offered").status_code == 401

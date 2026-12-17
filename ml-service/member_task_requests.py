@@ -315,7 +315,8 @@ def tell_confirmed(scheduled_id: int) -> str:
     words = f"You are confirmed for “{task_name}” on {day}."
     leader = task["owner_name"] or "the leader"
     done = []
-    if by_email:
+
+    def send_the_email():
       settings = load_mail_settings()
       email = EmailMessage()
       email["Subject"] = f"Confirmed: {task_name} on {day}"
@@ -333,9 +334,15 @@ def tell_confirmed(scheduled_id: int) -> str:
       )
       send_email(settings, email)
       done.append("email")
+
+    if by_email:
+      send_the_email()
     if number and not by_email:
       if sms.send_text(number, sms.compose(words)):
         done.append("text")
+      elif member["email"] and member["email_verified"]:
+        # Texts only, and the text failed: the email instead (Paul, 2026-12-17), as sms.deliver does.
+        send_the_email()
     return "Told by " + " and ".join(done) if done else "Not told."
   except MailUnavailable as problem:
     return f"Not told: {problem}"
