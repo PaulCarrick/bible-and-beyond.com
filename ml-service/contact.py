@@ -15,7 +15,7 @@ import smtplib
 import ssl
 import subprocess
 from email.message import EmailMessage
-from email.utils import getaddresses
+from email.utils import formatdate, getaddresses, make_msgid, parseaddr
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -462,6 +462,18 @@ def closed_addresses(addresses: list[str]) -> set[str]:
   return {by_lookup[row[0]] for row in rows}
 
 
+def add_identity_headers(email: EmailMessage) -> None:
+  """Gives an email its Date and Message-ID when it has none. Every mail program adds them; without them Gmail
+  quietly dropped the site's larger emails (the form emails with their encrypted PDF, 2026-12-17), while the
+  same emails with a Message-ID arrived. The Message-ID's domain is the From address's."""
+  if not email.get("Date"):
+    email["Date"] = formatdate(localtime=False, usegmt=True)
+  if not email.get("Message-ID"):
+    sender = parseaddr(email.get("From", ""))[1]
+    domain = sender.rpartition("@")[2] or None
+    email["Message-ID"] = make_msgid(domain=domain)
+
+
 def send_email(settings: dict, email: EmailMessage, recipients: list[str] | None = None, even_if_closed: bool = False) -> None:
   """Sends one email: to recipients (its real delivery, when that is not who its To shows), else to its To, Cc and
   Bcc. An address of a closed account (closed_addresses) is left out, whichever part of the site sends; with
@@ -475,6 +487,7 @@ def send_email(settings: dict, email: EmailMessage, recipients: list[str] | None
     if not targets:
       return
     recipients = targets
+  add_identity_headers(email)
   host = settings["smtp_host"]
   port = int(settings["smtp_port"])
   authentication = settings.get("smtp_authentication", "login")

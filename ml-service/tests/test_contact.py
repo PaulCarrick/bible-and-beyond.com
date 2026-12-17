@@ -305,3 +305,23 @@ def test_the_admin_editors_keep_a_short_link_to_this_site_as_its_full_address(mo
   )
   # Visitors' text still keeps only full addresses.
   assert clean_message_html('<p><a href="/faq">FAQ</a></p>') == "<p>FAQ</p>"
+
+
+def test_every_email_gets_a_date_and_a_message_id_from_the_senders_domain():
+  # Without them Gmail quietly dropped the site's larger emails (2026-12-17).
+  email = contact.EmailMessage()
+  email["From"] = "Site <site@example.test>"
+  email["To"] = "ann@example.com"
+  email.set_content("Hi")
+
+  contact.add_identity_headers(email)
+
+  assert email["Date"]
+  assert email["Message-ID"].startswith("<") and email["Message-ID"].endswith("@example.test>")
+
+  kept = contact.EmailMessage()
+  kept["Message-ID"] = "<one@example.test>"
+  kept["Date"] = "Thu, 17 Dec 2026 16:00:00 GMT"
+  contact.add_identity_headers(kept)
+  assert kept["Message-ID"] == "<one@example.test>"
+  assert kept["Date"] == "Thu, 17 Dec 2026 16:00:00 GMT"
