@@ -13,13 +13,19 @@ interface MyFormFillProps {
 // A field of the PDF as PDF.js describes it (getFieldObjects): one entry for each of its boxes.
 interface PdfFieldBox {
   id: string
+  name?: string
   type: string
   value?: unknown
   exportValues?: string
   editable?: boolean
+  actions?: Record<string, unknown> | null
 }
 
 const STEPS = ['page-width', '0.75', '1', '1.25', '1.5', '2']
+
+// A button on the form that sends it in ("Submit", "Send the form"): known by its name or its tooltip, or as a button
+// with nothing else to do (no link, reset or script of its own; a submit action is all PDF.js leaves out).
+const SUBMIT_WORDS = /submit|send/i
 
 // PDF.js (Mozilla's PDF viewer, the one Firefox uses) is loaded only when a form is opened: it is large.
 async function loadViewer() {
@@ -82,6 +88,7 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
   const [missingLabels, setMissingLabels] = useState<string[]>([])
   const problemRef = useRef<HTMLDivElement | null>(null)
   const [isSending, setIsSending] = useState(false)
+  const sendRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     let isCurrent = true
@@ -119,6 +126,9 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       })
       linkService.setViewer(pdfViewer)
       pdfViewerRef.current = pdfViewer
+      // PDF.js does not carry out a form's own Submit button (a PDF's submit action is for Acrobat), so pressing it did
+      // nothing at all (found 2026-12-17): a press on such a button sends the form as Send the form does.
+      containerRef.current.addEventListener('click', pressSubmitButton)
       eventBus.on('pagesinit', () => {
         pdfViewer.currentScaleValue = 'page-width'
         if (isCurrent) {
@@ -141,8 +151,29 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
         setProblem(error.message || 'The form could not be opened. Please try again.')
       }
     })
+    const container = containerRef.current
+    function pressSubmitButton(event: MouseEvent) {
+      const button = (event.target as Element | null)?.closest('.buttonWidgetAnnotation.pushButton')
+      const annotationId = button?.getAttribute('data-annotation-id')
+      if (!button || !annotationId || button.querySelector('a')) {
+        return
+      }
+      for (const [name, boxes] of fieldsRef.current) {
+        const box = boxes.find((candidate) => candidate.id === annotationId)
+        if (box) {
+          const words = `${name} ${box.name ?? ''} ${button.getAttribute('title') ?? ''} ${button.getAttribute('aria-label') ?? ''}`
+          const hasScript = Object.keys(box.actions ?? {}).length > 0
+          if (SUBMIT_WORDS.test(words) || !hasScript) {
+            event.preventDefault()
+            sendRef.current()
+          }
+          return
+        }
+      }
+    }
     return () => {
       isCurrent = false
+      container?.removeEventListener('click', pressSubmitButton)
       resizeObserver?.disconnect()
       pdfViewerRef.current?.setDocument(null as unknown as PDFDocumentProxy)
       pdfViewerRef.current = null
@@ -192,7 +223,7 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
 
   function send() {
     const pdfDocument = documentRef.current
-    if (!form || !pdfDocument) {
+    if (!form || !pdfDocument || isSending) {
       return
     }
     const values = valuesOf(pdfDocument, fieldsRef.current)
@@ -219,13 +250,17 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       .finally(() => setIsSending(false))
   }
 
+  useEffect(() => {
+    sendRef.current = send
+  })
+
   return (
     <div className="my-form-fill">
       {form && <h3>{form.title}</h3>}
       {form?.description && <p className="field-hint">{form.description}</p>}
       <p className="field-hint">
         Click in a box on the form to type in it. {form?.fields.some((field) => field.required) && 'The boxes the form marks as required must be filled in. '}
-        When you are done, press Send the form under it.
+        When you are done, press the form's own Submit button or Send the form under it.
       </p>
       <div className="my-form-zoom" role="group" aria-label="Size of the form">
         <label>
