@@ -44,3 +44,19 @@ def test_the_filled_pdf_is_not_redrawn_by_the_viewer_and_has_pictures_of_its_ans
     elif widget.get("/AS") not in (None, "/Off"):
       chosen.append(widget["/AS"])
   assert chosen == ["/no_thank_you"]
+
+
+def test_every_button_value_is_a_pdf_name_so_acrobats_scripts_can_read_it(tmp_path, monkeypatch):
+  template = tmp_path / "form.pdf"
+  template.write_bytes(_form())
+  monkeypatch.setattr(api_forms, "get_submission", lambda submission_id: {
+    "id": submission_id, "form_id": "test-form", "form_title": "Test", "template_file": "form.pdf",
+    "data": {"prayer": "no_thank_you", "best_time": "Evenings"},
+  })
+  monkeypatch.setattr(api_forms, "template_path", lambda name: tmp_path / name)
+  monkeypatch.setattr(api_forms, "get_template", lambda form_id: {"is_public": False})
+
+  content, _name = api_forms.filled_pdf(7)
+
+  prayer = PdfReader(io.BytesIO(content)).get_fields()["prayer"]
+  assert isinstance(prayer["/V"], NameObject) and prayer["/V"] == "/no_thank_you"
