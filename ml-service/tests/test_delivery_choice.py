@@ -147,15 +147,24 @@ def test_sms_only_falls_back_to_email_when_texts_cannot_go(outbox, monkeypatch):
     assert sms.delivery_for_user(connection, user["id"]) == (True, None)
 
 
-def test_a_failed_text_for_an_sms_only_member_is_tried_again(outbox, monkeypatch):
+def test_a_failed_text_for_an_sms_only_member_goes_by_email_instead(outbox, monkeypatch):
   user = register()
   choose(False, True)
   monkeypatch.setattr(sms, "send_text", lambda number, text: False)
-  assert send_verse(user["id"], 2)["failed"] == 1
-  monkeypatch.setattr(sms, "send_text", lambda number, text: outbox["texts"].append((number, text)) or True)
   outbox["texts"].clear()
-  assert verse_a_day.send_due(at(2, 7, 10), pause=0)["sent"] == 1
-  assert len(outbox["texts"]) == 1 and outbox["emails"] == []
+  assert send_verse(user["id"], 2)["sent"] == 1
+  assert len(outbox["emails"]) == 1 and outbox["texts"] == []
+
+
+def test_a_failed_text_for_an_sms_only_member_without_a_confirmed_address_is_tried_again(outbox, monkeypatch):
+  user = register()
+  choose(False, True)
+  with connect() as connection:
+    connection.execute("UPDATE users SET email_verified_at = NULL, phone_verified_at = now() WHERE id = %s", (user["id"],))
+  monkeypatch.setattr(sms, "send_text", lambda number, text: False)
+  with pytest.raises(sms.TextNotSent):
+    sms.deliver(user["id"], lambda: outbox["emails"].append("sent"), "Words")
+  assert outbox["emails"] == []
 
 
 def test_a_failed_text_beside_an_email_is_not_a_failure(outbox, monkeypatch):
