@@ -77,3 +77,14 @@ def test_the_member_finds_their_details_filled_in_on_my_forms_and_in_a_downloade
   assert not values.get("email") and not values.get("membership") and not values.get("reason")
   anonymous = PdfReader(io.BytesIO(client.get(DOWNLOAD).content)).get_fields()
   assert not anonymous["full_name"].get("/V") and anonymous["state"].get("/V") == "OR"
+
+
+def test_a_phone_number_is_written_shorter_for_a_box_that_takes_fewer_characters():
+  member = {"phone": "+1 (360) 555-1234", "city": "Eastsound"}
+  fields = [{"name": "phone", "type": "text"}, {"name": "city", "type": "text"}]
+  assert form_prefill.values_for(fields, member, max_lengths={"phone": 14, "city": 5}) == {
+    "phone": "(360) 555-1234", "city": "Eastsound"}
+  assert form_prefill.fitted("phone", "+1 (360) 555-1234", 12) == "360-555-1234"
+  assert form_prefill.fitted("phone", "+1 (360) 555-1234", 10) == "3605551234"
+  assert form_prefill.fitted("phone", "+1 (360) 555-1234", None) == "+1 (360) 555-1234"
+  assert form_prefill.fitted("Phone", "+1 (360) 555-1234", 20) == "+1 (360) 555-1234"

@@ -329,7 +329,7 @@ def _stamp(path, key: str, values: dict[str, str] | None = None) -> bytes:
   writer = PdfWriter(clone_from=reader)
   if values:
     found = reader.get_fields() or {}
-    values = {name: value for name, value in values.items()
+    values = {name: form_prefill.fitted(name, value, found[name].get("/MaxLen")) for name, value in values.items()
               if name in found and not int(found[name].get("/Ff") or 0) & 1}
     for each_page in writer.pages:
       if values and each_page.get("/Annots"):

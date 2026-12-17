@@ -145,8 +145,10 @@ def fields(user_id: int, form_id: str) -> dict:
   template = _offered(user_id, form_id)
   laid_out = _layout(template)
   read_only = {field["name"] for field in laid_out if field.get("read_only")}
+  max_lengths = {field["name"]: field["max_length"] for field in laid_out if field.get("max_length")}
   return {"id": template["id"], "title": template["title"], "description": template["description"],
-          "fields": laid_out, "prefill": form_prefill.for_member(template["fields"], user_id, read_only)}
+          "fields": laid_out,
+          "prefill": form_prefill.for_member(template["fields"], user_id, read_only, max_lengths)}
 
 
 def _filled_lately(user_id: int) -> int:

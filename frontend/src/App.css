@@ -5705,6 +5705,11 @@ div.welcome-lead > p {
   font-size: 0.9em;
 }
 
+/* The site's own select padding (0.4rem) left no room in a PDF's list box, so a chosen state showed only dots. */
+.my-form-pdf .annotationLayer .choiceWidgetAnnotation select {
+  padding: 0 0.2em;
+}
+
 /* A box still to fill in. */
 .my-form-pdf .annotationLayer .my-form-missing {
   outline: 3px solid #b42318;

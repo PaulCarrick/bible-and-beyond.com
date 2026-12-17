@@ -56,7 +56,7 @@ def _inherited(field, key):
 
 
 def _widgets(reader) -> dict:
-  """{full field name: {page, top, left, right, bottom, tooltip, required}} of each field's first widget."""
+  """{full field name: {page, top, left, right, bottom, tooltip, required, read_only, max_length}} of each field's first widget."""
   found = {}
   for page_number, page in enumerate(reader.pages):
     for annotation in page.get("/Annots") or []:
@@ -74,10 +74,12 @@ def _widgets(reader) -> dict:
         continue
       tooltip = _inherited(field, "/TU")
       flags = int(_inherited(field, "/Ff") or 0)
+      max_length = _inherited(field, "/MaxLen")
       found[name] = {
         "page": page_number, "top": top, "left": left, "right": right, "bottom": bottom,
         "tooltip": str(tooltip).strip() if tooltip else "", "required": bool(flags & REQUIRED_FLAG),
         "read_only": bool(flags & READ_ONLY_FLAG), "page_height": float(page.mediabox.height),
+        "max_length": int(max_length) if max_length else None,
       }
   return found
 
@@ -178,6 +180,7 @@ def layout(data: bytes, fields: list[dict], leave_out: set[str] = frozenset()) -
       "multiline": bool(field.get("multiline")), "editable": bool(field.get("editable")),
       "on_value": field.get("on_value"), "required": required, "section": section,
       "read_only": bool(place and place["read_only"]),
+      "max_length": place["max_length"] if place else None,
     }))
   ordered.sort(key=lambda item: (item[0], item[1]))
   return [item[2] for item in ordered]
