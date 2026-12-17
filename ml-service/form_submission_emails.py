@@ -1,14 +1,18 @@
 """Emails about forms sent in (added 2026-12-16 at the owner's request: "A way to add people that get emailed on a
 successful form submission", like the other admin pages' choices of who to email). Each API form has its own list,
-the Drupal users chosen under "Email these people when a form is sent in" on its Edit page (ApiFormForm), kept as
-their Drupal user ids in api_form_templates.notify_uids.
+chosen under "Email these people when a form is sent in" on its Edit page (ApiFormForm). **Since 2026-12-17 they are
+any of the site's accounts** (the owner: "pick any site user (again multiples are allowed)"; often office staff who
+are not administrators), kept as their ids in api_form_templates.notify_user_ids. Forms saved before then may still
+hold Drupal users in notify_uids; they keep getting the emails until the form is next saved, when the Edit page puts
+them in the new list (matched by address) and clears the old one.
 
-When a form is kept (api_forms.submit, from the API, the PDF's own Submit button or My forms), each chosen person who
-is still active, has an email address and may use the API (so may open the forms sent in) gets a plain email: the
-form's title, how and when it came, and a link to it on the admin site. **The answers themselves are never put in
-the email**, as they are likely to hold people's names, addresses and phone numbers; they are read on the admin
-site. The names and addresses are read from Drupal through drush when the form arrives, as for voicemail
-(voicemail.notify). It runs in a thread of its own, so the sender is answered at once; a failure is logged (never an
+When a form is kept (api_forms.submit, from the API, the PDF's own Submit button or My forms), each chosen account
+that is still open and has an email address gets a plain email: the form's title, how and when it came, and a link
+to it on the admin site (useful only to those who may open it there). **The answers themselves are never put in the
+email**, as they are likely to hold people's names, addresses and phone numbers; they are read on the admin site.
+The site accounts' addresses are read (decrypted) when the form arrives; the admin site's address, its time zone and
+any old Drupal users are read through drush, as for voicemail (voicemail.notify). Without drush the site accounts
+still get the email, without the link. It runs in a thread of its own, so the sender is answered at once; a failure is logged (never an
 address) and never touches the submission. FORM_SUBMISSION_EMAILS=off stops these emails (the tests set it).
 """
 
@@ -30,7 +34,7 @@ $answer = [
   'timezone' => (string) (\Drupal::config('system.date')->get('timezone.default') ?: 'UTC'),
   'recipients' => [],
 ];
-$uids = array_map('intval', json_decode('{uids}', TRUE) ?: []);
+$uids = array_values(array_filter(array_map('intval', json_decode('{uids}', TRUE) ?: [])));
 foreach ($uids ? \Drupal\user\Entity\User::loadMultiple($uids) : [] as $account) {
   if ($account->isActive() && $account->getEmail() && $account->hasPermission('use the api')) {
     $answer['recipients'][] = ['name' => $account->getDisplayName(), 'email' => $account->getEmail()];
@@ -48,14 +52,17 @@ def is_off() -> bool:
   return os.environ.get("FORM_SUBMISSION_EMAILS", "on").strip().lower() == "off"
 
 
+def _whole_numbers(values) -> list[int]:
+  return [int(value) for value in values or [] if isinstance(value, int) and not isinstance(value, bool) and value > 0]
+
+
 def recipients(uids: list[int]) -> dict:
-  """{url, timezone, recipients: [{name, email}]}: the chosen people who may still have the emails, read from
-  Drupal now. url: the admin site's "Forms sent in" page, kept when an API form is saved."""
+  """{url, timezone, recipients: [{name, email}]}, read from Drupal now: url, the admin site's "Forms sent in" page
+  (kept when an API form is saved), the site's time zone, and the Drupal users of an older choice (uids) who may
+  still have the emails."""
   import contact
 
-  numbers = [int(uid) for uid in uids if isinstance(uid, int) and not isinstance(uid, bool) and uid > 0]
-  if not numbers:
-    return {"url": "", "timezone": "UTC", "recipients": []}
+  numbers = _whole_numbers(uids)
   drush = shlex.split(os.environ.get("DRUSH_COMMAND", "")) or [str(contact.DRUPAL_DIRECTORY / "vendor" / "bin" / "drush")]
   completed = subprocess.run(
     [*drush, "php:eval", RECIPIENTS_PHP.replace("{uids}", json.dumps(numbers))],
@@ -64,6 +71,24 @@ def recipients(uids: list[int]) -> dict:
   if completed.returncode != 0:
     raise NoticeProblem("drush could not read who to email about the form")
   return json.loads(completed.stdout.strip().splitlines()[-1])
+
+
+def site_recipients(user_ids: list[int]) -> list[dict]:
+  """[{name, email}]: the chosen site accounts that are still open and have an email address."""
+  import pii
+  from search import connect
+
+  numbers = _whole_numbers(user_ids)
+  if not numbers:
+    return []
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT COALESCE(NULLIF(trim(concat_ws(' ', first_name, last_name)), ''), ''), email FROM users
+      WHERE id = ANY(%s) AND disabled_at IS NULL AND email IS NOT NULL ORDER BY id""",
+      (numbers,),
+    ).fetchall()
+  people = [{"name": row[0], "email": pii.decrypt(row[1]) or ""} for row in rows]
+  return [person for person in people if person["email"]]
 
 
 def how_it_came(submission: dict) -> str:
@@ -98,33 +123,48 @@ def notice(submission: dict, url: str, timezone: str) -> tuple[str, str]:
     "The answers are not in this email, to keep them private.",
   ]
   if url:
-    lines += ["Read them, or download the filled-in PDF, on the admin site:", f"{url.rstrip('/')}/{submission['id']}"]
+    lines += [
+      "If you may use the admin site, read them, or download the filled-in PDF, there:",
+      f"{url.rstrip('/')}/{submission['id']}",
+    ]
   else:
-    lines.append("Read them on the Forms sent in page of the admin site.")
+    lines.append("Those who may use the admin site can read them on its Forms sent in page.")
   lines += [
     "",
-    "You get this email because you were chosen on this form's Edit page (API forms). Anyone who may use the API",
-    "can change who gets these emails there.",
+    "You get this email because an administrator chose you on this form's Edit page (API forms).",
+    "Ask them if you should no longer get it.",
   ]
   return f"Form sent in: {title}", "\n".join(lines) + "\n"
 
 
-def notify(submission: dict, uids: list[int]) -> int:
-  """Emails each chosen person about a form sent in. Returns how many emails went."""
+def notify(submission: dict, uids: list[int], user_ids: list[int] | None = None) -> int:
+  """Emails each chosen person about a form sent in: the site accounts (user_ids) and the Drupal users of an older
+  choice (uids), once per address. Returns how many emails went."""
   import contact
 
   if is_off():
     return 0
+  people = []
+  try:
+    people = site_recipients(user_ids or [])
+  except Exception as problem:
+    logger.error("Form submission %s: the site accounts to email could not be read (%s).", submission.get("id"), type(problem).__name__)
   try:
     chosen = recipients(uids)
   except (NoticeProblem, OSError, subprocess.TimeoutExpired, ValueError, IndexError) as problem:
-    logger.error("Form submission %s: no emails sent (%s).", submission.get("id"), type(problem).__name__)
-    return 0
-  if not chosen.get("recipients"):
+    logger.error("Form submission %s: the admin site could not be read (%s).", submission.get("id"), type(problem).__name__)
+    chosen = {"url": "", "timezone": "UTC", "recipients": []}
+  seen = set()
+  everyone = []
+  for person in people + list(chosen.get("recipients") or []):
+    if person["email"].lower() not in seen:
+      seen.add(person["email"].lower())
+      everyone.append(person)
+  if not everyone:
     return 0
   subject, text = notice(submission, chosen.get("url", ""), chosen.get("timezone", "UTC"))
   sent = 0
-  for person in chosen["recipients"]:
+  for person in everyone:
     try:
       contact.send_plain_message(person["email"], subject, text)
       sent += 1
@@ -134,10 +174,10 @@ def notify(submission: dict, uids: list[int]) -> int:
   return sent
 
 
-def notify_later(submission: dict, uids: list[int]) -> None:
+def notify_later(submission: dict, uids: list[int], user_ids: list[int] | None = None) -> None:
   """Starts notify in a thread of its own, so whoever sent the form is answered at once."""
-  if is_off() or not uids:
+  if is_off() or not (uids or user_ids):
     return
   # The answers stay behind: the email never uses them.
   without_answers = {key: value for key, value in submission.items() if key != "data"}
-  threading.Thread(target=notify, args=(without_answers, list(uids)), daemon=True).start()
+  threading.Thread(target=notify, args=(without_answers, list(uids or []), list(user_ids or [])), daemon=True).start()

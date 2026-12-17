@@ -46,7 +46,8 @@ TEMPLATE_COLUMNS = (
   "t.created_by, t.created_at, t.updated_at, (SELECT count(*) FROM api_form_submissions s WHERE s.template_id = t.id), "
   "t.is_public, t.download_days, t.group_ids, t.notify_uids, "
   "ARRAY(SELECT g.name FROM member_groups g WHERE g.id = ANY(t.group_ids) ORDER BY lower(g.name), g.id), "
-  "t.link_name, ARRAY(SELECT o.link_name FROM api_form_old_link_names o WHERE o.template_id = t.id ORDER BY o.link_name)"
+  "t.link_name, ARRAY(SELECT o.link_name FROM api_form_old_link_names o WHERE o.template_id = t.id ORDER BY o.link_name), "
+  "t.notify_user_ids"
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id"
@@ -145,6 +146,7 @@ def _describe_template(row) -> dict:
     "public_submit_url": public_submit_url(row[18]), "public_download_url": public_download_url(row[18]),
     "download_days": row[14],
     "group_ids": list(row[15] or []), "groups": list(row[17] or []), "notify_uids": list(row[16] or []),
+    "notify_user_ids": list(row[20] or []),
   }
 
 
@@ -259,9 +261,10 @@ def _group_ids(details: dict) -> list[int] | None:
   return sorted(chosen)
 
 
-def _notify_uids(details: dict) -> list[int] | None:
-  """The Drupal users to email when a form is sent in ([] for no one), or None to leave them as they are."""
-  value = details.get("notify_uids")
+def _notify_uids(details: dict, name: str = "notify_uids") -> list[int] | None:
+  """The people to email when a form is sent in ([] for no one), or None to leave them as they are: Drupal users
+  (notify_uids, the old choice) or site accounts (notify_user_ids)."""
+  value = details.get(name)
   if value is None:
     return None
   if not isinstance(value, list) or len(value) > MOST_NOTIFY_PEOPLE:
@@ -273,6 +276,30 @@ def _notify_uids(details: dict) -> list[int] | None:
     if int(each) not in chosen:
       chosen.append(int(each))
   return sorted(chosen)
+
+
+def notify_choices() -> list[dict]:
+  """The site's open accounts with an email address, to offer as the people emailed when a form is sent in
+  ({id, name, email, confirmed, drupal_uid}), by name, else address."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT id, COALESCE(NULLIF(trim(concat_ws(' ', first_name, last_name)), ''), ''), email,
+      email_verified_at IS NOT NULL, drupal_uid FROM users WHERE disabled_at IS NULL AND email IS NOT NULL"""
+    ).fetchall()
+  people = [
+    {"id": row[0], "name": row[1], "email": pii.decrypt(row[2]) or "", "confirmed": row[3], "drupal_uid": row[4]}
+    for row in rows
+  ]
+  people = [person for person in people if person["email"]]
+  return sorted(people, key=lambda person: ((person["name"] or person["email"]).lower(), person["id"]))
+
+
+def _check_notify_user_ids(connection, chosen: list[int] | None) -> None:
+  """Refuses a site account that is not on the site."""
+  if chosen:
+    found = {row[0] for row in connection.execute("SELECT id FROM users WHERE id = ANY(%s)", (chosen,)).fetchall()}
+    if set(chosen) - found:
+      raise FormProblem("One of the people chosen to be emailed is no longer on the site.")
 
 
 def group_choices() -> list[dict]:
@@ -388,6 +415,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   title, description, accepting, public, days = _check_details(details)
   group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
+  notify_user_ids = _notify_uids(details, "notify_user_ids")
   link_name = _link_name(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
@@ -400,10 +428,11 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         raise FormProblem(f"There can be up to {MAX_TEMPLATES} form templates. Delete one first.")
       if old is None and _link_name_taken(connection, template_id, template_id):
         raise FormProblem("Another form already answers to that id in its address. Choose another id.")
+      _check_notify_user_ids(connection, notify_user_ids)
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, is_public, download_days, group_ids, notify_uids, created_by, link_name)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        is_accepting, is_public, download_days, group_ids, notify_uids, notify_user_ids, created_by, link_name)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
         page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
@@ -411,11 +440,12 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         is_public = coalesce(%s, api_form_templates.is_public),
         download_days = coalesce(%s, api_form_templates.download_days),
         group_ids = coalesce(%s, api_form_templates.group_ids),
-        notify_uids = coalesce(%s, api_form_templates.notify_uids), updated_at = now()""",
+        notify_uids = coalesce(%s, api_form_templates.notify_uids),
+        notify_user_ids = coalesce(%s, api_form_templates.notify_user_ids), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
          True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS, group_ids or [],
-         notify_uids or [], " ".join((created_by or "").split())[:200], template_id, accepting, public, days,
-         group_ids, notify_uids),
+         notify_uids or [], notify_user_ids or [], " ".join((created_by or "").split())[:200], template_id,
+         accepting, public, days, group_ids, notify_uids, notify_user_ids),
       )
       if link_name is not None:
         _set_link_name(connection, template_id, link_name)
@@ -434,14 +464,17 @@ def update_template(template_id: str, details: dict) -> dict:
   title, description, accepting, public, days = _check_details(details)
   group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
+  notify_user_ids = _notify_uids(details, "notify_user_ids")
   link_name = _link_name(details)
   with connect() as connection:
+    _check_notify_user_ids(connection, notify_user_ids)
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
       is_public = coalesce(%s, is_public), download_days = coalesce(%s, download_days),
-      group_ids = coalesce(%s, group_ids), notify_uids = coalesce(%s, notify_uids), updated_at = now()
+      group_ids = coalesce(%s, group_ids), notify_uids = coalesce(%s, notify_uids),
+      notify_user_ids = coalesce(%s, notify_user_ids), updated_at = now()
       WHERE id = %s RETURNING id""",
-      (title, description, accepting, public, days, group_ids, notify_uids, template_id),
+      (title, description, accepting, public, days, group_ids, notify_uids, notify_user_ids, template_id),
     ).fetchone()
     if row is None:
       raise FormProblem("That form was not found.", not_found=True)
@@ -557,10 +590,10 @@ def submit(template_id: str, data, submitted_by: str, token_id: int | None = Non
        " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked), user_id),
     ).fetchone()
   submission = get_submission(row[0])
-  if template.get("notify_uids"):
+  if template.get("notify_uids") or template.get("notify_user_ids"):
     import form_submission_emails
 
-    form_submission_emails.notify_later(submission, template["notify_uids"])
+    form_submission_emails.notify_later(submission, template.get("notify_uids") or [], template.get("notify_user_ids") or [])
   return submission
 
 

@@ -441,10 +441,11 @@ sections:
       member of one of them gets a copy; anyone else is told the form is not for them. Choosing All with some groups
       counts as All. Logged-in members find the forms open to them under <em>My forms</em> in the account menu.</p>
       <p><strong>Email these people when a form is sent in.</strong> On a form's Edit page, choose who gets an email
-      each time that form is sent in, however it comes (the API, the PDF's own Submit button or My forms). Only
-      people who may use the API are listed. The email names the form and says how and when it came, with a link
-      to it on <em>Forms sent in</em>; the answers are not put in the email, to keep them private. Choose no one to
-      send no emails.</p>
+      each time that form is sent in, however it comes (the API, the PDF's own Submit button or My forms). Any of
+      the site's users with an email address can be chosen, several at once, such as the office staff; they need not
+      be administrators (add them on Site users first). The email names the form and says how and when it came,
+      with a link to it on <em>Forms sent in</em> for those who may use the admin site; the answers are not put in
+      the email, to keep them private. Choose no one to send no emails.</p>
 
   - id: external-sites
     title: External sites
