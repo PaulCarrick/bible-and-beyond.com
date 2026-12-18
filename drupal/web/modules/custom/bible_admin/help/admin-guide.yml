@@ -797,8 +797,14 @@ sections:
       well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
       accounts keep the email and phone they chose. Inactive people and children
       are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
-      sharing an address). It runs only when the button is pressed; if it stops part way, <em>Sync</em> carries on
-      from there.</p>
+      sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
+      <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
+      days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
+      weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in
+      a time zone. Choose a quiet time, such as the early morning. At each time it starts in the background just as if
+      <em>Sync</em> had been pressed; if a sync is still running then, that time is skipped. The sync page says when
+      the next one starts and how the last scheduled one went. <em>Change the schedule</em> changes it or, with
+      <em>Remove the schedule</em>, takes it away; <em>Sync</em> still works at any time.</p>
       <p>An account added by Import from Planning Center is <strong>connected</strong> to that Planning Center person,
       so they can use <em>Log in with Planning Center</em> (see Site settings). Members can connect their own on
       Account settings. Edit shows <em>Connected to Planning Center</em> for a connected account; untick it to

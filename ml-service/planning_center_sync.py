@@ -33,9 +33,10 @@ run() takes the next batch of people in Planning Center People, in the order of 
 Left out, and counted: inactive people, children (Planning Center's child), people with no email address or cell
 phone free, and a closed account (never reopened or given a second account).
 
-Started by hand only (the owner's choice, 2026-12-05: "I only want the task scheduled manually. By a button"): the
-Sync button on the admin page Sync with Planning Center (Site users) runs scripts/sync_planning_center.py start,
-which starts `run` in the background and answers at once; the page shows how far it has got (status()). One press
+Started by the Sync button on the admin page Sync with Planning Center (Site users), which runs
+scripts/sync_planning_center.py start, or (since 2026-12-18, the owner's request) at the times of the schedule set
+on that page (planning_center_sync_schedule.py, from the five-minute job); either way start_in_background() starts
+`run` in its own process and answers at once; the page shows how far it has got (status()). One press
 goes through everyone. It works in batches of BATCH people, saving where it has got to and the results so far in
 planning_center_sync_state after each one (the page reads them), so a sync that stops part way (Planning Center
 refusing, the server restarting) carries on from there at the next press; a press after a finished sync starts
@@ -55,7 +56,10 @@ left out of the public data), never logged: the log gets counts only. scripts/sy
 import json
 import logging
 import secrets
+import subprocess
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pii
 import planning_center
@@ -78,6 +82,21 @@ PACE_SECONDS = 20
 # Answers are kept for the whole sync (a group's events, the church's time zone).
 KEEP_SECONDS = 60 * 60
 MOST_PEOPLE = 20000
+
+
+ML_DIRECTORY = Path(__file__).resolve().parent
+LOG_FILE = ML_DIRECTORY / "data" / "planning-center-sync.log"
+
+
+def start_in_background() -> None:
+  """Starts scripts/sync_planning_center.py run in a process of its own (its own session, so it carries on after the
+  page's request, or the five-minute job, has ended), its output added to LOG_FILE (counts only)."""
+  LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+  with open(LOG_FILE, "a") as log_file:
+    subprocess.Popen(
+      [sys.executable, str(ML_DIRECTORY / "scripts" / "sync_planning_center.py"), "run"], cwd=str(ML_DIRECTORY),
+      stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True,
+    )
 
 
 class Stopped(Exception):
