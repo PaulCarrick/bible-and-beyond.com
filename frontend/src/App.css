@@ -3746,6 +3746,16 @@ div.welcome-lead > p {
   color: #1d7a3a;
 }
 
+.my-task-status.is-neutral {
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.my-workflow-cards {
+  margin-top: 1.5rem;
+}
+
 .my-task-date {
   margin: 0.3rem 0 0;
   font-weight: 600;

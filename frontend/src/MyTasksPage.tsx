@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchMyScheduledTasks, fetchOfferedTasks, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawScheduledTask } from './api'
-import type { MemberScheduledTask, OfferedTask } from './api'
+import type { MemberScheduledTask, MemberWorkflowCard, OfferedTask } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
@@ -12,7 +12,7 @@ interface MyTasksPageProps {
   offersPlanningCenter: boolean
 }
 
-type TaskLists = { upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }
+type TaskLists = { upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[] }
 
 // "Sunday, November 29, 2026" for a date written 2026-11-29 (read as that calendar day, whatever the time zone).
 function dayLabel(isoDate: string): string {
@@ -335,6 +335,42 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   )
 }
 
+// The open Planning Center workflow cards assigned to the member (planning_center_workflows.py; the owner's request,
+// 2026-12-18: "Can we add a workflow import?"), brought in by the Planning Center sync. Read only: a card is moved,
+// snoozed or completed in Planning Center, which the link opens.
+function WorkflowCards({ cards }: { cards: MemberWorkflowCard[] }) {
+  return (
+    <section className="my-workflow-cards">
+      <h2>Planning Center workflow cards</h2>
+      <p className="my-tasks-intro">
+        Follow-ups assigned to you in Planning Center. Work them there; they are brought up to date here at each
+        Planning Center sync.
+      </p>
+      <ul className="my-tasks-list">
+        {cards.map((card) => (
+          <li key={card.id} className="my-task">
+            <div className="my-task-heading">
+              <h3>{card.person_name}</h3>
+              {card.due && <span className={`my-task-status${card.overdue ? '' : ' is-neutral'}`}>{card.due}</span>}
+            </div>
+            <p className="my-task-date">
+              {card.workflow_name}
+              {card.step_name && <span className="my-task-owner"> · step: {card.step_name}</span>}
+            </p>
+            {card.address && (
+              <p className="my-task-text">
+                <a href={card.address} target="_blank" rel="noopener noreferrer">
+                  Open the workflow in Planning Center
+                </a>
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 // My schedule (was My scheduled tasks until 2026-11-30; in the account icon's menu for a member of at least one group; the owner's request, 2026-11-27): the
 // tasks an administrator gave this account on the Drupal Scheduled tasks page (scheduled_tasks.member_tasks), the
 // coming ones soonest first with whether each is confirmed, and those of the last 60 days under Earlier. A member of a
@@ -357,8 +393,8 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
     setMessage('')
     setProblem('')
     try {
-      const { added, skipped, declined, removed, upcoming, past } = await importPlanningCenterSchedule()
-      setTasks({ upcoming, past })
+      const { added, skipped, declined, removed, upcoming, past, workflow_cards } = await importPlanningCenterSchedule()
+      setTasks({ upcoming, past, workflow_cards })
       const parts = [
         added === 0 ? 'No new items' : `Imported ${added} new ${added === 1 ? 'item' : 'items'}`,
         ...(skipped > 0 ? [`skipped ${skipped} already in My schedule`] : []),
@@ -479,6 +515,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
           ) : (
             <p>You have no scheduled tasks coming up.</p>
           )}
+          {(tasks.workflow_cards ?? []).length > 0 && <WorkflowCards cards={tasks.workflow_cards ?? []} />}
           {tasks.past.length > 0 && (
             <details className="my-tasks-past">
               <summary>Earlier ({tasks.past.length})</summary>

@@ -154,6 +154,10 @@ def syncing(monkeypatch):
     planning_center_sync.planning_center_groups, "import_groups",
     lambda *arguments: {"counts": {"groups_created": 0, "members_added": 0, "members_removed": 0}, "problems": []},
   )
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_workflows, "import_cards",
+    lambda: {"added": 0, "updated": 0, "removed": 0},
+  )
   return people
 
 

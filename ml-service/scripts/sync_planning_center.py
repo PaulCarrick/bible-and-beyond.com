@@ -35,6 +35,7 @@ load_dotenv(ML_DIRECTORY / ".env")
 import planning_center  # noqa: E402
 import planning_center_sync  # noqa: E402
 import planning_center_sync_schedule  # noqa: E402
+import planning_center_workflows  # noqa: E402
 
 
 def start(full: bool = False) -> dict:
@@ -68,6 +69,7 @@ def main() -> int:
   commands.add_parser("remove-schedule")
   run_parser = commands.add_parser("run")
   run_parser.add_argument("--full", action="store_true", help="everyone in full, not only what changed")
+  commands.add_parser("import-workflows", help="only the open workflow cards assigned to connected accounts")
   preview = commands.add_parser("preview")
   preview.add_argument("--show-names", action="store_true", help="name the people left out (for the terminal only)")
   arguments = parser.parse_args()
@@ -83,6 +85,11 @@ def main() -> int:
       answer = start(arguments.full)
     elif arguments.command == "set-schedule":
       answer = set_schedule(arguments.by)
+    elif arguments.command == "import-workflows":
+      try:
+        answer = {"ok": True, **planning_center_workflows.import_cards()}
+      except planning_center_workflows.ImportProblem as problem:
+        answer = {"ok": False, "error": str(problem)}
     elif arguments.command == "remove-schedule":
       answer = {"ok": True, "removed": planning_center_sync_schedule.remove()}
     else:

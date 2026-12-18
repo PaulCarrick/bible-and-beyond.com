@@ -81,6 +81,7 @@ import planning_center_groups
 import planning_center_login
 import planning_center_photos
 import planning_center_schedule
+import planning_center_workflows
 from site_users import UserProblem, create_user, get_user, update_user
 from sms import texting_number
 from search import connect
@@ -494,6 +495,8 @@ COUNTS = (
   "membership_changed", "unchanged", "deleted",
   # The groups imported at the end of a finished sync (planning_center_groups.py).
   "groups_created", "group_members_added", "group_members_removed",
+  # The open People workflow cards assigned to connected accounts (planning_center_workflows.py).
+  "workflow_cards_added", "workflow_cards_updated", "workflow_cards_removed",
   # People photos made the head shot of a connected account that had none (planning_center_photos.py).
   "pictures_added",
 )
@@ -681,6 +684,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     result["finished"] = True
   if result["finished"] and not dry_run:
     _import_groups(result)
+    _import_workflow_cards(result)
   if not dry_run:
     _save(last_done, started_at, result["finished"], result, len(people), done)
     log.info("Planning Center sync: %s", json.dumps({key: value for key, value in counts.items() if value}))
@@ -700,6 +704,19 @@ def _import_groups(result: dict) -> None:
   counts["group_members_removed"] += imported["counts"]["members_removed"]
   for problem in imported["problems"]:
     result["problems"].append({"person_id": "", "reason": f"group: {problem['reason']}", "name": problem["group"]})
+
+
+def _import_workflow_cards(result: dict) -> None:
+  """Once everyone's account is made and connected: the open workflow cards assigned to them
+  (planning_center_workflows.py; the owner's request, 2026-12-18)."""
+  try:
+    imported = planning_center_workflows.import_cards()
+  except planning_center_workflows.ImportProblem as problem:
+    result["problems"].append({"person_id": "", "reason": f"workflow cards not imported: {problem}", "name": ""})
+    return
+  counts = result["counts"]
+  for name in ("added", "updated", "removed"):
+    counts[f"workflow_cards_{name}"] += imported[name]
 
 
 REASONS = {
@@ -731,7 +748,9 @@ def summary(result: dict, show_names: bool = False) -> str:
     lines.append(
       f"Schedules: {counts['schedule_added']} added, {counts['schedule_removed']} removed. Group events: "
       f"{counts['events_added']} added, {counts['events_removed']} removed. Imports that failed: {counts['import_failed']}. "
-      f"Pictures added from Planning Center: {counts['pictures_added']}."
+      f"Pictures added from Planning Center: {counts['pictures_added']}. Workflow cards: "
+      f"{counts['workflow_cards_added']} added, {counts['workflow_cards_updated']} brought up to date, "
+      f"{counts['workflow_cards_removed']} removed."
     )
   if result["stopped"]:
     lines.append(f"Stopped part way (Sync again carries on from there): {result['stopped']}")
