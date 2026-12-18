@@ -494,7 +494,7 @@ COUNTS = (
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
   "membership_changed", "unchanged", "deleted",
   # The groups imported at the end of a finished sync (planning_center_groups.py).
-  "groups_created", "group_members_added", "group_members_removed",
+  "groups_created", "group_members_added",
   # The open People workflow cards assigned to connected accounts (planning_center_workflows.py).
   "workflow_cards_added", "workflow_cards_updated", "workflow_cards_removed",
   # People photos made the head shot of a connected account that had none (planning_center_photos.py).
@@ -692,7 +692,8 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
 
 def _import_groups(result: dict) -> None:
   """Once everyone's account is made and connected: the church's groups and their members
-  (planning_center_groups.py; the owner's request, 2026-12-18). New groups get the leader "Planning Center"."""
+  (planning_center_groups.py; the owner's request, 2026-12-18): members added, never taken off. New groups get the
+  leader "Planning Center". Adding the site's members in Planning Center is only done by the Sync Groups button."""
   try:
     imported = planning_center_groups.import_groups()
   except planning_center_groups.ImportProblem as problem:
@@ -701,7 +702,6 @@ def _import_groups(result: dict) -> None:
   counts = result["counts"]
   counts["groups_created"] += imported["counts"]["groups_created"]
   counts["group_members_added"] += imported["counts"]["members_added"]
-  counts["group_members_removed"] += imported["counts"]["members_removed"]
   for problem in imported["problems"]:
     result["problems"].append({"person_id": "", "reason": f"group: {problem['reason']}", "name": problem["group"]})
 

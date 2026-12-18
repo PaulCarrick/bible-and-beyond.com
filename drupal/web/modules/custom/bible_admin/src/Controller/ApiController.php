@@ -153,7 +153,7 @@ class ApiController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('The People forms made in Planning Center. Offer one to let members fill it in on <em>My forms</em> on the site; their answers go straight to Planning Center, which sends its own notifications and runs the form’s workflows, as when the form is filled in on Church Center. The site keeps only when each member sent which form, not the answers; those are read back from Planning Center.'),
+        '#value' => $this->t('The People forms made in Planning Center. Offer one to let members whose account is connected to Planning Center fill it in on <em>My forms</em> on the site; their answers go straight to Planning Center, which sends its own notifications and runs the form’s workflows, as when the form is filled in on Church Center. The site keeps only when each member sent which form, not the answers; those are read back from Planning Center.'),
       ],
     ];
     $section['sent'] = [

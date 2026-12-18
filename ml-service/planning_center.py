@@ -400,6 +400,23 @@ def group_member_ids(group_id: str) -> list[str]:
   return [str(each["relationships"]["person"]) for each in found if each["relationships"].get("person")]
 
 
+def add_group_member(group_id: str, person_id: str) -> None:
+  """Adds the person to the group as a plain member (POST groups/v2/groups/{id}/memberships, role member). The only
+  write the group sync makes to Planning Center (planning_center_groups.sync_groups, the Groups page's Sync Groups
+  button; the owner's rule, 2026-12-18: add members to groups, never edit or remove anything). Raises
+  PlanningCenterProblem with Planning Center's reason when refused."""
+  post(
+    f"groups/v2/groups/{int(group_id)}/memberships",
+    {
+      "data": {
+        "type": "Membership",
+        "attributes": {"role": "member"},
+        "relationships": {"person": {"data": {"type": "Person", "id": str(int(person_id))}}},
+      },
+    },
+  )
+
+
 def person_groups(person_id: str) -> list[dict]:
   """The groups a person is in (Groups uses the same person ids as People): id and name. Uses
   groups/v2/people/{id}/groups: with the site's Personal Access Token, people/{id}/memberships answers nothing for

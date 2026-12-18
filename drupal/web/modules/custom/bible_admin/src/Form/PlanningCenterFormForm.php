@@ -78,7 +78,7 @@ class PlanningCenterFormForm extends FormBase {
     $form['is_offered'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Offer it on My forms'),
-      '#description' => $this->t('Members fill it in on the site, and their answers go straight to Planning Center, with the member’s Planning Center person when their account is connected, else their name and confirmed email address (Planning Center finds the person or adds one).'),
+      '#description' => $this->t('Members fill it in on the site, and their answers go straight to Planning Center, as the member’s Planning Center person. Only members whose account is connected to Planning Center see it, so a form never makes a new person in Planning Center.'),
       '#default_value' => $existing['is_offered'],
       '#disabled' => !empty($existing['problems']) && !$existing['is_offered'],
     ];

@@ -17,9 +17,11 @@ tool's standard input as JSON, never as arguments, so they never show in the ser
     manage_groups.py memberships                       the Planning Center memberships the site's accounts have
     manage_groups.py import --group=ID                 input {memberships: [...]}: every open account with one of
                                                        those memberships, skipping those already in the group (never removes)
-    manage_groups.py import-planning-center --owner=UID   input {owner_name, owner_email}: the groups in Planning
-                                                       Center and their connected members (planning_center_groups.py);
+    manage_groups.py sync-planning-center --owner=UID   input {owner_name, owner_email}: starts Sync Groups in the
+                                                       background (planning_center_groups.py: both ways, adds only);
                                                        new groups get that leader
+    manage_groups.py planning-center-sync-status       how Sync Groups is going or how it went
+    manage_groups.py run-planning-center-sync --owner=UID   (started by sync-planning-center) the run itself
     manage_groups.py update-member --group=ID --member=ID   input {email, name, phone}
     manage_groups.py remove-member --group=ID --member=ID
     manage_groups.py email-member --group=ID --member=ID    input {subject, html or text, signature_id, sent_by}: an email to that member only;
@@ -56,7 +58,9 @@ def parse_arguments(arguments=None):
   commands.add_parser("memberships")
   # The Planning Center groups a site group can be linked to (the group form's drop-down; migration 133).
   commands.add_parser("planning-center-links")
-  commands.add_parser("import-planning-center").add_argument("--owner", type=int, required=True)
+  commands.add_parser("sync-planning-center").add_argument("--owner", type=int, required=True)
+  commands.add_parser("planning-center-sync-status")
+  commands.add_parser("run-planning-center-sync").add_argument("--owner", type=int, required=True)
   # The groups a site account is in (the Add to groups page; 2026-12-03).
   commands.add_parser("user-groups").add_argument("--user", type=int, required=True)
   for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts", "import"):
@@ -174,15 +178,19 @@ def run(arguments) -> dict:
     return {"ok": True, "accounts": groups.list_candidates(arguments.group)}
   if command == "add-accounts":
     return {"ok": True, "members": groups.add_accounts(arguments.group, read_input().get("user_ids") or [])}
-  if command == "import-planning-center":
+  if command == "sync-planning-center":
     details = read_input()
-    # Within Planning Center's request limit (shared with the site's pages), as the sync does.
-    planning_center_groups.planning_center.set_pace(40, 20)
     try:
-      result = planning_center_groups.import_groups(arguments.owner, str(details.get("owner_name", "")), str(details.get("owner_email", "")))
+      started = planning_center_groups.start_in_background(arguments.owner, str(details.get("owner_name", "")), str(details.get("owner_email", "")))
     except planning_center_groups.ImportProblem as problem:
       raise GroupProblem(str(problem)) from problem
-    return {"ok": True, **result, "summary": planning_center_groups.summary(result)}
+    return {"ok": True, "status": started}
+  if command == "planning-center-sync-status":
+    return {"ok": True, "status": planning_center_groups.status()}
+  if command == "run-planning-center-sync":
+    details = read_input()
+    planning_center_groups.run_in_background(arguments.owner, str(details.get("owner_name", "")), str(details.get("owner_email", "")))
+    return {"ok": True}
   if command == "memberships":
     return {"ok": True, "memberships": groups.membership_choices()}
   if command == "import":
