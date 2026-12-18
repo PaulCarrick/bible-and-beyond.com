@@ -210,3 +210,27 @@ def test_sync_team_is_refused_for_a_team_tied_to_nothing_and_for_a_group(faked):
     planning_center_teams.sync_one_team(own)
   plain = groups.save_group(None, {"name": "PC teams test plain group"}, 1, "Leader", LEADER)["id"]
   assert planning_center_teams.tied_team(plain) is None
+
+
+def test_a_shared_team_takes_its_service_type_from_its_list_of_service_types():
+  # Found 2026-12-18: a team shared by service types has no `service_type`, only `service_types`.
+  assert planning_center._team_service_type({"relationships": {"service_type": "55"}}) == "55"
+  assert planning_center._team_service_type({"relationships": {"service_types": ["66", "67"]}}) == "66"
+  assert planning_center._team_service_type({"relationships": {}}) is None
+
+
+def test_sync_team_says_why_when_planning_center_names_no_service_type(faked):
+  ruth = account("ruth", "001")
+  account("sam", "002")
+  team = hospitality(faked)
+  faked["teams"][0]["service_type_id"] = None
+  planning_center_teams.import_teams()
+  site_id = site_team(team)
+  positions = {position["name"]: position["id"] for position in groups.get_group(site_id)["positions"]}
+  members = {member["user_id"]: member["id"] for member in groups.list_members(site_id)}
+  groups.set_member_positions(site_id, members[ruth], [positions["Greeter"], positions["Coffee"]])
+  result = planning_center_teams.sync_one_team(site_id)
+  assert faked["added"] == []
+  assert result["counts"]["not_added_to_planning_center"] == 1
+  assert any("service type" in problem["reason"] and "Coffee" in problem["reason"] for problem in result["problems"])
+  assert not any("NoneType" in problem["reason"] for problem in result["problems"])
