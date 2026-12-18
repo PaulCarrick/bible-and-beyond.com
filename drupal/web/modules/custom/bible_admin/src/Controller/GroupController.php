@@ -49,16 +49,6 @@ class GroupController extends ControllerBase {
       return $build;
     }
     $showsLeader = $this->currentUser()->hasPermission('administer groups');
-    if ($showsLeader) {
-      // Sync Groups (2026-12-18): both ways with Planning Center, adding only. Beside Make a group.
-      $build['sync'] = [
-        '#type' => 'link',
-        '#title' => $this->t('Sync Groups'),
-        '#url' => Url::fromRoute('bible_admin.group_planning_center_sync'),
-        '#attributes' => ['class' => ['button', 'button--small']],
-        '#weight' => 0,
-      ];
-    }
     $siteGroups = array_values(array_filter($groups, fn ($group) => empty($group['planning_center_group_id'])));
     $planningCenterGroups = array_values(array_filter($groups, fn ($group) => !empty($group['planning_center_group_id'])));
     $build['table'] = $this->groupTable($siteGroups, $showsLeader, $this->t('You have no groups yet. Use "Make a group" to start one.'));
@@ -69,11 +59,11 @@ class GroupController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('Groups brought in from Planning Center Groups, with their members. Sync Groups brings in new groups and members (and adds this site’s connected members to the groups in Planning Center); the Planning Center sync brings in new ones too. Nobody is taken off. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own.'),
+        '#value' => $this->t('Groups brought in from Planning Center Groups by the Planning Center sync, with their members. Sync Group on a group’s page syncs that one group both ways (only adding). Nobody is taken off. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own.'),
       ],
     ];
     $build['planning_center']['table'] = $this->groupTable($planningCenterGroups, $showsLeader, $showsLeader
-      ? $this->t('No groups have come from Planning Center yet. Use "Sync Groups".')
+      ? $this->t('No groups have come from Planning Center yet; the Planning Center sync brings them in.')
       : $this->t('You lead no groups imported from Planning Center.'));
     return $build;
   }
@@ -360,6 +350,11 @@ class GroupController extends ControllerBase {
         'add' => $button((string) $this->t('Add a member'), 'bible_admin.group_member_add', $id, TRUE),
         // Import (2026-12-16): everyone with the Planning Center memberships chosen (GroupImportForm).
         'import' => $button((string) $this->t('Import'), 'bible_admin.group_import', $id),
+        // Sync Group (2026-12-18): this group and its Planning Center group only, both ways, adding only. For a group
+        // made from a Planning Center group or linked to one, and those who administer all groups.
+        'sync' => (!empty($group['planning_center_group_id']) || !empty($group['linked_planning_center_group_id']))
+          && $this->currentUser()->hasPermission('administer groups')
+          ? $button((string) $this->t('Sync Group'), 'bible_admin.group_planning_center_sync', $id) : [],
         // Every note on this group's members on one page (2026-12-03).
         'notes' => $button((string) $this->t('Member notes'), 'bible_admin.member_notes', $id),
         'edit' => $button((string) $this->t('Change the group'), 'bible_admin.group_edit', $id),

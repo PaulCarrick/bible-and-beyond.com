@@ -194,9 +194,10 @@ def test_a_site_group_can_be_linked_to_an_imported_planning_center_group(faked):
   assert cleared["linked_planning_center_group_id"] is None
 
 
-def test_sync_groups_adds_both_ways_and_never_takes_anyone_off(faked):
-  """The Sync Groups button (2026-12-18): Planning Center's connected members are added here, and the site group's
-  connected members who are not in the Planning Center group are added there. Nothing is taken off either side."""
+def test_sync_group_adds_both_ways_for_that_group_only_and_never_takes_anyone_off(faked):
+  """Sync Group on one group (2026-12-18): Planning Center's connected members are added to that group here, and its
+  connected members who are not in its Planning Center group are added there. No other group, on either side, is
+  touched, and nobody is taken off."""
   ruth = account("ruth", "001")
   boaz = account("boaz", "002")
   naomi = account("naomi", "003")
@@ -205,45 +206,56 @@ def test_sync_groups_adds_both_ways_and_never_takes_anyone_off(faked):
   faked["members"] = {PREFIX + "101": [PREFIX + "001"], PREFIX + "102": [PREFIX + "002"]}
   planning_center_groups.import_groups(5, "Pat Admin", f"pat@{DOMAIN}")
   deacons = site_group("PC groups test Deacons")[0]
+  choir = site_group("PC groups test Choir")[0]
 
-  # Added here by hand: Naomi (connected), Orpah (not connected) and a contact.
+  # Added here by hand: Naomi (connected), Orpah (not connected) and a contact to the Deacons; Naomi to the Choir.
   groups.add_accounts(deacons, [naomi, orpah])
   groups.add_member(deacons, {"email": f"contact@{DOMAIN}", "name": "A Contact"})
+  groups.add_accounts(choir, [naomi])
   # A group made on the site, linked to the Choir, with Ruth in it.
   ushers = groups.save_group(None, {"name": "PC groups test Ushers", "linked_planning_center_group_id": PREFIX + "102"},
                              5, "Pat Admin", f"pat@{DOMAIN}")["id"]
   groups.add_accounts(ushers, [ruth])
-  # An unlinked site group is left alone.
-  other = groups.save_group(None, {"name": "PC groups test Other"}, 5, "Pat Admin", f"pat@{DOMAIN}")["id"]
-  groups.add_accounts(other, [boaz])
+  # Planning Center has since changed both groups: Boaz joined the Deacons, Ruth joined the Choir.
+  faked["members"] = {PREFIX + "101": [PREFIX + "001", PREFIX + "002"], PREFIX + "102": [PREFIX + "002", PREFIX + "001"]}
 
-  result = planning_center_groups.sync_groups(5, "Pat Admin", f"pat@{DOMAIN}", to_planning_center=True)
+  result = planning_center_groups.sync_one_group(deacons)
 
-  assert sorted(faked["added"]) == [(PREFIX + "101", PREFIX + "003"), (PREFIX + "102", PREFIX + "001")]
-  assert result["counts"]["added_to_planning_center"] == 2
+  # Only the Deacons, both ways.
+  assert faked["added"] == [(PREFIX + "101", PREFIX + "003")]
+  assert member_user_ids(deacons) == {ruth: True, boaz: True, naomi: False, orpah: False}
+  assert member_user_ids(choir) == {boaz: True, naomi: False}
+  assert member_user_ids(ushers) == {ruth: False}
+  assert result["counts"]["groups"] == 1
+  assert result["counts"]["added_to_planning_center"] == 1
   assert result["counts"]["not_in_planning_center"] == 2
-  assert result["counts"]["linked_groups"] == 1
   reasons = {(each["group"], each["name"]): each["reason"] for each in result["problems"]}
   assert "not connected" in reasons[("PC groups test Deacons", "Orpah Test")]
   assert "contact" in reasons[("PC groups test Deacons", "A Contact")]
-  # Boaz, in the Choir in Planning Center, is added to the linked site group; the unlinked group is untouched.
+
+  # A site group linked to the Choir: only it and the Choir in Planning Center.
+  faked["added"].clear()
+  linked = planning_center_groups.sync_one_group(ushers)
+  assert linked["counts"]["linked_groups"] == 1
+  assert faked["added"] == []  # Ruth is in the Choir there already
   assert member_user_ids(ushers) == {ruth: False, boaz: True}
-  assert member_user_ids(other) == {boaz: False}
+  assert member_user_ids(choir) == {boaz: True, naomi: False}
 
   # Ruth left the Deacons in Planning Center: she stays here and is not put back there.
-  faked["added"].clear()
-  faked["members"] = {PREFIX + "101": [PREFIX + "003"], PREFIX + "102": [PREFIX + "002", PREFIX + "001"]}
-  again = planning_center_groups.sync_groups(5, "Pat Admin", f"pat@{DOMAIN}", to_planning_center=True)
+  faked["members"] = {PREFIX + "101": [PREFIX + "002", PREFIX + "003"], PREFIX + "102": [PREFIX + "002"]}
+  again = planning_center_groups.sync_one_group(deacons)
   assert faked["added"] == []
   assert again["counts"]["left_in_planning_center"] == 1
   assert ruth in member_user_ids(deacons)
 
-  # Without to_planning_center (the end of every sync) nothing is sent there.
-  naomi_choir = groups.save_group(None, {"name": "PC groups test Singers", "linked_planning_center_group_id": PREFIX + "102"},
-                                  5, "Pat Admin", f"pat@{DOMAIN}")["id"]
-  groups.add_accounts(naomi_choir, [naomi])
+  # The import at the end of every sync never sends anything to Planning Center.
   planning_center_groups.import_groups()
   assert faked["added"] == []
+
+  # A group tied to no Planning Center group cannot be synced.
+  other = groups.save_group(None, {"name": "PC groups test Other"}, 5, "Pat Admin", f"pat@{DOMAIN}")["id"]
+  with pytest.raises(planning_center_groups.ImportProblem, match="not tied"):
+    planning_center_groups.sync_one_group(other)
 
 
 def test_a_refusal_is_listed_and_a_refused_token_stops_the_adds(faked):
@@ -256,22 +268,23 @@ def test_a_refusal_is_listed_and_a_refused_token_stops_the_adds(faked):
   groups.add_accounts(deacons, [ruth, boaz])
 
   faked["refuse"] = {(PREFIX + "101", PREFIX + "001"): 422}
-  result = planning_center_groups.sync_groups(to_planning_center=True)
+  result = planning_center_groups.sync_one_group(deacons)
   assert faked["added"] == [(PREFIX + "101", PREFIX + "002")]
   assert result["counts"]["not_added_to_planning_center"] == 1
 
   faked["added"].clear()
   faked["refuse"] = {(PREFIX + "101", PREFIX + "001"): 403}
-  result = planning_center_groups.sync_groups(to_planning_center=True)
+  result = planning_center_groups.sync_one_group(deacons)
   assert faked["added"] == []
   assert any("no more were tried" in each["reason"] for each in result["problems"])
 
 
-def test_sync_groups_makes_the_accounts_of_members_who_have_none(faked, monkeypatch):
+def test_sync_group_makes_the_accounts_of_its_members_who_have_none(faked, monkeypatch):
   people = [
     {"id": PREFIX + "001", "name": "Ruth Test", "active": True, "child": False},
     {"id": PREFIX + "002", "name": "Little One", "active": True, "child": True},
     {"id": PREFIX + "003", "name": "Gone Person", "active": False, "child": False},
+    {"id": PREFIX + "004", "name": "Other Group", "active": True, "child": False},
   ]
   monkeypatch.setattr(planning_center_sync, "everyone", lambda: people)
   monkeypatch.setattr(planning_center_sync, "_index", lambda found: ({}, {}))
@@ -282,23 +295,31 @@ def test_sync_groups_makes_the_accounts_of_members_who_have_none(faked, monkeypa
     return "created", made[person["id"]]
 
   monkeypatch.setattr(planning_center_sync, "_account_for", account_for)
-  faked["groups"] = [pc_group(1, "PC groups test Deacons")]
-  faked["members"] = {PREFIX + "101": [PREFIX + "001", PREFIX + "002", PREFIX + "003"]}
+  faked["groups"] = [pc_group(1, "PC groups test Deacons"), pc_group(2, "PC groups test Choir")]
+  faked["members"] = {PREFIX + "101": [], PREFIX + "102": []}
+  planning_center_groups.import_groups()
+  faked["members"] = {PREFIX + "101": [PREFIX + "001", PREFIX + "002", PREFIX + "003"], PREFIX + "102": [PREFIX + "004"]}
+  deacons = site_group("PC groups test Deacons")[0]
 
-  result = planning_center_groups.sync_groups(make_accounts=True)
+  result = planning_center_groups.sync_one_group(deacons)
 
+  # Only the Deacons' members: not the Choir's.
   assert list(made) == [PREFIX + "001"]
   assert result["counts"]["accounts_created"] == 1
   assert result["counts"]["accounts_not_made"] == 2
-  assert member_user_ids(site_group("PC groups test Deacons")[0]) == {made[PREFIX + "001"]: True}
+  assert member_user_ids(deacons) == {made[PREFIX + "001"]: True}
+  assert member_user_ids(site_group("PC groups test Choir")[0]) == {}
 
 
 def test_one_sync_at_a_time_and_the_button_runs_in_the_background(faked, monkeypatch, tmp_path):
+  faked["groups"] = [pc_group(1, "PC groups test Deacons")]
+  planning_center_groups.import_groups()
+  deacons = site_group("PC groups test Deacons")[0]
   with connect() as holder:
     holder.execute("SELECT pg_advisory_lock(%s)", (planning_center_groups.LOCK_NUMBER,))
     try:
       with pytest.raises(planning_center_groups.ImportProblem, match="already"):
-        planning_center_groups.sync_groups()
+        planning_center_groups.sync_one_group(deacons)
       assert planning_center_groups.is_running()
     finally:
       holder.execute("SELECT pg_advisory_unlock(%s)", (planning_center_groups.LOCK_NUMBER,))
@@ -308,12 +329,13 @@ def test_one_sync_at_a_time_and_the_button_runs_in_the_background(faked, monkeyp
   monkeypatch.setattr(planning_center_sync, "everyone", lambda: [])
   monkeypatch.setattr(planning_center_sync, "is_running", lambda: True)
   with pytest.raises(planning_center_groups.ImportProblem, match="Sync with Planning Center is running"):
-    planning_center_groups.start_in_background(5, "Pat Admin", "")
-  assert planning_center_groups.status() == {"state": "none"}
+    planning_center_groups.start_in_background(deacons, "Pat Admin")
+  assert planning_center_groups.status(deacons) == {"state": "none", "other_running": False}
 
-  faked["groups"] = [pc_group(1, "PC groups test Deacons")]
-  planning_center_groups.run_in_background(5, "Pat Admin", "")
-  finished = planning_center_groups.status()
+  planning_center_groups.run_in_background(deacons, "Pat Admin")
+  finished = planning_center_groups.status(deacons)
   assert finished["state"] == "finished"
-  assert finished["result"]["counts"]["groups_created"] == 1
-  assert "1 groups in Planning Center" in finished["summary"]
+  assert finished["group_id"] == deacons
+  assert "To the Planning Center group: 0 members added" in finished["summary"]
+  # Another group's page shows nothing of it.
+  assert planning_center_groups.status(deacons + 1)["state"] == "none"
