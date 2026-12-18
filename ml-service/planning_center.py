@@ -475,11 +475,24 @@ def teams(most: int = 1000) -> list[dict]:
   found, _ = get_all("services/v2/teams", {"order": "name"}, most)
   return [
     {
-      "id": str(each["id"]), "name": each.get("name") or "", "service_type_id": each["relationships"].get("service_type"),
+      "id": str(each["id"]), "name": each.get("name") or "", "service_type_id": _team_service_type(each),
       "archived": bool(each.get("archived_at")), "sequence": each.get("sequence") or 0,
     }
     for each in found
   ]
+
+
+def _team_service_type(team: dict) -> str | None:
+  """The service type a team belongs to. A team shared by several service types (or one made in the newer
+  Teams area) has no `service_type` but a list `service_types`; any of them reaches the same team positions,
+  so the first is used. None when Planning Center gives neither (found 2026-12-18: Sync Team then failed with
+  a Python error for every position)."""
+  relationships = team.get("relationships") or {}
+  single = relationships.get("service_type")
+  if single:
+    return str(single)
+  several = relationships.get("service_types") or []
+  return str(several[0]) if several else None
 
 
 def team_positions(team_id: str) -> list[dict]:

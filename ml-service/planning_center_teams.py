@@ -356,6 +356,10 @@ def _add_to_planning_center(group_id: int, team_name: str, team: dict, found: di
       problems.append({"group": team_name, "name": who, "reason": "not added in Planning Center: they hold none of the team's Planning Center positions here (a person is on a team there through a position)"})
       continue
     for pc_position_id, position_name, from_planning_center in held:
+      if pc_position_id is not None and (person_id, pc_position_id) not in held_there and not from_planning_center and not team.get("service_type_id"):
+        counts["not_added_to_planning_center"] += 1
+        problems.append({"group": team_name, "name": who, "reason": f"“{position_name}” not added in Planning Center: Planning Center does not say which service type the team belongs to, so its positions cannot be given from here"})
+        continue
       if pc_position_id is None:
         problems.append({"group": team_name, "name": who, "reason": f"“{position_name}” is the site's own position, so it is not in Planning Center"})
         continue
