@@ -4,15 +4,18 @@ group, then "move to each group as Sync Group AND TO ONLY APPLY TO THAT GROUP ..
 
 Which site groups go with which Planning Center group:
 - every Planning Center group that is not archived has a site group of its own (member_groups.planning_center_group_id):
-  the one made from it before, else one site group with the same name (any case) that is not tied to another
-  Planning Center group, else a new one. Its name follows Planning Center's; its notes, description, leader,
+  the one made from it before, else a new one (made_from_planning_center). A group made on the site is never taken
+  for it because its name is the same (the owner's rule, 2026-12-18: "don't assume because something has the same
+  name that it is linked"). Its name follows Planning Center's; its notes, description, leader,
   schedules and messages are the site's own and never touched;
 - a site group made on the site may also be linked to one of them on Change the group
   (member_groups.linked_planning_center_group_id, migration 133). Site groups that are neither are left alone.
 
 The import (import_groups = sync_groups: at the end of every finished sync): Planning Center to the site only, for
 every group: each Planning Center member with an open site account connected to them in the church's organization is
-added to the site group (marked from_planning_center) when not in it already. Only adds (the owner's choice,
+added to the site group (marked from_planning_center) when not in it already, unless they were taken off that group
+on the site (group_member_removals, migration 134: the owner, 2026-12-18: "I might want to change members on FSB
+without changing planning center"). Only adds (the owner's choice,
 2026-12-18): nobody is taken off a site group, whoever left it in Planning Center. It makes no accounts and never
 writes to Planning Center.
 
@@ -62,7 +65,7 @@ LOG_FILE = ML_DIRECTORY / "data" / "planning-center-group-sync.log"
 STARTING_SECONDS = 120
 
 COUNT_NAMES = (
-  "groups", "groups_created", "groups_matched", "groups_renamed", "groups_had", "linked_groups", "members_added",
+  "groups", "groups_created", "groups_renamed", "groups_had", "linked_groups", "members_added",
   "not_connected", "accounts_created", "accounts_connected", "accounts_not_made", "added_to_planning_center",
   "not_in_planning_center", "left_in_planning_center", "not_added_to_planning_center",
 )
@@ -83,7 +86,7 @@ def _connected_accounts(connection, church: str) -> dict[str, int]:
 
 
 def _site_group(connection, group: dict, owner_uid: int, owner_name: str, owner_email: str, counts: dict) -> int:
-  """The site group of a Planning Center group: found, matched by name, or made. Its name follows Planning Center's."""
+  """The site group of a Planning Center group: the one made from it before, else a new one. Its name follows Planning Center's."""
   pc_id = str(group["id"])
   name = " ".join((group.get("name") or "").split())[:200] or f"Planning Center group {pc_id}"
   row = connection.execute("SELECT id, name FROM member_groups WHERE planning_center_group_id = %s", (pc_id,)).fetchone()
@@ -94,20 +97,11 @@ def _site_group(connection, group: dict, owner_uid: int, owner_name: str, owner_
     else:
       counts["groups_had"] += 1
     return row[0]
-  same_name = connection.execute(
-    """SELECT id FROM member_groups
-    WHERE planning_center_group_id IS NULL AND linked_planning_center_group_id IS NULL AND lower(name) = lower(%s)
-    ORDER BY id""",
-    (name,),
-  ).fetchall()
-  if len(same_name) == 1:
-    connection.execute("UPDATE member_groups SET planning_center_group_id = %s WHERE id = %s", (pc_id, same_name[0][0]))
-    counts["groups_matched"] += 1
-    return same_name[0][0]
   counts["groups_created"] += 1
   return connection.execute(
-    """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, owner_email_lookup, planning_center_group_id)
-    VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+    """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, owner_email_lookup, planning_center_group_id,
+      made_from_planning_center)
+    VALUES (%s, %s, %s, %s, %s, %s, true) RETURNING id""",
     (name, owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), pc_id),
   ).fetchone()[0]
 
@@ -124,10 +118,13 @@ def _linked_groups(connection) -> list[tuple[int, str, str]]:
 
 
 def _add_members(connection, group_id: int, wanted_user_ids: set[int], counts: dict, problems: list, group_name: str) -> None:
-  """Adds the accounts not in the group yet. Never takes anyone off (the owner's choice, 2026-12-18)."""
+  """Adds the accounts not in the group yet, leaving out those taken off it on the site (group_member_removals).
+  Never takes anyone off (the owner's choice, 2026-12-18)."""
   present = {
     row[0] for row in connection.execute(
-      "SELECT user_id FROM group_members WHERE group_id = %s AND user_id IS NOT NULL", (group_id,),
+      """SELECT user_id FROM group_members WHERE group_id = %s AND user_id IS NOT NULL
+      UNION SELECT user_id FROM group_member_removals WHERE group_id = %s""",
+      (group_id, group_id),
     ).fetchall()
   }
   room = MAX_MEMBERS - connection.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0]

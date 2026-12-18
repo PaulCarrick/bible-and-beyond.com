@@ -116,22 +116,52 @@ def test_groups_are_made_with_their_connected_members_and_follow_planning_center
   assert faked["added"] == []
 
 
-def test_a_group_made_here_with_the_same_name_is_used(faked):
+def test_a_group_made_here_with_the_same_name_is_left_alone(faked):
+  """The owner's rule, 2026-12-18: "don't assume because something has the same name that it is linked"."""
   ruth = account("ruth", "001")
   existing = groups.save_group(None, {"name": "PC groups test Ushers"}, 5, "Pat Admin", f"pat@{DOMAIN}")
-  faked["groups"] = [pc_group(3, "pc groups test ushers")]
+  faked["groups"] = [pc_group(3, "PC groups test Ushers")]
   faked["members"] = {PREFIX + "103": [PREFIX + "001"]}
 
   result = planning_center_groups.import_groups()
 
-  assert result["counts"]["groups_matched"] == 1
-  assert result["counts"]["groups_created"] == 0
+  assert result["counts"]["groups_created"] == 1
+  mine = groups.get_group(existing["id"])
+  assert mine["planning_center_group_id"] is None
+  assert mine["linked_planning_center_group_id"] is None
+  assert member_user_ids(existing["id"]) == {}
   with connect() as connection:
-    linked = connection.execute(
-      "SELECT planning_center_group_id FROM member_groups WHERE id = %s", (existing["id"],)
-    ).fetchone()[0]
-  assert linked == PREFIX + "103"
-  assert member_user_ids(existing["id"]) == {ruth: True}
+    made = connection.execute(
+      "SELECT id, made_from_planning_center FROM member_groups WHERE planning_center_group_id = %s", (PREFIX + "103",)
+    ).fetchone()
+  assert made[0] != existing["id"] and made[1] is True
+  assert member_user_ids(made[0]) == {ruth: True}
+
+
+def test_a_member_taken_off_here_is_not_put_back_until_added_again(faked):
+  """The owner, 2026-12-18: "I might want to change members on FSB without changing planning center"."""
+  ruth = account("ruth", "001")
+  ushers = groups.save_group(None, {"name": "PC groups test Ushers"}, 5, "Pat Admin", f"pat@{DOMAIN}")
+  faked["groups"] = [pc_group(3, "PC groups test Choir")]
+  faked["members"] = {PREFIX + "103": [PREFIX + "001"]}
+  planning_center_groups.import_groups()
+  groups.save_group(ushers["id"], {"name": "PC groups test Ushers", "linked_planning_center_group_id": PREFIX + "103"}, 5, "Pat Admin", f"pat@{DOMAIN}")
+  planning_center_groups.import_groups()
+  imported = site_group("PC groups test Choir")[0]
+  for group_id in (imported, ushers["id"]):
+    assert member_user_ids(group_id) == {ruth: True}
+    member = next(each for each in groups.list_members(group_id) if each["user_id"] == ruth)
+    groups.remove_member(group_id, member["id"])
+
+  planning_center_groups.import_groups()
+  planning_center_groups.sync_one_group(ushers["id"])
+  assert member_user_ids(imported) == {}
+  assert member_user_ids(ushers["id"]) == {}
+  # Nothing is taken off in Planning Center.
+  assert faked["added"] == []
+
+  groups.add_accounts(ushers["id"], [ruth])
+  assert member_user_ids(ushers["id"]) == {ruth: False}
 
 
 def test_nothing_changes_when_planning_center_does_not_answer(faked, monkeypatch):

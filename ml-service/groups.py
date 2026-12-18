@@ -176,7 +176,11 @@ def save_group(
           "SELECT 1 FROM member_groups WHERE id = %s AND planning_center_group_id IS NOT NULL", (group_id,)
         ).fetchone():
           raise GroupProblem("A group imported from Planning Center cannot be linked to another one.")
-        if not connection.execute("SELECT 1 FROM member_groups WHERE planning_center_group_id = %s", (link,)).fetchone():
+        # The link it has already is kept, even before that group's copy is imported.
+        keeps = group_id is not None and connection.execute(
+          "SELECT 1 FROM member_groups WHERE id = %s AND linked_planning_center_group_id = %s", (group_id, link),
+        ).fetchone()
+        if not keeps and not connection.execute("SELECT 1 FROM member_groups WHERE planning_center_group_id = %s", (link,)).fetchone():
           raise GroupProblem("That Planning Center group is not on the site (import the groups from Planning Center first).")
     if group_id is None:
       group_id = connection.execute(
@@ -316,6 +320,8 @@ def add_member(group_id: int, details: dict) -> dict:
       (group_id, account[0] if account else None, name, None if account else pii.encrypt(email),
        None if account else lookup, pii.encrypt("" if account else phone), secrets.token_urlsafe(24)),
     ).fetchone()[0]
+    if account:
+      connection.execute("DELETE FROM group_member_removals WHERE group_id = %s AND user_id = %s", (group_id, account[0]))
   return next(member for member in list_members(group_id) if member["id"] == member_id)
 
 
@@ -366,6 +372,7 @@ def add_accounts(group_id: int, user_ids: list) -> list[dict]:
       ).fetchone()
       if row:
         added.append(row[0])
+        connection.execute("DELETE FROM group_member_removals WHERE group_id = %s AND user_id = %s", (group_id, user_id))
   return [member for member in list_members(group_id) if member["id"] in added]
 
 
@@ -526,7 +533,16 @@ def remove_member(group_id: int, member_id: int) -> dict:
   if not found:
     raise GroupProblem("That member is not in the group (they may have been removed).")
   with connect() as connection:
-    connection.execute("DELETE FROM group_members WHERE id = %s AND group_id = %s", (member_id, group_id))
+    user_id = connection.execute(
+      "DELETE FROM group_members WHERE id = %s AND group_id = %s RETURNING user_id", (member_id, group_id),
+    ).fetchone()
+    # Remembered, so the Planning Center import and Sync Group never put them back (migration 134; the owner,
+    # 2026-12-18: "I might want to change members on FSB without changing planning center").
+    if user_id and user_id[0] is not None:
+      connection.execute(
+        "INSERT INTO group_member_removals (group_id, user_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+        (group_id, user_id[0]),
+      )
   return found[0]
 
 
