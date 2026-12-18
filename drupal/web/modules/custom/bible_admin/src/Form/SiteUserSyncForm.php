@@ -12,8 +12,8 @@ use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Sync with Planning Center (Site users; 2026-12-05, the owner's request: started by hand only, "By a button"). The
- * Sync button starts planning_center_sync.py in the background: everyone in Planning Center People without a site
+ * Sync with Planning Center (Site users; 2026-12-05, the owner's request). The Sync button, or the schedule set
+ * with Schedule the sync (2026-12-18, SiteUserSyncScheduleForm), starts planning_center_sync.py in the background: everyone in Planning Center People without a site
  * account gets one (a random password; email and phone not confirmed; no texts; OpenAI questions, Conversations,
  * maps, sharing lists and Login on), connected to Planning Center, with their schedule and group events imported.
  * The page shows how far it has got (it reloads itself while a sync runs) and who was left out, and why.
@@ -66,6 +66,13 @@ class SiteUserSyncForm extends FormBase {
       '#markup' => $this->stateText($status, $result, $running),
     ];
 
+    $form['schedule'] = [
+      '#type' => 'item',
+      '#weight' => -5,
+      '#title' => $this->t('Scheduled'),
+      '#markup' => $this->scheduleText(is_array($status['schedule'] ?? NULL) ? $status['schedule'] : []),
+    ];
+
     // The button above the results, which can be long.
     $form['actions'] = ['#type' => 'actions', '#weight' => 0];
     $form['actions']['submit'] = [
@@ -73,6 +80,12 @@ class SiteUserSyncForm extends FormBase {
       '#value' => $this->t('Sync'),
       '#button_type' => 'primary',
       '#disabled' => $running,
+    ];
+    $form['actions']['schedule'] = [
+      '#type' => 'link',
+      '#title' => !empty($status['schedule']) ? $this->t('Change the schedule') : $this->t('Schedule the sync'),
+      '#url' => Url::fromRoute('bible_admin.site_user_planning_center_sync_schedule'),
+      '#attributes' => ['class' => ['button']],
     ];
     $form['actions']['back'] = [
       '#type' => 'link',
@@ -159,6 +172,26 @@ class SiteUserSyncForm extends FormBase {
       ]);
     }
     return (string) $this->t('No sync has been run yet.');
+  }
+
+  /**
+   * The schedule in words, when the next sync starts and how the last scheduled one went.
+   */
+  private function scheduleText(array $schedule): string {
+    if (!$schedule) {
+      return (string) $this->t('No schedule: the sync starts only when Sync is pressed.');
+    }
+    $text = (string) $this->t('@when. The next one starts @next.', [
+      '@when' => $schedule['description'] ?? '',
+      '@next' => $this->when((string) ($schedule['next_run_at'] ?? '')),
+    ]);
+    if (!empty($schedule['last_run_at'])) {
+      $text .= ' ' . $this->t('Last time (@at): @result', [
+        '@at' => $this->when((string) $schedule['last_run_at']),
+        '@result' => (string) ($schedule['last_result'] ?? ''),
+      ]);
+    }
+    return $text;
   }
 
   private function when(string $moment): string {

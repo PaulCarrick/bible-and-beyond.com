@@ -594,6 +594,28 @@ class BibleManager {
   }
 
   /**
+   * Keeps the schedule of the Planning Center sync (planning_center_sync_schedule.py; replaces any other): repeat
+   * (daily, weekly, monthly_day, monthly_weekday), interval_count, weekdays, weeks_of_month, day_of_month,
+   * first_date, run_time and timezone. Answers the schedule with its words (description) and next_run_at.
+   */
+  public function savePlanningCenterSyncSchedule(array $details): array {
+    $schedule = $this->run(['set-schedule', '--by=' . $this->currentUser->getAccountName()], 'sync_planning_center.py', json_encode($details), 30)['schedule'];
+    $this->logger->notice('@user scheduled the Planning Center sync: @when.', [
+      '@user' => $this->currentUser->getDisplayName(),
+      '@when' => (string) ($schedule['description'] ?? ''),
+    ]);
+    return $schedule;
+  }
+
+  /**
+   * Takes away the schedule of the Planning Center sync (a sync running now carries on; Sync still works).
+   */
+  public function removePlanningCenterSyncSchedule(): void {
+    $this->run(['remove-schedule'], 'sync_planning_center.py', NULL, 30);
+    $this->logger->notice('@user removed the schedule of the Planning Center sync.', ['@user' => $this->currentUser->getDisplayName()]);
+  }
+
+  /**
    * The birthday, anniversary and address of an account not connected to Planning Center
    * (planning_center_details.set_by_hand). Personal, so given on the standard input, never as arguments; the log
    * says only that they changed.

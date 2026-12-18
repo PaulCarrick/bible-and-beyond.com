@@ -1,6 +1,7 @@
 """Send the daily devotional emails, the prayer list emails, the verses a day, the groups' scheduled messages
 (group_schedules.py), the task reminders (scheduled_tasks.py) and the appointment reminders
-(appointments.py) that are due. A systemd timer runs this every few minutes.
+(appointments.py) that are due, and starts the Planning Center sync when its schedule says
+(planning_center_sync_schedule.py). A systemd timer runs this every few minutes.
 
     .venv/bin/python scripts/send_devotional_emails.py
 
@@ -20,6 +21,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 import appointments  # noqa: E402
 import group_schedules  # noqa: E402
+import planning_center_sync_schedule  # noqa: E402
 import prayer_list  # noqa: E402
 import scheduled_tasks  # noqa: E402
 import verse_a_day  # noqa: E402
@@ -40,6 +42,9 @@ def main() -> int:
   print(f"task reminders: sent {reminders['sent']}, failed {reminders['failed']}, skipped {reminders['skipped']}" + (" (another run was sending)" if reminders["already_running"] else ""))
   appointment_reminders = appointments.send_due()
   print(f"appointment reminders: sent {appointment_reminders['sent']}, failed {appointment_reminders['failed']}, skipped {appointment_reminders['skipped']}" + (" (another run was sending)" if appointment_reminders["already_running"] else ""))
+  sync = planning_center_sync_schedule.start_due()
+  if sync["started"] or sync["skipped"]:
+    print("planning center sync: " + ("started" if sync["started"] else f"skipped, {sync['reason']}"))
   return 1 if result["failed"] or prayers["failed"] or verses["failed"] or scheduled["failed"] or reminders["failed"] or appointment_reminders["failed"] else 0
 
 
