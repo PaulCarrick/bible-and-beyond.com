@@ -82,6 +82,7 @@ import planning_center_teams
 import planning_center_login
 import planning_center_photos
 import planning_center_schedule
+import planning_center_signups
 import planning_center_workflows
 from site_users import UserProblem, create_user, get_user, update_user
 from sms import texting_number
@@ -500,6 +501,8 @@ COUNTS = (
   "workflow_cards_added", "workflow_cards_updated", "workflow_cards_removed",
   # People photos made the head shot of a connected account that had none (planning_center_photos.py).
   "pictures_added",
+  # Team sign-ups tried again at the end of each sync (planning_center_signups.py).
+  "signups_sent", "signups_waiting", "signups_removed",
 )
 
 
@@ -688,8 +691,23 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     _import_teams(result)
     _import_workflow_cards(result)
   if not dry_run:
+    _retry_signups(result)
     _save(last_done, started_at, result["finished"], result, len(people), done)
     log.info("Planning Center sync: %s", json.dumps({key: value for key, value in counts.items() if value}))
+
+
+def _retry_signups(result: dict) -> None:
+  """Team sign-ups that found no plan on their date yet, and removals Planning Center refused, tried again
+  (planning_center_signups.py; the owner's request, 2026-12-18: "queue a retry on the next scheduled sync")."""
+  try:
+    done = planning_center_signups.retry()
+  except Exception as problem:  # A sign-up left waiting is tried at the next sync; the sync itself has worked.
+    result["problems"].append({"person_id": "", "reason": f"team sign-ups not tried again: {type(problem).__name__}", "name": ""})
+    return
+  counts = result["counts"]
+  counts["signups_sent"] += done["sent"]
+  counts["signups_waiting"] += done["waiting"]
+  counts["signups_removed"] += done["removed"]
 
 
 def _import_groups(result: dict) -> None:
@@ -768,7 +786,8 @@ def summary(result: dict, show_names: bool = False) -> str:
       f"{counts['events_added']} added, {counts['events_removed']} removed. Imports that failed: {counts['import_failed']}. "
       f"Pictures added from Planning Center: {counts['pictures_added']}. Workflow cards: "
       f"{counts['workflow_cards_added']} added, {counts['workflow_cards_updated']} brought up to date, "
-      f"{counts['workflow_cards_removed']} removed."
+      f"{counts['workflow_cards_removed']} removed. Team sign-ups: {counts['signups_sent']} put on a plan, "
+      f"{counts['signups_waiting']} still waiting for a plan, {counts['signups_removed']} taken off."
     )
   if result["stopped"]:
     lines.append(f"Stopped part way (Sync again carries on from there): {result['stopped']}")

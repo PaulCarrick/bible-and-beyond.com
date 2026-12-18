@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import admin_tasks
 import planning_center_schedule
+import planning_center_signups
 import planning_center_workflows
 import sms
 from admin_tasks import TaskProblem
@@ -81,9 +82,12 @@ COLUMNS = """
   COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone),
   s.on_date, s.created_by_name, s.created_at, s.updated_at,
   s.first_notice_at, s.first_notice_result, s.second_notice_at, s.second_notice_result,
-  t.first_notice_days, t.second_notice_days, s.note_html, s.note_text, u.email, u.phone, s.confirmed, t.group_id
+  t.first_notice_days, t.second_notice_days, s.note_html, s.note_text, u.email, u.phone, s.confirmed, t.group_id, pcs.state, pcs.message
 """
-FROM = "admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id"
+FROM = (
+  "admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id"
+  " LEFT JOIN planning_center_signups pcs ON pcs.scheduled_task_id = s.id"
+)
 
 
 def _describe(row, today: date) -> dict:
@@ -105,6 +109,10 @@ def _describe(row, today: date) -> dict:
     "confirmed": row[22],
     # The group of its task (migration 075), or None: the Scheduled Task Report's Group filter uses it.
     "group_id": row[23],
+    # Its sign-up sent to Planning Center (planning_center_signups.py, migration 137), or None when its task does
+    # not stand for a Planning Center team position.
+    "planning_center_state": row[24],
+    "planning_center": planning_center_signups.describe(row[24], row[25] or ""),
   }
 
 
@@ -231,12 +239,14 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   with connect() as connection:
     rows = connection.execute(
       """SELECT s.id, t.name, s.on_date, s.confirmed, t.owner_name, t.description_html, s.note_html,
-                u.first_name, u.last_name
+                u.first_name, u.last_name, pcs.state, pcs.message
       FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
+        LEFT JOIN planning_center_signups pcs ON pcs.scheduled_task_id = s.id
       WHERE s.user_id = %s AND s.on_date >= %s
       ORDER BY s.on_date, lower(t.name), s.id""",
       (user_id, today - timedelta(days=MEMBER_PAST_DAYS)),
     ).fetchall()
+    sent_places = planning_center_signups.sent_places(connection, user_id)
   tasks = [
     {
       "id": row[0],
@@ -246,12 +256,18 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
       "owner_name": row[4],
       "description_html": fill_names(row[5] or "", row[7], row[8], html=True),
       "note_html": fill_names(row[6] or "", row[7], row[8], html=True),
+      # Its sign-up sent to Planning Center (planning_center_signups.py), or None.
+      "planning_center": planning_center_signups.describe(row[9], row[10] or ""),
     }
     for row in rows
   ]
   # The items the member imported from Planning Center (planning_center_schedule.py), in the same lists; the page
   # tells them apart by "source". Sorted by date, the administrators' tasks first on a day.
   imported = planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
+  # A sign-up the site put on a plan comes back from Planning Center at the next import: shown once, as the site's
+  # task (matched by date and Planning Center's team and position ids).
+  imported = [item for item in imported if (item["on_date"], str(item.get("planning_center_team_id") or ""),
+                                            str(item.get("planning_center_position_id") or "")) not in sent_places]
   tasks = sorted(tasks + imported, key=lambda task: (task["on_date"], task.get("source") == "planning_center"))
   upcoming = [task for task in tasks if task["on_date"] >= today.isoformat()]
   past = [task for task in tasks if task["on_date"] < today.isoformat()]
@@ -289,6 +305,9 @@ def add_scheduled(task_id: int, details: dict, created_by_uid: int, created_by_n
       (task_id, user_id, day, created_by_uid, " ".join((created_by_name or "").split())[:NAME_LIMIT], note["html"], note["text"],
        _confirmed(details.get("confirmed"))),
     ).fetchone()[0]
+    queued = planning_center_signups.queue(connection, scheduled_id)
+  if queued:
+    planning_center_signups.start()
   return get_scheduled(scheduled_id, today)
 
 
@@ -316,6 +335,13 @@ def update_scheduled(scheduled_id: int, details: dict, today: date | None = None
       WHERE id = %s""",
       (user_id, day, note["html"], note["text"], confirmed, changed, changed, changed, changed, scheduled_id),
     )
+    # A new person or date in Planning Center too: the old place comes off the plan, the new one goes on.
+    queued = False
+    if changed:
+      planning_center_signups.detach(connection, scheduled_id)
+      queued = planning_center_signups.queue(connection, scheduled_id)
+  if changed and (queued or scheduled["planning_center_state"]):
+    planning_center_signups.start()
   result = get_scheduled(scheduled_id, today)
   # A leader ticked Confirmed (it was not before): the member is told (member_task_requests.tell_confirmed; the
   # owner's request, 2026-11-27). "confirmation_notice" says how, for the Drupal message.
@@ -385,6 +411,9 @@ def add_many(details: dict, created_by_uid: int, created_by_name: str, owner_uid
         VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (task["id"], user_id, day, created_by_uid, by_name, note["html"], note["text"]),
       ).fetchone()[0])
+    queued = [planning_center_signups.queue(connection, scheduled_id) for scheduled_id in added_ids]
+  if any(queued):
+    planning_center_signups.start()
   return [get_scheduled(scheduled_id, today) for scheduled_id in added_ids]
 
 
@@ -392,6 +421,9 @@ def remove_scheduled(scheduled_id: int) -> dict:
   scheduled = get_scheduled(scheduled_id)
   with connect() as connection:
     connection.execute("DELETE FROM admin_scheduled_tasks WHERE id = %s", (scheduled_id,))
+  # Taken off the Planning Center plan too, when the site put them on it (planning_center_signups.py).
+  if scheduled["planning_center_state"]:
+    planning_center_signups.start()
   return scheduled
 
 

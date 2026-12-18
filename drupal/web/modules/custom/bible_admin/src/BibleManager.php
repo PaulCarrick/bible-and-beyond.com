@@ -1929,6 +1929,14 @@ class BibleManager {
    * The groups for the sign-up sheet (this user's own, or everyone's for an administrator), each with id, name,
    * owner_name and the title and notes last used for its sheet.
    */
+  /**
+   * The Planning Center team positions a task may stand for (planning_center_signups.position_choices): each id,
+   * team, position and label "Team – Position". Empty when no team is tied to Planning Center.
+   */
+  public function taskTeamPositions(): array {
+    return $this->run(['team-positions'], 'manage_tasks.py')['positions'];
+  }
+
   public function signUpSheetGroups(): array {
     return $this->run(['sheet-groups', ...$this->ownerArguments()], 'manage_tasks.py')['groups'];
   }

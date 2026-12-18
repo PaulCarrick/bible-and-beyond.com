@@ -136,6 +136,23 @@ def post(path: str, body: dict) -> dict:
     return {}
 
 
+def delete(path: str) -> None:
+  """DELETE https://api.planningcenteronline.com/<path>. Never tried again. A 404 (already gone) counts as done; any
+  other refusal raises PlanningCenterProblem."""
+  app_id, secret = _credentials()
+  if not (app_id and secret):
+    raise PlanningCenterProblem("No Planning Center Application ID and Secret are set (Site settings, Planning Center).")
+  _wait_turn()
+  try:
+    response = httpx.delete(
+      f"{API_ADDRESS}/{path.lstrip('/')}", auth=(app_id, secret), headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_SECONDS,
+    )
+  except httpx.HTTPError as error:
+    raise PlanningCenterProblem(f"Planning Center could not be reached ({type(error).__name__}).") from error
+  if response.status_code not in (200, 202, 204, 404):
+    raise PlanningCenterProblem(_refusal(response), response.status_code)
+
+
 def _refusal(response) -> str:
   """Planning Center's own words for a refused POST (its JSON:API errors), else the usual explanation."""
   try:
@@ -570,6 +587,68 @@ def plan_team_members(service_type_id: str, plan_id: str) -> list[dict]:
     }
     for each in found
   ]
+
+
+def team_service_type_ids(team_id: str) -> list[str]:
+  """The service types a team belongs to (one, or several for a shared team), in Planning Center's order."""
+  team = _flat(get(f"services/v2/teams/{int(team_id)}").get("data") or {})
+  relationships = team.get("relationships") or {}
+  single = relationships.get("service_type")
+  several = relationships.get("service_types") or []
+  ids = ([str(single)] if single else []) + [str(each) for each in several if str(each) != str(single)]
+  return ids
+
+
+def plans_on(service_type_id: str, day: str, most: int = 300) -> list[dict]:
+  """The coming plans of a service type on one day (YYYY-MM-DD, the date part of sort_date, which Planning Center
+  writes as the church's clock time marked Z), soonest first: id, sort_date."""
+  found, _ = get_all(
+    f"services/v2/service_types/{int(service_type_id)}/plans", {"filter": "future", "order": "sort_date"}, most,
+  )
+  return [
+    {"id": str(each["id"]), "sort_date": each.get("sort_date") or ""}
+    for each in found if str(each.get("sort_date") or "")[:10] == day
+  ]
+
+
+def plan_person_on(service_type_id: str, plan_id: str, person_id: str, team_id: str, position_name: str) -> str | None:
+  """The id of the person's place on the plan in that team and position (matched by Planning Center's own ids and
+  position name), or None."""
+  found, _ = get_all(f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/team_members", None, 2000)
+  for each in found:
+    relationships = each.get("relationships") or {}
+    if (str(relationships.get("person") or "") == str(person_id) and str(relationships.get("team") or "") == str(team_id)
+        and (each.get("team_position_name") or "").strip().lower() == position_name.strip().lower()):
+      return str(each["id"])
+  return None
+
+
+def add_plan_person(service_type_id: str, plan_id: str, team_id: str, person_id: str, position_name: str) -> str:
+  """Schedules the person on the plan in the team and position (POST services/v2/service_types/{st}/plans/{plan}/
+  team_members), confirmed and with no notification from Planning Center (the owner's choice, 2026-12-18: "By
+  submitting it they are accepting it"). Answers the new PlanPerson id. A write the owner approved on 2026-12-18 for
+  team sign-ups (planning_center_signups.py). The body follows Planning Center's documentation; not tried against the
+  live API."""
+  answer = post(
+    f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/team_members",
+    {
+      "data": {
+        "type": "PlanPerson",
+        "attributes": {"status": "C", "team_position_name": position_name, "prepare_notification": False},
+        "relationships": {
+          "person": {"data": {"type": "Person", "id": str(int(person_id))}},
+          "team": {"data": {"type": "Team", "id": str(int(team_id))}},
+        },
+      },
+    },
+  )
+  return str(((answer or {}).get("data") or {}).get("id") or "")
+
+
+def remove_plan_person(service_type_id: str, plan_id: str, plan_person_id: str) -> None:
+  """Takes a person the site scheduled off the plan (DELETE .../plans/{plan}/team_members/{id}); gone already counts
+  as done. The owner asked for it on 2026-12-18: a task removed on the site comes off the plan."""
+  delete(f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/team_members/{int(plan_person_id)}")
 
 
 def person_schedules(person_id: str, most: int = 500) -> list[dict]:

@@ -1,0 +1,249 @@
+"""Team sign-ups sent to Planning Center plans (planning_center_signups.py): a scheduled task whose task stands for a
+Planning Center team position puts its person on the first plan of that date, waits when there is none (tried again
+at each sync), and comes off the plan when it is removed on the site. Planning Center is faked (never the live one);
+the database is real, with @pc-signups-test.example accounts, a team with Planning Center team id 993000101 and
+tasks owned by OWNER, all removed after."""
+
+from datetime import date
+
+import pytest
+
+import admin_tasks
+import member_task_requests
+import pii
+import pii_sql
+import planning_center
+import planning_center_signups
+import scheduled_tasks
+from search import connect
+
+DOMAIN = "pc-signups-test.example"
+OWNER = 990501
+TEAM = "993000101"
+POSITION = "993000201"
+TODAY = date(2026, 12, 18)  # a Friday
+SUNDAY = {"name": "Greeter", "description": {"text": "Welcome people"}, "repeat": "weekly", "weekdays": [6],
+          "interval_count": 1, "first_date": "2026-11-01", "owner_email": "dan@example.test"}
+
+
+def _clean():
+  with connect() as connection:
+    connection.execute("DELETE FROM admin_tasks WHERE owner_uid = %s", (OWNER,))
+    connection.execute("DELETE FROM member_groups WHERE owner_uid = %s", (OWNER,))
+    connection.execute("DELETE FROM planning_center_signups WHERE team_id = %s", (TEAM,))
+    pii_sql.delete_users(connection, f"%@{DOMAIN}")
+
+
+@pytest.fixture
+def setup(monkeypatch):
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
+  monkeypatch.setattr(member_task_requests, "send_email", lambda *arguments, **options: None)
+  monkeypatch.setattr(member_task_requests, "load_mail_settings", lambda: {"from_address": "site@example.test"})
+  # Planning Center faked: plans by date, people on them, and every add and remove recorded (never sent).
+  fake = {"plans": {}, "on_plan": {}, "added": [], "removed": [], "refuse_add": False, "refuse_remove": False}
+  monkeypatch.setattr(planning_center, "team_service_type_ids", lambda team_id: ["55", "56"] if team_id == TEAM else [])
+
+  def plans_on(service_type_id, day):
+    return [plan for plan in fake["plans"].get(day, []) if plan["service_type_id"] == service_type_id]
+
+  def plan_person_on(service_type_id, plan_id, person_id, team_id, position_name):
+    return fake["on_plan"].get((plan_id, person_id, position_name))
+
+  def add_plan_person(service_type_id, plan_id, team_id, person_id, position_name):
+    if fake["refuse_add"]:
+      raise planning_center.PlanningCenterProblem("Planning Center refused it.", status=403)
+    fake["added"].append((service_type_id, plan_id, team_id, person_id, position_name))
+    return f"pp-{len(fake['added'])}"
+
+  def remove_plan_person(service_type_id, plan_id, plan_person_id):
+    if fake["refuse_remove"]:
+      raise planning_center.PlanningCenterProblem("Planning Center did not answer.", status=503)
+    fake["removed"].append((service_type_id, plan_id, plan_person_id))
+
+  monkeypatch.setattr(planning_center, "plans_on", plans_on)
+  monkeypatch.setattr(planning_center, "plan_person_on", plan_person_on)
+  monkeypatch.setattr(planning_center, "add_plan_person", add_plan_person)
+  monkeypatch.setattr(planning_center, "remove_plan_person", remove_plan_person)
+  monkeypatch.setattr(planning_center, "post", lambda *arguments, **options: pytest.fail("nothing else is sent"))
+  monkeypatch.setattr(planning_center, "delete", lambda *arguments, **options: pytest.fail("nothing else is removed"))
+  _clean()
+  with connect() as connection:
+    grace = pii_sql.insert_user(connection, email=f"grace@{DOMAIN}", password_hash="x", first_name="Grace", last_name="Sample",
+                                email_verified_at=pii_sql.Raw("now()"), planning_center_person_id="993000001", planning_center_org_id="77")
+    sam = pii_sql.insert_user(connection, email=f"sam@{DOMAIN}", password_hash="x", first_name="Sam", last_name="Sample",
+                              email_verified_at=pii_sql.Raw("now()"))
+    team = connection.execute(
+      """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, kind, planning_center_team_id)
+      VALUES ('Hospitality', %s, 'Pastor Dan', %s, 'team', %s) RETURNING id""",
+      (OWNER, pii.encrypt("dan@example.test"), TEAM),
+    ).fetchone()[0]
+    position = connection.execute(
+      "INSERT INTO team_positions (group_id, name, planning_center_position_id) VALUES (%s, 'Greeter', %s) RETURNING id",
+      (team, POSITION),
+    ).fetchone()[0]
+    connection.execute("INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, 'pc-signups-token')", (team, grace))
+  task = admin_tasks.create_task({**SUNDAY, "group_id": team, "team_position_id": position}, OWNER, "Pastor Dan")
+  plain = admin_tasks.create_task({**SUNDAY, "name": "Ushers"}, OWNER, "Pastor Dan")
+  yield {"grace": grace, "sam": sam, "team": team, "position": position, "task": task, "plain": plain, "fake": fake}
+  _clean()
+
+
+def plan(fake, day, plan_id, service_type_id="55", hour="09"):
+  fake["plans"].setdefault(day, []).append({"id": plan_id, "service_type_id": service_type_id, "sort_date": f"{day}T{hour}:00:00Z"})
+
+
+def schedule(setup, day, user="grace", task="task"):
+  return scheduled_tasks.add_scheduled(setup[task]["id"], {"user_id": setup[user], "on_date": day}, OWNER, "Pastor Dan", TODAY)
+
+
+def state_of(scheduled_id):
+  return scheduled_tasks.get_scheduled(scheduled_id, TODAY)["planning_center_state"]
+
+
+def test_only_the_team_positions_from_planning_center_are_offered_and_kept(setup):
+  choices = planning_center_signups.position_choices()
+  assert {"id": setup["position"], "team": "Hospitality", "position": "Greeter", "label": "Hospitality – Greeter"} in choices
+  assert setup["task"]["team_position_id"] == setup["position"]
+  # Left out of a change, it stays; "" clears it; one not offered is refused.
+  kept = admin_tasks.update_task(setup["task"]["id"], {**SUNDAY, "group_id": setup["team"]})
+  assert kept["team_position_id"] == setup["position"]
+  with pytest.raises(admin_tasks.TaskProblem, match="team position"):
+    admin_tasks.update_task(setup["plain"]["id"], {**SUNDAY, "team_position_id": 999999999})
+  assert admin_tasks.update_task(setup["task"]["id"], {**SUNDAY, "team_position_id": ""})["team_position_id"] is None
+
+
+def test_a_sign_up_goes_on_the_first_plan_of_that_date(setup):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-late", "56", hour="17")
+  plan(fake, "2026-12-20", "plan-early", "55", hour="09")
+  scheduled = schedule(setup, "2026-12-20")
+  assert scheduled["planning_center_state"] == "new"
+  # A task that is the site's alone has no sign-up.
+  assert schedule(setup, "2026-12-20", task="plain")["planning_center"] is None
+  counts = planning_center_signups.process(today=TODAY)
+  assert counts["sent"] == 1
+  assert fake["added"] == [("55", "plan-early", TEAM, "993000001", "Greeter")]
+  assert state_of(scheduled["id"]) == "sent"
+  assert scheduled_tasks.get_scheduled(scheduled["id"], TODAY)["planning_center"] == "On the Planning Center plan"
+  # Sent once only.
+  planning_center_signups.process(today=TODAY)
+  assert len(fake["added"]) == 1
+
+
+def test_with_no_plan_yet_it_waits_for_the_next_sync(setup):
+  fake = setup["fake"]
+  scheduled = schedule(setup, "2026-12-27")
+  planning_center_signups.process(today=TODAY)
+  assert state_of(scheduled["id"]) == "waiting" and fake["added"] == []
+  # The run after the next sign-up leaves it alone; the sync's retry sends it once the plan is there.
+  plan(fake, "2026-12-27", "plan-27")
+  planning_center_signups.process(today=TODAY)
+  assert fake["added"] == []
+  planning_center_signups.retry(today=TODAY)
+  assert state_of(scheduled["id"]) == "sent" and fake["added"][0][1] == "plan-27"
+
+
+def test_a_sign_up_still_waiting_when_its_date_has_passed_expires(setup):
+  scheduled = schedule(setup, "2026-12-20")
+  planning_center_signups.process(today=TODAY)
+  planning_center_signups.retry(today=date(2026, 12, 21))
+  assert state_of(scheduled["id"]) == "expired"
+  assert "no plan" in scheduled_tasks.get_scheduled(scheduled["id"], TODAY)["planning_center"]
+
+
+def test_an_account_not_connected_or_a_refusal_is_not_sent(setup):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-20")
+  with connect() as connection:
+    connection.execute("INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, 'pc-signups-sam')", (setup["team"], setup["sam"]))
+  not_connected = schedule(setup, "2026-12-20", user="sam")
+  fake["refuse_add"] = True
+  refused = schedule(setup, "2026-12-20")
+  planning_center_signups.process(today=TODAY)
+  assert scheduled_tasks.get_scheduled(not_connected["id"], TODAY)["planning_center"] == (
+    "Not sent to Planning Center: their account is not connected to Planning Center")
+  assert scheduled_tasks.get_scheduled(refused["id"], TODAY)["planning_center"] == (
+    "Not sent to Planning Center: Planning Center refused it.")
+  assert fake["added"] == []
+
+
+def test_someone_already_on_the_plan_is_not_added_again_or_taken_off(setup):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-20")
+  fake["on_plan"][("plan-20", "993000001", "Greeter")] = "pp-leader-made"
+  scheduled = schedule(setup, "2026-12-20")
+  planning_center_signups.process(today=TODAY)
+  assert state_of(scheduled["id"]) == "sent" and fake["added"] == []
+  # A Planning Center leader put them there, so removing the task on the site leaves Planning Center alone.
+  scheduled_tasks.remove_scheduled(scheduled["id"])
+  planning_center_signups.process(today=TODAY)
+  assert fake["removed"] == []
+
+
+def test_removing_a_sign_up_takes_it_off_the_plan_and_a_failure_is_tried_again(setup):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-20")
+  plan(fake, "2026-12-27", "plan-27")
+  first = schedule(setup, "2026-12-20")
+  second = member_task_requests.request_task(setup["grace"], setup["task"]["id"], "2026-12-27", TODAY)["scheduled"]
+  planning_center_signups.process(today=TODAY)
+  assert len(fake["added"]) == 2
+  # Removed by an administrator, and withdrawn by the member: both come off.
+  scheduled_tasks.remove_scheduled(first["id"])
+  assert planning_center_signups.process(today=TODAY)["removed"] == 1
+  assert fake["removed"] == [("55", "plan-20", "pp-1")]
+  fake["refuse_remove"] = True
+  member_task_requests.withdraw(setup["grace"], second["id"], TODAY)
+  assert planning_center_signups.process(today=TODAY)["remove_failed"] == 1
+  # The failed one waits for the sync, then goes.
+  fake["refuse_remove"] = False
+  planning_center_signups.process(today=TODAY)
+  assert len(fake["removed"]) == 1
+  assert planning_center_signups.retry(today=TODAY)["removed"] == 1
+  assert fake["removed"][-1] == ("55", "plan-27", "pp-2")
+  with connect() as connection:
+    left = connection.execute("SELECT count(*) FROM planning_center_signups WHERE team_id = %s", (TEAM,)).fetchone()[0]
+  assert left == 0
+
+
+def test_a_new_date_takes_the_old_one_off_and_sends_the_new_one(setup):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-20")
+  plan(fake, "2026-12-27", "plan-27")
+  scheduled = schedule(setup, "2026-12-20")
+  planning_center_signups.process(today=TODAY)
+  scheduled_tasks.update_scheduled(scheduled["id"], {"user_id": setup["grace"], "on_date": "2026-12-27"}, TODAY)
+  assert state_of(scheduled["id"]) == "new"
+  planning_center_signups.process(today=TODAY)
+  assert fake["removed"] == [("55", "plan-20", "pp-1")]
+  assert fake["added"][-1][1] == "plan-27" and state_of(scheduled["id"]) == "sent"
+  # A change of note only leaves it on the plan.
+  scheduled_tasks.update_scheduled(scheduled["id"], {"user_id": setup["grace"], "on_date": "2026-12-27", "note": {"text": "Bring cups"}}, TODAY)
+  assert state_of(scheduled["id"]) == "sent"
+
+
+def test_my_schedule_shows_a_sent_sign_up_once(setup, monkeypatch):
+  import planning_center_schedule
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-20")
+  schedule(setup, "2026-12-20")
+  planning_center_signups.process(today=TODAY)
+  # The import brings the same place back from Planning Center: it is left out, as the site's task shows it.
+  imported = [
+    {"on_date": "2026-12-20", "planning_center_team_id": TEAM, "planning_center_position_id": POSITION,
+     "task_name": "Hospitality – Greeter", "source": "planning_center"},
+    {"on_date": "2026-12-20", "planning_center_team_id": TEAM, "planning_center_position_id": "993000299",
+     "task_name": "Hospitality – Coffee", "source": "planning_center"},
+  ]
+  monkeypatch.setattr(planning_center_schedule, "member_items", lambda user_id, since: list(imported))
+  upcoming = scheduled_tasks.member_tasks(setup["grace"], TODAY)["upcoming"]
+  assert [task["task_name"] for task in upcoming] == ["Greeter", "Hospitality – Coffee"]
+  assert upcoming[0]["planning_center"] == "On the Planning Center plan"
+
+
+def test_nothing_is_sent_without_planning_center(setup, monkeypatch):
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "")
+  schedule(setup, "2026-12-20")
+  assert not any(planning_center_signups.process(today=TODAY).values())
+  assert setup["fake"]["added"] == []

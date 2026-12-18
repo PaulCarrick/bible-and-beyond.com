@@ -3766,6 +3766,12 @@ div.welcome-lead > p {
   opacity: 0.8;
 }
 
+.my-task-planning-center {
+  margin: 0.2rem 0 0;
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+
 .my-task-text,
 .my-task-note {
   margin-top: 0.6rem;

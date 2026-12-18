@@ -89,6 +89,7 @@ function TaskItem({ task, onRemove, onSaveNote }: TaskItemProps) {
         {dayLabel(task.on_date)}
         {task.owner_name && <span className="my-task-owner"> · set by {task.owner_name}</span>}
       </p>
+      {task.planning_center && <p className="my-task-planning-center">{task.planning_center}</p>}
       {/* Both are cleaned on the server (formatted_text.clean), like the other editor text the site shows. */}
       {task.description_html && <div className="my-task-text" dangerouslySetInnerHTML={{ __html: task.description_html }} />}
       {task.note_html && !isEditing && (

@@ -19,6 +19,8 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   monkeypatch.setenv("FORM_RECEIPTS", "off")
   # No embeddings made in the background after an upload (embed_later.py).
   monkeypatch.setenv("EMBED_AUTOMATICALLY", "off")
+  # No team sign-ups sent to Planning Center in the background (test_planning_center_signups calls process itself).
+  monkeypatch.setenv("PLANNING_CENTER_SIGNUPS", "off")
 
 
 @pytest.fixture(autouse=True)
