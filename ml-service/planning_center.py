@@ -163,6 +163,11 @@ def _refusal(response) -> str:
   for error in errors[:5]:
     if isinstance(error, dict):
       text = str(error.get("detail") or error.get("title") or "").strip()
+      # Which field it is about ("must exist" alone does not say; found 2026-12-18 on Sync Team).
+      source = error.get("source") if isinstance(error.get("source"), dict) else {}
+      field = str(source.get("parameter") or source.get("pointer") or "").rstrip("/").rsplit("/", 1)[-1].replace("_", " ")
+      if text and field and field.lower() not in text.lower():
+        text = f"{field} {text}"
       if text and text not in words:
         words.append(text[:300])
   return "; ".join(words) if words and response.status_code == 422 else _explain(response.status_code)
@@ -561,6 +566,19 @@ def team_leader_ids(team_id: str) -> list[str]:
     elif person:
       leaders.append(str(person))
   return leaders
+
+
+def person_team_position_ids(person_id: str) -> set[str] | None:
+  """The team position ids a person holds in Services (services/v2/people/{id}/person_team_position_assignments),
+  every team. None when Services has no such person (404): someone in People who was never added to Services, so
+  no position can be given to them. Read only."""
+  try:
+    found, _ = get_all(f"services/v2/people/{int(person_id)}/person_team_position_assignments", None, 2000)
+  except PlanningCenterProblem as problem:
+    if problem.status == 404:
+      return None
+    raise
+  return {str(each["relationships"].get("team_position")) for each in found if each["relationships"].get("team_position")}
 
 
 def add_team_position_assignment(service_type_id: str, team_position_id: str, person_id: str) -> None:
