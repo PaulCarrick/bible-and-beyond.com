@@ -230,13 +230,13 @@ sections:
       choose more than one) and click <em>Import</em>: everyone with a site account and one of those memberships is
       added. People already in the group are skipped, and Import never takes anyone out, so it is safe to run again
       after new people join the church.</p>
-      <p><strong>Import from Planning Center</strong>, beside <em>Make a group</em> on the Groups page (for those
-      who look after all groups), brings in the church's groups from Planning Center Groups (archived ones are left
+      <p><strong>Import from Planning Center</strong>, in the <em>Planning Center groups</em> section of the Groups
+      page (for those who look after all groups), brings in the church's groups from Planning Center Groups (archived ones are left
       out). Each becomes a group here, or uses the group made from it before, or a group here with the same name; its
       name follows Planning Center. Its members who have a site account connected to Planning Center are added;
       people without one are left out until the sync makes and connects their accounts. Members the import added are
       taken off again when they leave the group in Planning Center; people added here by hand never are, and no group
-      is deleted. Groups it makes are led by you; choose another leader with <em>Change the group</em>. Nothing is
+      is deleted. The imported groups are listed in that section, apart from the groups made here. Groups it makes are led by you; choose another leader with <em>Change the group</em>. Nothing is
       sent to anyone. The Planning Center sync does the same at the end of each sync, giving the groups it makes the
       leader "Planning Center" until you choose one.</p>
       <p>For someone <strong>without an account</strong>, choose <em>Someone without an account</em>: their email

@@ -102,6 +102,8 @@ def _describe_group(row) -> dict:
     "owner_email": pii.decrypt(row[5]), "created_at": row[6].isoformat(), "member_count": row[7], "last_sent_at": row[8].isoformat() if row[8] else None,
     # Its Description (migration 076): one line, the title of its sign-up sheet ('' for none).
     "headline": row[9],
+    # The Planning Center group it was imported from (planning_center_groups.py; migration 130), or None.
+    "planning_center_group_id": row[10],
   }
 
 
@@ -109,7 +111,7 @@ GROUP_COLUMNS = """
   g.id, g.name, g.description, g.owner_uid, g.owner_name, g.owner_email, g.created_at,
   (SELECT count(*) FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = g.id AND u.disabled_at IS NULL),
   (SELECT max(sent_at) FROM group_messages s WHERE s.group_id = g.id),
-  g.headline
+  g.headline, g.planning_center_group_id
 """
 
 
