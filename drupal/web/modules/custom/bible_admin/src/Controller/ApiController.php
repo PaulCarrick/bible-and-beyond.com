@@ -371,6 +371,7 @@ class ApiController extends ControllerBase {
         ['data' => ['#plain_text' => $submission['submitted_by']]],
         ['data' => ['#type' => 'operations', '#links' => [
           'view' => ['title' => $this->t('View'), 'url' => Url::fromRoute('bible_admin.api_submission', ['submission_id' => $submission['id']])],
+          'view_pdf' => ['title' => $this->t('View PDF'), 'url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']], ['query' => ['view' => 1], 'attributes' => ['target' => '_blank', 'rel' => 'noopener noreferrer']])],
           'pdf' => ['title' => $this->t('Download the filled-in PDF'), 'url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']])],
           'delete' => ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.api_submission_delete', ['submission_id' => $submission['id']])],
         ]]],
@@ -454,14 +455,16 @@ class ApiController extends ControllerBase {
       ],
       'actions' => [
         '#type' => 'actions',
-        'pdf' => ['#type' => 'link', '#title' => $this->t('Download the filled-in PDF'), '#url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']]), '#attributes' => ['class' => ['button', 'button--primary']]],
+        // View PDF opens the filled-in form in a new tab, in the browser's own viewer (the owner's request, 2026-12-18).
+        'view' => ['#type' => 'link', '#title' => $this->t('View PDF'), '#url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']], ['query' => ['view' => 1]]), '#attributes' => ['class' => ['button', 'button--primary'], 'target' => '_blank', 'rel' => 'noopener noreferrer']],
+        'pdf' => ['#type' => 'link', '#title' => $this->t('Download the filled-in PDF'), '#url' => Url::fromRoute('bible_admin.api_submission_pdf', ['submission_id' => $submission['id']]), '#attributes' => ['class' => ['button']]],
         'delete' => ['#type' => 'link', '#title' => $this->t('Delete'), '#url' => Url::fromRoute('bible_admin.api_submission_delete', ['submission_id' => $submission['id']]), '#attributes' => ['class' => ['button']]],
         'back' => ['#type' => 'link', '#title' => $this->t('Back to the forms sent in'), '#url' => Url::fromRoute('bible_admin.api_submissions', [], ['query' => ['form' => $submission['form_id']]]), '#attributes' => ['class' => ['button']]],
       ],
     ];
   }
 
-  public function submissionPdf(string $submission_id): Response {
+  public function submissionPdf(string $submission_id, Request $request): Response {
     try {
       [$content, $fileName] = $this->manager->apiSubmissionPdf((int) $submission_id);
     }
@@ -470,7 +473,8 @@ class ApiController extends ControllerBase {
     }
     return new Response($content, 200, [
       'Content-Type' => 'application/pdf',
-      'Content-Disposition' => 'attachment; filename="' . preg_replace('/[^a-z0-9.-]/', '', $fileName) . '"',
+      // ?view=1 shows it in the browser (View PDF); otherwise it is downloaded.
+      'Content-Disposition' => ($request->query->get('view') ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[^a-z0-9.-]/', '', $fileName) . '"',
       'Cache-Control' => 'private, no-store',
       'X-Content-Type-Options' => 'nosniff',
     ]);

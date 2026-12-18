@@ -292,6 +292,14 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                         </tbody>
                       </table>
                     )}
+                    {/* View PDF at the foot of the answers: the filled-in form in the browser's own viewer (the owner's request, 2026-12-18). */}
+                    {isOpen && shown && !submission.isPlanningCenter && (
+                      <div className="note-actions">
+                        <a className="primary-button small-button" href={myFormSubmissionPdfAddress(submission.id)} target="_blank" rel="noopener noreferrer">
+                          View PDF
+                        </a>
+                      </div>
+                    )}
                   </li>
                 )
               })}
