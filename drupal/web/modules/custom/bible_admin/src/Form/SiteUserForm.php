@@ -430,6 +430,9 @@ class SiteUserForm extends FormBase {
           $this->messenger()->addStatus(!empty($user['planning_center_connected'])
             ? $this->t('It is connected to their Planning Center person, so they can use Log in with Planning Center.')
             : $this->t('It could not be connected to their Planning Center person (the Planning Center token is needed for that); they can connect it themselves on My account.'));
+          if (!empty($user['planning_center_picture'])) {
+            $this->messenger()->addStatus($this->t('Their Planning Center photo is now the account\'s picture.'));
+          }
         }
         elseif (($user['planning_center_auto'] ?? '') === 'connected') {
           // Found by its full name and email address in Planning Center (planning_center_auto_connect.py).
