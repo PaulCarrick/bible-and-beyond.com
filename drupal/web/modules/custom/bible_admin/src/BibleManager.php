@@ -588,9 +588,9 @@ class BibleManager {
   /**
    * Starts the Planning Center sync in the background (it goes through everyone in Planning Center People).
    */
-  public function startPlanningCenterSync(): void {
-    $this->run(['start'], 'sync_planning_center.py', NULL, 30);
-    $this->logger->notice('@user started the Planning Center sync.', ['@user' => $this->currentUser->getDisplayName()]);
+  public function startPlanningCenterSync(bool $full = FALSE): void {
+    $this->run($full ? ['start', '--full'] : ['start'], 'sync_planning_center.py', NULL, 30);
+    $this->logger->notice($full ? '@user started a full Planning Center sync.' : '@user started the Planning Center sync.', ['@user' => $this->currentUser->getDisplayName()]);
   }
 
   /**

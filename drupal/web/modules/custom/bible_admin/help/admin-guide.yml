@@ -784,8 +784,8 @@ sections:
       single word shows everyone whose first or last name it is, 50 at most), with their email address, phone, how many records say the same, and whether they have an account on the site
       (with a link to it). Nothing is imported or saved.</p>
       <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
-      none. Press <em>Sync</em>: it runs in the background for about half an hour (Planning Center limits how fast the
-      site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
+      none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center
+      limits how fast the site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
       without an account gets one with their name, their email address (or, when another account already has that
       address, their cell phone to log in with) and a random password, which they replace with <em>Forgot your
       password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
@@ -798,6 +798,12 @@ sections:
       accounts keep the email and phone they chose. Inactive people and children
       are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
       sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
+      <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
+      record, schedule and groups are the same are skipped (<em>Unchanged</em>), new people get an account, and an
+      account whose person is no longer in Planning Center is disconnected and loses its coming imported schedule
+      items and group events (the account itself is kept). If more than a few people vanish at once, nothing is
+      changed and <em>Not synced</em> says so, since that is more likely a fault than real deletions. Once a week a
+      sync does everyone in full anyway; <em>Sync everyone in full</em> does that at once.</p>
       <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
       days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
       weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in
