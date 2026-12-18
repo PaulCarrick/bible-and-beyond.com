@@ -108,6 +108,13 @@ bible_admin.groups:
   parent: system.admin
   weight: -6
 
+bible_admin.teams:
+  title: 'Teams'
+  description: 'Your teams, like groups but with positions: add and remove members, give them their positions, and send them messages. Teams can come from Planning Center Services.'
+  route_name: bible_admin.teams
+  parent: system.admin
+  weight: -6
+
 bible_admin.backup:
   title: 'Backup and restore'
   description: 'Save the databases and the files of the site as a zip in a folder on your computer, or restore them from one.'

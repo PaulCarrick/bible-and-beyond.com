@@ -140,6 +140,19 @@ class GroupMemberForm extends FormBase {
       '#type' => 'container',
       '#states' => $whoIs('contact'),
     ];
+    // On a team (2026-12-18), the positions those added fill on it.
+    if (($group['kind'] ?? 'group') === 'team' && !empty($group['positions'])) {
+      $positions = [];
+      foreach ($group['positions'] as $position) {
+        $positions[(int) $position['id']] = $position['name'];
+      }
+      $form['positions'] = [
+        '#type' => 'checkboxes',
+        '#title' => $this->t('Their positions on the team'),
+        '#options' => $positions,
+        '#description' => $this->t('Everyone added now gets the positions ticked. Change one person\'s later with Positions beside them.'),
+      ];
+    }
     $form['contact']['email'] = [
       '#type' => 'email',
       '#title' => $this->t('Email address'),
@@ -199,6 +212,7 @@ class GroupMemberForm extends FormBase {
       'email' => (string) $form_state->getValue('email'),
       'name' => (string) $form_state->getValue('name'),
       'phone' => (string) $form_state->getValue('phone'),
+      'position_ids' => $this->chosenPositions($form_state),
     ];
     try {
       return $memberId === NULL
@@ -212,11 +226,18 @@ class GroupMemberForm extends FormBase {
     }
   }
 
+  /**
+   * The team positions ticked on Add a member (none on a group, or when changing a contact).
+   */
+  private function chosenPositions(FormStateInterface $form_state): array {
+    return array_map('intval', array_keys(array_filter((array) ($form_state->getValue('positions') ?? []))));
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     if ($form_state->get('member_id') === NULL && $form_state->getValue('who') === 'accounts') {
       $groupId = (int) $form_state->get('group_id');
       try {
-        $members = $this->manager->addGroupAccounts($groupId, array_keys(array_filter((array) $form_state->getValue('accounts'))));
+        $members = $this->manager->addGroupAccounts($groupId, array_keys(array_filter((array) $form_state->getValue('accounts'))), $this->chosenPositions($form_state));
       }
       catch (BibleManagerException $exception) {
         $this->messenger()->addError($exception->getMessage());

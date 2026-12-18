@@ -4,7 +4,7 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
 "error" written for the leader, and the exit status is not 0. Details (names, addresses, words) go on the
 tool's standard input as JSON, never as arguments, so they never show in the server's process list.
 
-    manage_groups.py list [--owner=UID]                every group, or one leader's
+    manage_groups.py list [--owner=UID] [--kind=group|team]   every group (and team), or one leader's; only groups or teams
     manage_groups.py get --group=ID                    a group with its members and latest messages
     manage_groups.py sent-copy --group=ID --message=ID the copy kept of one sent email (to, bcc, subject, html, text)
     manage_groups.py save [--group=ID] --owner=UID [--set-owner]   input {name, description, owner_name, owner_email}
@@ -13,12 +13,18 @@ tool's standard input as JSON, never as arguments, so they never show in the ser
     manage_groups.py add-member --group=ID             input {email, name, phone}
     manage_groups.py restart-schedules --group=ID --member=ID   the member's stopped scheduled emails start again
     manage_groups.py candidates --group=ID             the site's accounts not in the group yet
-    manage_groups.py add-accounts --group=ID           input {user_ids: [...]}: those accounts
+    manage_groups.py add-position --group=ID           input {name}: a position of the site's own on a team
+    manage_groups.py update-position --group=ID --position=ID   input {name}: renames one of the site's own
+    manage_groups.py delete-position --group=ID --position=ID   deletes one of the site's own
+    manage_groups.py member-positions --group=ID --member=ID    input {position_ids}: the member's positions on the team
+    manage_groups.py add-accounts --group=ID           input {user_ids: [...], position_ids: [...]}: those accounts
+                                                       (on a team, each given those positions)
     manage_groups.py memberships                       the Planning Center memberships the site's accounts have
     manage_groups.py import --group=ID                 input {memberships: [...]}: every open account with one of
                                                        those memberships, skipping those already in the group (never removes)
-    manage_groups.py sync-planning-center --group=N   input {started_by}: starts Sync Group for that group only in the
-                                                       background (planning_center_groups.py: both ways, adds only)
+    manage_groups.py sync-planning-center --group=N   input {started_by}: starts Sync Group (Sync Team for a team) for
+                                                       that one only in the background (planning_center_groups.py,
+                                                       planning_center_teams.py: both ways, adds only)
     manage_groups.py planning-center-sync-status --group=N   how that group's Sync Group is going or how it went
     manage_groups.py run-planning-center-sync --group=N   (started by sync-planning-center) the run itself
     manage_groups.py update-member --group=ID --member=ID   input {email, name, phone}
@@ -47,22 +53,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import group_schedules  # noqa: E402
 import groups  # noqa: E402
 import planning_center_groups  # noqa: E402
+import planning_center_teams  # noqa: E402
 from groups import GroupProblem  # noqa: E402
 
 
 def parse_arguments(arguments=None):
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   commands = parser.add_subparsers(dest="command", required=True)
-  commands.add_parser("list").add_argument("--owner", type=int)
+  listing = commands.add_parser("list")
+  listing.add_argument("--owner", type=int)
+  listing.add_argument("--kind", choices=groups.GROUP_KINDS)
   commands.add_parser("memberships")
   # The Planning Center groups a site group can be linked to (the group form's drop-down; migration 133).
-  commands.add_parser("planning-center-links")
+  commands.add_parser("planning-center-links").add_argument("--kind", choices=groups.GROUP_KINDS, default="group")
   commands.add_parser("sync-planning-center").add_argument("--group", type=int, required=True)
   commands.add_parser("planning-center-sync-status").add_argument("--group", type=int, required=True)
   commands.add_parser("run-planning-center-sync").add_argument("--group", type=int, required=True)
   # The groups a site account is in (the Add to groups page; 2026-12-03).
   commands.add_parser("user-groups").add_argument("--user", type=int, required=True)
-  for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts", "import"):
+  for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts", "import", "add-position"):
     commands.add_parser(name).add_argument("--group", type=int, required=True)
   save = commands.add_parser("save")
   save.add_argument("--group", type=int)
@@ -70,7 +79,11 @@ def parse_arguments(arguments=None):
   save.add_argument("--set-owner", action="store_true")
   notice = commands.add_parser("send-notice")
   notice.add_argument("--group", type=int, required=True)
-  for name in ("update-member", "remove-member", "email-member", "restart-schedules", "notes", "add-note", "delete-note"):
+  for name in ("update-position", "delete-position"):
+    position = commands.add_parser(name)
+    position.add_argument("--group", type=int, required=True)
+    position.add_argument("--position", type=int, required=True)
+  for name in ("update-member", "remove-member", "email-member", "restart-schedules", "notes", "add-note", "delete-note", "member-positions"):
     member = commands.add_parser(name)
     member.add_argument("--group", type=int, required=True)
     member.add_argument("--member", type=int, required=True)
@@ -110,10 +123,15 @@ def read_input() -> dict:
   return details
 
 
+def _kind(group_id: int) -> str:
+  """'group' or 'team' (raises GroupProblem when there is no such group)."""
+  return groups.get_group(group_id)["kind"]
+
+
 def run(arguments) -> dict:
   command = arguments.command
   if command == "list":
-    return {"ok": True, "groups": groups.list_groups(arguments.owner)}
+    return {"ok": True, "groups": groups.list_groups(arguments.owner, arguments.kind)}
   if command == "user-groups":
     return {"ok": True, "group_ids": groups.user_group_ids(arguments.user)}
   if command == "get":
@@ -124,7 +142,7 @@ def run(arguments) -> dict:
   if command == "sent-copy":
     return {"ok": True, "copy": groups.get_copy(arguments.group, arguments.message)}
   if command == "planning-center-links":
-    return {"ok": True, **groups.planning_center_link_choices()}
+    return {"ok": True, **groups.planning_center_link_choices(arguments.kind)}
   if command == "save":
     details = read_input()
     group = groups.save_group(
@@ -176,20 +194,30 @@ def run(arguments) -> dict:
   if command == "candidates":
     return {"ok": True, "accounts": groups.list_candidates(arguments.group)}
   if command == "add-accounts":
-    return {"ok": True, "members": groups.add_accounts(arguments.group, read_input().get("user_ids") or [])}
-  if command == "sync-planning-center":
     details = read_input()
+    return {"ok": True, "members": groups.add_accounts(arguments.group, details.get("user_ids") or [], details.get("position_ids"))}
+  if command == "add-position":
+    return {"ok": True, "position": groups.save_position(arguments.group, None, str(read_input().get("name", "")))}
+  if command == "update-position":
+    return {"ok": True, "position": groups.save_position(arguments.group, arguments.position, str(read_input().get("name", "")))}
+  if command == "delete-position":
+    return {"ok": True, "position": groups.delete_position(arguments.group, arguments.position)}
+  if command == "member-positions":
+    return {"ok": True, "member": groups.set_member_positions(arguments.group, arguments.member, read_input().get("position_ids") or [])}
+  if command in ("sync-planning-center", "planning-center-sync-status", "run-planning-center-sync"):
+    # A team's Sync Team works on its Planning Center team (planning_center_teams.py), a group's on its group.
+    sync = planning_center_teams if _kind(arguments.group) == "team" else planning_center_groups
+    if command == "planning-center-sync-status":
+      return {"ok": True, "status": sync.status(arguments.group)}
+    details = read_input()
+    if command == "run-planning-center-sync":
+      sync.run_in_background(arguments.group, str(details.get("started_by", "")))
+      return {"ok": True}
     try:
-      started = planning_center_groups.start_in_background(arguments.group, str(details.get("started_by", "")))
-    except planning_center_groups.ImportProblem as problem:
+      started = sync.start_in_background(arguments.group, str(details.get("started_by", "")))
+    except sync.ImportProblem as problem:
       raise GroupProblem(str(problem)) from problem
     return {"ok": True, "status": started}
-  if command == "planning-center-sync-status":
-    return {"ok": True, "status": planning_center_groups.status(arguments.group)}
-  if command == "run-planning-center-sync":
-    details = read_input()
-    planning_center_groups.run_in_background(arguments.group, str(details.get("started_by", "")))
-    return {"ok": True}
   if command == "memberships":
     return {"ok": True, "memberships": groups.membership_choices()}
   if command == "import":

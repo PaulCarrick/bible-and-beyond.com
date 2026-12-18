@@ -48,10 +48,15 @@ def faked(monkeypatch):
     "activity": {"services": {}, "groups": {}, "groups_keys": {}, "events_by_group": {}},
   }
   monkeypatch.setattr(planning_center_sync, "everyone", lambda: fake["people"])
-  # The groups are imported at the end of a finished sync; tested in test_planning_center_groups.py.
+  # The groups and teams are imported at the end of a finished sync; tested in test_planning_center_groups.py and
+  # test_planning_center_teams.py.
   monkeypatch.setattr(
     planning_center_sync.planning_center_groups, "import_groups",
     lambda *arguments: {"counts": {"groups_created": 0, "members_added": 0}, "problems": []},
+  )
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_teams, "import_teams",
+    lambda *arguments: {"counts": {"teams_created": 0, "members_added": 0}, "problems": []},
   )
   monkeypatch.setattr(
     planning_center_sync.planning_center_workflows, "import_cards",

@@ -232,7 +232,8 @@ class TaskForm extends FormBase {
     $groupOptions = [];
     try {
       foreach ($this->manager->signUpSheetGroups() as $group) {
-        $groupOptions[(int) $group['id']] = $group['name'];
+        // A team (2026-12-18) is offered too, marked, so a task can belong to it.
+        $groupOptions[(int) $group['id']] = $group['name'] . (($group['kind'] ?? 'group') === 'team' ? ' ' . $this->t('(team)') : '');
       }
     }
     catch (BibleManagerException) {

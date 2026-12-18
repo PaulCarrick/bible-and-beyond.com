@@ -1359,9 +1359,11 @@ export async function answerMessageRequestByLink(token: string, accept: boolean)
 }
 
 // The groups the logged-in member is in (the Prayer Wall's "Email <group>" choices).
-export async function fetchMyGroups(signal?: AbortSignal): Promise<{ id: number; name: string }[]> {
+export type MyGroup = { id: number; name: string; kind?: 'group' | 'team' }
+
+export async function fetchMyGroups(signal?: AbortSignal): Promise<MyGroup[]> {
   const response = await fetch(`${mlServiceUrl}/my-groups`, { credentials: 'include', signal })
-  return (await readJson<{ groups: { id: number; name: string }[] }>(response)).groups
+  return (await readJson<{ groups: MyGroup[] }>(response)).groups
 }
 
 // Marks one of the visitor's own Prayer Wall requests answered or not (a checkbox on the post, without editing it).
@@ -2002,7 +2004,7 @@ export interface AppointmentChoices extends AppointmentLists {
   people: { id: number; name: string }[]
   planning_center_events?: PlanningCenterEvent[]
   // Each group with the others in it who can be invited, by name (listed one by one on the form).
-  groups: { id: number; name: string; member_count: number; members: { id: number; name: string }[] }[]
+  groups: { id: number; name: string; kind?: 'group' | 'team'; member_count: number; members: { id: number; name: string }[] }[]
 }
 
 export interface NewAppointment {

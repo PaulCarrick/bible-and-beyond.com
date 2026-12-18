@@ -84,7 +84,7 @@ class PlanningCenterFormForm extends FormBase {
     ];
     $options = [self::ALL => $this->t('All')];
     foreach ($existing['group_choices'] as $group) {
-      $options['g' . (int) $group['id']] = $group['name'];
+      $options['g' . (int) $group['id']] = $group['name'] . (($group['kind'] ?? 'group') === 'team' ? ' ' . $this->t('(team)') : '');
     }
     foreach ($existing['group_ids'] as $groupId) {
       if (!isset($options['g' . (int) $groupId])) {

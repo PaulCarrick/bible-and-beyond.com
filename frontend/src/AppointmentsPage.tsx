@@ -315,14 +315,24 @@ function NewAppointmentForm({ choices, onMade, onCancel }: NewAppointmentFormPro
         </label>
         {choices.groups.length > 0 && (
           <label>
-            A group you are in
+            A group or team you are in
             <select value={groupId} onChange={(event) => add('group', Number(event.target.value))}>
-              <option value={0}>Choose a group…</option>
-              {choices.groups.filter((group) => !has('group', group.id)).map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name} ({group.member_count} {group.member_count === 1 ? 'member' : 'members'})
-                </option>
-              ))}
+              <option value={0}>Choose a group or team…</option>
+              {[
+                { label: 'Your groups', list: choices.groups.filter((group) => group.kind !== 'team') },
+                { label: 'Your teams', list: choices.groups.filter((group) => group.kind === 'team') },
+              ].map(({ label, list }) => {
+                const free = list.filter((group) => !has('group', group.id))
+                return free.length > 0 ? (
+                  <optgroup key={label} label={label}>
+                    {free.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name} ({group.member_count} {group.member_count === 1 ? 'member' : 'members'})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null
+              })}
             </select>
           </label>
         )}

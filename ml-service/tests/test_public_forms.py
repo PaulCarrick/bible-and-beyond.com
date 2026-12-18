@@ -267,7 +267,7 @@ def test_a_form_kept_to_some_groups_goes_only_to_their_members(tmp_path, members
   greeters, ushers, choir = make_group("Greeters"), make_group("Ushers"), make_group("Choir")
   ruth, sam, ann = member_client("ruth", (greeters,)), member_client("sam", (choir,)), member_client("ann")
   choices = api_forms.group_choices()
-  assert {"id": greeters, "name": GROUP_PREFIX + "Greeters"} in choices
+  assert {"id": greeters, "name": GROUP_PREFIX + "Greeters", "kind": "group"} in choices
 
   kept = api_forms.update_template("api-test-public", {"title": "Prayer request", "group_ids": [ushers, greeters, greeters]})
   assert kept["group_ids"] == sorted([ushers, greeters])

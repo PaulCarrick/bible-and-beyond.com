@@ -78,6 +78,7 @@ import planning_center
 import planning_center_details
 import planning_center_group_events
 import planning_center_groups
+import planning_center_teams
 import planning_center_login
 import planning_center_photos
 import planning_center_schedule
@@ -494,7 +495,7 @@ COUNTS = (
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
   "membership_changed", "unchanged", "deleted",
   # The groups imported at the end of a finished sync (planning_center_groups.py).
-  "groups_created", "group_members_added",
+  "groups_created", "group_members_added", "teams_created", "team_members_added",
   # The open People workflow cards assigned to connected accounts (planning_center_workflows.py).
   "workflow_cards_added", "workflow_cards_updated", "workflow_cards_removed",
   # People photos made the head shot of a connected account that had none (planning_center_photos.py).
@@ -684,6 +685,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     result["finished"] = True
   if result["finished"] and not dry_run:
     _import_groups(result)
+    _import_teams(result)
     _import_workflow_cards(result)
   if not dry_run:
     _save(last_done, started_at, result["finished"], result, len(people), done)
@@ -704,6 +706,22 @@ def _import_groups(result: dict) -> None:
   counts["group_members_added"] += imported["counts"]["members_added"]
   for problem in imported["problems"]:
     result["problems"].append({"person_id": "", "reason": f"group: {problem['reason']}", "name": problem["group"]})
+
+
+def _import_teams(result: dict) -> None:
+  """Once everyone's account is made and connected: the church's Services teams, their positions and members
+  (planning_center_teams.py; the owner's request, 2026-12-18): added, never taken off. Giving the site's members
+  positions in Planning Center is only done by a team's Sync Team button."""
+  try:
+    imported = planning_center_teams.import_teams()
+  except planning_center_teams.ImportProblem as problem:
+    result["problems"].append({"person_id": "", "reason": f"teams not imported: {problem}", "name": ""})
+    return
+  counts = result["counts"]
+  counts["teams_created"] += imported["counts"]["teams_created"]
+  counts["team_members_added"] += imported["counts"]["members_added"]
+  for problem in imported["problems"]:
+    result["problems"].append({"person_id": "", "reason": f"team: {problem['reason']}", "name": problem["group"]})
 
 
 def _import_workflow_cards(result: dict) -> None:

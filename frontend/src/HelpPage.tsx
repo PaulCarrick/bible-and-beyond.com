@@ -209,7 +209,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             </>
           )}
           <strong>Appointments</strong> (in the menu under Members, and <em>My appointments</em> in the account menu;
-          for members with an account) lets you set a time with other members or with a group you are in: give it a
+          for members with an account) lets you set a time with other members or with a group or team you are in: give it a
           title, a date, a time and time zone, how long it lasts, a note if you like, files to attach if you like (PDF, pictures, Word, Excel, PowerPoint or plain text, up to 5
           files and 10 MB together; they go with the emailed invitations, and the link in a text lists them) and a
           reminder (none, or a time before), then choose members by name or a group (its members with an account are then listed by name, so you can
@@ -1361,8 +1361,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             told of the other&rsquo;s replies.
           </li>
           <li>
-            <strong>Sending a post to one of your groups.</strong> <em>Send to</em> also lists the groups you are in
-            (under <em>Your groups</em>). Choose one and only you and the group&rsquo;s members see the post and its
+            <strong>Sending a post to one of your groups or teams.</strong> <em>Send to</em> also lists the groups you are in
+            (under <em>Your groups</em>) and the teams you serve on (under <em>Your teams</em>). Choose one and only you and the group&rsquo;s members see the post and its
             replies (and the site&rsquo;s administrators); each member is told of it the way they chose on their account
             (email, text or both), unless they stopped the group&rsquo;s messages.
           </li>

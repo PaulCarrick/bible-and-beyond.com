@@ -380,6 +380,37 @@ sections:
       Prayer Wall. It arrives with their name; replying answers them. Such requests show in the Sent table as
       <em>Prayer Wall</em>, with the subject only.</p>
 
+  - id: teams
+    title: Teams
+    permissions: ['lead groups', 'administer groups']
+    body: |
+      <p><strong>Teams</strong> work just like groups (members, messages, verse cards, notices, scheduled emails,
+      notes and calls), and each team also has <strong>positions</strong>, such as Greeter, Usher or Coffee. Open
+      <em>Teams</em> in the admin menu; <em>Make a team</em> starts one. A team's page is a group's page with a
+      <strong>Positions</strong> section before its members and a <em>Positions</em> column in the members list.</p>
+      <h3>Positions</h3>
+      <p><em>Add a position</em> adds one of your own; <em>Rename</em> and <em>Delete</em> change it (a member who had
+      a deleted position stays on the team). Positions that came from Planning Center say so and are read only: their
+      names follow Planning Center. To set what someone does on the team, use <strong>Positions</strong> beside their
+      name and tick every position they fill, then <em>Save</em>. On <em>Add a member</em>, the positions you tick go to
+      everyone you add.</p>
+      <h3>Teams from Planning Center</h3>
+      <p>When Planning Center is set up, the Planning Center sync brings in every team of Planning Center Services
+      (under <em>Planning Center teams</em> on the Teams page) with its positions, its members and each member's
+      positions; leaders of the team in Planning Center are marked <em>(Planning Center leader)</em> beside their name.
+      The site's own leader of the team is set as for a group. A team made here is never taken for a Planning Center
+      team because it has the same name: link it yourself with the <strong>Planning Center team</strong> list on
+      <em>Change the team</em>. Nobody is ever taken off a team by the sync, and a position you take off someone is
+      not given back.</p>
+      <p><strong>Sync Team</strong> (on a team tied to Planning Center, for those who administer all groups) works on
+      that one team only, both ways and only adding: Planning Center's members and positions are added here, and each
+      member here whose account is connected to Planning Center is given, on the Planning Center team, any position
+      they have here but not there. That is the only change it makes in Planning Center: nothing there is changed or
+      removed, and positions you made on this site are not added there.</p>
+      <p>Teams are offered wherever groups are: members choose them under <em>Your teams</em> when sending a post,
+      a prayer request or an appointment; forms can be kept to a team; and a task's <em>Group</em> list includes your
+      teams, marked <em>(team)</em>.</p>
+
   - id: conversations
     title: Conversations and Prayer Wall
     permissions: ['administer site users']

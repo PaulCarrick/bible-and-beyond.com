@@ -119,6 +119,7 @@ class SiteUserSyncForm extends FormBase {
         [$this->t('Memberships changed'), $number('membership_changed')],
         [$this->t('Pictures added from Planning Center'), $number('pictures_added')],
         [$this->t('Groups made / members added'), $number('groups_created') . ' / ' . $number('group_members_added')],
+        [$this->t('Teams made / members added'), $number('teams_created') . ' / ' . $number('team_members_added')],
         [$this->t('Workflow cards added / brought up to date / removed'), $number('workflow_cards_added') . ' / ' . $number('workflow_cards_updated') . ' / ' . $number('workflow_cards_removed')],
         [$this->t('Emails / phones changed (accounts the sync made)'), $number('email_changed') . ' / ' . $number('phone_changed')],
         [$this->t('Imports that failed'), $number('import_failed')],

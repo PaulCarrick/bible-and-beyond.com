@@ -29,6 +29,13 @@ class SiteUserGroupsForm extends FormBase {
     return 'bible_admin_site_user_groups';
   }
 
+  /**
+   * " (team)" after a team's name (teams are groups with positions, 2026-12-18), so the two can be told apart.
+   */
+  private function teamMark(array $group): string {
+    return ($group['kind'] ?? 'group') === 'team' ? ' ' . $this->t('(team)') : '';
+  }
+
   public function buildForm(array $form, FormStateInterface $form_state, ?int $user_id = NULL): array {
     try {
       $user = $this->manager->getSiteUser((int) $user_id);
@@ -55,10 +62,10 @@ class SiteUserGroupsForm extends FormBase {
     $options = [];
     foreach ($groups as $group) {
       if (in_array((int) $group['id'], $in, TRUE)) {
-        $already[] = $group['name'];
+        $already[] = $group['name'] . $this->teamMark($group);
       }
       else {
-        $options[(int) $group['id']] = $group['name'];
+        $options[(int) $group['id']] = $group['name'] . $this->teamMark($group);
       }
     }
     if ($already) {

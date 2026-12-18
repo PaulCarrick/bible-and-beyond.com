@@ -1,0 +1,212 @@
+"""Teams, their positions and Planning Center Services teams (groups.py, planning_center_teams.py). Planning Center
+is faked; the database is real, with @pc-teams-test.example accounts, person ids from 992000001 and Planning Center
+team ids from 992000101."""
+
+import pytest
+
+import groups
+import pii
+import pii_sql
+import planning_center
+import planning_center_login
+import planning_center_teams
+from search import connect
+
+DOMAIN = "pc-teams-test.example"
+PREFIX = "992000"
+LEADER = f"leader@{DOMAIN}"
+
+
+def _clean():
+  with connect() as connection:
+    connection.execute("DELETE FROM member_groups WHERE planning_center_team_id LIKE %s", (PREFIX + "%",))
+    connection.execute("DELETE FROM member_groups WHERE name LIKE 'PC teams test %%'")
+    connection.execute("DELETE FROM member_groups WHERE owner_email_lookup = %s", (pii.email_lookup(LEADER),))
+    pii_sql.delete_users(connection, f"%@{DOMAIN}")
+
+
+@pytest.fixture(autouse=True)
+def faked(monkeypatch):
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
+  monkeypatch.setattr(planning_center_login, "_church_id", lambda: "77")
+  fake = {"teams": [], "positions": {}, "assignments": {}, "members": {}, "leaders": {}, "added": [], "refuse": {}}
+  monkeypatch.setattr(planning_center, "teams", lambda *arguments, **options: fake["teams"])
+  monkeypatch.setattr(planning_center, "team_positions", lambda team_id: fake["positions"].get(team_id, []))
+  monkeypatch.setattr(planning_center, "team_position_assignments", lambda team_id: fake["assignments"].get(team_id, []))
+  monkeypatch.setattr(planning_center, "team_member_ids", lambda team_id: fake["members"].get(team_id, []))
+  monkeypatch.setattr(planning_center, "team_leader_ids", lambda team_id: fake["leaders"].get(team_id, []))
+
+  def add_assignment(service_type_id, position_id, person_id):
+    # Never Planning Center itself (it is live): the adds are only recorded, or refused as asked.
+    if (position_id, person_id) in fake["refuse"]:
+      raise planning_center.PlanningCenterProblem("Refused.", status=fake["refuse"][(position_id, person_id)])
+    fake["added"].append((service_type_id, position_id, person_id))
+
+  monkeypatch.setattr(planning_center, "add_team_position_assignment", add_assignment)
+  monkeypatch.setattr(planning_center, "post", lambda *arguments, **options: pytest.fail("nothing else is sent"))
+  monkeypatch.setattr(planning_center, "add_group_member", lambda *arguments: pytest.fail("no group writes"))
+  _clean()
+  yield fake
+  _clean()
+
+
+def account(name, person=None):
+  with connect() as connection:
+    return pii_sql.insert_user(
+      connection, email=f"{name}@{DOMAIN}", first_name=name.title(), last_name="Test", password_hash="x",
+      planning_center_person_id=(PREFIX + person) if person else None, planning_center_org_id="77" if person else None,
+    )
+
+
+def pc(number):
+  return PREFIX + str(number)
+
+
+def hospitality(fake):
+  """A Planning Center team "Hospitality" with Greeter and Coffee, Ruth a Greeter and its leader, Sam both."""
+  team = pc(101)
+  fake["teams"] = [{"id": team, "name": "Hospitality", "service_type_id": "55", "archived": False, "sequence": 1}]
+  fake["positions"][team] = [{"id": pc(201), "name": "Greeter", "sequence": 1}, {"id": pc(202), "name": "Coffee", "sequence": 2}]
+  fake["assignments"][team] = [(pc("001"), pc(201)), (pc("002"), pc(201)), (pc("002"), pc(202))]
+  fake["members"][team] = [pc("001"), pc("002")]
+  fake["leaders"][team] = [pc("001")]
+  return team
+
+
+def site_team(pc_id):
+  with connect() as connection:
+    return connection.execute("SELECT id FROM member_groups WHERE planning_center_team_id = %s", (pc_id,)).fetchone()[0]
+
+
+def positions_by_user(group_id):
+  found = {}
+  for member in groups.list_members(group_id):
+    found[member["user_id"]] = sorted(position["name"] for position in member["positions"])
+  return found
+
+
+def test_teams_come_with_their_positions_members_and_leaders(faked):
+  ruth, sam = account("ruth", "001"), account("sam", "002")
+  team = hospitality(faked)
+  result = planning_center_teams.import_teams()
+  assert result["counts"]["teams_created"] == 1 and result["counts"]["positions_added"] == 2
+  site_id = site_team(team)
+  group = groups.get_group(site_id)
+  assert group["kind"] == "team" and [position["name"] for position in group["positions"]] == ["Greeter", "Coffee"]
+  assert positions_by_user(site_id) == {ruth: ["Greeter"], sam: ["Coffee", "Greeter"]}
+  leaders = {member["user_id"]: member["planning_center_leader"] for member in groups.list_members(site_id)}
+  assert leaders == {ruth: True, sam: False}
+  # Teams stay out of the list of groups, and groups out of the teams'.
+  assert site_id in [each["id"] for each in groups.list_groups(kind="team")]
+  assert site_id not in [each["id"] for each in groups.list_groups(kind="group")]
+  # Planning Center renames a position and drops the other: followed by id, never by name.
+  faked["positions"][team] = [{"id": pc(201), "name": "Welcome", "sequence": 1}]
+  faked["assignments"][team] = [(pc("001"), pc(201))]
+  result = planning_center_teams.import_teams()
+  assert result["counts"]["positions_renamed"] == 1 and result["counts"]["positions_removed"] == 1
+  # Nobody is taken off; Sam keeps Welcome (they held it before), Coffee is gone with the position.
+  assert positions_by_user(site_id) == {ruth: ["Welcome"], sam: ["Welcome"]}
+  assert faked["added"] == []
+
+
+def test_a_team_made_here_with_the_same_name_is_left_alone_until_linked(faked):
+  account("ruth", "001")
+  team = hospitality(faked)
+  own = groups.save_group(None, {"name": "Hospitality", "kind": "team"}, 1, "Leader", LEADER)["id"]
+  planning_center_teams.import_teams()
+  assert site_team(team) != own and groups.list_members(own) == []
+  choices = groups.planning_center_link_choices(kind="team")
+  assert [choice["id"] for choice in choices["groups"]] == [team]
+  groups.save_group(own, {"name": "Hospitality", "linked_planning_center_team_id": team}, 1, "Leader", LEADER)
+  planning_center_teams.import_teams()
+  assert [position["name"] for position in groups.get_group(own)["positions"]] == ["Greeter", "Coffee"]
+  assert len(groups.list_members(own)) == 1
+  # A group cannot take a team, nor a made-up id.
+  plain = groups.save_group(None, {"name": "PC teams test group"}, 1, "Leader", LEADER)["id"]
+  with pytest.raises(groups.GroupProblem):
+    groups.save_group(plain, {"name": "PC teams test group", "linked_planning_center_team_id": team}, 1, "Leader", LEADER)
+  with pytest.raises(groups.GroupProblem):
+    groups.save_group(own, {"name": "Hospitality", "linked_planning_center_team_id": "nope"}, 1, "Leader", LEADER)
+
+
+def test_a_position_taken_off_here_is_not_given_back_until_added_again(faked):
+  ruth = account("ruth", "001")
+  account("sam", "002")
+  team = hospitality(faked)
+  planning_center_teams.import_teams()
+  site_id = site_team(team)
+  ruth_member = next(member for member in groups.list_members(site_id) if member["user_id"] == ruth)
+  groups.set_member_positions(site_id, ruth_member["id"], [])
+  planning_center_teams.import_teams()
+  assert positions_by_user(site_id)[ruth] == []
+  greeter = next(position["id"] for position in groups.get_group(site_id)["positions"] if position["name"] == "Greeter")
+  groups.set_member_positions(site_id, ruth_member["id"], [greeter])
+  assert positions_by_user(site_id)[ruth] == ["Greeter"]
+
+
+def test_a_teams_own_positions_are_kept_and_planning_centers_are_read_only(faked):
+  own = groups.save_group(None, {"name": "PC teams test own", "kind": "team"}, 1, "Leader", LEADER)["id"]
+  usher = groups.save_position(own, None, "Usher")
+  assert groups.save_position(own, usher["id"], "Head usher")["name"] == "Head usher"
+  with pytest.raises(groups.GroupProblem):
+    groups.save_position(own, None, "head usher")
+  ruth = account("ruth")
+  groups.add_accounts(own, [ruth], position_ids=[usher["id"]])
+  assert positions_by_user(own) == {ruth: ["Head usher"]}
+  groups.delete_position(own, usher["id"])
+  assert positions_by_user(own) == {ruth: []}
+  # Groups have no positions.
+  plain = groups.save_group(None, {"name": "PC teams test plain"}, 1, "Leader", LEADER)["id"]
+  with pytest.raises(groups.GroupProblem):
+    groups.save_position(plain, None, "Usher")
+  # Planning Center's positions cannot be changed or deleted here.
+  account("sam", "002")
+  team = hospitality(faked)
+  planning_center_teams.import_teams()
+  greeter = groups.get_group(site_team(team))["positions"][0]
+  assert greeter["from_planning_center"]
+  with pytest.raises(groups.GroupProblem):
+    groups.save_position(site_team(team), greeter["id"], "Door")
+  with pytest.raises(groups.GroupProblem):
+    groups.delete_position(site_team(team), greeter["id"])
+
+
+def test_sync_team_adds_missing_positions_in_planning_center_and_nothing_else(faked):
+  ruth, sam = account("ruth", "001"), account("sam", "002")
+  amy = account("amy", "003")
+  ben = account("ben")
+  team = hospitality(faked)
+  planning_center_teams.import_teams()
+  site_id = site_team(team)
+  positions = {position["name"]: position["id"] for position in groups.get_group(site_id)["positions"]}
+  members = {member["user_id"]: member["id"] for member in groups.list_members(site_id)}
+  # Ruth is given Coffee here; Amy (connected, not on the team there) is added with Greeter; Ben is not connected.
+  groups.set_member_positions(site_id, members[ruth], [positions["Greeter"], positions["Coffee"]])
+  groups.add_accounts(site_id, [amy], position_ids=[positions["Greeter"]])
+  groups.add_accounts(site_id, [ben])
+  # Sam gave up Coffee in Planning Center: it is not put back.
+  faked["assignments"][team] = [(pc("001"), pc(201)), (pc("002"), pc(201))]
+  result = planning_center_teams.sync_one_team(site_id)
+  assert sorted(faked["added"]) == sorted([("55", pc(202), pc("001")), ("55", pc(201), pc("003"))])
+  assert result["counts"]["added_to_planning_center"] == 2
+  assert result["counts"]["left_in_planning_center"] == 1
+  assert any("not connected" in problem["reason"] for problem in result["problems"])
+  assert sam in positions_by_user(site_id)
+  # A refused token stops the adds.
+  faked["added"].clear()
+  groups.set_member_positions(site_id, members[sam], [positions["Greeter"]])
+  carl = account("carl", "004")
+  groups.add_accounts(site_id, [carl], position_ids=[positions["Greeter"], positions["Coffee"]])
+  faked["refuse"][(pc(201), pc("004"))] = 403
+  result = planning_center_teams.sync_one_team(site_id)
+  assert faked["added"] == [] or all(person != pc("004") for _, _, person in faked["added"])
+  assert any("refused" in problem["reason"] for problem in result["problems"])
+
+
+def test_sync_team_is_refused_for_a_team_tied_to_nothing_and_for_a_group(faked):
+  own = groups.save_group(None, {"name": "PC teams test loose", "kind": "team"}, 1, "Leader", LEADER)["id"]
+  with pytest.raises(planning_center_teams.ImportProblem):
+    planning_center_teams.sync_one_team(own)
+  plain = groups.save_group(None, {"name": "PC teams test plain group"}, 1, "Leader", LEADER)["id"]
+  assert planning_center_teams.tied_team(plain) is None

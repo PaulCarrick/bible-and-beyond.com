@@ -215,16 +215,18 @@ def _checked_share(connection, user_id: int, board: str, share_with: str | None,
 
 
 def my_groups(user_id: int) -> list[dict]:
-  """The groups a member is in (as their site account), for the Prayer Wall's "Email <group>" choices."""
+  """The groups and teams a member is in (as their site account), for the Prayer Wall's "Email <group>" choices and
+  Conversations' Send to."""
   with connect() as connection:
     rows = connection.execute(
       """
-      SELECT g.id, g.name FROM member_groups g JOIN group_members m ON m.group_id = g.id
+      SELECT g.id, g.name, g.kind FROM member_groups g JOIN group_members m ON m.group_id = g.id
       WHERE m.user_id = %s ORDER BY lower(g.name), g.id
       """,
       (user_id,),
     ).fetchall()
-  return [{"id": row[0], "name": row[1]} for row in rows]
+  # kind: 'group' or 'team' (migration 135): the page lists teams under "Your teams".
+  return [{"id": row[0], "name": row[1], "kind": row[2]} for row in rows]
 
 
 def _checked_email_replies(board: str, email_replies: bool) -> bool:
