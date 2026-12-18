@@ -82,12 +82,24 @@ class GroupController extends ControllerBase {
       if ($showsLeader) {
         $row[] = ['data' => ['#plain_text' => $group['owner_name']]];
       }
+      // Operations (2026-12-18, the owner could not find Change the group, with its Planning Center group link,
+      // from this list): Open, Edit and, for a group tied to a Planning Center group, Sync Group.
+      $parameters = ['group_id' => $group['id']];
+      $links = [
+        'open' => ['title' => $this->t('Open'), 'url' => Url::fromRoute('bible_admin.group', $parameters)],
+        'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.group_edit', $parameters)],
+      ];
+      if ($showsLeader && (!empty($group['planning_center_group_id']) || !empty($group['linked_planning_center_group_id']))) {
+        $links['sync'] = ['title' => $this->t('Sync Group'), 'url' => Url::fromRoute('bible_admin.group_planning_center_sync', $parameters)];
+      }
+      $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
       $rows[] = $row;
     }
     $header = [$this->t('Group'), $this->t('Members'), $this->t('Last message')];
     if ($showsLeader) {
       $header[] = $this->t('Leader');
     }
+    $header[] = $this->t('Operations');
     return ['#type' => 'table', '#header' => $header, '#rows' => $rows, '#empty' => $empty];
   }
 
