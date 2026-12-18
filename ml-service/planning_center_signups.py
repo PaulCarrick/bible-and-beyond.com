@@ -66,12 +66,15 @@ def position_choices() -> list[dict]:
   Center team (imported, or linked on Change the team), by team then position."""
   with connect() as connection:
     rows = connection.execute(
-      """SELECT p.id, g.name, p.name FROM team_positions p JOIN member_groups g ON g.id = p.group_id
+      """SELECT p.id, g.name, p.name, g.id FROM team_positions p JOIN member_groups g ON g.id = p.group_id
       WHERE g.kind = 'team' AND p.planning_center_position_id IS NOT NULL
         AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL
       ORDER BY lower(g.name), g.id, p.sequence, lower(p.name), p.id"""
     ).fetchall()
-  return [{"id": row[0], "team": row[1], "position": row[2], "label": f"{row[1]} – {row[2]}"} for row in rows]
+  return [
+    {"id": row[0], "team": row[1], "position": row[2], "team_id": row[3], "label": f"{row[1]} – {row[2]}"}
+    for row in rows
+  ]
 
 
 def check_position(value) -> int | None:
