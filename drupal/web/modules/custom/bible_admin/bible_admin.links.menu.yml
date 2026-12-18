@@ -171,7 +171,7 @@ bible_admin.api_tokens:
 
 bible_admin.planning_center:
   title: 'Planning Center'
-  description: 'What the site does with the church''s Planning Center: sync people, find and import someone, and its forms.'
+  description: 'What the site does with the church''s Planning Center as a whole: syncing everyone.'
   route_name: bible_admin.planning_center
   parent: system.admin
 
@@ -180,27 +180,3 @@ bible_admin.planning_center_sync:
   route_name: bible_admin.site_user_planning_center_sync
   parent: bible_admin.planning_center
   weight: 0
-
-bible_admin.planning_center_find:
-  title: 'Find in Planning Center'
-  route_name: bible_admin.site_user_find
-  parent: bible_admin.planning_center
-  weight: 1
-
-bible_admin.planning_center_import:
-  title: 'Import from Planning Center'
-  route_name: bible_admin.site_user_import
-  parent: bible_admin.planning_center
-  weight: 2
-
-bible_admin.planning_center_forms:
-  title: 'Planning Center forms'
-  route_name: bible_admin.planning_center_forms
-  parent: bible_admin.planning_center
-  weight: 3
-
-bible_admin.planning_center_sends:
-  title: 'Planning Center forms sent in'
-  route_name: bible_admin.planning_center_sends
-  parent: bible_admin.planning_center
-  weight: 4

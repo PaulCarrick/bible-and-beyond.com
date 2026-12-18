@@ -83,7 +83,7 @@ bible_admin.site_user_add:
 
 # Look a person up in Planning Center People by full name and open Add a site user with their email and phone.
 bible_admin.site_user_import:
-  path: '/admin/planning-center/import'
+  path: '/admin/site-users/import'
   defaults:
     _form: '\Drupal\bible_admin\Form\SiteUserImportForm'
     _title: 'Import a site user from Planning Center'
@@ -92,7 +92,7 @@ bible_admin.site_user_import:
 
 # Look a person up in Planning Center People by full name and only show who was found (nothing is imported).
 bible_admin.site_user_find:
-  path: '/admin/planning-center/find'
+  path: '/admin/site-users/find'
   defaults:
     _form: '\Drupal\bible_admin\Form\SiteUserFindForm'
     _title: 'Find in Planning Center'
@@ -1246,7 +1246,7 @@ bible_admin.api_form_edit:
     api_form_id: '[a-z0-9][a-z0-9-]{1,48}[a-z0-9]'
 
 bible_admin.planning_center_form_edit:
-  path: '/admin/planning-center/forms/{planning_center_form_id}'
+  path: '/admin/api-forms/planning-center/{planning_center_form_id}'
   defaults:
     _form: '\Drupal\bible_admin\Form\PlanningCenterFormForm'
     _title: 'Offer a Planning Center form'
@@ -1255,7 +1255,7 @@ bible_admin.planning_center_form_edit:
     planning_center_form_id: '\d{1,20}'
 
 bible_admin.planning_center_sends:
-  path: '/admin/planning-center/forms/sent'
+  path: '/admin/api-forms/planning-center/sent'
   defaults:
     _controller: '\Drupal\bible_admin\Controller\ApiController::planningCenterSends'
     _title: 'Planning Center forms sent in'
@@ -1263,7 +1263,7 @@ bible_admin.planning_center_sends:
     _permission: 'use the api'
 
 bible_admin.planning_center_send:
-  path: '/admin/planning-center/forms/sent/{send_id}'
+  path: '/admin/api-forms/planning-center/sent/{send_id}'
   defaults:
     _controller: '\Drupal\bible_admin\Controller\ApiController::planningCenterSend'
     _title: 'A Planning Center form sent in'
@@ -1272,7 +1272,7 @@ bible_admin.planning_center_send:
     send_id: '\d+'
 
 bible_admin.planning_center_send_delete:
-  path: '/admin/planning-center/forms/sent/{send_id}/delete'
+  path: '/admin/api-forms/planning-center/sent/{send_id}/delete'
   defaults:
     _form: '\Drupal\bible_admin\Form\DeletePlanningCenterSendForm'
     _title: 'Delete a Planning Center form sent in'
@@ -1340,40 +1340,17 @@ bible_admin.api_submission_delete:
     _permission: 'use the api'
     submission_id: '\d+'
 
-# The Planning Center entry of the admin menu (2026-12-18): what the site does with Planning Center, on one page.
+# The Planning Center entry of the admin menu (2026-12-18): what the site does with Planning Center as a whole (the
+# sync). Things about one person or one form stay where they were (Site users, Forms).
 bible_admin.planning_center:
   path: '/admin/planning-center'
   defaults:
     _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::overview'
     _title: 'Planning Center'
   requirements:
-    _permission: 'administer site users+use the api'
-
-bible_admin.planning_center_forms:
-  path: '/admin/planning-center/forms'
-  defaults:
-    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::forms'
-    _title: 'Planning Center forms'
-  requirements:
-    _permission: 'use the api'
-
-# The Planning Center pages' addresses before they had their own menu entry, sent on to the new ones.
-bible_admin.planning_center_moved_import:
-  path: '/admin/site-users/import'
-  defaults:
-    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
-    to: 'bible_admin.site_user_import'
-  requirements:
     _permission: 'administer site users'
 
-bible_admin.planning_center_moved_find:
-  path: '/admin/site-users/find'
-  defaults:
-    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
-    to: 'bible_admin.site_user_find'
-  requirements:
-    _permission: 'administer site users'
-
+# The sync's addresses before it had its own menu entry, sent on to the new ones.
 bible_admin.planning_center_moved_sync:
   path: '/admin/site-users/planning-center-sync'
   defaults:
@@ -1389,29 +1366,3 @@ bible_admin.planning_center_moved_sync_schedule:
     to: 'bible_admin.site_user_planning_center_sync_schedule'
   requirements:
     _permission: 'administer site users'
-
-bible_admin.planning_center_moved_sends:
-  path: '/admin/api-forms/planning-center/sent'
-  defaults:
-    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
-    to: 'bible_admin.planning_center_sends'
-  requirements:
-    _permission: 'use the api'
-
-bible_admin.planning_center_moved_send:
-  path: '/admin/api-forms/planning-center/sent/{send_id}'
-  defaults:
-    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
-    to: 'bible_admin.planning_center_send'
-  requirements:
-    _permission: 'use the api'
-    send_id: '\d+'
-
-bible_admin.planning_center_moved_form:
-  path: '/admin/api-forms/planning-center/{planning_center_form_id}'
-  defaults:
-    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
-    to: 'bible_admin.planning_center_form_edit'
-  requirements:
-    _permission: 'use the api'
-    planning_center_form_id: '\d{1,20}'
