@@ -131,3 +131,21 @@ def test_the_conversion_encrypts_plain_rows_checks_them_and_runs_again_safely():
   code, output = run()
   assert code == 0 and "users: 0 rows encrypted" in output
   assert run("--verify")[0] == 0
+
+
+def test_an_empty_address_already_encrypted_is_not_counted_again():
+  """A group with no leader's address (as the Planning Center sync makes them) has an encrypted empty address and no
+  fingerprint; the conversion must leave it alone instead of reporting it at every deploy."""
+  with connect() as connection:
+    group_id = connection.execute(
+      """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, owner_email_lookup)
+      VALUES ('pii-test empty leader', 0, 'Planning Center', %s, NULL) RETURNING id""",
+      (pii.encrypt(""),),
+    ).fetchone()[0]
+  try:
+    run()
+    code, output = run()
+    assert code == 0 and "member_groups: 0 rows encrypted" in output and "group_members: 0 rows encrypted" in output
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM member_groups WHERE id = %s", (group_id,))

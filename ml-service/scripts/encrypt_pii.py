@@ -71,7 +71,12 @@ def convert(connection) -> dict:
         if not pii.is_encrypted(value):
           updates[column] = pii.encrypt(plain)
         if lookup and (values[lookup] is None or not pii.is_encrypted(value)):
-          updates[lookup] = _fingerprint(kind, plain)
+          # An empty value has no fingerprint (None), so a row whose stored fingerprint is already right is left
+          # alone: such rows (groups made by the Planning Center sync, which have no leader's address) were rewritten
+          # and counted as "encrypted" at every deploy.
+          fingerprint = _fingerprint(kind, plain)
+          if fingerprint != values[lookup]:
+            updates[lookup] = fingerprint
       if updates:
         assignments = ", ".join(f"{column} = %s" for column in updates)
         connection.execute(f"UPDATE {table} SET {assignments} WHERE {key} = %s", (*updates.values(), row[0]))
