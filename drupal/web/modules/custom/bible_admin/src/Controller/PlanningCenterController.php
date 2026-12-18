@@ -22,7 +22,7 @@ class PlanningCenterController extends ControllerBase {
    */
   public function overview(): array {
     $pages = [
-      ['bible_admin.site_user_planning_center_sync', $this->t('Sync with Planning Center'), $this->t('Make an account for everyone in Planning Center People who has none, keep connected accounts up to date, and import their schedules and group events. Run it now or on a schedule.')],
+      ['bible_admin.site_user_planning_center_sync', $this->t('Sync with Planning Center'), $this->t('Make an account for everyone in Planning Center People who has none, keep connected accounts up to date, import their schedules and group events, and import the groups. Run it now or on a schedule.')],
     ];
     $items = [];
     foreach ($pages as [$route, $title, $description]) {

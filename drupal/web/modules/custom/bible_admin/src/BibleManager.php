@@ -1342,6 +1342,31 @@ class BibleManager {
    * A group's Import (2026-12-16): adds every open site account with one of the chosen memberships, skipping those
    * in the group already; never removes anyone. Returns {added, already, matching}.
    */
+  /**
+   * Imports the church's groups from Planning Center with their members who have connected site accounts
+   * (planning_center_groups.py). Groups it makes are led by the current user. Answers {counts, problems, summary}.
+   */
+  public function importPlanningCenterGroups(): array {
+    if (!$this->currentUser->hasPermission('administer groups')) {
+      throw new BibleManagerException('Only those who administer all groups can import groups from Planning Center.');
+    }
+    $result = $this->run(
+      ['import-planning-center', '--owner=' . (int) $this->currentUser->id()],
+      'manage_groups.py',
+      $this->groupInput(['owner_name' => $this->currentUser->getDisplayName(), 'owner_email' => (string) $this->currentUser->getEmail()]),
+      600,
+    );
+    $counts = $result['counts'] ?? [];
+    $this->logger->notice('@user imported the groups from Planning Center: @groups groups, @made made, @added members added, @removed taken off.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@groups' => (int) ($counts['groups'] ?? 0),
+      '@made' => (int) ($counts['groups_created'] ?? 0),
+      '@added' => (int) ($counts['members_added'] ?? 0),
+      '@removed' => (int) ($counts['members_removed'] ?? 0),
+    ]);
+    return $result;
+  }
+
   public function importGroupMembers(int $groupId, array $memberships): array {
     $group = $this->getGroup($groupId);
     $result = $this->run(['import', '--group=' . $groupId], 'manage_groups.py', $this->groupInput(['memberships' => array_values($memberships)]));
