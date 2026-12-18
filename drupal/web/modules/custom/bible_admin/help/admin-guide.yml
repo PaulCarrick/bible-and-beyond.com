@@ -243,8 +243,11 @@ sections:
       Center and has since left the group there is not put back. Nobody is taken off either group. It runs in the
       background: its page shows how it is going, what it counted and who was left out and why.</p>
       <p>The groups from Planning Center come in with the Planning Center sync: at the end of each sync every group
-      there (archived ones are left out) becomes a group here, or uses the group made from it before, or a group here
-      with the same name, with its members who have connected accounts; its name follows Planning Center. Groups it
+      there (archived ones are left out) becomes a group here of its own (or uses the one made from it before), with
+      its members who have connected accounts; its name follows Planning Center. A group made here is never taken for
+      it because the names are the same: link them on <em>Change the group</em> if you want. Someone you take off a
+      group here is not put back by the sync or Sync Group (and stays in the group in Planning Center); adding them
+      again here undoes that. Groups it
       makes have the leader "Planning Center" until you choose one with <em>Change the group</em>. They are listed in
       the <em>Planning Center groups</em> section, apart from the groups made here. Only Sync Group adds people in
       Planning Center.</p>
