@@ -574,8 +574,8 @@ def plan_team_members(service_type_id: str, plan_id: str) -> list[dict]:
 
 def person_schedules(person_id: str, most: int = 500) -> list[dict]:
   """A person's own Services schedule ("My Schedule" in Planning Center: every plan they are on), the coming ones,
-  soonest first: schedule id, plan id, sort_date (ISO), dates (as Planning Center writes them), service type, team,
-  position and status (confirmed, unconfirmed, declined). Services uses the same person ids as People.
+  soonest first: schedule id, plan id, team id and team position id ("" when Planning Center gives none),
+  sort_date (ISO), dates (as Planning Center writes them), service type, team, position and status (confirmed, unconfirmed, declined). Services uses the same person ids as People.
   Asks for the future ones only; if Planning Center refuses that filter (400), asks for all of them and the caller
   keeps the coming ones."""
   address = f"services/v2/people/{int(person_id)}/schedules"
@@ -589,6 +589,8 @@ def person_schedules(person_id: str, most: int = 500) -> list[dict]:
     {
       "schedule_id": each["id"],
       "plan_id": each["relationships"].get("plan") or "",
+      "team_id": str(each["relationships"].get("team") or ""),
+      "position_id": str(each["relationships"].get("team_position") or ""),
       "sort_date": each.get("sort_date") or "",
       "dates": each.get("dates") or each.get("short_dates") or "",
       "service_type": each.get("service_type_name") or "",

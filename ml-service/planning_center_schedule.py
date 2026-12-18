@@ -51,6 +51,23 @@ def _item_date(sort_date: str) -> date | None:
     return None
 
 
+def _position_id(connection, team_id: str | None, position_name: str) -> str | None:
+  """Planning Center's id of the item's team position, when Planning Center's schedule does not give it: the
+  position of that same Planning Center team (by its id) as the teams import keeps it, whose Planning Center name
+  is the one on the item. Both names are Planning Center's own, within one Planning Center team; nothing on the
+  site is matched by name. None when the team is not imported or has no such position."""
+  if not team_id or not position_name:
+    return None
+  row = connection.execute(
+    """SELECT p.planning_center_position_id FROM team_positions p JOIN member_groups g ON g.id = p.group_id
+    WHERE g.planning_center_team_id = %s AND p.planning_center_position_id IS NOT NULL
+      AND lower(p.name) = lower(%s)
+    ORDER BY p.id LIMIT 1""",
+    (team_id, position_name),
+  ).fetchone()
+  return row[0] if row else None
+
+
 def import_schedule(user_id: int, today: date | None = None) -> dict:
   """Copies the member's coming Planning Center schedule into My schedule. Answers {"added", "skipped", "declined",
   "removed"}: the number of new items, of items already there, of declined ones left out, and of coming items
@@ -79,18 +96,26 @@ def import_schedule(user_id: int, today: date | None = None) -> dict:
         declined += 1
         continue
       kept.append(str(item["schedule_id"]))
+      team_id = str(item.get("team_id") or "") or None
+      position_id = str(item.get("position_id") or "") or _position_id(connection, team_id, item["position"])
       inserted = connection.execute(
         """INSERT INTO planning_center_schedule_items
-          (user_id, schedule_id, plan_id, on_date, dates_text, service_type_name, team_name, position_name, status)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (user_id, schedule_id) DO NOTHING RETURNING id""",
+          (user_id, schedule_id, plan_id, on_date, dates_text, service_type_name, team_name, position_name, status,
+           planning_center_team_id, planning_center_position_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (user_id, schedule_id) DO UPDATE SET
+          planning_center_team_id = COALESCE(EXCLUDED.planning_center_team_id,
+            planning_center_schedule_items.planning_center_team_id),
+          planning_center_position_id = COALESCE(EXCLUDED.planning_center_position_id,
+            planning_center_schedule_items.planning_center_position_id)
+        RETURNING (xmax = 0)""",
         (
           user_id, str(item["schedule_id"]), str(item["plan_id"] or ""), on_date, item["dates"][:NAME_LIMIT],
           item["service_type"][:NAME_LIMIT], item["team"][:NAME_LIMIT], item["position"][:NAME_LIMIT],
-          item["status"] or "unconfirmed",
+          item["status"] or "unconfirmed", team_id, position_id,
         ),
       ).fetchone()
-      if inserted:
+      if inserted and inserted[0]:
         added += 1
       else:
         skipped += 1
@@ -110,18 +135,45 @@ def _title(row) -> str:
   return team or position or service_type or "Planning Center"
 
 
+def _site_teams(connection, team_ids: list[str]) -> dict[str, list[dict]]:
+  """The site's teams for each Planning Center team id: the team imported from it and any site team linked to it
+  on Change the team (by id, never by name)."""
+  if not team_ids:
+    return {}
+  rows = connection.execute(
+    """SELECT id, name, planning_center_team_id, linked_planning_center_team_id FROM member_groups
+    WHERE kind = 'team' AND (planning_center_team_id = ANY(%s) OR linked_planning_center_team_id = ANY(%s))
+    ORDER BY name, id""",
+    (team_ids, team_ids),
+  ).fetchall()
+  teams: dict[str, list[dict]] = {}
+  for group_id, name, imported_from, linked_to in rows:
+    for team_id in {imported_from, linked_to} - {None}:
+      if team_id in team_ids:
+        teams.setdefault(team_id, []).append({"id": group_id, "name": name})
+  return teams
+
+
 def member_items(user_id: int, since: date) -> list[dict]:
   """The member's imported items from `since` on, in the shape of scheduled_tasks.member_tasks's tasks, with
-  source "planning_center" (the page offers no Edit or Remove on them: they belong to Planning Center)."""
+  source "planning_center" (the page offers no Edit or Remove on them: they belong to Planning Center), and
+  `teams`: the site's teams tied to the item's Planning Center team by id ([] when none)."""
   with connect() as connection:
     rows = connection.execute(
-      """SELECT id, on_date, dates_text, service_type_name, team_name, position_name, status
+      """SELECT id, on_date, dates_text, service_type_name, team_name, position_name, status,
+        planning_center_team_id, planning_center_position_id
       FROM planning_center_schedule_items WHERE user_id = %s AND on_date >= %s ORDER BY on_date, id""",
       (user_id, since),
     ).fetchall()
+    teams = _site_teams(connection, sorted({row[7] for row in rows if row[7]}))
   items = []
   for row in rows:
     details = [part for part in (row[3], row[2]) if part]
+    site_teams = teams.get(row[7], []) if row[7] else []
+    description = f"<p>{escape(' · '.join(details))}</p>" if details else ""
+    if site_teams:
+      names = ", ".join(escape(team["name"]) for team in site_teams)
+      description += f"<p>Team on this site: {names}</p>"
     items.append({
       "id": row[0],
       "source": "planning_center",
@@ -129,7 +181,10 @@ def member_items(user_id: int, since: date) -> list[dict]:
       "on_date": row[1].isoformat(),
       "confirmed": row[6] == "confirmed",
       "owner_name": "Planning Center",
-      "description_html": f"<p>{escape(' · '.join(details))}</p>" if details else "",
+      "description_html": description,
       "note_html": "",
+      "planning_center_team_id": row[7],
+      "planning_center_position_id": row[8],
+      "teams": site_teams,
     })
   return items

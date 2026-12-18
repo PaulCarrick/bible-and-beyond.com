@@ -34,10 +34,12 @@ def setting_up(monkeypatch):
   planning_center._cache.clear()
   with connect() as connection:
     pii_sql.delete_users(connection, f"%@{DOMAIN}")
+    connection.execute("DELETE FROM member_groups WHERE name LIKE 'PC schedule test %%'")
   yield
   planning_center._cache.clear()
   with connect() as connection:
     pii_sql.delete_users(connection, f"%@{DOMAIN}")
+    connection.execute("DELETE FROM member_groups WHERE name LIKE 'PC schedule test %%'")
 
 
 def account(name, **columns):
@@ -45,14 +47,14 @@ def account(name, **columns):
     return pii_sql.insert_user(connection, email=f"{name}@{DOMAIN}", password_hash="x", **columns)
 
 
-def schedule(schedule_id, sort_date, status="C", team="Worship", position="Vocals", plan_id="900"):
+def schedule(schedule_id, sort_date, status="C", team="Worship", position="Vocals", plan_id="900", relationships=None):
   return {
     "type": "Schedule", "id": schedule_id,
     "attributes": {
       "sort_date": sort_date, "dates": "Some Sunday", "service_type_name": "Sunday Service",
       "team_name": team, "team_position_name": position, "status": status,
     },
-    "relationships": {"plan": {"data": {"type": "Plan", "id": plan_id}}},
+    "relationships": {"plan": {"data": {"type": "Plan", "id": plan_id}}, **(relationships or {})},
   }
 
 
@@ -171,3 +173,48 @@ def test_nothing_is_removed_when_planning_center_does_not_answer(monkeypatch):
     planning_center_schedule.import_schedule(user_id, today=TODAY)
   with connect() as connection:
     assert connection.execute("SELECT count(*) FROM planning_center_schedule_items WHERE user_id = %s", (user_id,)).fetchone()[0] == 1
+
+
+def test_items_keep_planning_centers_team_and_position_ids_and_are_tied_to_site_teams_by_id(monkeypatch):
+  user_id = account("lydia", planning_center_person_id="557", planning_center_org_id="77")
+  with connect() as connection:
+    imported = connection.execute(
+      """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, kind, planning_center_team_id,
+        made_from_planning_center) VALUES ('PC schedule test Worship', 1, 'Leader', '', 'team', 'sched-t1', true)
+      RETURNING id""").fetchone()[0]
+    connection.execute(
+      "INSERT INTO team_positions (group_id, name, planning_center_position_id) VALUES (%s, 'Vocals', 'sched-p1')",
+      (imported,))
+    linked = connection.execute(
+      """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, kind, linked_planning_center_team_id)
+      VALUES ('PC schedule test Singers', 1, 'Leader', '', 'team', 'sched-t1') RETURNING id""").fetchone()[0]
+    connection.execute(
+      """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, kind)
+      VALUES ('PC schedule test Worship', 1, 'Leader', '', 'team')""")
+  # Imported before the ids were kept: no team id, as a row from before would have.
+  fake_schedule(monkeypatch, [schedule("s1", "2026-12-13T09:00:00Z")])
+  assert planning_center_schedule.import_schedule(user_id, today=TODAY)["added"] == 1
+  first = planning_center_schedule.member_items(user_id, TODAY)[0]
+  assert first["planning_center_team_id"] is None and first["teams"] == []
+
+  # The next import fills in the ids of the item already there (Planning Center's schedule names the team; the
+  # position comes from the imported team's own Planning Center positions) and adds one that names its position.
+  planning_center._cache.clear()
+  team = {"team": {"data": {"type": "Team", "id": "sched-t1"}}}
+  fake_schedule(monkeypatch, [
+    schedule("s1", "2026-12-13T09:00:00Z", relationships=team),
+    schedule("s2", "2026-12-20T09:00:00Z", position="Keys",
+             relationships={**team, "team_position": {"data": {"type": "TeamPosition", "id": "sched-p2"}}}),
+    schedule("s3", "2026-12-27T09:00:00Z", team="Ushers", relationships={"team": {"data": {"type": "Team", "id": "sched-t9"}}}),
+  ])
+  assert planning_center_schedule.import_schedule(user_id, today=TODAY) == {
+    "added": 2, "skipped": 1, "declined": 0, "removed": 0,
+  }
+  items = planning_center_schedule.member_items(user_id, TODAY)
+  assert [(item["planning_center_team_id"], item["planning_center_position_id"]) for item in items] == [
+    ("sched-t1", "sched-p1"), ("sched-t1", "sched-p2"), ("sched-t9", None),
+  ]
+  # Tied to the imported team and the site team linked to it, never to the site team that only shares the name.
+  assert [team["id"] for team in items[0]["teams"]] == [linked, imported]
+  assert "Team on this site: PC schedule test Singers, PC schedule test Worship" in items[0]["description_html"]
+  assert items[2]["teams"] == [] and "Team on this site" not in items[2]["description_html"]
