@@ -79,9 +79,11 @@ def _group(connection, group_id: int, owner_uid: int | None) -> dict:
 def groups(owner_uid: int | None = None) -> list[dict]:
   """The groups to choose from (one leader's, or everyone's), by name, each with its sheet title (its Description,
   else its name) and its remembered notes."""
+  from groups import shown_name
+
   with connect() as connection:
     rows = connection.execute(
-      f"""SELECT id, name, owner_uid, owner_name, headline, {_SAVED_NOTES}, kind FROM member_groups g
+      f"""SELECT id, {shown_name("g")}, owner_uid, owner_name, headline, {_SAVED_NOTES}, kind FROM member_groups g
       WHERE %(owner)s::int IS NULL OR owner_uid = %(owner)s ORDER BY lower(name), id""",
       {"owner": owner_uid},
     ).fetchall()

@@ -32,6 +32,7 @@ def faked(monkeypatch):
   monkeypatch.setattr(planning_center_login, "_church_id", lambda: "77")
   fake = {"teams": [], "positions": {}, "assignments": {}, "members": {}, "leaders": {}, "added": [], "refuse": {}}
   monkeypatch.setattr(planning_center, "teams", lambda *arguments, **options: fake["teams"])
+  monkeypatch.setattr(planning_center, "service_types", lambda: [{"id": "55", "name": "Sunday Service"}, {"id": "56", "name": "Wednesday Night"}])
   monkeypatch.setattr(planning_center, "team_positions", lambda team_id: fake["positions"].get(team_id, []))
   monkeypatch.setattr(planning_center, "team_position_assignments", lambda team_id: fake["assignments"].get(team_id, []))
   monkeypatch.setattr(planning_center, "team_member_ids", lambda team_id: fake["members"].get(team_id, []))
@@ -252,3 +253,36 @@ def test_every_member_can_be_given_every_position_of_the_team_on_the_site_only(f
   assert sorted(held[ruth]) == sorted(held[sam]) == ["Coffee", "Greeter", "Setup"]
   assert faked["added"] == []
   assert groups.give_every_position(site_id)["added"] == 0
+
+
+def test_teams_of_one_name_are_told_apart_by_their_service_type(faked):
+  """Planning Center may have teams of one name in different service types (two Communion teams on the live site,
+  2026-12-18): each is its own site team, never joined by name, and the lists show its service type after it."""
+  import planning_center_signups
+
+  sunday, wednesday, shared = pc(301), pc(302), pc(303)
+  faked["teams"] = [
+    {"id": sunday, "name": "Communion", "service_type_id": "55", "service_type_ids": ["55"], "archived": False},
+    {"id": wednesday, "name": "Communion", "service_type_id": "56", "service_type_ids": ["56"], "archived": False},
+    {"id": shared, "name": "PC teams test shared", "service_type_id": "55", "service_type_ids": ["55", "56"], "archived": False},
+  ]
+  faked["positions"][sunday] = [{"id": pc(401), "name": "Server", "sequence": 1}]
+  faked["positions"][wednesday] = [{"id": pc(402), "name": "Server", "sequence": 1}]
+  planning_center_teams.import_teams()
+  sunday_id, wednesday_id, shared_id = site_team(sunday), site_team(wednesday), site_team(shared)
+  assert len({sunday_id, wednesday_id, shared_id}) == 3
+  # The team's own name is unchanged (Change the team edits it); the lists add the service type.
+  assert groups.get_group(sunday_id)["name"] == "Communion"
+  shown = {group["id"]: group["name"] for group in groups.list_groups(kind="team")}
+  assert shown[sunday_id] == "Communion (Sunday Service)"
+  assert shown[wednesday_id] == "Communion (Wednesday Night)"
+  assert shown[shared_id] == "PC teams test shared (Sunday Service, Wednesday Night)"
+  labels = {choice["team_id"]: choice["label"] for choice in planning_center_signups.position_choices()}
+  assert labels[sunday_id] == "Communion (Sunday Service) – Server"
+  assert labels[wednesday_id] == "Communion (Wednesday Night) – Server"
+  links = {each["id"]: each["name"] for each in groups.planning_center_link_choices("team")["groups"]}
+  assert links[wednesday] == "Communion (Wednesday Night)"
+  # A later sync follows Planning Center when a team moves to another service type.
+  faked["teams"][1]["service_type_ids"] = ["55"]
+  planning_center_teams.import_teams()
+  assert {group["id"]: group["name"] for group in groups.list_groups(kind="team")}[wednesday_id] == "Communion (Sunday Service)"

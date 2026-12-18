@@ -217,10 +217,12 @@ def _checked_share(connection, user_id: int, board: str, share_with: str | None,
 def my_groups(user_id: int) -> list[dict]:
   """The groups and teams a member is in (as their site account), for the Prayer Wall's "Email <group>" choices and
   Conversations' Send to."""
+  from groups import shown_name
+
   with connect() as connection:
     rows = connection.execute(
-      """
-      SELECT g.id, g.name, g.kind FROM member_groups g JOIN group_members m ON m.group_id = g.id
+      f"""
+      SELECT g.id, {shown_name("g")}, g.kind FROM member_groups g JOIN group_members m ON m.group_id = g.id
       WHERE m.user_id = %s ORDER BY lower(g.name), g.id
       """,
       (user_id,),
