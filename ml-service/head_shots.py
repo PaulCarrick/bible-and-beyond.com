@@ -64,11 +64,12 @@ def _square(data: bytes) -> bytes:
   return output.getvalue()
 
 
-def save(user_id: int, data: bytes) -> int:
-  """Keeps the member's new head shot; returns its version."""
+def save(user_id: int, data: bytes, max_bytes: int = MAX_UPLOAD_BYTES) -> int:
+  """Keeps the member's new head shot; returns its version. max_bytes: the largest file taken (an upload's is
+  MAX_UPLOAD_BYTES; a picture fetched from Planning Center, planning_center_photos.py, may be larger)."""
   if not data:
     raise HeadShotProblem("Please choose a picture.")
-  if len(data) > MAX_UPLOAD_BYTES:
+  if len(data) > max_bytes:
     raise HeadShotProblem("That picture is too large (at most 1 MB).")
   picture = _square(data)
   target = path_for(user_id)

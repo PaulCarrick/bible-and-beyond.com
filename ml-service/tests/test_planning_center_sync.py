@@ -104,6 +104,33 @@ def test_a_person_with_no_account_gets_one_connected_and_filled_in(faked):
   assert result["counts"]["schedule_added"] == 2 and result["counts"]["events_removed"] == 1
 
 
+def test_the_persons_photo_becomes_the_new_accounts_picture_once(faked, monkeypatch):
+  import io
+
+  from PIL import Image
+
+  import head_shots
+  import planning_center_photos
+
+  def download(address):
+    output = io.BytesIO()
+    Image.new("RGB", (300, 300), (10, 120, 60)).save(output, "JPEG")
+    return output.getvalue()
+
+  monkeypatch.setattr(planning_center_photos, "_download", download)
+  faked["people"] = [
+    {**person(1, "Ruth", emails=[f"ruth@{DOMAIN}"]), "avatar": "https://avatars.planningcenteronline.com/uploads/person/1/a.jpg"},
+    {**person(2, "Orpah", emails=[f"orpah@{DOMAIN}"]), "avatar": "https://people.planningcenteronline.com/static/no_photo_thumbnail_gray.png"},
+  ]
+  result = planning_center_sync.run(now=NOW)
+  assert result["counts"]["pictures_added"] == 1
+  ruth = account_of("990000001")["id"]
+  assert head_shots.path_for(ruth).exists()
+  head_shots.remove(ruth)
+  result = planning_center_sync.run(now=NOW + timedelta(days=8), full=True)
+  assert result["counts"]["pictures_added"] == 0 and not head_shots.path_for(ruth).exists()
+
+
 def test_an_existing_account_with_their_address_is_connected_not_doubled(faked):
   with connect() as connection:
     user_id = pii_sql.insert_user(connection, email=f"Ruth@{DOMAIN}", password_hash="x", first_name="Ruthie")

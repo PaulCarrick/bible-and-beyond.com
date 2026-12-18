@@ -160,6 +160,10 @@ def run(arguments) -> dict:
       import planning_center_login
 
       user["planning_center_connected"] = planning_center_login.connect_imported(user["id"], arguments.planning_center_person_id)
+      # Their People photo as the new account's picture (planning_center_photos.py; the owner's request, 2026-12-18).
+      import planning_center_photos
+
+      user["planning_center_picture"] = planning_center_photos.add_for_person(user["id"], arguments.planning_center_person_id)
     elif user.get("email"):
       # Not from Import: connect it when exactly one person in Planning Center has its full name and its email
       # address (planning_center_auto_connect; the owner's request, 2026-12-05). The administrator typed the address.

@@ -79,6 +79,7 @@ import planning_center_details
 import planning_center_group_events
 import planning_center_groups
 import planning_center_login
+import planning_center_photos
 import planning_center_schedule
 from site_users import UserProblem, create_user, get_user, update_user
 from sms import texting_number
@@ -176,6 +177,8 @@ def everyone() -> list[dict]:
       "phones": [each["number"].strip() for each in phones if (each.get("number") or "").strip()],
       # Birthday, anniversary, postal address and membership (planning_center_details.py).
       "details": planning_center_details.from_person(person, addresses),
+      # Their People photo (planning_center_photos.py), added once to a connected account that has no picture.
+      "avatar": person.get("avatar") or "",
       "key": key,
     })
   people.sort(key=lambda each: int(each["id"]) if each["id"].isdigit() else 0)
@@ -491,6 +494,8 @@ COUNTS = (
   "membership_changed", "unchanged", "deleted",
   # The groups imported at the end of a finished sync (planning_center_groups.py).
   "groups_created", "group_members_added", "group_members_removed",
+  # People photos made the head shot of a connected account that had none (planning_center_photos.py).
+  "pictures_added",
 )
 
 
@@ -658,6 +663,8 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
         if outcome in ("closed", "several", "no-address"):
           result["problems"].append({"person_id": person["id"], "reason": outcome, "name": person["name"]})
         elif user_id and not dry_run:
+          if planning_center_photos.add_if_none(user_id, person.get("avatar")):
+            counts["pictures_added"] += 1
           _bring_up_to_date(person, user_id, outcome, seen.get(person["id"]), sweep, now, counts)
       except Stopped as stop:
         result["stopped"] = str(stop)
@@ -723,7 +730,8 @@ def summary(result: dict, show_names: bool = False) -> str:
   if not result["dry_run"]:
     lines.append(
       f"Schedules: {counts['schedule_added']} added, {counts['schedule_removed']} removed. Group events: "
-      f"{counts['events_added']} added, {counts['events_removed']} removed. Imports that failed: {counts['import_failed']}."
+      f"{counts['events_added']} added, {counts['events_removed']} removed. Imports that failed: {counts['import_failed']}. "
+      f"Pictures added from Planning Center: {counts['pictures_added']}."
     )
   if result["stopped"]:
     lines.append(f"Stopped part way (Sync again carries on from there): {result['stopped']}")

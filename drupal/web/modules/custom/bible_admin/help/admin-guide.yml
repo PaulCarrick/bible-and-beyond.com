@@ -798,6 +798,9 @@ sections:
       so they can use <em>Log in with Planning Center</em> (see Site settings). Members can connect their own on
       Account settings. Edit shows <em>Connected to Planning Center</em> for a connected account; untick it to
       disconnect it (for example, connected to the wrong person).</p>
+      <p><strong>Their picture</strong>: an account imported or connected (here or by Sync with Planning Center) that
+      has no picture gets the person's Planning Center photo, once. A member who changes or removes it keeps their
+      choice; people with no photo in Planning Center get none.</p>
       <p><strong>Birthday, anniversary and address</strong> on Edit: for a connected account they come from Planning
       Center (Sync with Planning Center copies them in, and changes them when they change there) and are only shown;
       change them in Planning Center. For an account not connected they are ordinary fields to fill in, as the member
