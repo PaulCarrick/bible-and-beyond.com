@@ -119,6 +119,23 @@ def pco(monkeypatch, members):  # noqa: F811
 GOOD = {"1": "(360) 555-1234", "2": "Groceries", "3": "$1,250.50", "4": "2026-12-31", "6": ["o2", "o1"]}
 
 
+def connect_member(name, person_id, first_name="", last_name=""):
+  """Connects a test member's account to a made-up Planning Center person of the fake church ("777")."""
+  with connect() as connection:
+    connection.execute(
+      "UPDATE users SET planning_center_person_id = %s, planning_center_org_id = '777', "
+      "first_name = COALESCE(NULLIF(%s, ''), first_name), last_name = COALESCE(NULLIF(%s, ''), last_name) "
+      "WHERE email_lookup = %s",
+      (person_id, first_name, last_name, pii.email_lookup(name + "@" + MEMBERS_DOMAIN)),
+    )
+
+
+def _user_id(name):
+  with connect() as connection:
+    return connection.execute("SELECT id FROM users WHERE email_lookup = %s",
+                              (pii.email_lookup(name + "@" + MEMBERS_DOMAIN),)).fetchone()[0]
+
+
 def shown_fields():
   return planning_center_forms.form_fields(FORM_ID)
 
@@ -164,7 +181,9 @@ def test_a_form_the_site_cannot_fill_in_is_not_offered_and_offered_ones_go_by_gr
     planning_center_forms.save_form(HARD_FORM_ID, {"is_offered": True}, "Tests")
 
   greeters = make_group("Greeters")
-  ruth, sam = member_client("ruth", (greeters,)), member_client("sam")
+  ruth, sam, ann = member_client("ruth", (greeters,)), member_client("sam"), member_client("ann", (greeters,))
+  connect_member("ruth", "41")
+  connect_member("sam", "43")
   kept = planning_center_forms.save_form(FORM_ID, {"is_offered": True, "group_ids": [greeters]}, "Tests")
   assert kept["is_offered"] and kept["group_ids"] == [greeters]
 
@@ -173,6 +192,8 @@ def test_a_form_the_site_cannot_fill_in_is_not_offered_and_offered_ones_go_by_gr
 
   assert offered(ruth) == [FORM_ID]
   assert offered(sam) == []
+  assert offered(ann) == []  # in the group, but not connected to Planning Center
+  assert ann.get(f"/my-forms/planning-center/{FORM_ID}/fields").status_code == 404
   assert sam.get(f"/my-forms/planning-center/{FORM_ID}/fields").status_code == 404
   shown = ruth.get(f"/my-forms/planning-center/{FORM_ID}/fields").json()
   assert [each["id"] for each in shown["fields"]] == ["1", "2", "3", "4", "5", "6", "8"]
@@ -181,17 +202,14 @@ def test_a_form_the_site_cannot_fill_in_is_not_offered_and_offered_ones_go_by_gr
 def test_a_member_sends_a_form_once_and_reads_the_answers_back(pco):
   planning_center_forms.save_form(FORM_ID, {"is_offered": True}, "Tests")
   ruth = member_client("ruth")
-  with connect() as connection:
-    connection.execute("UPDATE users SET first_name = 'Ruth', last_name = 'Moab' WHERE email_lookup = %s", (pii.email_lookup("ruth@" + MEMBERS_DOMAIN),))
+  connect_member("ruth", "41", "Ruth", "Moab")
 
   sent = ruth.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD})
   assert sent.status_code == 200, sent.text
   assert sent.json()["received"] is True
   path, body = pco[0]
   assert path == f"people/v2/forms/{FORM_ID}/form_submissions"
-  who = body["data"]["attributes"]["person_attributes"]
-  assert (who["first_name"], who["last_name"]) == ("Ruth", "Moab")
-  assert who["emails_attributes"][0]["address"].startswith("ruth@")
+  assert body["data"]["attributes"] == {"person_id": "41"}
 
   again = ruth.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD})
   assert again.json()["received"] is False
@@ -208,16 +226,28 @@ def test_a_member_sends_a_form_once_and_reads_the_answers_back(pco):
   assert member_client("sam").get(f"/my-forms/planning-center/sent/{listed[0]['id']}").status_code == 404
 
 
-def test_a_member_without_a_name_is_asked_for_one_and_the_daily_limit_holds(pco, monkeypatch):
+def test_only_a_connected_member_sends_so_no_new_person_is_ever_made_and_the_daily_limit_holds(pco, monkeypatch):
   planning_center_forms.save_form(FORM_ID, {"is_offered": True}, "Tests")
   ann = member_client("ann")
+  with connect() as connection:
+    connection.execute("UPDATE users SET first_name = 'Ann', last_name = 'Lee' WHERE email_lookup = %s",
+                       (pii.email_lookup("ann@" + MEMBERS_DOMAIN),))
   refused = ann.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD})
-  assert refused.status_code == 422 and "first and last name" in refused.json()["detail"]
+  assert refused.status_code == 404
+  with pytest.raises(FormsProblem, match="not connected"):
+    planning_center_forms._who(_user_id("ann"))
   assert pco == []
 
+  # Connected to another church's Planning Center: refused too.
+  connect_member("ann", "42")
   with connect() as connection:
-    connection.execute("UPDATE users SET first_name = 'Ann', last_name = 'Lee', planning_center_person_id = '42' "
-                       "WHERE email_lookup = %s", (pii.email_lookup("ann@" + MEMBERS_DOMAIN),))
+    connection.execute("UPDATE users SET planning_center_org_id = '888' WHERE email_lookup = %s",
+                       (pii.email_lookup("ann@" + MEMBERS_DOMAIN),))
+  other = ann.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD})
+  assert other.status_code == 422 and "another church" in other.json()["detail"]
+  assert pco == []
+
+  connect_member("ann", "42")
   assert ann.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD}).json()["received"]
   assert pco[0][1]["data"]["attributes"] == {"person_id": "42"}
 
@@ -238,9 +268,7 @@ def test_planning_centers_html_descriptions_are_cleaned_and_kept_as_html():
 def test_the_admin_lists_reads_and_deletes_only_the_sites_record_of_a_send(pco, monkeypatch):
   planning_center_forms.save_form(FORM_ID, {"is_offered": True}, "Tests")
   ruth = member_client("ruth")
-  with connect() as connection:
-    connection.execute("UPDATE users SET first_name = 'Ruth', last_name = 'Moab' WHERE email_lookup = %s",
-                       (pii.email_lookup("ruth@" + MEMBERS_DOMAIN),))
+  connect_member("ruth", "41", "Ruth", "Moab")
   assert ruth.post(f"/my-forms/planning-center/{FORM_ID}/send", json={"data": GOOD}).json()["received"]
 
   listed = planning_center_forms.admin_sends(FORM_ID)

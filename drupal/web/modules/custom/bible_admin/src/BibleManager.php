@@ -1354,28 +1354,31 @@ class BibleManager {
    * in the group already; never removes anyone. Returns {added, already, matching}.
    */
   /**
-   * Imports the church's groups from Planning Center with their members who have connected site accounts
-   * (planning_center_groups.py). Groups it makes are led by the current user. Answers {counts, problems, summary}.
+   * Starts Sync Groups (2026-12-18; planning_center_groups.py) in the background: the groups both ways with Planning
+   * Center, adding only. Groups it makes are led by the current user. Answers its status.
    */
-  public function importPlanningCenterGroups(): array {
+  public function startPlanningCenterGroupSync(): array {
     if (!$this->currentUser->hasPermission('administer groups')) {
-      throw new BibleManagerException('Only those who administer all groups can import groups from Planning Center.');
+      throw new BibleManagerException('Only those who administer all groups can sync the groups with Planning Center.');
     }
     $result = $this->run(
-      ['import-planning-center', '--owner=' . (int) $this->currentUser->id()],
+      ['sync-planning-center', '--owner=' . (int) $this->currentUser->id()],
       'manage_groups.py',
       $this->groupInput(['owner_name' => $this->currentUser->getDisplayName(), 'owner_email' => (string) $this->currentUser->getEmail()]),
-      600,
     );
-    $counts = $result['counts'] ?? [];
-    $this->logger->notice('@user imported the groups from Planning Center: @groups groups, @made made, @added members added, @removed taken off.', [
-      '@user' => $this->currentUser->getAccountName(),
-      '@groups' => (int) ($counts['groups'] ?? 0),
-      '@made' => (int) ($counts['groups_created'] ?? 0),
-      '@added' => (int) ($counts['members_added'] ?? 0),
-      '@removed' => (int) ($counts['members_removed'] ?? 0),
-    ]);
-    return $result;
+    $this->logger->notice('@user started Sync Groups with Planning Center.', ['@user' => $this->currentUser->getAccountName()]);
+    return $result['status'] ?? [];
+  }
+
+  /**
+   * How Sync Groups is going, or how it went: {state: none|running|finished|failed, started_at, finished_at,
+   * started_by, result {counts, problems}, summary, error}.
+   */
+  public function planningCenterGroupSyncStatus(): array {
+    if (!$this->currentUser->hasPermission('administer groups')) {
+      throw new BibleManagerException('Only those who administer all groups can sync the groups with Planning Center.');
+    }
+    return $this->run(['planning-center-sync-status'], 'manage_groups.py')['status'] ?? [];
   }
 
   public function importGroupMembers(int $groupId, array $memberships): array {

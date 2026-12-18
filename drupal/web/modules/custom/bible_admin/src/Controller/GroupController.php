@@ -49,6 +49,16 @@ class GroupController extends ControllerBase {
       return $build;
     }
     $showsLeader = $this->currentUser()->hasPermission('administer groups');
+    if ($showsLeader) {
+      // Sync Groups (2026-12-18): both ways with Planning Center, adding only. Beside Make a group.
+      $build['sync'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Sync Groups'),
+        '#url' => Url::fromRoute('bible_admin.group_planning_center_sync'),
+        '#attributes' => ['class' => ['button', 'button--small']],
+        '#weight' => 0,
+      ];
+    }
     $siteGroups = array_values(array_filter($groups, fn ($group) => empty($group['planning_center_group_id'])));
     $planningCenterGroups = array_values(array_filter($groups, fn ($group) => !empty($group['planning_center_group_id'])));
     $build['table'] = $this->groupTable($siteGroups, $showsLeader, $this->t('You have no groups yet. Use "Make a group" to start one.'));
@@ -59,19 +69,11 @@ class GroupController extends ControllerBase {
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('Groups imported from Planning Center Groups, with their members who have a site account connected to Planning Center. Import again (or let the Planning Center sync do it) to bring in new groups and follow who joined or left. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own, and people added here by hand stay.'),
+        '#value' => $this->t('Groups brought in from Planning Center Groups, with their members. Sync Groups brings in new groups and members (and adds this site’s connected members to the groups in Planning Center); the Planning Center sync brings in new ones too. Nobody is taken off. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own.'),
       ],
     ];
-    if ($showsLeader) {
-      $build['planning_center']['import'] = [
-        '#type' => 'link',
-        '#title' => $this->t('Import from Planning Center'),
-        '#url' => Url::fromRoute('bible_admin.group_planning_center_import'),
-        '#attributes' => ['class' => ['button']],
-      ];
-    }
     $build['planning_center']['table'] = $this->groupTable($planningCenterGroups, $showsLeader, $showsLeader
-      ? $this->t('No groups have been imported from Planning Center yet. Use "Import from Planning Center".')
+      ? $this->t('No groups have come from Planning Center yet. Use "Sync Groups".')
       : $this->t('You lead no groups imported from Planning Center.'));
     return $build;
   }

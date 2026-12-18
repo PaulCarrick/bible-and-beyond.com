@@ -230,15 +230,24 @@ sections:
       choose more than one) and click <em>Import</em>: everyone with a site account and one of those memberships is
       added. People already in the group are skipped, and Import never takes anyone out, so it is safe to run again
       after new people join the church.</p>
-      <p><strong>Import from Planning Center</strong>, in the <em>Planning Center groups</em> section of the Groups
-      page (for those who look after all groups), brings in the church's groups from Planning Center Groups (archived ones are left
-      out). Each becomes a group here, or uses the group made from it before, or a group here with the same name; its
-      name follows Planning Center. Its members who have a site account connected to Planning Center are added;
-      people without one are left out until the sync makes and connects their accounts. Members the import added are
-      taken off again when they leave the group in Planning Center; people added here by hand never are, and no group
-      is deleted. The imported groups are listed in that section, apart from the groups made here. Groups it makes are led by you; choose another leader with <em>Change the group</em>. Nothing is
-      sent to anyone. The Planning Center sync does the same at the end of each sync, giving the groups it makes the
-      leader "Planning Center" until you choose one.</p>
+      <p><strong>Sync Groups</strong>, beside <em>Make a group</em> (for those who look after all groups), syncs the
+      groups with Planning Center Groups both ways, and <strong>only ever adds</strong>. From Planning Center to here:
+      each group there (archived ones are left out) becomes a group here, or uses the group made from it before, or a
+      group here with the same name; its name follows Planning Center. A group made here and linked to a Planning
+      Center group on <em>Change the group</em> is synced with that group too. Each member there is added to the group
+      here; someone with no account on the site gets one, connected to Planning Center, as the Planning Center sync
+      makes them (nobody is emailed; inactive people, children and people with no free email address or cell phone are
+      left out and listed). From here to Planning Center: each member whose account is connected to Planning Center,
+      and who is not in the group there, is added to it in Planning Center as a member. That is the only change it
+      makes in Planning Center: no person, group or other membership there is changed or removed. Contacts and
+      accounts not connected to Planning Center are listed, not added, and someone who came from Planning Center and
+      has since left the group there is not put back. Nobody is taken off a group on either side, no group is
+      deleted, and groups made here that are not linked are left alone. It runs in the background: its page shows how
+      it is going, what it counted and who was left out and why. Groups it makes are led by you; choose another leader
+      with <em>Change the group</em>. The groups from Planning Center are listed in the <em>Planning Center groups</em>
+      section, apart from the groups made here. The Planning Center sync does the first part (from Planning Center to
+      here, with the accounts it has made) at the end of each sync, giving the groups it makes the leader "Planning
+      Center" until you choose one; only Sync Groups adds people in Planning Center.</p>
       <p>For someone <strong>without an account</strong>, choose <em>Someone without an account</em>: their email
       address, name and (for your reference) phone appear. They get emails only, never texts, as nobody has their
       agreement to texts. <em>Add and add another</em> keeps the form open for the next person. On the group's page,
@@ -908,10 +917,10 @@ sections:
       changed and <em>Not synced</em> says so, since that is more likely a fault than real deletions. Once a week a
       sync does everyone in full anyway; <em>Sync everyone in full</em> does that at once.</p>
       <p>Once everyone has been gone through, the sync also imports the church's groups with their connected
-      members, as <em>Import from Planning Center</em> on the Groups page does. Groups it makes have the leader
+      members, as the first part of <em>Sync Groups</em> on the Groups page does (it never adds anyone in Planning
+      Center, and takes no one off a group). Groups it makes have the leader
       "Planning Center" (no one on the admin site), so only those who look after all groups see them until a
-      leader is chosen with <em>Change the group</em>. The sync page counts the groups made and the members added
-      and taken off.</p>
+      leader is chosen with <em>Change the group</em>. The sync page counts the groups made and the members added.</p>
       <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
       days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
       weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in

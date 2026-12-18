@@ -9,8 +9,9 @@ The site keeps no answers: only which forms it offers (planning_center_forms) an
 answers to notice the same form sent twice, and when). "Forms you sent in" reads the answers back from Planning
 Center.
 
-Who it is from: the member's Planning Center person when the account is connected (users.planning_center_person_id),
-else their name and confirmed email address, which Planning Center matches to a person or makes a new one with.
+Who it is from: the member's Planning Center person (users.planning_center_person_id). Only members whose account is
+connected to Planning Center see or send these forms (2026-12-18, the owner's request: a form must never make a new
+person in Planning Center, which a submission with only a name and email address would).
 
 Planning Center's rules (People API, version 2026-06-04): the token's account needs People Editor or more and manage
 rights on each form (the owner's token is a People Manager who can manage all of them). Forms can only be read, not
@@ -219,6 +220,8 @@ def _offered_settings() -> dict[str, dict]:
 def offered(user_id: int) -> list[dict]:
   """The Planning Center forms this member may fill in, by name. Planning Center is asked only when some form is
   offered; when it cannot be reached, none are listed."""
+  if not _person_id(user_id):
+    return []
   chosen = {form_id: kept for form_id, kept in _offered_settings().items()
             if api_forms.may_download({"group_ids": kept["group_ids"]}, user_id)}
   if not chosen:
@@ -235,9 +238,18 @@ def offered(user_id: int) -> list[dict]:
   return sorted(forms, key=lambda form: form["title"].casefold())
 
 
+def _person_id(user_id: int) -> str:
+  """The Planning Center person an open account is connected to, else ""."""
+  with connect() as connection:
+    row = connection.execute(
+      "SELECT planning_center_person_id FROM users WHERE id = %s AND disabled_at IS NULL", (user_id,),
+    ).fetchone()
+  return str(row[0]) if row and row[0] else ""
+
+
 def _offered_form(user_id: int, form_id: str) -> dict:
   kept = _offered_settings().get(str(form_id))
-  if not kept or not api_forms.may_download({"group_ids": kept["group_ids"]}, user_id):
+  if not kept or not _person_id(user_id) or not api_forms.may_download({"group_ids": kept["group_ids"]}, user_id):
     raise FormsProblem("That form was not found.", not_found=True)
   form = _form(form_id)
   if not form["in_use"]:
@@ -364,30 +376,23 @@ def check_answers(form_fields_shown: list[dict], data) -> dict:
 
 
 def _who(user_id: int) -> dict:
-  """Who the form is from, as Planning Center takes it: the connected person, else their name and confirmed email."""
+  """Who the form is from, as Planning Center takes it: the connected person, in the church's organization. Never a
+  name and email address alone, which would let Planning Center make a new person (the owner's rule, 2026-12-18)."""
   with connect() as connection:
     row = connection.execute(
-      """SELECT first_name, last_name, email, email_verified_at IS NOT NULL, planning_center_person_id,
-      planning_center_org_id FROM users WHERE id = %s AND disabled_at IS NULL""",
+      "SELECT planning_center_person_id, planning_center_org_id FROM users WHERE id = %s AND disabled_at IS NULL",
       (user_id,),
     ).fetchone()
   if row is None:
     raise FormsProblem("That form was not found.", not_found=True)
-  if row[4]:
-    try:
-      church = str(planning_center.organization().get("id") or "")
-    except PlanningCenterProblem:
-      church = ""
-    if not row[5] or not church or row[5] == church:
-      return {"person_id": str(row[4])}
-  first_name, last_name, email = (row[0] or "").strip(), (row[1] or "").strip(), pii.decrypt(row[2]) or ""
-  if not (first_name and last_name):
-    raise FormsProblem("Please add your first and last name on My account before sending this form.")
-  if not (email and row[3]):
-    raise FormsProblem("Please confirm your email address on My account before sending this form, so the church "
-                       "knows who it is from.")
-  return {"person_attributes": {"first_name": first_name, "last_name": last_name,
-                                "emails_attributes": [{"location": "Home", "address": email}]}}
+  if not row[0]:
+    raise FormsProblem("Your account is not connected to Planning Center, so this form cannot be sent. Please ask "
+                       "the church office.")
+  church = str(_ask(planning_center.organization).get("id") or "")
+  if row[1] and church and str(row[1]) != church:
+    raise FormsProblem("Your account is connected to another church's Planning Center, so this form cannot be sent. "
+                       "Please ask the church office.")
+  return {"person_id": str(row[0])}
 
 
 def submission_body(who: dict, answers: dict) -> dict:
