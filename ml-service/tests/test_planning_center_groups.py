@@ -140,6 +140,10 @@ def test_a_finished_sync_imports_the_groups_led_by_planning_center(faked, monkey
   # No one is in People here, so the sync would disconnect Ruth as gone before the groups are imported.
   monkeypatch.setattr(planning_center_sync, "_gone", lambda *arguments, **options: None)
   monkeypatch.setattr(planning_center_sync, "activity", lambda now: {"services": {}, "groups": {}, "groups_keys": {}, "events_by_group": {}})
+  # The workflow cards imported after the groups are tested in test_planning_center_workflows.py.
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_workflows, "import_cards", lambda: {"added": 0, "updated": 0, "removed": 0},
+  )
   ruth = account("ruth", "001")
   faked["groups"] = [pc_group(5, "PC groups test Greeters")]
   faked["members"] = {PREFIX + "105": [PREFIX + "001"]}

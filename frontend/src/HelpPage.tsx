@@ -203,7 +203,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
               If your account is connected to Planning Center, <em>My schedule</em> is in the menu for you too, with{' '}
               <em>Import from Planning Center</em>: it adds the coming items of your Planning Center schedule (not the
               ones you declined), and pressing it again adds only new ones and takes off coming ones no longer on your
-              Planning Center schedule. Change or decline those in Planning Center itself.{' '}
+              Planning Center schedule. Change or decline those in Planning Center itself. The Planning Center workflow cards
+              assigned to you (follow-ups such as a new visitor to call) are listed there as well after each sync, read
+              only, each with a link to open it in Planning Center.{' '}
             </>
           )}
           <strong>Appointments</strong> (in the menu under Members, and <em>My appointments</em> in the account menu;

@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import admin_tasks
 import planning_center_schedule
+import planning_center_workflows
 import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
@@ -255,7 +256,8 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   upcoming = [task for task in tasks if task["on_date"] >= today.isoformat()]
   past = [task for task in tasks if task["on_date"] < today.isoformat()]
   past.reverse()
-  return {"upcoming": upcoming, "past": past}
+  # The open Planning Center workflow cards assigned to them (planning_center_workflows.py), read only.
+  return {"upcoming": upcoming, "past": past, "workflow_cards": planning_center_workflows.member_cards(user_id)}
 
 
 def _taken(connection, task_id: int, user_id: int, day: date, other_than: int | None = None) -> bool:

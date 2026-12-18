@@ -496,3 +496,44 @@ def person_schedules(person_id: str, most: int = 500) -> list[dict]:
     }
     for each in found
   ]
+
+
+# People workflows (follow-up checklists; each person put through one has a card, assigned to someone)
+
+def workflows(most: int = 500) -> list[dict]:
+  """The church's People workflows: id and name (those deleted in Planning Center are not listed)."""
+  found, _ = get_all("people/v2/workflows", {"order": "name"}, most)
+  return [{"id": each["id"], "name": each.get("name") or ""} for each in found if not each.get("deleted_at")]
+
+
+def workflow_cards(workflow_id: str, most: int = 5000) -> list[dict]:
+  """The open cards of a workflow (not completed and not removed): card id, the person it is about (id and name),
+  the assignee's person id ("" when unassigned), the current step's name, stage, overdue, snooze_until,
+  due_days_ago (Planning Center's calculated_due_at_in_days_ago: above 0 is overdue by that many days),
+  moved_to_step_at and created_at. Every card is read and the open ones kept, as the values the stage filter
+  takes are not documented."""
+  found, included = get_all(
+    f"people/v2/workflows/{int(workflow_id)}/cards", {"include": "current_step,person", "order": "-created_at"}, most,
+  )
+  cards = []
+  for each in found:
+    if each.get("completed_at") or each.get("removed_at") or (each.get("stage") or "") in ("completed", "removed"):
+      continue
+    relationships = each["relationships"]
+    person = included.get(("Person", relationships.get("person")), {})
+    step = included.get(("WorkflowStep", relationships.get("current_step")), {})
+    name = person.get("name") or " ".join(part for part in (person.get("first_name"), person.get("last_name")) if part)
+    cards.append({
+      "id": each["id"],
+      "person_id": str(relationships.get("person") or ""),
+      "person_name": name or "",
+      "assignee_id": str(relationships.get("assignee") or ""),
+      "step": step.get("name") or "",
+      "stage": each.get("stage") or "",
+      "overdue": bool(each.get("overdue")),
+      "snooze_until": each.get("snooze_until") or "",
+      "due_days_ago": each.get("calculated_due_at_in_days_ago"),
+      "moved_to_step_at": each.get("moved_to_step_at") or "",
+      "created_at": each.get("created_at") or "",
+    })
+  return cards

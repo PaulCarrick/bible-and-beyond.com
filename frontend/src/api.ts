@@ -856,6 +856,20 @@ export interface MemberScheduledTask {
   source?: 'planning_center'
 }
 
+// An open Planning Center People workflow card assigned to the member (planning_center_workflows.member_cards),
+// copied in by the Planning Center sync and shown read only on My schedule. address opens the workflow in
+// Planning Center, where the card is worked.
+export interface MemberWorkflowCard {
+  id: number
+  workflow_name: string
+  step_name: string
+  person_name: string
+  due: string
+  overdue: boolean
+  snoozed: boolean
+  address: string
+}
+
 // Import from Planning Center: copies the member's coming Planning Center schedule into My schedule, skipping items
 // already there, and removing coming ones Planning Center no longer lists. Answers how many were added, skipped
 // (already there), left out (declined) and removed, and the tasks again.
@@ -867,14 +881,19 @@ export async function importPlanningCenterSchedule(): Promise<{
   removed: number
   upcoming: MemberScheduledTask[]
   past: MemberScheduledTask[]
+  workflow_cards?: MemberWorkflowCard[]
 }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine/planning-center`, { method: 'POST', credentials: 'include' })
   return readJson(response)
 }
 
-export async function fetchMyScheduledTasks(): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
+export async function fetchMyScheduledTasks(): Promise<{
+  upcoming: MemberScheduledTask[]
+  past: MemberScheduledTask[]
+  workflow_cards?: MemberWorkflowCard[]
+}> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine`, { credentials: 'include' })
-  return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }>(response)
+  return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[] }>(response)
 }
 
 // A task a member of a group may ask for, with its free dates in the next two months (member_task_requests.offered).
