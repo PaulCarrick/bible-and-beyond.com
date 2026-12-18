@@ -45,20 +45,32 @@ again from the first person. Only one runs at a time (a database lock).
 The limit: Planning Center allows about 100 requests every 20 seconds for the token, shared with the web pages (Find
 in Planning Center, the members' Import buttons). The sync keeps to PACE_MOST every PACE_SECONDS (planning_center.
 set_pace), waits out a 429 as Planning Center's Retry-After says (up to 6 tries), and keeps answers for the sync, so
-a group's events are asked for once however many of its members there are. A person costs about 3 or 4 requests
-(their schedule, their groups, each group's events the first time): about half an hour for the church's 1,500
-active people.
+a group's events are asked for once however many of its members there are.
+
+Only what changed (2026-12-18, the owner's request: "whenever possible only get the records from planning center
+that have changed", "also check for new or deleted records"). People is still read whole each time (one request per
+100 people), as that is how new people, people gone and shared addresses are found; but each person gets
+fingerprints (planning_center_sync_people: SHA-256 of record ids and updated_at, never a name or address) of their
+People record with its emails, phones and addresses, their Services schedule and their groups' events. Schedules and
+groups are read once for the whole church (activity: service types, coming plans and their team members; groups,
+their members and coming events), not per person. A person whose fingerprints are the same as last time is skipped
+(counted unchanged); one whose People record changed has their details compared; their schedule or events are
+imported again only when those changed. A new person has no fingerprints, so is done in full. An account connected
+to a person no longer in People is disconnected and its coming imported items removed (_gone; the account and its
+own data kept), unless more than GONE_MOST (or a tenth) went at once, which is taken for a fault and changes nothing.
+Every FULL_EVERY, and with Sync everyone in full, everyone is done in full whatever the fingerprints say.
 
 Names are kept with the people left out (planning_center_sync_state.pass_result, for the admin page; the table is
 left out of the public data), never logged: the log gets counts only. scripts/sync_planning_center.py preview
 --show-names says at the terminal what a sync would do, changing nothing."""
 
+import hashlib
 import json
 import logging
 import secrets
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pii
@@ -82,19 +94,29 @@ PACE_SECONDS = 20
 # Answers are kept for the whole sync (a group's events, the church's time zone).
 KEEP_SECONDS = 60 * 60
 MOST_PEOPLE = 20000
+# Coming plans read for each service type (activity).
+MOST_PLANS = 500
+# Every FULL_EVERY a sync does everyone in full, whatever changed, as a safety net (a change Planning Center's
+# record times do not show).
+FULL_EVERY = timedelta(days=7)
+# Accounts whose person is no longer in People are disconnected only when they are few: more than this many, and more
+# than a tenth of the connected accounts, looks like a fault (a short answer from Planning Center), and nothing is done.
+GONE_MOST = 10
 
 
 ML_DIRECTORY = Path(__file__).resolve().parent
 LOG_FILE = ML_DIRECTORY / "data" / "planning-center-sync.log"
 
 
-def start_in_background() -> None:
+def start_in_background(full: bool = False) -> None:
   """Starts scripts/sync_planning_center.py run in a process of its own (its own session, so it carries on after the
-  page's request, or the five-minute job, has ended), its output added to LOG_FILE (counts only)."""
+  page's request, or the five-minute job, has ended), its output added to LOG_FILE (counts only). full: everyone in
+  full, whatever changed."""
   LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
   with open(LOG_FILE, "a") as log_file:
     subprocess.Popen(
-      [sys.executable, str(ML_DIRECTORY / "scripts" / "sync_planning_center.py"), "run"], cwd=str(ML_DIRECTORY),
+      [sys.executable, str(ML_DIRECTORY / "scripts" / "sync_planning_center.py"), "run", *(["--full"] if full else [])],
+      cwd=str(ML_DIRECTORY),
       stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True,
     )
 
@@ -109,14 +131,36 @@ def _first_names(person: dict) -> set[str]:
   } - {""}
 
 
+def _key(parts) -> str:
+  """A fingerprint of what Planning Center says (record ids and change times, no names, addresses or numbers), kept
+  to tell whether anything has changed since the last sync."""
+  return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _people_key(person: dict, records: list[dict]) -> str | None:
+  """The person's own change time with the ids and change times of their email addresses, phones and addresses
+  (those are records of their own in Planning Center: changing one does not change the person's). One added or
+  taken away changes the list. None when Planning Center gives no change time (then the person is always done)."""
+  if not person.get("updated_at"):
+    return None
+  return _key([
+    person["updated_at"],
+    sorted([str(each.get("type") or ""), str(each.get("id") or ""), str(each.get("updated_at") or "")] for each in records),
+  ])
+
+
 def everyone() -> list[dict]:
   """Every person in People, in id order: id, first and last name, their first names (given name and nickname
-  too), active, child, emails (main one first) and phones (main one, then mobile ones first)."""
+  too), active, child, emails (main one first) and phones (main one, then mobile ones first), and key (_people_key).
+  Everyone is read, not only those changed: the whole list is what tells who is new and who is gone, and whether an
+  address or phone is shared; it is one request for each 100 people."""
   found, included = planning_center.get_all("people/v2/people", {"include": "emails,phone_numbers,addresses"}, MOST_PEOPLE)
   people = []
   for person in found:
     emails = [included.get(("Email", each), {}) for each in person["relationships"].get("emails") or []]
     phones = [included.get(("PhoneNumber", each), {}) for each in person["relationships"].get("phone_numbers") or []]
+    addresses = [included.get(("Address", each), {}) for each in person["relationships"].get("addresses") or []]
+    key = _people_key(person, emails + phones + addresses)
     emails.sort(key=lambda each: not each.get("primary"))
     phones.sort(key=lambda each: ((each.get("location") or "").casefold() != "mobile", not each.get("primary")))
     people.append({
@@ -130,9 +174,8 @@ def everyone() -> list[dict]:
       "emails": [each["address"].strip() for each in emails if (each.get("address") or "").strip()],
       "phones": [each["number"].strip() for each in phones if (each.get("number") or "").strip()],
       # Birthday, anniversary, postal address and membership (planning_center_details.py).
-      "details": planning_center_details.from_person(
-        person, [included.get(("Address", each), {}) for each in person["relationships"].get("addresses") or []],
-      ),
+      "details": planning_center_details.from_person(person, addresses),
+      "key": key,
     })
   people.sort(key=lambda each: int(each["id"]) if each["id"].isdigit() else 0)
   return people
@@ -147,6 +190,51 @@ def _index(people: list[dict]) -> tuple[dict, dict]:
     for number in person["phones"]:
       by_phone.setdefault(pii.phone_lookup(number), set()).add(person["id"])
   return by_email, by_phone
+
+
+def activity(now: datetime) -> dict:
+  """Who is scheduled and who is in which group, read for the whole church at once instead of person by person
+  (the owner's request, 2026-12-18: "in the sync whenever possible only get the records from planning center that
+  have changed"): every service type's coming plans and their team members, and every group's members and coming
+  events. A few hundred requests instead of several for each of 1,500 people. From them a fingerprint for each
+  person (_key: the team member records with their change times and statuses; the groups with their events), so
+  a person's schedule and events are imported again only when theirs changed, someone was added or taken off, or
+  an event changed. Answers {services: {person id: key}, groups: {person id: [{id, name}]} or None,
+  groups_keys: {person id: key} or None, events_by_group: {group id: [events]}}; groups None when the members
+  could not be read (then each person's groups are asked for, as before)."""
+  since = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+  scheduled: dict[str, list] = {}
+  for service_type in planning_center.service_types():
+    for plan in planning_center.upcoming_plans(service_type["id"], MOST_PLANS):
+      for member in planning_center.plan_team_members(service_type["id"], plan["id"]):
+        if member.get("person_id"):
+          scheduled.setdefault(str(member["person_id"]), []).append(
+            [str(plan["id"]), str(member.get("id") or ""), str(member.get("updated_at") or ""), member.get("status") or ""]
+          )
+  groups_of: dict[str, list] = {}
+  events_by_group: dict[str, list] = {}
+  group_keys: dict[str, str] = {}
+  expected = 0
+  for group in planning_center.groups():
+    if group.get("archived"):
+      continue
+    group_id = str(group["id"])
+    expected += group.get("members_count") or 0
+    events_by_group[group_id] = planning_center.group_events(group_id, since)
+    group_keys[group_id] = _key(events_by_group[group_id])
+    for person_id in planning_center.group_member_ids(group_id):
+      groups_of.setdefault(str(person_id), []).append({"id": group_id, "name": group.get("name") or ""})
+  known = not (expected and not groups_of)
+  if not known:
+    log.warning("Planning Center sync: the groups' members could not be read; each person's groups are asked for.")
+  return {
+    "services": {person_id: _key(sorted(items)) for person_id, items in scheduled.items()},
+    "groups": groups_of if known else None,
+    "groups_keys": {
+      person_id: _key(sorted([each["id"], group_keys[each["id"]]] for each in found)) for person_id, found in groups_of.items()
+    } if known else None,
+    "events_by_group": events_by_group,
+  }
 
 
 def _whose(account: dict, people_by_id: dict, by_email: dict, by_phone: dict) -> str | None:
@@ -309,12 +397,17 @@ def _update_contact(user_id: int, person: dict, counts: dict) -> None:
       continue
 
 
-def _import(user_id: int, now: datetime, counts: dict) -> None:
-  """The person's schedule and group events; a 429 or Planning Center not answering stops the run."""
+def _import(user_id: int, now: datetime, counts: dict, wanted=("schedule", "events"), groups=None, events_by_group=None) -> set:
+  """The person's schedule and group events (those named in wanted); a 429 or Planning Center not answering stops
+  the run. Answers the names done (a 404, someone not in Services or Groups, counts as done: nothing to import)."""
+  done = set()
   for name, work in (
     ("schedule", lambda: planning_center_schedule.import_schedule(user_id)),
-    ("events", lambda: planning_center_group_events.import_events(user_id, now)),
+    ("events", lambda: planning_center_group_events.import_events(user_id, now, groups=groups, events_by_group=events_by_group)
+      if groups is not None else planning_center_group_events.import_events(user_id, now)),
   ):
+    if name not in wanted:
+      continue
     try:
       result = work()
     except (planning_center_schedule.ImportProblem, planning_center_group_events.ImportProblem) as problem:
@@ -323,28 +416,91 @@ def _import(user_id: int, now: datetime, counts: dict) -> None:
         raise Stopped(str(cause)) from problem
       if isinstance(cause, planning_center.PlanningCenterProblem) and cause.status == 404:
         # Planning Center answers 404 for someone not in Services or Groups: nothing to import.
+        done.add(name)
         continue
       counts["import_failed"] += 1
       continue
+    done.add(name)
     counts[f"{name}_added"] += result.get("added", 0)
     counts[f"{name}_removed"] += result.get("removed", 0)
+  return done
+
+
+def _known() -> dict:
+  """What the last syncs saw of each person: {person id: {user_id, people_key, services_key, groups_key}}."""
+  with connect() as connection:
+    rows = connection.execute(
+      "SELECT person_id, user_id, people_key, services_key, groups_key FROM planning_center_sync_people"
+    ).fetchall()
+  return {row[0]: {"user_id": row[1], "people_key": row[2], "services_key": row[3], "groups_key": row[4]} for row in rows}
+
+
+def _remember(person_id: str, user_id: int, people_key, services_key, groups_key) -> None:
+  """Keeps what was seen of the person (None: not known, so done again next time)."""
+  with connect() as connection:
+    connection.execute(
+      """INSERT INTO planning_center_sync_people (person_id, user_id, people_key, services_key, groups_key, seen_at)
+      VALUES (%s, %s, %s, %s, %s, now())
+      ON CONFLICT (person_id) DO UPDATE SET user_id = EXCLUDED.user_id, people_key = EXCLUDED.people_key,
+        services_key = EXCLUDED.services_key, groups_key = EXCLUDED.groups_key, seen_at = now()""",
+      (person_id, user_id, people_key, services_key, groups_key),
+    )
+
+
+def _gone(present: set, church: str, now: datetime, dry_run: bool, result: dict) -> None:
+  """Accounts connected to someone no longer in People (deleted there, or merged into another person; the owner's
+  request, 2026-12-18: "also check for new or deleted records"): each is disconnected (so the person it was merged
+  into can be connected to it again, by its address, in this same sync) and the coming schedule items and group
+  events imported for it are taken off; the account itself is kept. Listed with the people not synced. When many
+  are missing at once (GONE_MOST) it looks like a fault, so nothing is done and it is listed once."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT id, planning_center_person_id, first_name, last_name FROM users
+      WHERE planning_center_person_id IS NOT NULL AND planning_center_org_id = %s""",
+      (church,),
+    ).fetchall()
+    gone = [row for row in rows if str(row[1]) not in present]
+    if len(gone) > max(GONE_MOST, len(rows) // 10):
+      result["problems"].append({"person_id": "", "name": f"{len(gone)} accounts", "reason": "gone-held"})
+      return
+    if not dry_run:
+      connection.execute(
+        "DELETE FROM planning_center_sync_people WHERE NOT (person_id = ANY(%s))", (sorted(present),),
+      )
+  for user_id, person_id, first_name, last_name in gone:
+    result["counts"]["deleted"] += 1
+    name = " ".join(part for part in (first_name, last_name) if part) or f"account {user_id}"
+    result["problems"].append({"person_id": str(person_id), "name": name, "reason": "deleted"})
+    if dry_run:
+      continue
+    planning_center_login.disconnect_account(user_id)
+    with connect() as connection:
+      connection.execute(
+        "DELETE FROM planning_center_schedule_items WHERE user_id = %s AND on_date > %s", (user_id, now.date()),
+      )
+      connection.execute(
+        "DELETE FROM planning_center_group_events WHERE user_id = %s AND starts_at >= %s", (user_id, now),
+      )
 
 
 COUNTS = (
   "looked_at", "had", "connected", "created", "closed", "several", "no-address", "inactive", "child",
   "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
-  "membership_changed",
+  "membership_changed", "unchanged", "deleted",
 )
 
 
 def _state(connection) -> dict:
   connection.execute("INSERT INTO planning_center_sync_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
   row = connection.execute(
-    """SELECT last_person_id, pass_started_at, pass_finished_at, pass_result
+    """SELECT last_person_id, pass_started_at, pass_finished_at, pass_result, last_full_at
     FROM planning_center_sync_state WHERE id = 1"""
   ).fetchone()
-  return {"last_person_id": row[0], "pass_started_at": row[1], "pass_finished_at": row[2], "pass_result": row[3] or {}}
+  return {
+    "last_person_id": row[0], "pass_started_at": row[1], "pass_finished_at": row[2], "pass_result": row[3] or {},
+    "last_full_at": row[4],
+  }
 
 
 def is_running() -> bool:
@@ -370,12 +526,19 @@ def status() -> dict:
   }
 
 
-def run(dry_run: bool = False, now: datetime | None = None) -> dict:
-  """Goes through everyone in People: from where an unfinished sync stopped, else from the first person. dry_run:
-  everyone from the first, nothing changed or saved and no schedule read; says what would be done. Answers
-  {counts, problems [{person_id, reason, name}], finished, stopped, idle (why nothing was done), dry_run}."""
+def run(dry_run: bool = False, now: datetime | None = None, full: bool = False) -> dict:
+  """Goes through everyone in People: from where an unfinished sync stopped, else from the first person. Only what
+  changed in Planning Center since the last sync is done (the owner's request, 2026-12-18): a person whose record,
+  email addresses, phones and addresses are as they were is not compared again, and their schedule and group
+  events are imported again only when those changed (activity). full: everyone in full, whatever changed (also
+  done by itself every FULL_EVERY). dry_run: everyone from the first, nothing changed or saved and no schedule read;
+  says what would be done. Answers {counts, problems [{person_id, reason, name}], finished, stopped, idle (why
+  nothing was done), dry_run, full}."""
   fixed_now = now
-  result = {"counts": dict.fromkeys(COUNTS, 0), "problems": [], "finished": False, "stopped": "", "idle": "", "dry_run": dry_run}
+  result = {
+    "counts": dict.fromkeys(COUNTS, 0), "problems": [], "finished": False, "stopped": "", "idle": "",
+    "dry_run": dry_run, "full": full,
+  }
   if not planning_center.is_configured():
     result["idle"] = "Planning Center is not set up (Site settings)."
     return result
@@ -393,15 +556,47 @@ def run(dry_run: bool = False, now: datetime | None = None) -> dict:
 def _save(state_after: int, started_at, finished: bool, result: dict, total: int, done: int) -> None:
   saved = {
     "counts": result["counts"], "problems": result["problems"], "stopped": result["stopped"], "total": total,
-    "done": done,
+    "done": done, "full": result["full"],
   }
   with connect() as connection:
     connection.execute(
       """UPDATE planning_center_sync_state SET last_person_id = %s, pass_started_at = %s,
-        pass_finished_at = CASE WHEN %s THEN now() ELSE NULL END, last_run_at = now(), pass_result = %s
+        pass_finished_at = CASE WHEN %s THEN now() ELSE NULL END, last_run_at = now(), pass_result = %s,
+        last_full_at = CASE WHEN %s AND %s THEN %s ELSE last_full_at END
       WHERE id = 1""",
-      (0 if finished else state_after, started_at, finished, json.dumps(saved)),
+      (0 if finished else state_after, started_at, finished, json.dumps(saved), finished, result["full"], started_at),
     )
+
+
+def _bring_up_to_date(person: dict, user_id: int, outcome: str, before: dict | None, sweep: dict | None, now: datetime, counts: dict) -> None:
+  """The account's details, address and phone, schedule and group events, each only when it changed in Planning
+  Center since the last sync (before: what that sync saw; None the first time, in a full sync, or when nothing was
+  kept) or the account is new to this person."""
+  same = bool(before) and before["user_id"] == user_id and outcome == "had"
+  people_key = person.get("key")
+  people_changed = not (same and people_key and before["people_key"] == people_key)
+  if people_changed:
+    if outcome == "had" and _made_by_sync(user_id):
+      _update_contact(user_id, person, counts)
+    for changed in planning_center_details.update(user_id, person.get("details") or {}):
+      counts[f"{changed}_changed"] += 1
+  services_key = (sweep["services"].get(person["id"], "") if sweep else None)
+  groups_key = (sweep["groups_keys"].get(person["id"], "") if sweep and sweep["groups_keys"] is not None else None)
+  wanted = []
+  if not (same and services_key is not None and before["services_key"] == services_key):
+    wanted.append("schedule")
+  if not (same and groups_key is not None and before["groups_key"] == groups_key):
+    wanted.append("events")
+  if not people_changed and not wanted:
+    counts["unchanged"] += 1
+  groups = sweep["groups"].get(person["id"], []) if sweep and sweep["groups"] is not None else None
+  done = _import(user_id, now, counts, wanted, groups, sweep["events_by_group"] if sweep else None) if wanted else set()
+  kept = before if same else {}
+  _remember(
+    person["id"], user_id, people_key,
+    services_key if "schedule" in done else (kept.get("services_key") if "schedule" not in wanted else None),
+    groups_key if "events" in done else (kept.get("groups_key") if "events" not in wanted else None),
+  )
 
 
 def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
@@ -415,7 +610,11 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     earlier = state["pass_result"]
     counts.update({key: value for key, value in (earlier.get("counts") or {}).items() if key in counts})
     result["problems"] = list(earlier.get("problems") or [])
+    result["full"] = result["full"] or bool(earlier.get("full"))
   started_at = state["pass_started_at"] if carrying_on else (fixed_now or datetime.now(timezone.utc))
+  last_full = state["last_full_at"]
+  if dry_run or not last_full or (fixed_now or datetime.now(timezone.utc)) - last_full >= FULL_EVERY:
+    result["full"] = True
   church = planning_center_login._church_id()
   if not church:
     result["stopped"] = "Planning Center did not answer (the church's organization)."
@@ -427,11 +626,22 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     return
   people_by_id = {each["id"]: each for each in people}
   by_email, by_phone = _index(people)
+  now = fixed_now or datetime.now(timezone.utc)
+  if len(people) < MOST_PEOPLE:
+    _gone(set(people_by_id), church, now, dry_run, result)
+  seen = {}
+  sweep = None
+  if not dry_run:
+    seen = {} if result["full"] else _known()
+    try:
+      sweep = activity(now)
+    except planning_center.PlanningCenterProblem as problem:
+      # Each person's schedule and groups are then asked for, as before.
+      log.warning("Planning Center sync: the schedules and groups could not be read at once (%s).", problem)
   after = state["last_person_id"] if carrying_on else 0
   done = sum(1 for each in people if each["id"].isdigit() and int(each["id"]) <= after)
   waiting = [each for each in people if each["id"].isdigit() and int(each["id"]) > after]
   last_done, used, in_batch = after, set(), 0
-  now = fixed_now or datetime.now(timezone.utc)
   if not dry_run:
     _save(after, started_at, False, result, len(people), done)
   for person in waiting:
@@ -445,11 +655,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
         if outcome in ("closed", "several", "no-address"):
           result["problems"].append({"person_id": person["id"], "reason": outcome, "name": person["name"]})
         elif user_id and not dry_run:
-          if outcome == "had" and _made_by_sync(user_id):
-            _update_contact(user_id, person, counts)
-          for changed in planning_center_details.update(user_id, person.get("details") or {}):
-            counts[f"{changed}_changed"] += 1
-          _import(user_id, now, counts)
+          _bring_up_to_date(person, user_id, outcome, seen.get(person["id"]), sweep, now, counts)
       except Stopped as stop:
         result["stopped"] = str(stop)
         break
@@ -471,6 +677,8 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
 REASONS = {
   "closed": "their account is closed", "several": "more than one account seems to be theirs",
   "no-address": "no email address or cell phone that another account does not already use",
+  "deleted": "no longer in Planning Center: the account was disconnected and its coming items taken off",
+  "gone-held": "connected to people no longer in Planning Center, too many at once to be sure: left as they are",
 }
 
 
@@ -486,6 +694,11 @@ def summary(result: dict, show_names: bool = False) -> str:
     f"with several accounts, {counts['no-address']} with no email or cell phone free; skipped {counts['inactive']} "
     f"inactive and {counts['child']} children.",
   ]
+  if not result["dry_run"]:
+    lines.append(
+      f"{'A full sync: everyone was brought up to date.' if result.get('full') else str(counts['unchanged']) + ' unchanged since the last sync (skipped).'} "
+      f"{counts['deleted']} accounts connected to people no longer in Planning Center were disconnected."
+    )
   if not result["dry_run"]:
     lines.append(
       f"Schedules: {counts['schedule_added']} added, {counts['schedule_removed']} removed. Group events: "

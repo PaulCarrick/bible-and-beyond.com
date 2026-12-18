@@ -15,6 +15,9 @@ import planning_center_schedule
 import planning_center_sync
 from search import connect
 
+# The sweep itself, kept before the fixture below fakes it for the other tests.
+REAL_ACTIVITY = planning_center_sync.activity
+
 DOMAIN = "pc-sync-test.example"
 NOW = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)
 
@@ -31,6 +34,7 @@ def _clean():
     connection.execute("DELETE FROM users WHERE planning_center_person_id LIKE '99000%%'")
     pii_sql.delete_users(connection, f"%@{DOMAIN}")
     connection.execute("DELETE FROM planning_center_sync_state")
+    connection.execute("DELETE FROM planning_center_sync_people WHERE person_id LIKE '99000%%'")
 
 
 @pytest.fixture(autouse=True)
@@ -39,14 +43,18 @@ def faked(monkeypatch):
   monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   monkeypatch.setattr(planning_center_login, "_church_id", lambda: "77")
   monkeypatch.setattr(planning_center, "set_pace", lambda *arguments, **options: None)
-  fake = {"people": [], "imported": []}
+  fake = {
+    "people": [], "imported": [],
+    "activity": {"services": {}, "groups": {}, "groups_keys": {}, "events_by_group": {}},
+  }
   monkeypatch.setattr(planning_center_sync, "everyone", lambda: fake["people"])
+  monkeypatch.setattr(planning_center_sync, "activity", lambda now: fake["activity"])
 
   def schedule(user_id, today=None):
     fake["imported"].append(("schedule", user_id))
     return {"added": 2, "removed": 0}
 
-  def events(user_id, now=None):
+  def events(user_id, now=None, **options):
     fake["imported"].append(("events", user_id))
     return {"added": 1, "removed": 1}
 
@@ -244,3 +252,138 @@ def test_someone_not_in_services_or_groups_is_not_a_failed_import(faked, monkeyp
   monkeypatch.setattr(planning_center_schedule, "import_schedule", not_there)
   result = planning_center_sync.run(now=NOW)
   assert result["finished"] and result["counts"]["import_failed"] == 0 and result["counts"]["events_added"] == 1
+
+
+def test_a_second_sync_skips_what_has_not_changed(faked):
+  ruth = person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])
+  ruth["key"] = "people-1"
+  faked["people"] = [ruth]
+  faked["activity"] = {
+    "services": {ruth["id"]: "services-1"}, "groups": {ruth["id"]: [{"id": "5", "name": "Men"}]},
+    "groups_keys": {ruth["id"]: "groups-1"}, "events_by_group": {"5": []},
+  }
+  first = planning_center_sync.run(now=NOW)
+  assert first["full"] and len(faked["imported"]) == 2
+  faked["imported"].clear()
+  second = planning_center_sync.run(now=NOW + timedelta(days=1))
+  assert not second["full"] and second["counts"]["unchanged"] == 1 and faked["imported"] == []
+  # Only her schedule changed in Planning Center: only it is read again.
+  faked["activity"]["services"][ruth["id"]] = "services-2"
+  third = planning_center_sync.run(now=NOW + timedelta(days=2))
+  user_id = account_of(ruth["id"])["id"]
+  assert faked["imported"] == [("schedule", user_id)] and third["counts"]["unchanged"] == 0
+  faked["imported"].clear()
+  # Her group's events changed: only they are read again.
+  faked["activity"]["groups_keys"][ruth["id"]] = "groups-2"
+  planning_center_sync.run(now=NOW + timedelta(days=3))
+  assert faked["imported"] == [("events", user_id)]
+  faked["imported"].clear()
+  # A week after the last full sync, everyone is done again.
+  last = planning_center_sync.run(now=NOW + timedelta(days=8))
+  assert last["full"] and faked["imported"] == [("schedule", user_id), ("events", user_id)]
+
+
+def test_a_changed_person_has_their_details_compared_again(faked, monkeypatch):
+  ruth = person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])
+  ruth["key"] = "people-1"
+  faked["people"] = [ruth]
+  planning_center_sync.run(now=NOW)
+  compared = []
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_details, "update", lambda user_id, details: compared.append(user_id) or [],
+  )
+  planning_center_sync.run(now=NOW + timedelta(days=1))
+  assert compared == []
+  ruth["key"] = "people-2"
+  planning_center_sync.run(now=NOW + timedelta(days=2))
+  assert compared == [account_of(ruth["id"])["id"]]
+
+
+def test_a_new_person_is_done_in_a_sync_that_skips_the_others(faked):
+  ruth = person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])
+  ruth["key"] = "people-1"
+  faked["people"] = [ruth]
+  planning_center_sync.run(now=NOW)
+  faked["imported"].clear()
+  naomi = person(2, "Naomi", emails=[f"naomi@{DOMAIN}"])
+  naomi["key"] = "people-1"
+  faked["people"] = [ruth, naomi]
+  result = planning_center_sync.run(now=NOW + timedelta(days=1))
+  made = account_of(naomi["id"])
+  assert result["counts"]["created"] == 1 and result["counts"]["unchanged"] == 1
+  assert faked["imported"] == [("schedule", made["id"]), ("events", made["id"])]
+
+
+def test_an_account_whose_person_is_gone_from_planning_center_is_disconnected(faked):
+  ruth = person(1, "Ruth", emails=[f"ruth@{DOMAIN}"])
+  naomi = person(2, "Naomi", emails=[f"naomi@{DOMAIN}"])
+  faked["people"] = [ruth, naomi]
+  planning_center_sync.run(now=NOW)
+  naomi_account = account_of(naomi["id"])["id"]
+  with connect() as connection:
+    connection.execute(
+      """INSERT INTO planning_center_schedule_items (user_id, schedule_id, plan_id, on_date, status)
+      VALUES (%s, 's1', 'p1', %s, 'confirmed'), (%s, 's0', 'p0', %s, 'confirmed')""",
+      (naomi_account, (NOW + timedelta(days=5)).date(), naomi_account, (NOW - timedelta(days=5)).date()),
+    )
+  faked["people"] = [ruth]
+  result = planning_center_sync.run(now=NOW + timedelta(days=1))
+  assert result["counts"]["deleted"] == 1 and account_of(naomi["id"]) is None
+  assert {"person_id": naomi["id"], "name": "Naomi Moab", "reason": "deleted"} in result["problems"]
+  with connect() as connection:
+    left = connection.execute(
+      "SELECT schedule_id FROM planning_center_schedule_items WHERE user_id = %s", (naomi_account,),
+    ).fetchall()
+    assert left == [("s0",)]
+    assert connection.execute("SELECT 1 FROM users WHERE id = %s", (naomi_account,)).fetchone()
+    connection.execute("DELETE FROM users WHERE id = %s", (naomi_account,))
+
+
+def test_many_people_gone_at_once_changes_nothing(faked):
+  faked["people"] = [person(number, f"Name{number}", emails=[f"p{number}@{DOMAIN}"]) for number in range(1, 13)]
+  planning_center_sync.run(now=NOW)
+  faked["people"] = []
+  result = planning_center_sync.run(now=NOW + timedelta(days=1))
+  assert result["counts"]["deleted"] == 0
+  assert [each["reason"] for each in result["problems"]] == ["gone-held"]
+  assert account_of(str(990000001))
+
+
+def test_activity_reads_the_whole_church_once_and_keys_each_person(monkeypatch):
+  monkeypatch.setattr(planning_center, "service_types", lambda: [{"id": "1", "name": "Sunday"}])
+  monkeypatch.setattr(planning_center, "upcoming_plans", lambda service_type_id, most=12: [{"id": "10"}, {"id": "11"}])
+  members = {
+    "10": [{"id": "a", "person_id": "7", "updated_at": "t1", "status": "confirmed"}],
+    "11": [{"id": "b", "person_id": "7", "updated_at": "t1", "status": "unconfirmed"},
+           {"id": "c", "person_id": "8", "updated_at": "t1", "status": "confirmed"}],
+  }
+  monkeypatch.setattr(planning_center, "plan_team_members", lambda service_type_id, plan_id: members[plan_id])
+  monkeypatch.setattr(planning_center, "groups", lambda: [
+    {"id": "5", "name": "Men", "members_count": 2, "archived": False},
+    {"id": "6", "name": "Old", "members_count": 9, "archived": True},
+  ])
+  events = {"5": [{"id": "e1", "starts_at": "2026-12-10T19:00:00Z"}]}
+  monkeypatch.setattr(planning_center, "group_events", lambda group_id, since: events[group_id])
+  monkeypatch.setattr(planning_center, "group_member_ids", lambda group_id: ["7", "9"])
+  found = REAL_ACTIVITY(NOW)
+  assert set(found["services"]) == {"7", "8"} and found["groups"]["9"] == [{"id": "5", "name": "Men"}]
+  assert found["events_by_group"] == {"5": events["5"]} and set(found["groups_keys"]) == {"7", "9"}
+  before = dict(found["services"])
+  members["11"][1]["status"] = "declined"
+  again = REAL_ACTIVITY(NOW)
+  assert again["services"]["7"] == before["7"] and again["services"]["8"] != before["8"]
+  events["5"].append({"id": "e2", "starts_at": "2026-12-17T19:00:00Z"})
+  assert REAL_ACTIVITY(NOW)["groups_keys"]["9"] != found["groups_keys"]["9"]
+  # The members could not be read: each person's groups are asked for instead.
+  monkeypatch.setattr(planning_center, "group_member_ids", lambda group_id: [])
+  assert REAL_ACTIVITY(NOW)["groups"] is None
+
+
+def test_a_persons_key_changes_with_their_emails_phones_and_addresses():
+  person_record = {"updated_at": "2026-12-01T00:00:00Z"}
+  email = {"type": "Email", "id": "1", "updated_at": "2026-12-01T00:00:00Z"}
+  first = planning_center_sync._people_key(person_record, [email])
+  assert planning_center_sync._people_key(person_record, [email]) == first
+  assert planning_center_sync._people_key(person_record, [{**email, "updated_at": "2026-12-02T00:00:00Z"}]) != first
+  assert planning_center_sync._people_key(person_record, []) != first
+  assert planning_center_sync._people_key({}, [email]) is None

@@ -64,12 +64,19 @@ def _church_zone() -> str:
     return "UTC"
 
 
-def import_events(user_id: int, now: datetime | None = None) -> dict:
+def import_events(
+  user_id: int, now: datetime | None = None, groups: list[dict] | None = None,
+  events_by_group: dict[str, list[dict]] | None = None,
+) -> dict:
   """Copies the coming events of the member's Planning Center groups into My appointments. Answers {"added",
   "skipped", "canceled", "removed", "groups"}: new events, events already there, canceled ones left out, coming
   events imported before that Planning Center no longer lists (deleted or canceled there, or the member left the
   group; the owner's request, 2026-12-05), and how many groups. Past events are kept. Nothing is removed unless
-  Planning Center answered."""
+  Planning Center answered.
+
+  groups and events_by_group: the member's groups ({id, name}) and each group's coming events, when the caller has
+  read them already (the Planning Center sync reads every group once, planning_center_sync.activity); left out,
+  they are asked of Planning Center."""
   now = now or datetime.now(timezone.utc)
   if not is_available():
     raise ImportProblem("This site is not connected to Planning Center yet. Ask an administrator to set it up.", 503)
@@ -79,9 +86,16 @@ def import_events(user_id: int, now: datetime | None = None) -> dict:
   if not person_id:
     raise ImportProblem("Your account is not connected to Planning Center. Connect it on My account first.")
   try:
-    groups = planning_center.person_groups(person_id)
+    if groups is None:
+      groups = planning_center.person_groups(person_id)
     since = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    events = [(group, event) for group in groups for event in planning_center.group_events(group["id"], since)]
+    events = [
+      (group, event) for group in groups
+      for event in (
+        events_by_group[str(group["id"])] if events_by_group is not None and str(group["id"]) in events_by_group
+        else planning_center.group_events(group["id"], since)
+      )
+    ]
   except PlanningCenterProblem as problem:
     raise ImportProblem(f"Your groups' events could not be read from Planning Center. {problem}", 502) from problem
   zone = _church_zone() if events else "UTC"

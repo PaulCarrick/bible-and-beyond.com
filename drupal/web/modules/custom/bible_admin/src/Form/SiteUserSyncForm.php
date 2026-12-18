@@ -39,7 +39,7 @@ class SiteUserSyncForm extends FormBase {
     $form['#cache'] = ['max-age' => 0];
     $form['intro'] = [
       '#weight' => -20,
-      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, when another account already has it, their cell phone to log in with) and a random password, which they replace with Forgot password. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule, group events, birthday, anniversary, address and membership are brought up to date (also for everyone already connected; only what changed is written). For accounts the sync made, their email address and phone follow Planning Center too. Inactive people and children are left out.') . '</p><p>' . $this->t('It runs in the background and takes about half an hour (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
+      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, when another account already has it, their cell phone to log in with) and a random password, which they replace with Forgot password. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule, group events, birthday, anniversary, address and membership are brought up to date (also for everyone already connected; only what changed is written). For accounts the sync made, their email address and phone follow Planning Center too. Inactive people and children are left out.') . '</p><p>' . $this->t('Only what changed in Planning Center since the last sync is done: someone whose record, email addresses, phones and addresses are as they were is skipped, and schedules and group events are read for the whole church at once and imported again only for the people whose changed. New people in Planning Center are added, and an account connected to someone no longer there (deleted, or merged into another person) is disconnected, its coming schedule and events taken off (the account is kept). Once a week, and with Sync everyone in full, everyone is done whatever changed.') . '</p><p>' . $this->t('It runs in the background (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
     ];
 
     try {
@@ -81,6 +81,12 @@ class SiteUserSyncForm extends FormBase {
       '#button_type' => 'primary',
       '#disabled' => $running,
     ];
+    $form['actions']['full'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Sync everyone in full'),
+      '#name' => 'full',
+      '#disabled' => $running,
+    ];
     $form['actions']['schedule'] = [
       '#type' => 'link',
       '#title' => !empty($status['schedule']) ? $this->t('Change the schedule') : $this->t('Schedule the sync'),
@@ -98,6 +104,8 @@ class SiteUserSyncForm extends FormBase {
       $number = fn(string $key): int => (int) ($counts[$key] ?? 0);
       $rows = [
         [$this->t('Already connected'), $number('had')],
+        [$this->t('Unchanged since the last sync (skipped)'), !empty($result['full']) ? $this->t('none skipped: a full sync') : $number('unchanged')],
+        [$this->t('No longer in Planning Center (disconnected)'), $number('deleted')],
         [$this->t('Existing accounts connected'), $number('connected')],
         [$this->t('Accounts made'), $number('created')],
         [$this->t('Left out: closed account'), $number('closed')],
@@ -127,6 +135,8 @@ class SiteUserSyncForm extends FormBase {
         'closed' => $this->t('Their account on this site is closed.'),
         'several' => $this->t('More than one account on this site seems to be theirs.'),
         'no-address' => $this->t('No email address or cell phone that another account does not already use (often a business, or a family member sharing an address).'),
+        'deleted' => $this->t('No longer in Planning Center (deleted, or merged into another person): the account was disconnected and its coming schedule and events taken off. The account itself is kept.'),
+        'gone-held' => $this->t('Connected to people no longer in Planning Center, too many at once to be sure it is right: nothing was changed. Check Planning Center, then run the sync again.'),
       ];
       $rows = [];
       foreach ($problems as $problem) {
@@ -201,8 +211,9 @@ class SiteUserSyncForm extends FormBase {
 
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     try {
-      $this->manager->startPlanningCenterSync();
-      $this->messenger()->addStatus($this->t('The sync has started. It takes about half an hour; this page shows how it is going.'));
+      $full = ($form_state->getTriggeringElement()['#name'] ?? '') === 'full';
+      $this->manager->startPlanningCenterSync($full);
+      $this->messenger()->addStatus($full ? $this->t('A full sync has started. It takes about half an hour; this page shows how it is going.') : $this->t('The sync has started. This page shows how it is going.'));
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());

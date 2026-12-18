@@ -393,6 +393,13 @@ def group_members(group_id: str) -> list[dict]:
   return members
 
 
+def group_member_ids(group_id: str) -> list[str]:
+  """The person ids of a group's members (no other details: the sync's one request a group, planning_center_sync.
+  activity)."""
+  found, _ = get_all(f"groups/v2/groups/{int(group_id)}/memberships", None, 5000)
+  return [str(each["relationships"]["person"]) for each in found if each["relationships"].get("person")]
+
+
 def person_groups(person_id: str) -> list[dict]:
   """The groups a person is in (Groups uses the same person ids as People): id and name. Uses
   groups/v2/people/{id}/groups: with the site's Personal Access Token, people/{id}/memberships answers nothing for
@@ -452,6 +459,7 @@ def plan_team_members(service_type_id: str, plan_id: str) -> list[dict]:
   )
   return [
     {
+      "id": each["id"], "updated_at": each.get("updated_at") or "",
       "person_id": each["relationships"].get("person"), "name": each.get("name") or "",
       "team": included.get(("Team", each["relationships"].get("team")), {}).get("name") or "",
       "position": each.get("team_position_name") or "",

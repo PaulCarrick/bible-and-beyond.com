@@ -3,14 +3,16 @@ Planning Center People. The Sync button on the admin page Sync with Planning Cen
 schedule set on that page (planning_center_sync_schedule.py) starts it at its times. Prints one JSON object for each
 command but run and preview, like the other tools Drupal runs.
 
-    sync_planning_center.py start      (starts the sync in the background and answers at once: {"ok", "started"})
+    sync_planning_center.py start [--full]
+                                       (starts the sync in the background and answers at once: {"ok", "started"};
+                                       --full: everyone in full, not only what changed in Planning Center)
     sync_planning_center.py status     ({"ok", "running", "started_at", "finished_at", "result", "schedule"})
     sync_planning_center.py set-schedule --by=NAME
                                        (the schedule as JSON on the standard input: repeat (daily, weekly,
                                        monthly_day, monthly_weekday), interval_count, weekdays, weeks_of_month,
                                        day_of_month, first_date, run_time, timezone; answers {"ok", "schedule"})
     sync_planning_center.py remove-schedule  ({"ok", "removed"})
-    sync_planning_center.py run        (the sync itself, in the foreground; prints counts only)
+    sync_planning_center.py run [--full]  (the sync itself, in the foreground; prints counts only)
     sync_planning_center.py preview [--show-names]
                                        (everyone, changing nothing: what a sync would do)
 
@@ -35,12 +37,12 @@ import planning_center_sync  # noqa: E402
 import planning_center_sync_schedule  # noqa: E402
 
 
-def start() -> dict:
+def start(full: bool = False) -> dict:
   if not planning_center.is_configured():
     return {"ok": False, "error": "Planning Center is not set up (Site settings, Planning Center)."}
   if planning_center_sync.is_running():
     return {"ok": False, "error": "A sync is running already."}
-  planning_center_sync.start_in_background()
+  planning_center_sync.start_in_background(full)
   return {"ok": True, "started": True}
 
 
@@ -58,12 +60,14 @@ def set_schedule(set_by: str) -> dict:
 def main() -> int:
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   commands = parser.add_subparsers(dest="command", required=True)
-  commands.add_parser("start")
+  start_parser = commands.add_parser("start")
+  start_parser.add_argument("--full", action="store_true", help="everyone in full, not only what changed")
   commands.add_parser("status")
   schedule = commands.add_parser("set-schedule")
   schedule.add_argument("--by", default="")
   commands.add_parser("remove-schedule")
-  commands.add_parser("run")
+  run_parser = commands.add_parser("run")
+  run_parser.add_argument("--full", action="store_true", help="everyone in full, not only what changed")
   preview = commands.add_parser("preview")
   preview.add_argument("--show-names", action="store_true", help="name the people left out (for the terminal only)")
   arguments = parser.parse_args()
@@ -71,12 +75,12 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # Not a line for every request (thousands a sync).
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    result = planning_center_sync.run(dry_run=arguments.command == "preview")
+    result = planning_center_sync.run(dry_run=arguments.command == "preview", full=getattr(arguments, "full", False))
     print(planning_center_sync.summary(result, show_names=getattr(arguments, "show_names", False)), flush=True)
     return 1 if result["stopped"] else 0
   try:
     if arguments.command == "start":
-      answer = start()
+      answer = start(arguments.full)
     elif arguments.command == "set-schedule":
       answer = set_schedule(arguments.by)
     elif arguments.command == "remove-schedule":
