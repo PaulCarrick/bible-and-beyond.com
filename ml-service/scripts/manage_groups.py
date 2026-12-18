@@ -54,6 +54,8 @@ def parse_arguments(arguments=None):
   commands = parser.add_subparsers(dest="command", required=True)
   commands.add_parser("list").add_argument("--owner", type=int)
   commands.add_parser("memberships")
+  # The Planning Center groups a site group can be linked to (the group form's drop-down; migration 133).
+  commands.add_parser("planning-center-links")
   commands.add_parser("import-planning-center").add_argument("--owner", type=int, required=True)
   # The groups a site account is in (the Add to groups page; 2026-12-03).
   commands.add_parser("user-groups").add_argument("--user", type=int, required=True)
@@ -118,6 +120,8 @@ def run(arguments) -> dict:
     return {"ok": True, "group": group}
   if command == "sent-copy":
     return {"ok": True, "copy": groups.get_copy(arguments.group, arguments.message)}
+  if command == "planning-center-links":
+    return {"ok": True, **groups.planning_center_link_choices()}
   if command == "save":
     details = read_input()
     group = groups.save_group(

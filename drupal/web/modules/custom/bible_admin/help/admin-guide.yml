@@ -359,7 +359,9 @@ sections:
       <h3>Changing the group or its leader</h3>
       <p><em>Change the group</em> changes its name and notes. A Website administrator also sees a
       <strong>Leader</strong> list there (or follows <em>Change the leader</em> on the group's page) to give the group to
-      someone else who can lead groups; it then belongs to them, and replies go to their address. <em>Delete the
+      someone else who can lead groups; it then belongs to them, and replies go to their address. When Planning
+      Center is set up and some groups were imported from it, a group made here also has a <strong>Planning Center
+      group</strong> list to link it to one of them (none to start); the group's page then names it. <em>Delete the
       group</em> removes it with its members and record (their site accounts stay).</p>
       <figure><img data-guide="group-edit" alt="Change a group: name, Leader and the notes in the editor"><figcaption>Change the group, as a Website administrator sees it (with Leader).</figcaption></figure>
       <p>Members can also send a <strong>prayer request</strong> to their group, or to its leader only, from the

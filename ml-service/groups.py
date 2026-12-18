@@ -104,6 +104,10 @@ def _describe_group(row) -> dict:
     "headline": row[9],
     # The Planning Center group it was imported from (planning_center_groups.py; migration 130), or None.
     "planning_center_group_id": row[10],
+    # The Planning Center group a site group is linked to (migration 133), with the name of the group imported
+    # from it ('' when that group is not on the site now), or None.
+    "linked_planning_center_group_id": row[11],
+    "linked_planning_center_group_name": row[12] or "",
   }
 
 
@@ -111,7 +115,8 @@ GROUP_COLUMNS = """
   g.id, g.name, g.description, g.owner_uid, g.owner_name, g.owner_email, g.created_at,
   (SELECT count(*) FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = g.id AND u.disabled_at IS NULL),
   (SELECT max(sent_at) FROM group_messages s WHERE s.group_id = g.id),
-  g.headline, g.planning_center_group_id
+  g.headline, g.planning_center_group_id, g.linked_planning_center_group_id,
+  (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id)
 """
 
 
@@ -161,11 +166,23 @@ def save_group(
     if len(headline) > HEADLINE_LIMIT:
       raise GroupProblem(f"The description can be up to {HEADLINE_LIMIT} characters.")
   with connect() as connection:
+    # The Planning Center group to link it to (migration 133): None keeps the link, "" takes it off, else the
+    # Planning Center id of a group imported from it. A group imported from Planning Center is never linked.
+    link = details.get("linked_planning_center_group_id")
+    if link is not None:
+      link = str(link).strip() or None
+      if link is not None:
+        if group_id is not None and connection.execute(
+          "SELECT 1 FROM member_groups WHERE id = %s AND planning_center_group_id IS NOT NULL", (group_id,)
+        ).fetchone():
+          raise GroupProblem("A group imported from Planning Center cannot be linked to another one.")
+        if not connection.execute("SELECT 1 FROM member_groups WHERE planning_center_group_id = %s", (link,)).fetchone():
+          raise GroupProblem("That Planning Center group is not on the site (import the groups from Planning Center first).")
     if group_id is None:
       group_id = connection.execute(
-        """INSERT INTO member_groups (name, description, headline, owner_uid, owner_name, owner_email, owner_email_lookup)
-           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-        (name, description, headline or "", owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email)),
+        """INSERT INTO member_groups (name, description, headline, owner_uid, owner_name, owner_email, owner_email_lookup, linked_planning_center_group_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (name, description, headline or "", owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), link),
       ).fetchone()[0]
     else:
       changed = connection.execute(
@@ -181,12 +198,26 @@ def save_group(
       ).fetchone()
       if changed is None:
         raise GroupProblem("That group does not exist (it may have been deleted).")
+      if "linked_planning_center_group_id" in details and details["linked_planning_center_group_id"] is not None:
+        connection.execute("UPDATE member_groups SET linked_planning_center_group_id = %s WHERE id = %s", (link, group_id))
       if set_owner:
         connection.execute(
           "UPDATE member_groups SET owner_uid = %s, owner_name = %s, owner_email = %s, owner_email_lookup = %s WHERE id = %s",
           (owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), group_id),
         )
   return get_group(group_id)
+
+
+def planning_center_link_choices() -> dict:
+  """For the group form's Planning Center drop-down: whether Planning Center is set up, and the groups imported
+  from it (their Planning Center id and name, by name). The drop-down is offered only when both are there."""
+  import planning_center
+
+  with connect() as connection:
+    rows = connection.execute(
+      "SELECT planning_center_group_id, name FROM member_groups WHERE planning_center_group_id IS NOT NULL ORDER BY lower(name), id"
+    ).fetchall()
+  return {"set_up": planning_center.is_configured(), "groups": [{"id": row[0], "name": row[1]} for row in rows]}
 
 
 def delete_group(group_id: int) -> dict:

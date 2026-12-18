@@ -156,3 +156,28 @@ def test_a_finished_sync_imports_the_groups_led_by_planning_center(faked, monkey
   made = site_group("PC groups test Greeters")
   assert made[1:3] == (0, "Planning Center")
   assert member_user_ids(made[0]) == {ruth: True}
+
+
+def test_a_site_group_can_be_linked_to_an_imported_planning_center_group(faked):
+  """The group form's drop-down (2026-12-18): only groups imported from Planning Center are offered, none to start,
+  a change without the field keeps the link, "" takes it off, and an imported group cannot be linked."""
+  faked["groups"] = [pc_group(1, "PC groups test Choir")]
+  planning_center_groups.import_groups(5, "Leader", "leader@" + DOMAIN)
+  choices = groups.planning_center_link_choices()
+  assert choices["set_up"] is True
+  assert {"id": PREFIX + "101", "name": "PC groups test Choir"} in choices["groups"]
+
+  made = groups.save_group(None, {"name": "PC groups test Ushers"}, 5, "Leader", "leader@" + DOMAIN)
+  assert made["linked_planning_center_group_id"] is None
+  linked = groups.save_group(made["id"], {"name": "PC groups test Ushers", "linked_planning_center_group_id": PREFIX + "101"}, 5, "Leader", "leader@" + DOMAIN)
+  assert linked["linked_planning_center_group_id"] == PREFIX + "101"
+  assert linked["linked_planning_center_group_name"] == "PC groups test Choir"
+  kept = groups.save_group(made["id"], {"name": "PC groups test Ushers"}, 5, "Leader", "leader@" + DOMAIN)
+  assert kept["linked_planning_center_group_id"] == PREFIX + "101"
+  with pytest.raises(groups.GroupProblem):
+    groups.save_group(made["id"], {"name": "PC groups test Ushers", "linked_planning_center_group_id": PREFIX + "999"}, 5, "Leader", "leader@" + DOMAIN)
+  imported = site_group("PC groups test Choir")
+  with pytest.raises(groups.GroupProblem):
+    groups.save_group(imported[0], {"name": "PC groups test Choir", "linked_planning_center_group_id": PREFIX + "101"}, 5, "Leader", "leader@" + DOMAIN)
+  cleared = groups.save_group(made["id"], {"name": "PC groups test Ushers", "linked_planning_center_group_id": ""}, 5, "Leader", "leader@" + DOMAIN)
+  assert cleared["linked_planning_center_group_id"] is None
