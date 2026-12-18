@@ -33,7 +33,7 @@ run() takes the next batch of people in Planning Center People, in the order of 
 Left out, and counted: inactive people, children (Planning Center's child), people with no email address or cell
 phone free, and a closed account (never reopened or given a second account).
 
-Started by the Sync button on the admin page Sync with Planning Center (under Planning Center in the menu), which runs
+Started by the Sync button on the admin page Sync with Planning Center (Site users), which runs
 scripts/sync_planning_center.py start, or (since 2026-12-18, the owner's request) at the times of the schedule set
 on that page (planning_center_sync_schedule.py, from the five-minute job); either way start_in_background() starts
 `run` in its own process and answers at once; the page shows how far it has got (status()). One press

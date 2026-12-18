@@ -49,8 +49,8 @@ class SiteUserFindForm extends FormBase {
     ];
     $form['actions']['back'] = [
       '#type' => 'link',
-      '#title' => $this->t('Back to Planning Center'),
-      '#url' => Url::fromRoute('bible_admin.planning_center'),
+      '#title' => $this->t('Back to the site users'),
+      '#url' => Url::fromRoute('bible_admin.site_users'),
       '#attributes' => ['class' => ['button']],
     ];
 

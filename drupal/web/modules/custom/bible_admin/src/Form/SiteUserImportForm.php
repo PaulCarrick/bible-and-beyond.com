@@ -116,7 +116,7 @@ class SiteUserImportForm extends FormBase {
     $form['actions']['cancel'] = [
       '#type' => 'link',
       '#title' => $this->t('Cancel'),
-      '#url' => Url::fromRoute('bible_admin.planning_center'),
+      '#url' => Url::fromRoute('bible_admin.site_users'),
       '#attributes' => ['class' => ['button']],
     ];
     return $form;

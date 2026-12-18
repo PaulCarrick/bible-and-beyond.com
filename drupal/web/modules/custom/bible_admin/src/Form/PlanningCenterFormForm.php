@@ -33,7 +33,7 @@ class PlanningCenterFormForm extends FormBase {
 
   public function buildForm(array $form, FormStateInterface $form_state, ?string $planning_center_form_id = NULL): array {
     $form['#cache'] = ['max-age' => 0];
-    $back = ['#type' => 'link', '#title' => $this->t('Back to the Planning Center forms'), '#url' => Url::fromRoute('bible_admin.planning_center_forms')];
+    $back = ['#type' => 'link', '#title' => $this->t('Back to the forms'), '#url' => Url::fromRoute('bible_admin.api_forms')];
     try {
       $existing = $this->manager->getPlanningCenterForm((string) $planning_center_form_id);
     }
@@ -108,7 +108,7 @@ class PlanningCenterFormForm extends FormBase {
     $form['actions']['cancel'] = [
       '#type' => 'link',
       '#title' => $this->t('Cancel'),
-      '#url' => Url::fromRoute('bible_admin.planning_center_forms'),
+      '#url' => Url::fromRoute('bible_admin.api_forms'),
       '#attributes' => ['class' => ['button']],
     ];
     return $form;
@@ -136,7 +136,7 @@ class PlanningCenterFormForm extends FormBase {
     $this->messenger()->addStatus($saved['is_offered']
       ? $this->t('“@name” is offered on My forms.', ['@name' => $saved['name']])
       : $this->t('“@name” is not offered on My forms.', ['@name' => $saved['name']]));
-    $form_state->setRedirect('bible_admin.planning_center_forms');
+    $form_state->setRedirect('bible_admin.api_forms');
   }
 
   /**

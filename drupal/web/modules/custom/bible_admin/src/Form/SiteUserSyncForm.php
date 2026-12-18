@@ -12,7 +12,7 @@ use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Sync with Planning Center (the Planning Center menu entry, under Site users until 2026-12-18; 2026-12-05, the owner's request). The Sync button, or the schedule set
+ * Sync with Planning Center (Site users; 2026-12-05, the owner's request). The Sync button, or the schedule set
  * with Schedule the sync (2026-12-18, SiteUserSyncScheduleForm), starts planning_center_sync.py in the background: everyone in Planning Center People without a site
  * account gets one (a random password; email and phone not confirmed; no texts; OpenAI questions, Conversations,
  * maps, sharing lists and Login on), connected to Planning Center, with their schedule and group events imported.
@@ -95,8 +95,8 @@ class SiteUserSyncForm extends FormBase {
     ];
     $form['actions']['back'] = [
       '#type' => 'link',
-      '#title' => $this->t('Back to Planning Center'),
-      '#url' => Url::fromRoute('bible_admin.planning_center'),
+      '#title' => $this->t('Back to the site users'),
+      '#url' => Url::fromRoute('bible_admin.site_users'),
       '#attributes' => ['class' => ['button']],
     ];
 

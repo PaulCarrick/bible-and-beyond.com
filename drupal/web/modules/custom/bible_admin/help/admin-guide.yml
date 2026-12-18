@@ -17,7 +17,7 @@ sections:
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
       page), API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
-      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, Planning Center, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
@@ -406,6 +406,11 @@ sections:
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>View PDF</strong> (opens it in the browser), <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it
       usually holds people's names, addresses and phone numbers.</p>
+      <p><strong>Planning Center forms sent in</strong> (<em>See the Planning Center forms sent in</em> under the
+      Planning Center forms): newest first, for one form or all of them, with who sent each and when. The site keeps
+      only that record; <strong>View</strong> reads the answers from Planning Center each time. <strong>Delete</strong>
+      removes the site's record only (it also leaves the member's <em>Forms you sent in</em>); the submission stays in
+      Planning Center. Nothing here can be changed, so nothing is sent to Planning Center again.</p>
       <p><strong>Versions.</strong> The API's address says its version: <code>/api/v1/...</code>. When the API has to
       change, a version 2 is added beside it, and applications written for version 1 keep working. The forms themselves
       have no version.</p>
@@ -762,8 +767,50 @@ sections:
       (click <em>Name</em> or <em>Email</em> at the top of the column to sort by it; again to reverse), 50 a page, with a search on the address or name, and for each its phone, whether the address is confirmed, what it is
       allowed and how many notes it has.</p>
       <figure><img data-guide="site-users" alt="Site users: search, Add a site user, and a table of accounts with their address (or none, for one that logs in with its phone), name, phone and flags"><figcaption>Site users.</figcaption></figure>
-      <p>Finding, importing and syncing people from Planning Center are on the <strong>Planning Center</strong>
-      entry of the menu (see Planning Center below).</p>
+      <p><strong>Import from Planning Center</strong> (once the Planning Center token is on Site settings): type
+      the person's full name as Planning Center People has it and press <em>Look up in Planning Center</em>. When
+      exactly one person has that name (or several whose records say the same, such as someone entered twice), and
+      they have an email address or phone there, <em>Add a site user</em> opens with their name, email and phone
+      filled in; check them, choose a password and add the account. It says so instead when no one has that name,
+      when several do and their details differ, when the person has no email address or phone, or when the site
+      already has an account with that address or phone (with a link to it). When no one has the name (a misspelt first
+      name, say), it lists everyone in Planning Center with that last name, each with their email and phone, and
+      asks <em>Is one of these the right person?</em>: choose one and press <em>Use the person chosen</em> to open
+      Add a site user with their details, or <em>None of them</em> to type the name again. Someone with no email or
+      phone there, or who already has an account on the site (with a link to it), is listed but cannot be
+      chosen.</p>
+      <p><strong>Find in Planning Center</strong> only looks: type a full name and press <em>Find</em> to see
+      everyone in Planning Center People with that name (or, when no one has it, everyone with that last name; a
+      single word shows everyone whose first or last name it is, 50 at most), with their email address, phone, how many records say the same, and whether they have an account on the site
+      (with a link to it). Nothing is imported or saved.</p>
+      <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
+      none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center
+      limits how fast the site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
+      without an account gets one with their name, their email address (or, when another account already has that
+      address, their cell phone to log in with) and a random password, which they replace with <em>Forgot your
+      password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
+      Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
+      email address or phone is connected instead of a second one being made. Every account is connected to Planning
+      Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
+      Each Sync compares what an account holds with Planning Center and writes only what changed (a value removed
+      there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
+      well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
+      accounts keep the email and phone they chose. Inactive people and children
+      are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
+      sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
+      <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
+      record, schedule and groups are the same are skipped (<em>Unchanged</em>), new people get an account, and an
+      account whose person is no longer in Planning Center is disconnected and loses its coming imported schedule
+      items and group events (the account itself is kept). If more than a few people vanish at once, nothing is
+      changed and <em>Not synced</em> says so, since that is more likely a fault than real deletions. Once a week a
+      sync does everyone in full anyway; <em>Sync everyone in full</em> does that at once.</p>
+      <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
+      days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
+      weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in
+      a time zone. Choose a quiet time, such as the early morning. At each time it starts in the background just as if
+      <em>Sync</em> had been pressed; if a sync is still running then, that time is skipped. The sync page says when
+      the next one starts and how the last scheduled one went. <em>Change the schedule</em> changes it or, with
+      <em>Remove the schedule</em>, takes it away; <em>Sync</em> still works at any time.</p>
       <p>An account added by Import from Planning Center is <strong>connected</strong> to that Planning Center person,
       so they can use <em>Log in with Planning Center</em> (see Site settings). Members can connect their own on
       Account settings. Edit shows <em>Connected to Planning Center</em> for a connected account; untick it to
@@ -844,66 +891,6 @@ sections:
       "This account cannot log in" (only after typing the right password). Their emails, texts and everything they
       have are unchanged. The list shows "(cannot log in)" after the address. Members never see this setting.</p>
 
-  - id: planning-center
-    title: Planning Center
-    permissions: ['administer site users', 'use the api']
-    body: |
-      <p>Everything the site does with the church's Planning Center is under <strong>Planning Center</strong> in the
-      menu, on one page that lists the parts you may use (it was under Site users and Forms until December 2026).
-      Connecting one account to its person stays in that account's Operations on Site users, and a group's members are
-      imported on the group's own page.</p>
-      <p><strong>Import from Planning Center</strong> (once the Planning Center token is on Site settings): type
-      the person's full name as Planning Center People has it and press <em>Look up in Planning Center</em>. When
-      exactly one person has that name (or several whose records say the same, such as someone entered twice), and
-      they have an email address or phone there, <em>Add a site user</em> opens with their name, email and phone
-      filled in; check them, choose a password and add the account. It says so instead when no one has that name,
-      when several do and their details differ, when the person has no email address or phone, or when the site
-      already has an account with that address or phone (with a link to it). When no one has the name (a misspelt first
-      name, say), it lists everyone in Planning Center with that last name, each with their email and phone, and
-      asks <em>Is one of these the right person?</em>: choose one and press <em>Use the person chosen</em> to open
-      Add a site user with their details, or <em>None of them</em> to type the name again. Someone with no email or
-      phone there, or who already has an account on the site (with a link to it), is listed but cannot be
-      chosen.</p>
-      <p><strong>Find in Planning Center</strong> only looks: type a full name and press <em>Find</em> to see
-      everyone in Planning Center People with that name (or, when no one has it, everyone with that last name; a
-      single word shows everyone whose first or last name it is, 50 at most), with their email address, phone, how many records say the same, and whether they have an account on the site
-      (with a link to it). Nothing is imported or saved.</p>
-      <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
-      none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center
-      limits how fast the site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
-      without an account gets one with their name, their email address (or, when another account already has that
-      address, their cell phone to log in with) and a random password, which they replace with <em>Forgot your
-      password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
-      Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
-      email address or phone is connected instead of a second one being made. Every account is connected to Planning
-      Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
-      Each Sync compares what an account holds with Planning Center and writes only what changed (a value removed
-      there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
-      well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
-      accounts keep the email and phone they chose. Inactive people and children
-      are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
-      sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
-      <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
-      record, schedule and groups are the same are skipped (<em>Unchanged</em>), new people get an account, and an
-      account whose person is no longer in Planning Center is disconnected and loses its coming imported schedule
-      items and group events (the account itself is kept). If more than a few people vanish at once, nothing is
-      changed and <em>Not synced</em> says so, since that is more likely a fault than real deletions. Once a week a
-      sync does everyone in full anyway; <em>Sync everyone in full</em> does that at once.</p>
-      <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
-      days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
-      weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in
-      a time zone. Choose a quiet time, such as the early morning. At each time it starts in the background just as if
-      <em>Sync</em> had been pressed; if a sync is still running then, that time is skipped. The sync page says when
-      the next one starts and how the last scheduled one went. <em>Change the schedule</em> changes it or, with
-      <em>Remove the schedule</em>, takes it away; <em>Sync</em> still works at any time.</p>
-      <p><strong>Planning Center forms</strong> lists the People forms made in Planning Center. <em>Edit</em> one to
-      offer it on the members' <em>My forms</em> page, to everyone or to some groups; their answers go straight to
-      Planning Center, which sends its own notifications and runs the form's workflows.</p>
-      <p><strong>Planning Center forms sent in</strong> (<em>See the Planning Center forms sent in</em> on
-      Planning Center forms): newest first, for one form or all of them, with who sent each and when. The site keeps
-      only that record; <strong>View</strong> reads the answers from Planning Center each time. <strong>Delete</strong>
-      removes the site's record only (it also leaves the member's <em>Forms you sent in</em>); the submission stays in
-      Planning Center. Nothing here can be changed, so nothing is sent to Planning Center again.</p>
   - id: site-settings
     title: Site settings
     permissions: ['administer bibles', 'administer site settings']
@@ -940,7 +927,7 @@ sections:
       tools send it from visitors' browsers). To add or remove a Bible, license it for the app (or stop) on
       platform.youversion.com; the reader follows within an hour.</p>
       <p><strong>Planning Center</strong>: the <em>Application ID</em> and <em>Secret</em> of a Personal Access Token
-      (for the pages under Planning Center in the menu), and, for the <em>Log in with Planning Center</em>
+      (for Import and Find in Planning Center on Site users), and, for the <em>Log in with Planning Center</em>
       button, the <em>Client ID</em> and <em>Secret</em> of an OAuth application made at
       api.planningcenteronline.com/oauth/applications (under OAuth Applications) while signed in to the church's
       Planning Center. That application's callback URL must be the address shown under the Client ID box; it needs
