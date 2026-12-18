@@ -49,7 +49,7 @@ class GroupImportForm extends FormBase {
       $form['none'] = [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('No site account has a Planning Center membership yet. Run Sync with Planning Center on the Site users page first.'),
+        '#value' => $this->t('No site account has a Planning Center membership yet. Run Sync with Planning Center (Planning Center in the menu) first.'),
       ];
       $form['actions'] = ['#type' => 'actions'];
       $form['actions']['back'] = $this->backLink((int) $group_id);
