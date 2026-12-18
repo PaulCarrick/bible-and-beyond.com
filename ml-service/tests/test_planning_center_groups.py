@@ -137,6 +137,8 @@ def test_nothing_changes_when_planning_center_does_not_answer(faked, monkeypatch
 def test_a_finished_sync_imports_the_groups_led_by_planning_center(faked, monkeypatch):
   monkeypatch.setattr(planning_center, "set_pace", lambda *arguments, **options: None)
   monkeypatch.setattr(planning_center_sync, "everyone", lambda: [])
+  # No one is in People here, so the sync would disconnect Ruth as gone before the groups are imported.
+  monkeypatch.setattr(planning_center_sync, "_gone", lambda *arguments, **options: None)
   monkeypatch.setattr(planning_center_sync, "activity", lambda now: {"services": {}, "groups": {}, "groups_keys": {}, "events_by_group": {}})
   ruth = account("ruth", "001")
   faked["groups"] = [pc_group(5, "PC groups test Greeters")]
