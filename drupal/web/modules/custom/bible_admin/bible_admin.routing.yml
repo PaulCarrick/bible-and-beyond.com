@@ -101,7 +101,7 @@ bible_admin.site_user_find:
 
 # Sync with Planning Center: the Sync button starts planning_center_sync.py (an account for everyone in People).
 bible_admin.site_user_planning_center_sync:
-  path: '/admin/site-users/planning-center-sync'
+  path: '/admin/planning-center/sync'
   defaults:
     _form: '\Drupal\bible_admin\Form\SiteUserSyncForm'
     _title: 'Sync with Planning Center'
@@ -110,7 +110,7 @@ bible_admin.site_user_planning_center_sync:
 
 # Schedule the sync (2026-12-18): when the five-minute job starts it by itself (planning_center_sync_schedule.py).
 bible_admin.site_user_planning_center_sync_schedule:
-  path: '/admin/site-users/planning-center-sync/schedule'
+  path: '/admin/planning-center/sync/schedule'
   defaults:
     _form: '\Drupal\bible_admin\Form\SiteUserSyncScheduleForm'
     _title: 'Schedule the Planning Center sync'
@@ -1339,3 +1339,30 @@ bible_admin.api_submission_delete:
   requirements:
     _permission: 'use the api'
     submission_id: '\d+'
+
+# The Planning Center entry of the admin menu (2026-12-18): what the site does with Planning Center as a whole (the
+# sync). Things about one person or one form stay where they were (Site users, Forms).
+bible_admin.planning_center:
+  path: '/admin/planning-center'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::overview'
+    _title: 'Planning Center'
+  requirements:
+    _permission: 'administer site users'
+
+# The sync's addresses before it had its own menu entry, sent on to the new ones.
+bible_admin.planning_center_moved_sync:
+  path: '/admin/site-users/planning-center-sync'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
+    to: 'bible_admin.site_user_planning_center_sync'
+  requirements:
+    _permission: 'administer site users'
+
+bible_admin.planning_center_moved_sync_schedule:
+  path: '/admin/site-users/planning-center-sync/schedule'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
+    to: 'bible_admin.site_user_planning_center_sync_schedule'
+  requirements:
+    _permission: 'administer site users'

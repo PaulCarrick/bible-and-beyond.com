@@ -1,5 +1,5 @@
 """Planning Center sync (planning_center_sync.py): makes, connects and fills in a site account for each person in
-Planning Center People. The Sync button on the admin page Sync with Planning Center (Site users) runs "start"; the
+Planning Center People. The Sync button on the admin page Sync with Planning Center (under Planning Center in the menu) runs "start"; the
 schedule set on that page (planning_center_sync_schedule.py) starts it at its times. Prints one JSON object for each
 command but run and preview, like the other tools Drupal runs.
 

@@ -168,3 +168,15 @@ bible_admin.api_tokens:
   description: 'Tokens that let another application use the external API in your name.'
   route_name: bible_admin.api_tokens
   parent: system.admin
+
+bible_admin.planning_center:
+  title: 'Planning Center'
+  description: 'What the site does with the church''s Planning Center as a whole: syncing everyone.'
+  route_name: bible_admin.planning_center
+  parent: system.admin
+
+bible_admin.planning_center_sync:
+  title: 'Sync with Planning Center'
+  route_name: bible_admin.site_user_planning_center_sync
+  parent: bible_admin.planning_center
+  weight: 0

@@ -17,7 +17,7 @@ sections:
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
       page), API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
-      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, Planning Center, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
@@ -783,34 +783,8 @@ sections:
       everyone in Planning Center People with that name (or, when no one has it, everyone with that last name; a
       single word shows everyone whose first or last name it is, 50 at most), with their email address, phone, how many records say the same, and whether they have an account on the site
       (with a link to it). Nothing is imported or saved.</p>
-      <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
-      none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center
-      limits how fast the site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
-      without an account gets one with their name, their email address (or, when another account already has that
-      address, their cell phone to log in with) and a random password, which they replace with <em>Forgot your
-      password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
-      Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
-      email address or phone is connected instead of a second one being made. Every account is connected to Planning
-      Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
-      Each Sync compares what an account holds with Planning Center and writes only what changed (a value removed
-      there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
-      well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
-      accounts keep the email and phone they chose. Inactive people and children
-      are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
-      sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
-      <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
-      record, schedule and groups are the same are skipped (<em>Unchanged</em>), new people get an account, and an
-      account whose person is no longer in Planning Center is disconnected and loses its coming imported schedule
-      items and group events (the account itself is kept). If more than a few people vanish at once, nothing is
-      changed and <em>Not synced</em> says so, since that is more likely a fault than real deletions. Once a week a
-      sync does everyone in full anyway; <em>Sync everyone in full</em> does that at once.</p>
-      <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
-      days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
-      weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in
-      a time zone. Choose a quiet time, such as the early morning. At each time it starts in the background just as if
-      <em>Sync</em> had been pressed; if a sync is still running then, that time is skipped. The sync page says when
-      the next one starts and how the last scheduled one went. <em>Change the schedule</em> changes it or, with
-      <em>Remove the schedule</em>, takes it away; <em>Sync</em> still works at any time.</p>
+      <p><strong>Sync with Planning Center</strong> (everyone at once) is under <em>Planning Center</em> in the
+      menu: see that section.</p>
       <p>An account added by Import from Planning Center is <strong>connected</strong> to that Planning Center person,
       so they can use <em>Log in with Planning Center</em> (see Site settings). Members can connect their own on
       Account settings. Edit shows <em>Connected to Planning Center</em> for a connected account; untick it to
@@ -891,6 +865,41 @@ sections:
       "This account cannot log in" (only after typing the right password). Their emails, texts and everything they
       have are unchanged. The list shows "(cannot log in)" after the address. Members never see this setting.</p>
 
+  - id: planning-center
+    title: Planning Center
+    permissions: ['administer site users']
+    body: |
+      <p><em>Planning Center</em> in the menu holds what deals with everyone in Planning Center at once: the sync and
+      its schedule. Finding, importing and connecting one person stay on Site users, and the Planning Center forms on
+      Forms.</p>
+      <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
+      none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center
+      limits how fast the site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
+      without an account gets one with their name, their email address (or, when another account already has that
+      address, their cell phone to log in with) and a random password, which they replace with <em>Forgot your
+      password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
+      Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
+      email address or phone is connected instead of a second one being made. Every account is connected to Planning
+      Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
+      Each Sync compares what an account holds with Planning Center and writes only what changed (a value removed
+      there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
+      well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
+      accounts keep the email and phone they chose. Inactive people and children
+      are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
+      sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
+      <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
+      record, schedule and groups are the same are skipped (<em>Unchanged</em>), new people get an account, and an
+      account whose person is no longer in Planning Center is disconnected and loses its coming imported schedule
+      items and group events (the account itself is kept). If more than a few people vanish at once, nothing is
+      changed and <em>Not synced</em> says so, since that is more likely a fault than real deletions. Once a week a
+      sync does everyone in full anyway; <em>Sync everyone in full</em> does that at once.</p>
+      <p><strong>Schedule the sync</strong>, beside <em>Sync</em>, starts it by itself: daily, weekly on one or more
+      days of the week (every week, or every few weeks), or monthly on a day of the month or on the first ... last of a
+      weekday (every month, every few months or once a year), as on the Tasks page, from a starting date, at a time in
+      a time zone. Choose a quiet time, such as the early morning. At each time it starts in the background just as if
+      <em>Sync</em> had been pressed; if a sync is still running then, that time is skipped. The sync page says when
+      the next one starts and how the last scheduled one went. <em>Change the schedule</em> changes it or, with
+      <em>Remove the schedule</em>, takes it away; <em>Sync</em> still works at any time.</p>
   - id: site-settings
     title: Site settings
     permissions: ['administer bibles', 'administer site settings']
