@@ -270,6 +270,30 @@ class TaskForm extends FormBase {
       '#description' => $this->t('Where the task comes within each date on the sheet: lowest first (1, 2, 3 …); tasks with the same number go by name.'),
     ];
 
+    // A Planning Center team position (2026-12-18, the owner's request): when a person is scheduled for the task,
+    // on the site or by a member on My schedule, they are put on that date's Planning Center plan in that position,
+    // and taken off it again when the task is removed here. Shown only when some team is tied to Planning Center.
+    $positions = [];
+    try {
+      foreach ($this->manager->taskTeamPositions() as $position) {
+        $positions[(int) $position['id']] = $position['label'];
+      }
+    }
+    catch (BibleManagerException) {
+    }
+    if (!empty($task['team_position_id']) && !isset($positions[(int) $task['team_position_id']])) {
+      $positions[(int) $task['team_position_id']] = $this->t('The position chosen before');
+    }
+    if ($positions) {
+      $form['sheet']['team_position_id'] = [
+        '#type' => 'select',
+        '#title' => $this->t('Planning Center team position'),
+        '#options' => ['' => $this->t('- None -')] + $positions,
+        '#default_value' => !empty($task['team_position_id']) ? (int) $task['team_position_id'] : '',
+        '#description' => $this->t('Optional. When someone is scheduled for this task, here or by a member on My schedule, they are put on the first Planning Center plan of that date in this team and position, as confirmed and with no email from Planning Center. When there is no plan yet, it is tried again at each scheduled sync. Removing the scheduled task takes them off the plan again (only if this site put them there).'),
+      ];
+    }
+
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $task === NULL ? $this->t('Add the task') : $this->t('Save')];
     $form['actions']['cancel'] = [
@@ -328,7 +352,9 @@ class TaskForm extends FormBase {
         'expected_occurrences' => (int) $form_state->getValue('expected_occurrences'),
         'sheet_order' => (int) $form_state->getValue('sheet_order'),
         'group_id' => $form_state->getValue('group_id') !== '' ? (int) $form_state->getValue('group_id') : NULL,
-      ]);
+      ] + (isset($form['sheet']['team_position_id']) ? [
+        'team_position_id' => $form_state->getValue('team_position_id') !== '' ? (int) $form_state->getValue('team_position_id') : NULL,
+      ] : []));
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());

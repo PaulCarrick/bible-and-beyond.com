@@ -685,6 +685,14 @@ sections:
       Group column). <strong>Expected occurrences</strong> is how many people the task needs on each date (2 gives "Baked Goods 1" and
       "Baked Goods 2" on the sheet, and members cannot ask for a date that already has that many), and
       <strong>Order on the sign-up sheet</strong> is where it comes within a date (lowest first).</p>
+      <p><strong>Planning Center team position</strong> (shown once a team is tied to Planning Center): choose the
+      team and position this task stands for, and everyone scheduled for it, here or by a member on My schedule, is put
+      on the first Planning Center plan of that date in that position, as confirmed and with no email from Planning
+      Center. Their account must be connected to Planning Center. When Planning Center has no plan on that date yet,
+      it is tried again at each scheduled sync (and at Sync on the Planning Center page) until the date has passed.
+      Removing the scheduled task, or changing its person or date, takes them off that plan again, but only when this
+      site put them there (someone a Planning Center leader scheduled is left alone). The Scheduled tasks list then has
+      a <em>Planning Center</em> column saying how each went.</p>
       <p>How often:</p>
       <ul>
         <li><strong>Weekly</strong>: every week, or every 2 to 8 weeks, on one or more days of the week (every week on

@@ -854,6 +854,10 @@ export interface MemberScheduledTask {
   // "planning_center" for an item the member imported from Planning Center (planning_center_schedule.py): it has
   // no Edit or Remove here, as it belongs to Planning Center. Absent for the tasks an administrator gave.
   source?: 'planning_center'
+  // Where its sign-up stands in Planning Center (planning_center_signups.describe), when its task stands for a
+  // Planning Center team position: "On the Planning Center plan", "Waiting for Planning Center to have a plan on
+  // that date" and the like. Absent or null otherwise.
+  planning_center?: string | null
 }
 
 // An open Planning Center People workflow card assigned to the member (planning_center_workflows.member_cards),

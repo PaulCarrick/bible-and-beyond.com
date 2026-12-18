@@ -224,6 +224,9 @@ class ScheduledTaskListController extends ControllerBase {
    */
   private function table(array $schedules, bool $showOwner, $empty, string $dateOrder): array {
     $rows = [];
+    // A Planning Center column (2026-12-18) when any of them stands for a Planning Center team position: whether the
+    // person was put on that date's plan, is waiting for one, or could not be.
+    $showPlanningCenter = (bool) array_filter($schedules, fn ($schedule) => !empty($schedule['planning_center']));
     foreach ($schedules as $schedule) {
       $links = [
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.scheduled_task_edit', ['schedule_id' => $schedule['id']])],
@@ -239,8 +242,11 @@ class ScheduledTaskListController extends ControllerBase {
         ['data' => ['#plain_text' => $schedule['task_name']]],
         ['data' => ['#plain_text' => $schedule['user_label']]],
         ['data' => ['#plain_text' => !empty($schedule['confirmed']) ? (string) $this->t('Yes') : (string) $this->t('No')]],
-        ['data' => $this->reminders($schedule)],
       ];
+      if ($showPlanningCenter) {
+        $row[] = ['data' => ['#plain_text' => (string) ($schedule['planning_center'] ?? '—')]];
+      }
+      $row[] = ['data' => $this->reminders($schedule)];
       if ($showOwner) {
         $row[] = ['data' => ['#plain_text' => $schedule['owner_name']]];
       }
@@ -253,8 +259,11 @@ class ScheduledTaskListController extends ControllerBase {
       $this->t('Task'),
       $this->t('Site user'),
       $this->t('Confirmed'),
-      ['data' => $this->t('Reminders'), 'data-no-sort' => ''],
     ];
+    if ($showPlanningCenter) {
+      $header[] = ['data' => $this->t('Planning Center'), 'data-no-sort' => ''];
+    }
+    $header[] = ['data' => $this->t('Reminders'), 'data-no-sort' => ''];
     if ($showOwner) {
       $header[] = ['data' => $this->t('Task owner'), 'data-no-sort' => ''];
     }

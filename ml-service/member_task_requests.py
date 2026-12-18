@@ -25,6 +25,7 @@ import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
 import pii
+import planning_center_signups
 from search import connect
 from site_settings import get_public_settings
 
@@ -191,6 +192,10 @@ def request_task(user_id: int, task_id: int, on_date: str, today: date | None = 
       VALUES (%s, %s, %s, 0, %s, false, %s, %s) RETURNING id""",
       (task_id, user_id, day, f"{member['name']} (on the site)"[:200], cleaned["html"], cleaned["text"]),
     ).fetchone()[0]
+    # A task that stands for a Planning Center team position goes on that day's plan at once.
+    queued = planning_center_signups.queue(connection, scheduled_id)
+  if queued:
+    planning_center_signups.start()
   return {
     "scheduled": scheduled_tasks.get_scheduled(scheduled_id, today),
     "notice": {"kind": "request", "member": member, "task_name": task["name"], "on_date": day.isoformat(),
@@ -214,6 +219,8 @@ def withdraw(user_id: int, scheduled_id: int, today: date | None = None) -> dict
       raise RequestProblem("A task that has already happened cannot be removed.")
     groups = _groups(connection, user_id)
     connection.execute("DELETE FROM admin_scheduled_tasks WHERE id = %s AND user_id = %s", (scheduled_id, user_id))
+  # Taken off the Planning Center plan too, when the site put them on it.
+  planning_center_signups.start()
   return {"notice": {"kind": "withdraw", "member": member, "task_name": row[2], "on_date": row[0].isoformat(),
                      "was_confirmed": row[1], "leaders": _leaders(groups, row[3])}}
 

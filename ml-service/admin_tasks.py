@@ -23,6 +23,7 @@ from subscriptions import SubscriptionProblem, check_timezone
 
 from formatted_text import FormattedTextProblem, clean, one_line
 import pii
+import planning_center_signups
 from search import connect
 
 NAME_LIMIT = 200
@@ -43,7 +44,7 @@ COLUMNS = """
   first_notification_html, first_notification_text, second_notification_html, second_notification_text,
   owner_uid, owner_name, created_at, updated_at, first_notice_days, second_notice_days, timezone, owner_email,
   interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
-  first_notice_sheet, second_notice_sheet
+  first_notice_sheet, second_notice_sheet, team_position_id
 """
 
 
@@ -158,6 +159,9 @@ def _describe(row, today: date | None = None) -> dict:
     # Whether each notification's reminder email carries the day's sign-up sheet (migration 079).
     "first_notice_sheet": row[28],
     "second_notice_sheet": row[29],
+    # The Planning Center team position the task stands for (migration 137), or None: its sign-ups are then sent to
+    # that day's plan (planning_center_signups.py).
+    "team_position_id": row[30],
   }
   task["how_often"] = describe(task)
   task["next_date"] = next_date(task, today or date.today()).isoformat()
@@ -248,6 +252,20 @@ def _group(details: dict, current: dict | None = None) -> int | None:
     if connection.execute("SELECT 1 FROM member_groups WHERE id = %s", (group_id,)).fetchone() is None:
       raise TaskProblem("That group was not found. It may have been deleted.")
   return group_id
+
+
+def _team_position(details: dict, current: dict | None = None) -> int | None:
+  """The task's Planning Center team position (one of planning_center_signups.position_choices()), or None. Left
+  out of the details, a change keeps it."""
+  if "team_position_id" not in details:
+    return current["team_position_id"] if current else None
+  value = details.get("team_position_id")
+  if current and current.get("team_position_id") and str(value) == str(current["team_position_id"]):
+    return current["team_position_id"]  # kept as it was, even if its team is no longer tied to Planning Center
+  try:
+    return planning_center_signups.check_position(details.get("team_position_id"))
+  except ValueError as problem:
+    raise TaskProblem(str(problem)) from problem
 
 
 def _integers(value, low: int, high: int) -> list[int] | None:
@@ -369,6 +387,7 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
   group_id = _group(details)
   first_sheet, second_sheet = _notice_sheets(details, group_id)
   signature_id = _signature(details.get("signature_id"), owner_uid)
+  team_position_id = _team_position(details)
   with connect() as connection:
     count = connection.execute("SELECT count(*) FROM admin_tasks WHERE owner_uid = %s", (owner_uid,)).fetchone()[0]
     if count >= MAX_PER_OWNER:
@@ -379,10 +398,10 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
         first_notification_html, first_notification_text, second_notification_html, second_notification_text,
         first_notice_days, second_notice_days, interval_count, weekdays, weeks_of_month,
         owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
-        first_notice_sheet, second_notice_sheet
-      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
+        first_notice_sheet, second_notice_sheet, team_position_id
+      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
       (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", pii.encrypt(values["owner_email"] or ""), signature_id,
-       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet),
+       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id),
     ).fetchone()
   return _describe(row)
 
@@ -396,6 +415,7 @@ def update_task(task_id: int, details: dict) -> dict:
   expected, order = _sheet_fields(details, task)
   group_id = _group(details, task)
   first_sheet, second_sheet = _notice_sheets(details, group_id, task)
+  team_position_id = _team_position(details, task)
   new_owner = details.get("new_owner_uid")
   owner_uid = int(new_owner) if new_owner is not None else task["owner_uid"]
   wanted = details.get("signature_id") if "signature_id" in details else task["signature_id"]
@@ -422,10 +442,10 @@ def update_task(task_id: int, details: dict) -> dict:
         second_notice_days = %s, interval_count = %s, weekdays = %s, weeks_of_month = %s,
         timezone = COALESCE(%s, timezone), owner_email = COALESCE(%s, owner_email), signature_id = %s,
         show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s,
-        first_notice_sheet = %s, second_notice_sheet = %s, updated_at = now()
+        first_notice_sheet = %s, second_notice_sheet = %s, team_position_id = %s, updated_at = now()
       WHERE id = %s RETURNING {COLUMNS}""",
       (*_parameters(values), values["timezone"], pii.encrypt(values["owner_email"]), signature_id,
-       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, task_id),
+       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, task_id),
     ).fetchone()
   if row is None:
     raise TaskProblem("That task was not found. It may have been deleted.")
@@ -437,4 +457,6 @@ def delete_task(task_id: int) -> dict:
     row = connection.execute(f"DELETE FROM admin_tasks WHERE id = %s RETURNING {COLUMNS}", (task_id,)).fetchone()
   if row is None:
     raise TaskProblem("That task was not found. It may have been deleted.")
+  # Its scheduled tasks went with it: those the site put on a Planning Center plan come off it.
+  planning_center_signups.start()
   return _describe(row)

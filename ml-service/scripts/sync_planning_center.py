@@ -15,6 +15,10 @@ command but run and preview, like the other tools Drupal runs.
     sync_planning_center.py run [--full]  (the sync itself, in the foreground; prints counts only)
     sync_planning_center.py preview [--show-names]
                                        (everyone, changing nothing: what a sync would do)
+    sync_planning_center.py signups [--retry]
+                                       (team sign-ups: the new ones put on their plans and removed ones taken off,
+                                       planning_center_signups.py; --retry also the waiting ones, as each sync does;
+                                       started by the site right after a sign-up)
 
 The background sync writes its counts (no names) to data/planning-center-sync.log."""
 
@@ -33,6 +37,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(ML_DIRECTORY / ".env")
 
 import planning_center  # noqa: E402
+import planning_center_signups  # noqa: E402
 import planning_center_sync  # noqa: E402
 import planning_center_sync_schedule  # noqa: E402
 import planning_center_workflows  # noqa: E402
@@ -69,6 +74,8 @@ def main() -> int:
   commands.add_parser("remove-schedule")
   run_parser = commands.add_parser("run")
   run_parser.add_argument("--full", action="store_true", help="everyone in full, not only what changed")
+  signups = commands.add_parser("signups", help="send the new team sign-ups to Planning Center")
+  signups.add_argument("--retry", action="store_true", help="also the waiting ones and refused removals")
   commands.add_parser("import-workflows", help="only the open workflow cards assigned to connected accounts")
   preview = commands.add_parser("preview")
   preview.add_argument("--show-names", action="store_true", help="name the people left out (for the terminal only)")
@@ -85,6 +92,10 @@ def main() -> int:
       answer = start(arguments.full)
     elif arguments.command == "set-schedule":
       answer = set_schedule(arguments.by)
+    elif arguments.command == "signups":
+      logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+      logging.getLogger("httpx").setLevel(logging.WARNING)
+      answer = {"ok": True, **planning_center_signups.process(retrying=arguments.retry)}
     elif arguments.command == "import-workflows":
       try:
         answer = {"ok": True, **planning_center_workflows.import_cards()}

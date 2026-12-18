@@ -23,6 +23,7 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_tasks.py add-schedules --by=UID [--owner=UID]   input {on_date, created_by_name, items: [{task_id, user_id, note}]}
     manage_tasks.py sheet-groups [--owner=UID]   the groups for the sign-up sheet, with their remembered title and notes
     manage_tasks.py sign-up-sheet [--owner=UID]  input {group_id, start, end, filled, title, notes}; answers the PDF (base64)
+    manage_tasks.py team-positions               the Planning Center team positions a task may send its sign-ups to
 """
 
 import argparse
@@ -36,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import admin_tasks  # noqa: E402
 import day_messages  # noqa: E402
+import planning_center_signups  # noqa: E402
 import scheduled_tasks  # noqa: E402
 import signup_sheet  # noqa: E402
 from admin_tasks import TaskProblem  # noqa: E402
@@ -70,6 +72,7 @@ def parse_arguments(arguments=None):
   many.add_argument("--owner", type=int)
   commands.add_parser("sheet-groups").add_argument("--owner", type=int)
   commands.add_parser("sign-up-sheet").add_argument("--owner", type=int)
+  commands.add_parser("team-positions")
   for name in ("get-schedule", "update-schedule", "remove-schedule"):
     commands.add_parser(name).add_argument("--schedule", type=int, required=True)
   return parser.parse_args(arguments)
@@ -92,6 +95,8 @@ def run(arguments) -> dict:
     return {"ok": True, "task": admin_tasks.get_task(arguments.id)}
   if arguments.command == "delete":
     return {"ok": True, "task": admin_tasks.delete_task(arguments.id)}
+  if arguments.command == "team-positions":
+    return {"ok": True, "positions": planning_center_signups.position_choices()}
   if arguments.command == "sheet-groups":
     return {"ok": True, "groups": signup_sheet.groups(arguments.owner)}
   if arguments.command == "sign-up-sheet":

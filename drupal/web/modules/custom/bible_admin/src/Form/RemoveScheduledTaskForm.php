@@ -51,7 +51,12 @@ class RemoveScheduledTaskForm extends ConfirmFormBase {
   }
 
   public function getDescription() {
-    return $this->t('The task itself stays; only this date for this person is removed.');
+    $words = $this->t('The task itself stays; only this date for this person is removed.');
+    // Put on a Planning Center plan by this site (2026-12-18): it is taken off the plan too.
+    if (($this->schedule['planning_center_state'] ?? '') === 'sent') {
+      return $words . ' ' . $this->t('They are also taken off the Planning Center plan for that date, if this site put them there.');
+    }
+    return $words;
   }
 
   public function getConfirmText() {
