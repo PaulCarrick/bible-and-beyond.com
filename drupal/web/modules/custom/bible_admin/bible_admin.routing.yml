@@ -530,15 +530,16 @@ bible_admin.group_add:
   requirements:
     _permission: 'lead groups+administer groups'
 
-# Sync Groups (2026-12-18; planning_center_groups.py): the groups both ways with Planning Center, adding only. It
-# replaced Import from Planning Center. The sync does the Planning Center to site part at the end of each pass.
+# Sync Group (2026-12-18; planning_center_groups.sync_one_group): one group and its Planning Center group, both ways,
+# adding only, nothing else. The sync imports every group (Planning Center to site) at the end of each pass.
 bible_admin.group_planning_center_sync:
-  path: '/admin/groups/sync-planning-center'
+  path: '/admin/groups/{group_id}/sync-planning-center'
   defaults:
     _form: '\Drupal\bible_admin\Form\GroupPlanningCenterSyncForm'
-    _title: 'Sync Groups with Planning Center'
+    _title: 'Sync Group with Planning Center'
   requirements:
     _permission: 'administer groups'
+    group_id: '\d+'
 
 bible_admin.group:
   path: '/admin/groups/{group_id}'

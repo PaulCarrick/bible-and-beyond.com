@@ -693,7 +693,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
 def _import_groups(result: dict) -> None:
   """Once everyone's account is made and connected: the church's groups and their members
   (planning_center_groups.py; the owner's request, 2026-12-18): members added, never taken off. New groups get the
-  leader "Planning Center". Adding the site's members in Planning Center is only done by the Sync Groups button."""
+  leader "Planning Center". Adding the site's members in Planning Center is only done by a group's Sync Group button."""
   try:
     imported = planning_center_groups.import_groups()
   except planning_center_groups.ImportProblem as problem:

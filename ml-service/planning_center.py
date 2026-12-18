@@ -402,7 +402,7 @@ def group_member_ids(group_id: str) -> list[str]:
 
 def add_group_member(group_id: str, person_id: str) -> None:
   """Adds the person to the group as a plain member (POST groups/v2/groups/{id}/memberships, role member). The only
-  write the group sync makes to Planning Center (planning_center_groups.sync_groups, the Groups page's Sync Groups
+  write the group sync makes to Planning Center (planning_center_groups.sync_one_group, a group page's Sync Group
   button; the owner's rule, 2026-12-18: add members to groups, never edit or remove anything). Raises
   PlanningCenterProblem with Planning Center's reason when refused."""
   post(
