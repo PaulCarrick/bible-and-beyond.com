@@ -393,7 +393,8 @@ sections:
       a deleted position stays on the team). Positions that came from Planning Center say so and are read only: their
       names follow Planning Center. To set what someone does on the team, use <strong>Positions</strong> beside their
       name and tick every position they fill, then <em>Save</em>. On <em>Add a member</em>, the positions you tick go to
-      everyone you add.</p>
+      everyone you add. <em>Assign positions to all members</em> gives every member every position of the team
+      (nothing is taken off); it changes the site only, and Planning Center only if you then press <em>Sync Team</em>.</p>
       <h3>Teams from Planning Center</h3>
       <p>When Planning Center is set up, the Planning Center sync brings in every team of Planning Center Services
       (under <em>Planning Center teams</em> on the Teams page) with its positions, its members and each member's

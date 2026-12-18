@@ -1410,6 +1410,22 @@ class BibleManager {
   }
 
   /**
+   * Gives every member of a team every one of its positions (Assign positions to all members), on the site only:
+   * Planning Center is changed only by Sync Team. Answers {members, positions, added}.
+   */
+  public function giveTeamEveryPosition(int $groupId): array {
+    $group = $this->getGroup($groupId);
+    $result = $this->run(['all-positions', '--group=' . $groupId], 'manage_groups.py');
+    $this->logger->notice('@user gave every member of the team “@name” (@id) every position (@added added).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+      '@added' => (int) ($result['added'] ?? 0),
+    ]);
+    return $result;
+  }
+
+  /**
    * The Planning Center memberships the site's accounts have, A to Z (a group's Import page).
    */
   public function groupImportMemberships(): array {

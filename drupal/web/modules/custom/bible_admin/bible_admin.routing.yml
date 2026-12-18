@@ -581,6 +581,16 @@ bible_admin.team_position_delete:
     group_id: '\d+'
     position_id: '\d+'
 
+# Every member of a team given every one of its positions (the owner's request, 2026-12-18); on the site only.
+bible_admin.team_all_positions:
+  path: '/admin/groups/{group_id}/positions/all'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\TeamAllPositionsForm'
+    _title: 'Assign positions to all members'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+
 # A member's positions on a team (the multi-select the owner asked for), in a box over the team's page.
 bible_admin.team_member_positions:
   path: '/admin/groups/{group_id}/members/{member_id}/positions'
