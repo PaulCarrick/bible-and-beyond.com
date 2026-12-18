@@ -83,6 +83,8 @@ def test_groups_are_made_with_their_connected_members_and_follow_planning_center
   assert result["counts"]["not_connected"] == 2
   made = site_group("PC groups test Deacons")
   assert made[1:] == (5, "Pat Admin", PREFIX + "101")
+  # The Groups page lists it under Planning Center groups.
+  assert groups.get_group(made[0])["planning_center_group_id"] == PREFIX + "101"
   assert member_user_ids(made[0]) == {ruth: True, boaz: True}
   assert site_group("PC groups test Old") is None
   assert closed not in member_user_ids(made[0])
