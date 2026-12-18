@@ -65,6 +65,8 @@ def setup(monkeypatch):
   monkeypatch.setattr(planning_center, "plan_person_on", plan_person_on)
   monkeypatch.setattr(planning_center, "add_plan_person", add_plan_person)
   monkeypatch.setattr(planning_center, "remove_plan_person", remove_plan_person)
+  monkeypatch.setattr(planning_center, "position_filled", lambda *arguments: False)
+  planning_center_signups._filled.clear()
   monkeypatch.setattr(planning_center, "post", lambda *arguments, **options: pytest.fail("nothing else is sent"))
   monkeypatch.setattr(planning_center, "delete", lambda *arguments, **options: pytest.fail("nothing else is removed"))
   _clean()
@@ -250,3 +252,57 @@ def test_nothing_is_sent_without_planning_center(setup, monkeypatch):
   schedule(setup, "2026-12-20")
   assert not any(planning_center_signups.process(today=TODAY).values())
   assert setup["fake"]["added"] == []
+
+
+def test_a_date_whose_planning_center_places_are_filled_is_not_offered(setup, monkeypatch):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-full")
+  plan(fake, "2026-12-27", "plan-open")
+  asked = []
+
+  def position_filled(service_type_id, plan_id, team_id, position_name):
+    asked.append((service_type_id, plan_id, team_id, position_name))
+    return plan_id == "plan-full"
+
+  monkeypatch.setattr(planning_center, "position_filled", position_filled)
+  offered = member_task_requests.offered(setup["grace"], TODAY)
+  dates = {each["value"] for task in offered["tasks"] if task["id"] == setup["task"]["id"] for each in task["dates"]}
+  # Dec 20 is filled on its plan; Dec 27 has room; Jan 3 has no plan yet, so it is offered.
+  assert "2026-12-20" not in dates and {"2026-12-27", "2027-01-03"} <= dates
+  assert ("55", "plan-full", TEAM, "Greeter") in asked
+  with pytest.raises(member_task_requests.RequestProblem, match="not offered"):
+    member_task_requests.request_task(setup["grace"], setup["task"]["id"], "2026-12-20", TODAY)
+  # The answers are kept a while, so asking again costs Planning Center nothing.
+  count = len(asked)
+  member_task_requests.offered(setup["grace"], TODAY)
+  assert len(asked) == count
+
+
+def test_when_planning_center_cannot_answer_the_dates_stay_offered(setup, monkeypatch):
+  plan(setup["fake"], "2026-12-20", "plan-full")
+
+  def refuse(*arguments):
+    raise planning_center.PlanningCenterProblem("Planning Center did not answer.", status=503)
+
+  monkeypatch.setattr(planning_center, "position_filled", refuse)
+  offered = member_task_requests.offered(setup["grace"], TODAY)
+  dates = {each["value"] for task in offered["tasks"] if task["id"] == setup["task"]["id"] for each in task["dates"]}
+  assert "2026-12-20" in dates
+
+
+def test_a_position_is_filled_only_when_someone_is_on_it_and_nothing_more_is_needed(monkeypatch):
+  answers = {}
+  monkeypatch.setattr(planning_center, "get_all", lambda path, params=None, most=2000: (answers[path.rsplit("/", 1)[1]], {}))
+  usher = {"team_position_name": "Usher", "status": "C", "relationships": {"team": TEAM}}
+  answers["team_members"] = [usher]
+  answers["needed_positions"] = []
+  assert planning_center.position_filled("55", "1", TEAM, "usher")
+  # Still a place open.
+  answers["needed_positions"] = [{"team_position_name": "Usher", "quantity": 1, "relationships": {"team": TEAM}}]
+  assert not planning_center.position_filled("55", "1", TEAM, "Usher")
+  # Nobody on it (or only someone who declined): never counted as filled.
+  answers["needed_positions"] = []
+  answers["team_members"] = [{**usher, "status": "D"}]
+  assert not planning_center.position_filled("55", "1", TEAM, "Usher")
+  answers["team_members"] = [{**usher, "relationships": {"team": "other-team"}}]
+  assert not planning_center.position_filled("55", "1", TEAM, "Usher")

@@ -123,6 +123,14 @@ def _dates(task: dict, today: date, taken: set[date]) -> list[date]:
   return days
 
 
+def _open_dates(connection, user_id: int, task: dict, today: date) -> list[date]:
+  """The dates offered for the task: its dates in the next two months, less the member's own, those with as many
+  people as the task expects, and those whose Planning Center position is filled on that day's plan."""
+  days = _dates(task, today, _taken_days(connection, user_id, task["id"]) | _full_days(connection, task, today, _months_on(today, MONTHS_AHEAD)))
+  filled = planning_center_signups.filled_days(connection, task["id"], days)
+  return [day for day in days if day not in filled]
+
+
 def _offered_tasks(connection, user_id: int, groups: list[dict]) -> list[dict]:
   """The tasks of the member's groups (admin_tasks.group_id); a task with no group is offered to nobody."""
   group_ids = {group["id"] for group in groups}
@@ -142,7 +150,7 @@ def offered(user_id: int, today: date | None = None) -> dict:
     tasks = _offered_tasks(connection, user_id, groups)
     answer = []
     for task in tasks:
-      days = _dates(task, today, _taken_days(connection, user_id, task["id"]) | _full_days(connection, task, today, _months_on(today, MONTHS_AHEAD)))
+      days = _open_dates(connection, user_id, task, today)
       if days:
         answer.append({
           "id": task["id"],
@@ -173,7 +181,7 @@ def request_task(user_id: int, task_id: int, on_date: str, today: date | None = 
     task = next((each for each in _offered_tasks(connection, user_id, groups) if each["id"] == task_id), None)
     if task is None:
       raise RequestProblem("That task is not one you can ask for.")
-    if day not in _dates(task, today, _taken_days(connection, user_id, task_id) | _full_days(connection, task, today, _months_on(today, MONTHS_AHEAD))):
+    if day not in _open_dates(connection, user_id, task, today):
       raise RequestProblem("That date is not offered for this task (it may have been taken already). Choose another.")
     waiting = connection.execute(
       "SELECT count(*) FROM admin_scheduled_tasks WHERE user_id = %s AND NOT confirmed AND on_date >= %s",

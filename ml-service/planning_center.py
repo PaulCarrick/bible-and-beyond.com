@@ -589,6 +589,32 @@ def plan_team_members(service_type_id: str, plan_id: str) -> list[dict]:
   ]
 
 
+def position_filled(service_type_id: str, plan_id: str, team_id: str, position_name: str) -> bool:
+  """Whether the plan needs nobody more in that team and position (2026-12-18, the owner's request: hide a date on My
+  schedule once its places are filled): someone is on the plan there, not declined (Planning Center counts the
+  unconfirmed as filling a place), and the plan's needed positions (services/v2/service_types/{st}/plans/{plan}/
+  needed_positions) list no place still open for it. A position nobody is on is never filled, so a team that does not
+  set needed positions in Planning Center is not hidden. Read only."""
+  base = f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}"
+  wanted = position_name.strip().lower()
+  people, _ = get_all(f"{base}/team_members", None, 2000)
+  on_it = any(
+    str((each.get("relationships") or {}).get("team") or "") == str(team_id)
+    and (each.get("team_position_name") or "").strip().lower() == wanted
+    and (each.get("status") or "") != "D"
+    for each in people
+  )
+  if not on_it:
+    return False
+  needed, _ = get_all(f"{base}/needed_positions", None, 500)
+  return not any(
+    str((each.get("relationships") or {}).get("team") or "") == str(team_id)
+    and (each.get("team_position_name") or "").strip().lower() == wanted
+    and int(each.get("quantity") or 0) > 0
+    for each in needed
+  )
+
+
 def team_service_type_ids(team_id: str) -> list[str]:
   """The service types a team belongs to (one, or several for a shared team), in Planning Center's order."""
   team = _flat(get(f"services/v2/teams/{int(team_id)}").get("data") or {})

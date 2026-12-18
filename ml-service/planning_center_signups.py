@@ -29,6 +29,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -262,6 +263,52 @@ def process(retrying: bool = False, today: date | None = None) -> dict:
 def retry(today: date | None = None) -> dict:
   """At each Planning Center sync: the waiting sign-ups and the removals Planning Center refused, tried again."""
   return process(retrying=True, today=today)
+
+
+# --- places already filled (read only) ---------------------------------------------------------------------
+
+FILLED_SECONDS = 300
+_filled: dict = {}
+
+
+def filled_days(connection, task_id: int, days: list[date]) -> set[date]:
+  """The days, among `days`, on which the first plan of the day needs nobody more in the team position the task stands
+  for (planning_center.position_filled), so My schedule does not offer them (2026-12-18, the owner's request: "I'd like
+  to not display the checkbox just as we do for FSB tasks"). Only reads from Planning Center. A day with no plan yet,
+  a task that stands for no Planning Center position, Planning Center not set up, or Planning Center not answering
+  leave the day offered. Answers are kept five minutes."""
+  if not days or not planning_center.is_configured():
+    return set()
+  row = connection.execute(
+    """SELECT COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id), p.name
+    FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id JOIN member_groups g ON g.id = p.group_id
+    WHERE t.id = %s AND p.planning_center_position_id IS NOT NULL""",
+    (task_id,),
+  ).fetchone()
+  if row is None or not row[0]:
+    return set()
+  team_id, position_name = str(row[0]), row[1]
+  full = set()
+  now = time.monotonic()
+  for day in days:
+    key = (team_id, position_name.lower(), day)
+    kept = _filled.get(key)
+    if kept and kept[0] > now:
+      if kept[1]:
+        full.add(day)
+      continue
+    try:
+      plan = _first_plan(team_id, day.isoformat())
+      is_full = plan is not None and planning_center.position_filled(plan[0], plan[1], team_id, position_name)
+    except planning_center.PlanningCenterProblem as problem:
+      log.warning("Could not ask Planning Center whether a place is filled (%s); the date stays offered.", problem)
+      return full
+    if len(_filled) > 2000:
+      _filled.clear()
+    _filled[key] = (now + FILLED_SECONDS, is_full)
+    if is_full:
+      full.add(day)
+  return full
 
 
 def sent_places(connection, user_id: int) -> set[tuple[str, str, str]]:
