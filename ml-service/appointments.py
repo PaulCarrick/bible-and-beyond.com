@@ -383,7 +383,7 @@ def groups(viewer_id: int) -> list[dict]:
   name = _NAME.format(table="u")
   with connect() as connection:
     group_rows = connection.execute(
-      """SELECT g.id, g.name FROM member_groups g
+      """SELECT g.id, g.name, g.kind FROM member_groups g
       WHERE EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = %s)
       ORDER BY lower(g.name), g.id""",
       (viewer_id,),
@@ -398,8 +398,11 @@ def groups(viewer_id: int) -> list[dict]:
   for group_id, user_id, member_name in member_rows:
     members.setdefault(group_id, []).append({"id": user_id, "name": member_name})
   return [
-    {"id": group_id, "name": group_name, "member_count": len(members.get(group_id, [])), "members": members.get(group_id, [])}
-    for group_id, group_name in group_rows
+    {
+      "id": group_id, "name": group_name, "kind": group_kind,
+      "member_count": len(members.get(group_id, [])), "members": members.get(group_id, []),
+    }
+    for group_id, group_name, group_kind in group_rows
   ]
 
 

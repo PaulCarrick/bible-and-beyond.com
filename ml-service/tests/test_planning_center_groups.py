@@ -185,6 +185,11 @@ def test_a_finished_sync_imports_the_groups_led_by_planning_center(faked, monkey
   monkeypatch.setattr(
     planning_center_sync.planning_center_workflows, "import_cards", lambda: {"added": 0, "updated": 0, "removed": 0},
   )
+  # The teams imported after the groups are tested in test_planning_center_teams.py.
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_teams, "import_teams",
+    lambda *arguments: {"counts": {"teams_created": 0, "members_added": 0}, "problems": []},
+  )
   ruth = account("ruth", "001")
   faked["groups"] = [pc_group(5, "PC groups test Greeters")]
   faked["members"] = {PREFIX + "105": [PREFIX + "001"]}

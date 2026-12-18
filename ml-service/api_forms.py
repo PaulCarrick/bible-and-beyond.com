@@ -304,10 +304,11 @@ def _check_notify_user_ids(connection, chosen: list[int] | None) -> None:
 
 
 def group_choices() -> list[dict]:
-  """The site's groups to offer on the Edit page ({id, name}), A to Z."""
+  """The site's groups and teams to offer on the Edit page ({id, name, kind}), A to Z."""
   with connect() as connection:
-    rows = connection.execute("SELECT id, name FROM member_groups ORDER BY lower(name), id").fetchall()
-  return [{"id": row[0], "name": row[1]} for row in rows]
+    rows = connection.execute("SELECT id, name, kind FROM member_groups ORDER BY lower(name), id").fetchall()
+  # kind: 'group' or 'team' (migration 135); the Edit page lists the teams under their own heading.
+  return [{"id": row[0], "name": row[1], "kind": row[2]} for row in rows]
 
 
 def may_download(template: dict, user_id: int | None) -> bool:

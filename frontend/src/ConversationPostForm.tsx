@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AccountContext } from './AccountContext'
 import { fetchConversationMembers, fetchMyGroups, saveConversationPost } from './api'
+import type { MyGroup } from './api'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
 import type { ConversationBoard, ConversationPost } from './types'
@@ -44,7 +45,10 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
   const [title, setTitle] = useState(post?.title ?? '')
   const [sharing, setSharing] = useState<Sharing>(sharingOf(post))
   // The groups the member is in, for the "Email <group>" choices (empty when in none).
-  const [groups, setGroups] = useState<{ id: number; name: string }[]>([])
+  const [groups, setGroups] = useState<MyGroup[]>([])
+  // Teams are kinds of group: they are listed apart, under "Your teams" (2026-12-18).
+  const plainGroups = groups.filter((group) => group.kind !== 'team')
+  const teams = groups.filter((group) => group.kind === 'team')
   const [emailReplies, setEmailReplies] = useState(post?.email_replies ?? false)
   // Conversations, a new post: everyone (''), one member ('member:12', chosen by name, 2026-11-23) or one of the
   // member's groups ('group:3', 2026-12-04).
@@ -166,14 +170,19 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
             Send to
             <select value={sendTo} onChange={(event) => setSendTo(event.target.value)}>
               <option value="">Everyone (posted on Conversations)</option>
-              {groups.length > 0 && (
-                <optgroup label="Your groups">
-                  {groups.map((group) => (
-                    <option key={group.id} value={`group:${group.id}`}>
-                      {group.name} only
-                    </option>
-                  ))}
-                </optgroup>
+              {[
+                { label: 'Your groups', list: plainGroups },
+                { label: 'Your teams', list: teams },
+              ].map(({ label, list }) =>
+                list.length > 0 ? (
+                  <optgroup key={label} label={label}>
+                    {list.map((group) => (
+                      <option key={group.id} value={`group:${group.id}`}>
+                        {group.name} only
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null,
               )}
               {shownMembers.length > 0 && (
                 <optgroup label="One member">
@@ -224,14 +233,23 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
               <option value="anonymous">Post anonymously</option>
               <option value="private">Private</option>
               <option value="prayer_list">Add to the prayer list email</option>
-              {groups.map((group) => [
-                <option key={`group-${group.id}`} value={`group:${group.id}`}>
-                  Email {group.name}
-                </option>,
-                <option key={`leader-${group.id}`} value={`leader:${group.id}`}>
-                  Email {group.name} leader
-                </option>,
-              ])}
+              {[
+                { label: 'Your groups', list: plainGroups },
+                { label: 'Your teams', list: teams },
+              ].map(({ label, list }) =>
+                list.length > 0 ? (
+                  <optgroup key={label} label={label}>
+                    {list.map((group) => [
+                      <option key={`group-${group.id}`} value={`group:${group.id}`}>
+                        Email {group.name}
+                      </option>,
+                      <option key={`leader-${group.id}`} value={`leader:${group.id}`}>
+                        Email {group.name} leader
+                      </option>,
+                    ])}
+                  </optgroup>
+                ) : null,
+              )}
             </select>
           </label>
           <small className="prayer-sharing-note">{sharingNote(sharing, groups)}</small>
@@ -260,7 +278,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
 }
 
 // What each choice means, under the list.
-function sharingNote(sharing: Sharing, groups: { id: number; name: string }[]): ReactNode {
+function sharingNote(sharing: Sharing, groups: MyGroup[]): ReactNode {
   const [kind, groupId] = sharing.split(':')
   const groupName = groups.find((group) => group.id === Number(groupId))?.name ?? 'the group'
   switch (kind) {

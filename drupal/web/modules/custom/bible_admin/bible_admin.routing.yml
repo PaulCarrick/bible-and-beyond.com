@@ -530,6 +530,68 @@ bible_admin.group_add:
   requirements:
     _permission: 'lead groups+administer groups'
 
+# Teams (2026-12-18, the owner's request: "almost identical to groups ... but the planning center side will be
+# teams"): groups with kind 'team' (groups.py), with positions. Their pages are the group pages (/admin/groups/{id});
+# only the list and Make a team are their own.
+bible_admin.teams:
+  path: '/admin/teams'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\GroupController::teamList'
+    _title: 'Teams'
+  requirements:
+    _permission: 'lead groups+administer groups'
+
+bible_admin.team_add:
+  path: '/admin/teams/add'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\GroupForm'
+    _title: 'Make a team'
+    kind: 'team'
+  requirements:
+    _permission: 'lead groups+administer groups'
+
+# A team's positions (team_positions): the site's own can be added, renamed and deleted; those from Planning Center
+# are read only.
+bible_admin.team_position_add:
+  path: '/admin/groups/{group_id}/positions/add'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\TeamPositionForm'
+    _title: 'Add a position'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+
+bible_admin.team_position_edit:
+  path: '/admin/groups/{group_id}/positions/{position_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\TeamPositionForm'
+    _title: 'Rename a position'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    position_id: '\d+'
+
+bible_admin.team_position_delete:
+  path: '/admin/groups/{group_id}/positions/{position_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteTeamPositionForm'
+    _title: 'Delete a position'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    position_id: '\d+'
+
+# A member's positions on a team (the multi-select the owner asked for), in a box over the team's page.
+bible_admin.team_member_positions:
+  path: '/admin/groups/{group_id}/members/{member_id}/positions'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\TeamMemberPositionsForm'
+    _title: 'Positions'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    member_id: '\d+'
+
 # Sync Group (2026-12-18; planning_center_groups.sync_one_group): one group and its Planning Center group, both ways,
 # adding only, nothing else. The sync imports every group (Planning Center to site) at the end of each pass.
 bible_admin.group_planning_center_sync:

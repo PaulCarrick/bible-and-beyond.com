@@ -469,6 +469,78 @@ def upcoming_plans(service_type_id: str, most: int = 12) -> list[dict]:
   ]
 
 
+def teams(most: int = 1000) -> list[dict]:
+  """The church's Services teams (services/v2/teams): id, name, service type id, archived. Teams are the
+  Planning Center side of the site's teams (planning_center_teams.py)."""
+  found, _ = get_all("services/v2/teams", {"order": "name"}, most)
+  return [
+    {
+      "id": str(each["id"]), "name": each.get("name") or "", "service_type_id": each["relationships"].get("service_type"),
+      "archived": bool(each.get("archived_at")), "sequence": each.get("sequence") or 0,
+    }
+    for each in found
+  ]
+
+
+def team_positions(team_id: str) -> list[dict]:
+  """A team's positions (services/v2/teams/{id}/team_positions): id, name, sequence."""
+  found, _ = get_all(f"services/v2/teams/{int(team_id)}/team_positions", None, 1000)
+  return [
+    {"id": str(each["id"]), "name": each.get("name") or "", "sequence": each.get("sequence") or 0}
+    for each in found
+  ]
+
+
+def team_position_assignments(team_id: str) -> list[tuple[str, str]]:
+  """Who holds which position on a team (services/v2/teams/{id}/person_team_position_assignments): (person id,
+  team position id) pairs."""
+  found, _ = get_all(f"services/v2/teams/{int(team_id)}/person_team_position_assignments", None, 5000)
+  pairs = []
+  for each in found:
+    person_id = each["relationships"].get("person")
+    position_id = each["relationships"].get("team_position")
+    if person_id and position_id:
+      pairs.append((str(person_id), str(position_id)))
+  return pairs
+
+
+def team_member_ids(team_id: str) -> list[str]:
+  """The person ids of a team's members (services/v2/teams/{id}/people)."""
+  found, _ = get_all(f"services/v2/teams/{int(team_id)}/people", None, 5000)
+  return [str(each["id"]) for each in found]
+
+
+def team_leader_ids(team_id: str) -> list[str]:
+  """The person ids of a team's leaders (services/v2/teams/{id}/team_leaders)."""
+  found, _ = get_all(f"services/v2/teams/{int(team_id)}/team_leaders", None, 1000)
+  leaders = []
+  for each in found:
+    person = each["relationships"].get("person") or each["relationships"].get("people")
+    if isinstance(person, list):
+      leaders.extend(str(one) for one in person)
+    elif person:
+      leaders.append(str(person))
+  return leaders
+
+
+def add_team_position_assignment(service_type_id: str, team_position_id: str, person_id: str) -> None:
+  """Gives the person the team position (POST services/v2/service_types/{st}/team_positions/{id}/
+  person_team_position_assignments). The only write Sync Team makes to Planning Center (the owner's approval,
+  2026-12-18: add position assignments, never change or remove anything). The body follows Planning Center's
+  documentation (person_id, and the person as a relationship); not tried against the live API. Raises
+  PlanningCenterProblem with Planning Center's reason when refused."""
+  post(
+    f"services/v2/service_types/{int(service_type_id)}/team_positions/{int(team_position_id)}/person_team_position_assignments",
+    {
+      "data": {
+        "type": "PersonTeamPositionAssignment",
+        "attributes": {"person_id": int(person_id)},
+        "relationships": {"person": {"data": {"type": "Person", "id": str(int(person_id))}}},
+      },
+    },
+  )
+
+
 def plan_team_members(service_type_id: str, plan_id: str) -> list[dict]:
   """Who is scheduled on a plan: person id, name, team, position and status (confirmed, unconfirmed, declined)."""
   found, included = get_all(

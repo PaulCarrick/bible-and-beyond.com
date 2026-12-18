@@ -108,6 +108,14 @@ def _describe_group(row) -> dict:
     # from it ('' when that group is not on the site now), or None.
     "linked_planning_center_group_id": row[11],
     "linked_planning_center_group_name": row[12] or "",
+    # 'group' or 'team' (migration 135; the owner's request, 2026-12-18: teams "almost identical to groups ... but
+    # the planning center side will be teams"). A team is a group in every other way.
+    "kind": row[13],
+    # The Planning Center Services team a team was imported from, or None (planning_center_teams.py).
+    "planning_center_team_id": row[14],
+    # The Planning Center team a team made on the site is linked to, with the name of the team imported from it.
+    "linked_planning_center_team_id": row[15],
+    "linked_planning_center_team_name": row[16] or "",
   }
 
 
@@ -116,16 +124,22 @@ GROUP_COLUMNS = """
   (SELECT count(*) FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = g.id AND u.disabled_at IS NULL),
   (SELECT max(sent_at) FROM group_messages s WHERE s.group_id = g.id),
   g.headline, g.planning_center_group_id, g.linked_planning_center_group_id,
-  (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id)
+  (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id),
+  g.kind, g.planning_center_team_id, g.linked_planning_center_team_id,
+  (SELECT p.name FROM member_groups p WHERE p.planning_center_team_id = g.linked_planning_center_team_id)
 """
 
+GROUP_KINDS = ("group", "team")
 
-def list_groups(owner_uid: int | None = None) -> list[dict]:
-  """The groups by name: one leader's (owner_uid), or all."""
+
+def list_groups(owner_uid: int | None = None, kind: str | None = None) -> list[dict]:
+  """The groups by name: one leader's (owner_uid), or all; only groups or only teams (kind), or both."""
   with connect() as connection:
     rows = connection.execute(
-      f"SELECT {GROUP_COLUMNS} FROM member_groups g WHERE %(owner)s::int IS NULL OR g.owner_uid = %(owner)s ORDER BY lower(g.name), g.id",
-      {"owner": owner_uid},
+      f"""SELECT {GROUP_COLUMNS} FROM member_groups g
+      WHERE (%(owner)s::int IS NULL OR g.owner_uid = %(owner)s) AND (%(kind)s::text IS NULL OR g.kind = %(kind)s)
+      ORDER BY lower(g.name), g.id""",
+      {"owner": owner_uid, "kind": kind},
     ).fetchall()
   return [_describe_group(row) for row in rows]
 
@@ -137,6 +151,7 @@ def get_group(group_id: int) -> dict:
     raise GroupProblem("That group does not exist (it may have been deleted).")
   group = _describe_group(row)
   group["members"] = list_members(group_id)
+  group["positions"] = list_positions(group_id) if group["kind"] == "team" else []
   return group
 
 
@@ -165,7 +180,18 @@ def save_group(
     headline = " ".join(str(details["headline"]).split())
     if len(headline) > HEADLINE_LIMIT:
       raise GroupProblem(f"The description can be up to {HEADLINE_LIMIT} characters.")
+  kind = str(details.get("kind") or "group")
+  if kind not in GROUP_KINDS:
+    raise GroupProblem("A group or a team?")
   with connect() as connection:
+    if group_id is not None:
+      found = connection.execute("SELECT kind FROM member_groups WHERE id = %s", (group_id,)).fetchone()
+      if found is None:
+        raise GroupProblem("That group does not exist (it may have been deleted).")
+      kind = found[0]
+    team_link = _team_link(connection, group_id, kind, details.get("linked_planning_center_team_id"))
+    if kind == "team" and details.get("linked_planning_center_group_id") is not None:
+      raise GroupProblem("A team is linked to a Planning Center team, not a group.")
     # The Planning Center group to link it to (migration 133): None keeps the link, "" takes it off, else the
     # Planning Center id of a group imported from it. A group imported from Planning Center is never linked.
     link = details.get("linked_planning_center_group_id")
@@ -184,9 +210,11 @@ def save_group(
           raise GroupProblem("That Planning Center group is not on the site (import the groups from Planning Center first).")
     if group_id is None:
       group_id = connection.execute(
-        """INSERT INTO member_groups (name, description, headline, owner_uid, owner_name, owner_email, owner_email_lookup, linked_planning_center_group_id)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-        (name, description, headline or "", owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), link),
+        """INSERT INTO member_groups (name, description, headline, owner_uid, owner_name, owner_email, owner_email_lookup,
+             linked_planning_center_group_id, kind, linked_planning_center_team_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (name, description, headline or "", owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email),
+         link, kind, team_link or None),
       ).fetchone()[0]
     else:
       changed = connection.execute(
@@ -204,6 +232,8 @@ def save_group(
         raise GroupProblem("That group does not exist (it may have been deleted).")
       if "linked_planning_center_group_id" in details and details["linked_planning_center_group_id"] is not None:
         connection.execute("UPDATE member_groups SET linked_planning_center_group_id = %s WHERE id = %s", (link, group_id))
+      if team_link is not None:
+        connection.execute("UPDATE member_groups SET linked_planning_center_team_id = %s WHERE id = %s", (team_link or None, group_id))
       if set_owner:
         connection.execute(
           "UPDATE member_groups SET owner_uid = %s, owner_name = %s, owner_email = %s, owner_email_lookup = %s WHERE id = %s",
@@ -212,16 +242,42 @@ def save_group(
   return get_group(group_id)
 
 
-def planning_center_link_choices() -> dict:
-  """For the group form's Planning Center drop-down: whether Planning Center is set up, and the groups imported
-  from it (their Planning Center id and name, by name). The drop-down is offered only when both are there."""
+def planning_center_link_choices(kind: str = "group") -> dict:
+  """For the group (or team) form's Planning Center drop-down: whether Planning Center is set up, and the groups
+  (or teams) imported from it (their Planning Center id and name, by name). The drop-down is offered only when both
+  are there."""
   import planning_center
 
+  column = "planning_center_team_id" if kind == "team" else "planning_center_group_id"
   with connect() as connection:
     rows = connection.execute(
-      "SELECT planning_center_group_id, name FROM member_groups WHERE planning_center_group_id IS NOT NULL ORDER BY lower(name), id"
+      f"SELECT {column}, name FROM member_groups WHERE {column} IS NOT NULL ORDER BY lower(name), id"
     ).fetchall()
   return {"set_up": planning_center.is_configured(), "groups": [{"id": row[0], "name": row[1]} for row in rows]}
+
+
+def _team_link(connection, group_id: int | None, kind: str, value) -> str | None:
+  """The Planning Center team a team made on the site is to be linked to: None keeps the link, "" takes it off,
+  else the Planning Center id of a team imported from it (never by name: the owner's rule). Only for teams."""
+  if value is None:
+    return None
+  link = str(value).strip()
+  if kind != "team":
+    if link:
+      raise GroupProblem("A group is linked to a Planning Center group, not a team.")
+    return None
+  if not link:
+    return ""
+  if group_id is not None and connection.execute(
+    "SELECT 1 FROM member_groups WHERE id = %s AND planning_center_team_id IS NOT NULL", (group_id,)
+  ).fetchone():
+    raise GroupProblem("A team imported from Planning Center cannot be linked to another one.")
+  keeps = group_id is not None and connection.execute(
+    "SELECT 1 FROM member_groups WHERE id = %s AND linked_planning_center_team_id = %s", (group_id, link),
+  ).fetchone()
+  if not keeps and not connection.execute("SELECT 1 FROM member_groups WHERE planning_center_team_id = %s", (link,)).fetchone():
+    raise GroupProblem("That Planning Center team is not on the site (import the teams from Planning Center first).")
+  return link
 
 
 def delete_group(group_id: int) -> dict:
@@ -240,7 +296,8 @@ MEMBER_COLUMNS = """
        ELSE COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), m.name, '') END,
   COALESCE(u.email, m.email), CASE WHEN m.user_id IS NULL THEN m.phone ELSE u.phone END,
   (u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL), m.schedules_stopped_at IS NOT NULL,
-  (SELECT count(*) FROM group_schedule_stops s WHERE s.member_id = m.id), u.disabled_at IS NOT NULL
+  (SELECT count(*) FROM group_schedule_stops s WHERE s.member_id = m.id), u.disabled_at IS NOT NULL,
+  m.planning_center_leader
 """
 
 
@@ -270,6 +327,15 @@ def list_members(group_id: int) -> list[dict]:
     # Addresses and phones are encrypted (pii.py): decrypted here, then sorted by name (else address).
     rows = [(*row[:4], pii.decrypt(row[4]), pii.decrypt(row[5]) or "", *row[6:]) for row in rows]
     rows.sort(key=lambda row: (row[3] or row[4] or "").lower())
+    # A team member's positions on it (team_member_positions; nothing for a group's members).
+    positions: dict[int, list[dict]] = {}
+    for member_id, position_id, position_name, from_planning_center in connection.execute(
+      """SELECT tm.member_id, p.id, p.name, tm.from_planning_center FROM team_member_positions tm
+      JOIN team_positions p ON p.id = tm.position_id JOIN group_members m ON m.id = tm.member_id
+      WHERE m.group_id = %s ORDER BY p.sequence, lower(p.name), p.id""",
+      (group_id,),
+    ).fetchall():
+      positions.setdefault(member_id, []).append({"id": position_id, "name": position_name, "from_planning_center": from_planning_center})
     return [
       {
         "id": row[0], "is_account": row[1] is not None, "user_id": row[1], "stopped": row[2] is not None,
@@ -278,6 +344,9 @@ def list_members(group_id: int) -> list[dict]:
         "receives": _how(connection, row[1], row[6], row[2] is not None, bool(row[9])),
         # Scheduled emails they stopped: all of them, or how many (stop_schedule_with_token).
         "schedules_stopped": bool(row[7]), "stopped_schedules": row[8],
+        # A leader of the team in Planning Center (planning_center_teams.py), shown beside the name.
+        "planning_center_leader": bool(row[10]),
+        "positions": positions.get(row[0], []),
       }
       for row in rows
     ]
@@ -322,6 +391,7 @@ def add_member(group_id: int, details: dict) -> dict:
     ).fetchone()[0]
     if account:
       connection.execute("DELETE FROM group_member_removals WHERE group_id = %s AND user_id = %s", (group_id, account[0]))
+    _give_positions(connection, group_id, member_id, account[0] if account else None, details.get("position_ids"))
   return next(member for member in list_members(group_id) if member["id"] == member_id)
 
 
@@ -345,9 +415,9 @@ def list_candidates(group_id: int) -> list[dict]:
   return sorted(people, key=lambda person: (person["name"] or person["email"]).lower())
 
 
-def add_accounts(group_id: int, user_ids: list) -> list[dict]:
+def add_accounts(group_id: int, user_ids: list, position_ids: list | None = None) -> list[dict]:
   """Adds site accounts by their ids (ticked in the list). One already in the group, or no longer on the site,
-  is passed over. Returns the members added."""
+  is passed over. On a team, each gets the positions chosen (position_ids). Returns the members added."""
   get_group(group_id)
   try:
     wanted = sorted({int(user_id) for user_id in user_ids})
@@ -373,6 +443,7 @@ def add_accounts(group_id: int, user_ids: list) -> list[dict]:
       if row:
         added.append(row[0])
         connection.execute("DELETE FROM group_member_removals WHERE group_id = %s AND user_id = %s", (group_id, user_id))
+        _give_positions(connection, group_id, row[0], user_id, position_ids)
   return [member for member in list_members(group_id) if member["id"] in added]
 
 
@@ -556,6 +627,128 @@ def restart_schedules(group_id: int, member_id: int) -> dict:
       raise GroupProblem("That member is not in the group (they may have been removed).")
     connection.execute("DELETE FROM group_schedule_stops WHERE member_id = %s", (member_id,))
     connection.execute("UPDATE group_members SET schedules_stopped_at = NULL WHERE id = %s", (member_id,))
+  return next(member for member in list_members(group_id) if member["id"] == member_id)
+
+
+# --- team positions (migration 135) ----------------------------------------------------------------------------
+
+POSITION_NAME_LIMIT = 120
+MAX_POSITIONS = 200
+
+
+def _team(connection, group_id: int) -> None:
+  row = connection.execute("SELECT kind FROM member_groups WHERE id = %s", (group_id,)).fetchone()
+  if row is None:
+    raise GroupProblem("That team does not exist (it may have been deleted).")
+  if row[0] != "team":
+    raise GroupProblem("Only teams have positions.")
+
+
+def list_positions(group_id: int) -> list[dict]:
+  """A team's positions in Planning Center's order, then by name: {id, name, from_planning_center (read only on the
+  site), member_count}."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT p.id, p.name, p.planning_center_position_id IS NOT NULL,
+        (SELECT count(*) FROM team_member_positions tm WHERE tm.position_id = p.id)
+      FROM team_positions p WHERE p.group_id = %s ORDER BY p.sequence, lower(p.name), p.id""",
+      (group_id,),
+    ).fetchall()
+  return [{"id": row[0], "name": row[1], "from_planning_center": row[2], "member_count": row[3]} for row in rows]
+
+
+def save_position(group_id: int, position_id: int | None, name: str) -> dict:
+  """Adds a position to a team (position_id None) or renames one of the site's own. Positions that come from
+  Planning Center keep Planning Center's name (the import keeps them in step)."""
+  name = _one_line(name, "position's name", POSITION_NAME_LIMIT)
+  with connect() as connection:
+    _team(connection, group_id)
+    if connection.execute(
+      "SELECT 1 FROM team_positions WHERE group_id = %s AND lower(name) = lower(%s) AND id IS DISTINCT FROM %s",
+      (group_id, name, position_id),
+    ).fetchone():
+      raise GroupProblem("The team has a position with that name already.")
+    if position_id is None:
+      if connection.execute("SELECT count(*) FROM team_positions WHERE group_id = %s", (group_id,)).fetchone()[0] >= MAX_POSITIONS:
+        raise GroupProblem(f"A team can have at most {MAX_POSITIONS} positions.")
+      sequence = connection.execute(
+        "SELECT COALESCE(max(sequence), 0) + 1 FROM team_positions WHERE group_id = %s", (group_id,),
+      ).fetchone()[0]
+      position_id = connection.execute(
+        "INSERT INTO team_positions (group_id, name, sequence) VALUES (%s, %s, %s) RETURNING id", (group_id, name, sequence),
+      ).fetchone()[0]
+    else:
+      row = connection.execute(
+        "SELECT planning_center_position_id FROM team_positions WHERE id = %s AND group_id = %s", (position_id, group_id),
+      ).fetchone()
+      if row is None:
+        raise GroupProblem("That position is not on the team (it may have been deleted).")
+      if row[0] is not None:
+        raise GroupProblem("This position comes from Planning Center; change it there.")
+      connection.execute("UPDATE team_positions SET name = %s WHERE id = %s", (name, position_id))
+  return next(each for each in list_positions(group_id) if each["id"] == position_id)
+
+
+def delete_position(group_id: int, position_id: int) -> dict:
+  """Deletes one of the site's own positions from a team (and from the members who had it)."""
+  found = next((each for each in list_positions(group_id) if each["id"] == position_id), None)
+  if found is None:
+    raise GroupProblem("That position is not on the team (it may have been deleted).")
+  if found["from_planning_center"]:
+    raise GroupProblem("This position comes from Planning Center; it stays while Planning Center has it.")
+  with connect() as connection:
+    connection.execute("DELETE FROM team_positions WHERE id = %s AND group_id = %s", (position_id, group_id))
+  return found
+
+
+def _wanted_positions(connection, group_id: int, position_ids) -> set[int]:
+  if position_ids is None:
+    return set()
+  try:
+    wanted = {int(each) for each in position_ids}
+  except (TypeError, ValueError):
+    raise GroupProblem("Those positions could not be read.")
+  if not wanted:
+    return set()
+  _team(connection, group_id)
+  known = {row[0] for row in connection.execute("SELECT id FROM team_positions WHERE group_id = %s", (group_id,)).fetchall()}
+  if wanted - known:
+    raise GroupProblem("That position is not on the team (it may have been deleted).")
+  return wanted
+
+
+def _give_positions(connection, group_id: int, member_id: int, user_id: int | None, position_ids) -> None:
+  """Gives a member just added the positions chosen on Add a member."""
+  for position_id in sorted(_wanted_positions(connection, group_id, position_ids)):
+    connection.execute(
+      "INSERT INTO team_member_positions (member_id, position_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", (member_id, position_id),
+    )
+    if user_id is not None:
+      connection.execute("DELETE FROM team_position_removals WHERE position_id = %s AND user_id = %s", (position_id, user_id))
+
+
+def set_member_positions(group_id: int, member_id: int, position_ids: list) -> dict:
+  """A member's positions on a team are now exactly those given (the multi-select). A position taken off a site
+  account is remembered (team_position_removals), so the Planning Center import and Sync Team never put it back;
+  one given again clears that. Nothing is changed in Planning Center. Returns the member."""
+  with connect() as connection:
+    _team(connection, group_id)
+    row = connection.execute("SELECT user_id FROM group_members WHERE id = %s AND group_id = %s", (member_id, group_id)).fetchone()
+    if row is None:
+      raise GroupProblem("That member is not on the team (they may have been removed).")
+    user_id = row[0]
+    wanted = _wanted_positions(connection, group_id, position_ids)
+    held = {each[0] for each in connection.execute("SELECT position_id FROM team_member_positions WHERE member_id = %s", (member_id,)).fetchall()}
+    for position_id in sorted(held - wanted):
+      connection.execute("DELETE FROM team_member_positions WHERE member_id = %s AND position_id = %s", (member_id, position_id))
+      if user_id is not None:
+        connection.execute(
+          "INSERT INTO team_position_removals (position_id, user_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", (position_id, user_id),
+        )
+    for position_id in sorted(wanted - held):
+      connection.execute("INSERT INTO team_member_positions (member_id, position_id) VALUES (%s, %s)", (member_id, position_id))
+      if user_id is not None:
+        connection.execute("DELETE FROM team_position_removals WHERE position_id = %s AND user_id = %s", (position_id, user_id))
   return next(member for member in list_members(group_id) if member["id"] == member_id)
 
 

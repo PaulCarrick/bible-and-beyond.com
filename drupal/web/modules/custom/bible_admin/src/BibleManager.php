@@ -1117,21 +1117,27 @@ class BibleManager {
   }
 
   /**
-   * The groups this user may see: their own (Group leader), or every group (with "administer groups").
+   * For the group (or team) form's Planning Center drop-down (2026-12-18): 'set_up' (Planning Center's token is
+   * saved) and 'groups', the groups (or, with $kind 'team', the Services teams) imported from Planning Center as
+   * [{id: Planning Center id, name}], by name.
    */
-  /**
-   * For the group form's Planning Center drop-down (2026-12-18): 'set_up' (Planning Center's token is saved) and
-   * 'groups', those imported from Planning Center as [{id: Planning Center id, name}], by name.
-   */
-  public function planningCenterGroupLinkChoices(): array {
-    $answer = $this->run(['planning-center-links'], 'manage_groups.py');
+  public function planningCenterGroupLinkChoices(string $kind = 'group'): array {
+    $answer = $this->run(['planning-center-links', '--kind=' . ($kind === 'team' ? 'team' : 'group')], 'manage_groups.py');
     return ['set_up' => !empty($answer['set_up']), 'groups' => $answer['groups'] ?? []];
   }
 
-  public function listGroups(): array {
+  /**
+   * The groups this user may see: their own (Group leader), or every group (with "administer groups"). $kind
+   * 'group' or 'team' keeps that kind only (teams, 2026-12-18, are groups with positions); NULL gives both, each
+   * with its 'kind'.
+   */
+  public function listGroups(?string $kind = NULL): array {
     $arguments = ['list'];
     if (!$this->currentUser->hasPermission('administer groups')) {
       $arguments[] = '--owner=' . (int) $this->currentUser->id();
+    }
+    if ($kind !== NULL) {
+      $arguments[] = '--kind=' . ($kind === 'team' ? 'team' : 'group');
     }
     return $this->run($arguments, 'manage_groups.py')['groups'];
   }
@@ -1159,7 +1165,7 @@ class BibleManager {
    * administer all groups, moves the group to that Drupal user (who must be able to lead groups): its emails'
    * Reply-To becomes their address.
    */
-  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL): array {
+  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL): array {
     $owner = $this->currentUser;
     $previous = NULL;
     if ($groupId !== NULL) {
@@ -1202,6 +1208,10 @@ class BibleManager {
       'headline' => $headline,
       // The Planning Center group it is linked to (its Planning Center id; '' for none). NULL keeps it.
       'linked_planning_center_group_id' => $linkedPlanningCenterGroupId,
+      // A team (2026-12-18): 'kind' is only read when it is made; the Planning Center team it is linked to ('' for
+      // none, NULL keeps it).
+      'kind' => $kind === 'team' ? 'team' : 'group',
+      'linked_planning_center_team_id' => $linkedPlanningCenterTeamId,
       'owner_name' => $ownerName,
       'owner_email' => $ownerEmail,
     ]))['group'];
@@ -1328,11 +1338,15 @@ class BibleManager {
   }
 
   /**
-   * Adds the site accounts ticked in the list. Returns the members added.
+   * Adds the site accounts ticked in the list (on a team, each given the positions in $positionIds). Returns the
+   * members added.
    */
-  public function addGroupAccounts(int $groupId, array $userIds): array {
+  public function addGroupAccounts(int $groupId, array $userIds, array $positionIds = []): array {
     $group = $this->getGroup($groupId);
-    $members = $this->run(['add-accounts', '--group=' . $groupId], 'manage_groups.py', $this->groupInput(['user_ids' => array_values($userIds)]))['members'];
+    $members = $this->run(['add-accounts', '--group=' . $groupId], 'manage_groups.py', $this->groupInput([
+      'user_ids' => array_values($userIds),
+      'position_ids' => array_values(array_map('intval', $positionIds)),
+    ]))['members'];
     $this->logger->notice('@user added @count site accounts to the group “@name” (@id).', [
       '@user' => $this->currentUser->getAccountName(),
       '@count' => count($members),
@@ -1340,6 +1354,59 @@ class BibleManager {
       '@id' => $group['id'],
     ]);
     return $members;
+  }
+
+  /**
+   * Adds a position of the site's own to a team ($positionId NULL) or renames one (2026-12-18). Positions that came
+   * from Planning Center are read only. Returns the position.
+   */
+  public function saveTeamPosition(int $groupId, ?int $positionId, string $name): array {
+    $group = $this->getGroup($groupId);
+    $arguments = $positionId === NULL
+      ? ['add-position', '--group=' . $groupId]
+      : ['update-position', '--group=' . $groupId, '--position=' . $positionId];
+    $position = $this->run($arguments, 'manage_groups.py', $this->groupInput(['name' => $name]))['position'];
+    $this->logger->notice('@user @change the position “@position” on the team “@name” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@change' => $positionId === NULL ? 'added' : 'renamed',
+      '@position' => $position['name'],
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+    ]);
+    return $position;
+  }
+
+  /**
+   * Deletes one of the site's own positions from a team (and from the members who held it).
+   */
+  public function deleteTeamPosition(int $groupId, int $positionId): array {
+    $group = $this->getGroup($groupId);
+    $position = $this->run(['delete-position', '--group=' . $groupId, '--position=' . $positionId], 'manage_groups.py')['position'];
+    $this->logger->notice('@user deleted the position “@position” from the team “@name” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@position' => $position['name'],
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+    ]);
+    return $position;
+  }
+
+  /**
+   * A team member's positions become exactly those given (the Positions multi-select). Nothing changes in Planning
+   * Center (Sync Team adds positions there). Returns the member.
+   */
+  public function setTeamMemberPositions(int $groupId, int $memberId, array $positionIds): array {
+    $group = $this->getGroup($groupId);
+    $member = $this->run(['member-positions', '--group=' . $groupId, '--member=' . $memberId], 'manage_groups.py', $this->groupInput([
+      'position_ids' => array_values(array_map('intval', $positionIds)),
+    ]))['member'];
+    $this->logger->notice('@user set the positions of member @member on the team “@name” (@id).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@member' => $member['id'],
+      '@name' => $group['name'],
+      '@id' => $group['id'],
+    ]);
+    return $member;
   }
 
   /**
@@ -1363,8 +1430,10 @@ class BibleManager {
       'manage_groups.py',
       $this->groupInput(['started_by' => $this->currentUser->getDisplayName()]),
     );
-    $this->logger->notice('@user started Sync Group with Planning Center for the group “@name” (@id).', [
+    $this->logger->notice('@user started @button with Planning Center for the @kind “@name” (@id).', [
       '@user' => $this->currentUser->getAccountName(),
+      '@button' => ($group['kind'] ?? 'group') === 'team' ? 'Sync Team' : 'Sync Group',
+      '@kind' => ($group['kind'] ?? 'group') === 'team' ? 'team' : 'group',
       '@name' => $group['name'],
       '@id' => $group['id'],
     ]);

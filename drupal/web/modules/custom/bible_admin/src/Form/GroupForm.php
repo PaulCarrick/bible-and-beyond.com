@@ -15,7 +15,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Makes a group (led by the user making it) or changes its name and description; someone who administers all
- * groups can also give it another leader (the owner's request, 2026-11-16).
+ * groups can also give it another leader (the owner's request, 2026-11-16). The same form makes and changes a team
+ * (2026-12-18: kind 'team', from Make a team), which may be linked to a Planning Center team instead of a group.
  */
 class GroupForm extends FormBase {
 
@@ -44,9 +45,10 @@ class GroupForm extends FormBase {
     return 'bible_admin_group';
   }
 
-  public function buildForm(array $form, FormStateInterface $form_state, ?string $group_id = NULL): array {
+  public function buildForm(array $form, FormStateInterface $form_state, ?string $group_id = NULL, string $kind = 'group'): array {
     $form['#cache'] = ['max-age' => 0];
     $group = NULL;
+    $kind = $kind === 'team' ? 'team' : 'group';
     if ($group_id !== NULL) {
       try {
         $group = $this->manager->getGroup((int) $group_id);
@@ -56,6 +58,12 @@ class GroupForm extends FormBase {
         return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the groups'), '#url' => Url::fromRoute('bible_admin.groups')]];
       }
       $form_state->set('group_id', (int) $group['id']);
+      $kind = ($group['kind'] ?? 'group') === 'team' ? 'team' : 'group';
+    }
+    $form_state->set('kind', $kind);
+    $isTeam = $kind === 'team';
+    if ($group === NULL && $isTeam) {
+      $form['#title'] = $this->t('Make a team');
     }
     $form['name'] = [
       '#type' => 'textfield',
@@ -83,11 +91,13 @@ class GroupForm extends FormBase {
         '#description' => $this->t('The group moves to the person chosen: only they (and those who administer all groups) see it, and replies to its emails go to their address. The list holds the Drupal users who can lead groups; give someone the Group leader role to add them.'),
       ];
     }
-    // A group made on the site can be linked to a Planning Center group (2026-12-18, the owner's request): only
-    // when Planning Center is set up and some groups were imported from it; none to start.
-    if (empty($group['planning_center_group_id'])) {
+    // A group made on the site can be linked to a Planning Center group (2026-12-18, the owner's request), and a team
+    // to a Planning Center team: only when Planning Center is set up and some were imported from it; none to start.
+    // Never by name (the owner's rule).
+    $linkField = $isTeam ? 'linked_planning_center_team_id' : 'linked_planning_center_group_id';
+    if (empty($group[$isTeam ? 'planning_center_team_id' : 'planning_center_group_id'])) {
       try {
-        $choices = $this->manager->planningCenterGroupLinkChoices();
+        $choices = $this->manager->planningCenterGroupLinkChoices($kind);
       }
       catch (BibleManagerException $exception) {
         $choices = ['set_up' => FALSE, 'groups' => []];
@@ -97,29 +107,31 @@ class GroupForm extends FormBase {
         foreach ($choices['groups'] as $choice) {
           $options[(string) $choice['id']] = $choice['name'];
         }
-        $current = (string) ($group['linked_planning_center_group_id'] ?? '');
+        $current = (string) ($group[$linkField] ?? '');
         if ($current !== '' && !isset($options[$current])) {
-          $options[$current] = (string) $this->t('(a Planning Center group no longer on the site)');
+          $options[$current] = (string) ($isTeam ? $this->t('(a Planning Center team no longer on the site)') : $this->t('(a Planning Center group no longer on the site)'));
         }
-        $form['linked_planning_center_group_id'] = [
+        $form[$linkField] = [
           '#type' => 'select',
-          '#title' => $this->t('Planning Center group'),
+          '#title' => $isTeam ? $this->t('Planning Center team') : $this->t('Planning Center group'),
           '#options' => $options,
           '#empty_option' => $this->t('- No association -'),
           '#empty_value' => '',
           '#default_value' => $current,
-          '#description' => $this->t('Optionally link this group to one of the groups imported from Planning Center.'),
+          '#description' => $isTeam
+            ? $this->t('Optionally link this team to one of the teams imported from Planning Center Services. Sync Team then works on that team, and the sync brings in its members and their positions.')
+            : $this->t('Optionally link this group to one of the groups imported from Planning Center.'),
         ];
       }
     }
     // The editor (GroupEditor; the owner's request, 2026-11-17).
     $form['description'] = GroupEditor::field((string) $this->t('Notes (only the leader and those who administer all groups see them)'), (string) ($group['description'] ?? ''), 3, FALSE);
     $form['actions'] = ['#type' => 'actions'];
-    $form['actions']['submit'] = ['#type' => 'submit', '#value' => $group === NULL ? $this->t('Make the group') : $this->t('Save')];
+    $form['actions']['submit'] = ['#type' => 'submit', '#value' => $group === NULL ? ($isTeam ? $this->t('Make the team') : $this->t('Make the group')) : $this->t('Save')];
     $form['actions']['cancel'] = [
       '#type' => 'link',
       '#title' => $this->t('Cancel'),
-      '#url' => $group === NULL ? Url::fromRoute('bible_admin.groups') : Url::fromRoute('bible_admin.group', ['group_id' => $group['id']]),
+      '#url' => $group === NULL ? Url::fromRoute($isTeam ? 'bible_admin.teams' : 'bible_admin.groups') : Url::fromRoute('bible_admin.group', ['group_id' => $group['id']]),
       '#attributes' => ['class' => ['button']],
     ];
     return $form;
@@ -127,12 +139,15 @@ class GroupForm extends FormBase {
 
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $groupId = $form_state->get('group_id');
+    $kind = (string) ($form_state->get('kind') ?: 'group');
     try {
       $leaderId = $form_state->getValue('leader');
       $leader = $leaderId ? $this->entityTypes->getStorage('user')->load((int) $leaderId) : NULL;
       $group = $this->manager->saveGroup($groupId === NULL ? NULL : (int) $groupId, (string) $form_state->getValue('name'), GroupEditor::value($form_state->getValue('description')), $leader, (string) $form_state->getValue('headline'),
         // NULL (no drop-down shown) keeps the link as it is.
-        $form_state->hasValue('linked_planning_center_group_id') ? (string) $form_state->getValue('linked_planning_center_group_id') : NULL);
+        $form_state->hasValue('linked_planning_center_group_id') ? (string) $form_state->getValue('linked_planning_center_group_id') : NULL,
+        $kind,
+        $form_state->hasValue('linked_planning_center_team_id') ? (string) $form_state->getValue('linked_planning_center_team_id') : NULL);
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
@@ -140,7 +155,9 @@ class GroupForm extends FormBase {
       return;
     }
     $this->messenger()->addStatus($groupId === NULL
-      ? $this->t('Made the group “@name”. Now add its members.', ['@name' => $group['name']])
+      ? ($kind === 'team'
+        ? $this->t('Made the team “@name”. Now add its positions and members.', ['@name' => $group['name']])
+        : $this->t('Made the group “@name”. Now add its members.', ['@name' => $group['name']]))
       : $this->t('Saved “@name”.', ['@name' => $group['name']]));
     $form_state->setRedirect('bible_admin.group', ['group_id' => $group['id']]);
   }

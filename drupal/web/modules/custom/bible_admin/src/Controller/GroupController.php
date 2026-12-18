@@ -27,51 +27,74 @@ class GroupController extends ControllerBase {
    * The groups this user leads (all groups for those who administer them), with Make a group.
    */
   public function list(): array {
+    return $this->listOf('group');
+  }
+
+  /**
+   * The teams this user leads (all teams for those who administer them), with Make a team (2026-12-18).
+   */
+  public function teamList(): array {
+    return $this->listOf('team');
+  }
+
+  /**
+   * The list page of groups or teams: those made on the site, then those from Planning Center in a section of
+   * their own (Groups from Planning Center Groups, teams from Planning Center Services).
+   */
+  private function listOf(string $kind): array {
+    $isTeam = $kind === 'team';
     $build = [
       '#cache' => ['max-age' => 0],
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('Groups of people you look after. Add people by their email address: someone with an account on the site gets your messages the way they chose on their My account page (email, text or both); anyone else gets email. Send a message, a random Bible verse card, or your own words on a picture to the whole group. Replies come to your own email address.'),
+        '#value' => $isTeam
+          ? $this->t('Teams work like groups, and each has positions (such as Greeter or Usher): give each member their positions on the team. Send a message, a random Bible verse card, or your own words on a picture to the whole team. Replies come to your own email address.')
+          : $this->t('Groups of people you look after. Add people by their email address: someone with an account on the site gets your messages the way they chose on their My account page (email, text or both); anyone else gets email. Send a message, a random Bible verse card, or your own words on a picture to the whole group. Replies come to your own email address.'),
       ],
       'add' => [
         '#type' => 'link',
-        '#title' => $this->t('Make a group'),
-        '#url' => Url::fromRoute('bible_admin.group_add'),
+        '#title' => $isTeam ? $this->t('Make a team') : $this->t('Make a group'),
+        '#url' => Url::fromRoute($isTeam ? 'bible_admin.team_add' : 'bible_admin.group_add'),
         '#attributes' => ['class' => ['button', 'button--primary', 'button--small']],
       ],
     ];
     try {
-      $groups = $this->manager->listGroups();
+      $groups = $this->manager->listGroups($kind);
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
       return $build;
     }
     $showsLeader = $this->currentUser()->hasPermission('administer groups');
-    $siteGroups = array_values(array_filter($groups, fn ($group) => empty($group['planning_center_group_id'])));
-    $planningCenterGroups = array_values(array_filter($groups, fn ($group) => !empty($group['planning_center_group_id'])));
-    $build['table'] = $this->groupTable($siteGroups, $showsLeader, $this->t('You have no groups yet. Use "Make a group" to start one.'));
-    // Groups imported from Planning Center (planning_center_groups.py), in a section of their own like the
-    // Planning Center forms on the Forms page (the owner's request, 2026-12-18).
+    $importedKey = $isTeam ? 'planning_center_team_id' : 'planning_center_group_id';
+    $siteGroups = array_values(array_filter($groups, fn ($group) => empty($group[$importedKey])));
+    $planningCenterGroups = array_values(array_filter($groups, fn ($group) => !empty($group[$importedKey])));
+    $build['table'] = $this->groupTable($siteGroups, $showsLeader, $isTeam
+      ? $this->t('You have no teams yet. Use "Make a team" to start one.')
+      : $this->t('You have no groups yet. Use "Make a group" to start one.'), $kind);
+    // Those imported from Planning Center (planning_center_groups.py, planning_center_teams.py), in a section of
+    // their own like the Planning Center forms on the Forms page (the owner's request, 2026-12-18).
     $build['planning_center'] = [
-      'heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Planning Center groups')],
+      'heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $isTeam ? $this->t('Planning Center teams') : $this->t('Planning Center groups')],
       'intro' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('Groups brought in from Planning Center Groups by the Planning Center sync, with their members. Sync Group on a group’s page syncs that one group both ways (only adding). Nobody is taken off. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own.'),
+        '#value' => $isTeam
+          ? $this->t('Teams brought in from Planning Center Services by the Planning Center sync, with their positions and members (each with their positions on the team). Sync Team on a team’s page syncs that one team both ways (only adding). Nobody is taken off. Their names and positions follow Planning Center; the rest (leader, notes, messages) is the site’s own.')
+          : $this->t('Groups brought in from Planning Center Groups by the Planning Center sync, with their members. Sync Group on a group’s page syncs that one group both ways (only adding). Nobody is taken off. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own.'),
       ],
     ];
-    $build['planning_center']['table'] = $this->groupTable($planningCenterGroups, $showsLeader, $showsLeader
-      ? $this->t('No groups have come from Planning Center yet; the Planning Center sync brings them in.')
-      : $this->t('You lead no groups imported from Planning Center.'));
+    $build['planning_center']['table'] = $this->groupTable($planningCenterGroups, $showsLeader, $isTeam
+      ? ($showsLeader ? $this->t('No teams have come from Planning Center yet; the Planning Center sync brings them in.') : $this->t('You lead no teams imported from Planning Center.'))
+      : ($showsLeader ? $this->t('No groups have come from Planning Center yet; the Planning Center sync brings them in.') : $this->t('You lead no groups imported from Planning Center.')), $kind);
     return $build;
   }
 
   /**
    * A table of groups: name (a link), members, last message and, for those who see every group, the leader.
    */
-  private function groupTable(array $groups, bool $showsLeader, $empty): array {
+  private function groupTable(array $groups, bool $showsLeader, $empty, string $kind = 'group'): array {
     $rows = [];
     foreach ($groups as $group) {
       $row = [
@@ -89,18 +112,27 @@ class GroupController extends ControllerBase {
         'open' => ['title' => $this->t('Open'), 'url' => Url::fromRoute('bible_admin.group', $parameters)],
         'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.group_edit', $parameters)],
       ];
-      if ($showsLeader && (!empty($group['planning_center_group_id']) || !empty($group['linked_planning_center_group_id']))) {
-        $links['sync'] = ['title' => $this->t('Sync Group'), 'url' => Url::fromRoute('bible_admin.group_planning_center_sync', $parameters)];
+      if ($showsLeader && $this->isTied($group)) {
+        $links['sync'] = ['title' => ($group['kind'] ?? 'group') === 'team' ? $this->t('Sync Team') : $this->t('Sync Group'), 'url' => Url::fromRoute('bible_admin.group_planning_center_sync', $parameters)];
       }
       $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
       $rows[] = $row;
     }
-    $header = [$this->t('Group'), $this->t('Members'), $this->t('Last message')];
+    $header = [$kind === 'team' ? $this->t('Team') : $this->t('Group'), $this->t('Members'), $this->t('Last message')];
     if ($showsLeader) {
       $header[] = $this->t('Leader');
     }
     $header[] = $this->t('Operations');
     return ['#type' => 'table', '#header' => $header, '#rows' => $rows, '#empty' => $empty];
+  }
+
+  /**
+   * Whether a group is tied to Planning Center (made from one, or linked to one), so has Sync Group or Sync Team.
+   */
+  private function isTied(array $group): bool {
+    return ($group['kind'] ?? 'group') === 'team'
+      ? !empty($group['planning_center_team_id']) || !empty($group['linked_planning_center_team_id'])
+      : !empty($group['planning_center_group_id']) || !empty($group['linked_planning_center_group_id']);
   }
 
   /**
@@ -281,6 +313,12 @@ class GroupController extends ControllerBase {
       return ['back' => $back];
     }
     $id = ['group_id' => $group['id']];
+    // A team (2026-12-18) is a group with positions: the same page, in its own words.
+    $isTeam = ($group['kind'] ?? 'group') === 'team';
+    if ($isTeam) {
+      $back = ['#type' => 'link', '#title' => $this->t('Back to the teams'), '#url' => Url::fromRoute('bible_admin.teams')];
+    }
+    $linkedName = $isTeam ? ($group['linked_planning_center_team_name'] ?? '') : ($group['linked_planning_center_group_name'] ?? '');
     $active = count(array_filter($group['members'], fn ($member) => !$member['stopped']));
     $button = fn (string $title, string $route, array $parameters, bool $primary = FALSE) => [
       '#type' => 'link',
@@ -316,14 +354,14 @@ class GroupController extends ControllerBase {
         ] : [],
       ],
       // The Planning Center group it is linked to (Change the group; 2026-12-18), when it is.
-      'planning_center_link' => empty($group['linked_planning_center_group_id']) ? [] : [
+      'planning_center_link' => empty($group[$isTeam ? 'linked_planning_center_team_id' : 'linked_planning_center_group_id']) ? [] : [
         '#type' => 'html_tag',
         '#tag' => 'p',
-        '#value' => $this->t('Linked to the Planning Center group @name.', [
-          '@name' => $group['linked_planning_center_group_name'] !== '' ? '“' . $group['linked_planning_center_group_name'] . '”' : $this->t('(no longer on the site)'),
-        ]),
+        '#value' => $isTeam
+          ? $this->t('Linked to the Planning Center team @name.', ['@name' => $linkedName !== '' ? '“' . $linkedName . '”' : $this->t('(no longer on the site)')])
+          : $this->t('Linked to the Planning Center group @name.', ['@name' => $linkedName !== '' ? '“' . $linkedName . '”' : $this->t('(no longer on the site)')]),
       ],
-      'send_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Send to the group')],
+      'send_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $isTeam ? $this->t('Send to the team') : $this->t('Send to the group')],
       'send_note' => [
         '#type' => 'html_tag',
         '#tag' => 'p',
@@ -364,19 +402,30 @@ class GroupController extends ControllerBase {
         'import' => $button((string) $this->t('Import'), 'bible_admin.group_import', $id),
         // Sync Group (2026-12-18): this group and its Planning Center group only, both ways, adding only. For a group
         // made from a Planning Center group or linked to one, and those who administer all groups.
-        'sync' => (!empty($group['planning_center_group_id']) || !empty($group['linked_planning_center_group_id']))
-          && $this->currentUser()->hasPermission('administer groups')
-          ? $button((string) $this->t('Sync Group'), 'bible_admin.group_planning_center_sync', $id) : [],
+        // Sync Team for a team (planning_center_teams.sync_one_team): its Planning Center team, adding only.
+        'sync' => $this->isTied($group) && $this->currentUser()->hasPermission('administer groups')
+          ? $button((string) ($isTeam ? $this->t('Sync Team') : $this->t('Sync Group')), 'bible_admin.group_planning_center_sync', $id) : [],
         // Every note on this group's members on one page (2026-12-03).
         'notes' => $button((string) $this->t('Member notes'), 'bible_admin.member_notes', $id),
-        'edit' => $button((string) $this->t('Change the group'), 'bible_admin.group_edit', $id),
-        'delete' => $button((string) $this->t('Delete the group'), 'bible_admin.group_delete', $id),
+        'edit' => $button((string) ($isTeam ? $this->t('Change the team') : $this->t('Change the group')), 'bible_admin.group_edit', $id),
+        'delete' => $button((string) ($isTeam ? $this->t('Delete the team') : $this->t('Delete the group')), 'bible_admin.group_delete', $id),
       ],
     ];
+    if ($isTeam) {
+      $build = $this->withPositions($build, $group);
+    }
 
     $rows = [];
     foreach ($group['members'] as $member) {
       $links = [];
+      // A team member's positions on the team (the multi-select, 2026-12-18), in a box over the page.
+      if ($isTeam) {
+        $links[] = ['title' => $this->t('Positions'), 'url' => Url::fromRoute('bible_admin.team_member_positions', $id + ['member_id' => $member['id']], ['attributes' => [
+          'class' => ['use-ajax'],
+          'data-dialog-type' => 'modal',
+          'data-dialog-options' => json_encode(['width' => 550, 'title' => (string) $this->t('Positions of @name', ['@name' => $member['name'] ?: $member['email']])]),
+        ]])];
+      }
       if (!$member['is_account']) {
         $links[] = ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.group_member_edit', $id + ['member_id' => $member['id']])];
       }
@@ -422,18 +471,32 @@ class GroupController extends ControllerBase {
           ],
         ];
       }
-      $rows[] = [
+      // A leader of the team in Planning Center is marked beside the name (the site's own leader is the group's).
+      if (!empty($member['planning_center_leader'])) {
+        $nameCell = ['name' => $nameCell, 'leader' => ['#markup' => ' <em>' . $this->t('(Planning Center leader)') . '</em>']];
+      }
+      $row = [
         ['data' => $nameCell],
         ['data' => $emailCell],
         ['data' => ['#plain_text' => $member['phone']]],
         ['data' => ['#plain_text' => (string) ($member['is_account'] ? $this->t('Site account') : $this->t('Contact'))]],
-        ['data' => ['#plain_text' => $this->receives($member)]],
-        ['data' => ['#type' => 'operations', '#links' => $links]],
       ];
+      if ($isTeam) {
+        $row[] = ['data' => ['#plain_text' => implode(', ', array_map(fn ($position) => $position['name'], $member['positions'] ?? [])) ?: '—']];
+      }
+      $row[] = ['data' => ['#plain_text' => $this->receives($member)]];
+      $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
+      $rows[] = $row;
     }
+    $header = [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Kind')];
+    if ($isTeam) {
+      $header[] = $this->t('Positions');
+    }
+    $header[] = $this->t('Gets messages by');
+    $header[] = $this->t('Operations');
     $build['members'] = [
       '#type' => 'table',
-      '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Kind'), $this->t('Gets messages by'), $this->t('Operations')],
+      '#header' => $header,
       '#rows' => $rows,
       '#empty' => $this->t('No members yet. Use "Add a member".'),
       '#attached' => ['library' => ['core/drupal.dialog.ajax']],
@@ -475,12 +538,60 @@ class GroupController extends ControllerBase {
       '#type' => 'table',
       '#header' => [$this->t('When (UTC)'), $this->t('Kind'), $this->t('Subject'), $this->t('Reached'), $this->t('By'), $this->t('Email')],
       '#rows' => $sent,
-      '#empty' => $this->t('Nothing has been sent to this group yet.'),
+      '#empty' => $isTeam ? $this->t('Nothing has been sent to this team yet.') : $this->t('Nothing has been sent to this group yet.'),
     ];
     $build['back'] = $back;
     return $build;
   }
 
+  /**
+   * A team's positions, placed before its members: each position, where it came from, how many members have it,
+   * and Rename and Delete for the site's own (those from Planning Center follow Planning Center and are read only).
+   */
+  private function withPositions(array $build, array $group): array {
+    $id = ['group_id' => $group['id']];
+    $rows = [];
+    foreach ($group['positions'] ?? [] as $position) {
+      $parameters = $id + ['position_id' => $position['id']];
+      $rows[] = [
+        ['data' => ['#plain_text' => $position['name']]],
+        ['data' => ['#plain_text' => (string) ($position['from_planning_center'] ? $this->t('Planning Center') : $this->t('This site'))]],
+        ['data' => ['#plain_text' => (string) $position['member_count']]],
+        ['data' => $position['from_planning_center'] ? ['#plain_text' => (string) $this->t('Read only')] : ['#type' => 'operations', '#links' => [
+          ['title' => $this->t('Rename'), 'url' => Url::fromRoute('bible_admin.team_position_edit', $parameters)],
+          ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.team_position_delete', $parameters)],
+        ]]],
+      ];
+    }
+    $positions = [
+      'positions_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Positions (@count)', ['@count' => count($rows)])],
+      'position_actions' => [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['form-actions']],
+        'add' => [
+          '#type' => 'link',
+          '#title' => $this->t('Add a position'),
+          '#url' => Url::fromRoute('bible_admin.team_position_add', $id),
+          '#attributes' => ['class' => ['button', 'button--small']],
+        ],
+      ],
+      'positions' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Position'), $this->t('From'), $this->t('Members'), $this->t('Operations')],
+        '#rows' => $rows,
+        '#empty' => $this->t('No positions yet. Add one, or link the team to a Planning Center team and sync it to bring in its positions.'),
+      ],
+    ];
+    // Put them just before the members.
+    $result = [];
+    foreach ($build as $key => $value) {
+      if ($key === 'members_heading') {
+        $result += $positions;
+      }
+      $result[$key] = $value;
+    }
+    return $result;
+  }
 
   /**
    * The Call action (CallPersonForm), opened in a dialog; NULL when the person has no phone or the user may not call.

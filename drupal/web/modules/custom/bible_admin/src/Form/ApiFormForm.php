@@ -133,7 +133,7 @@ class ApiFormForm extends FormBase {
     }
     $options = [self::ALL => $this->t('All')];
     foreach ($groups as $group) {
-      $options['g' . (int) $group['id']] = $group['name'];
+      $options['g' . (int) $group['id']] = $group['name'] . (($group['kind'] ?? 'group') === 'team' ? ' ' . $this->t('(team)') : '');
     }
     // A group chosen before and deleted since still counts (no one is in it), so it stays chosen until changed.
     foreach ($existing['group_ids'] ?? [] as $groupId) {
