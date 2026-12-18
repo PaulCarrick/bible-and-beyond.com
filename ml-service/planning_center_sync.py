@@ -77,6 +77,7 @@ import pii
 import planning_center
 import planning_center_details
 import planning_center_group_events
+import planning_center_groups
 import planning_center_login
 import planning_center_schedule
 from site_users import UserProblem, create_user, get_user, update_user
@@ -488,6 +489,8 @@ COUNTS = (
   "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
   "membership_changed", "unchanged", "deleted",
+  # The groups imported at the end of a finished sync (planning_center_groups.py).
+  "groups_created", "group_members_added", "group_members_removed",
 )
 
 
@@ -669,9 +672,27 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
         _save(last_done, started_at, False, result, len(people), done)
   else:
     result["finished"] = True
+  if result["finished"] and not dry_run:
+    _import_groups(result)
   if not dry_run:
     _save(last_done, started_at, result["finished"], result, len(people), done)
     log.info("Planning Center sync: %s", json.dumps({key: value for key, value in counts.items() if value}))
+
+
+def _import_groups(result: dict) -> None:
+  """Once everyone's account is made and connected: the church's groups and their members
+  (planning_center_groups.py; the owner's request, 2026-12-18). New groups get the leader "Planning Center"."""
+  try:
+    imported = planning_center_groups.import_groups()
+  except planning_center_groups.ImportProblem as problem:
+    result["problems"].append({"person_id": "", "reason": f"groups not imported: {problem}", "name": ""})
+    return
+  counts = result["counts"]
+  counts["groups_created"] += imported["counts"]["groups_created"]
+  counts["group_members_added"] += imported["counts"]["members_added"]
+  counts["group_members_removed"] += imported["counts"]["members_removed"]
+  for problem in imported["problems"]:
+    result["problems"].append({"person_id": "", "reason": f"group: {problem['reason']}", "name": problem["group"]})
 
 
 REASONS = {

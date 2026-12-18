@@ -117,6 +117,7 @@ class SiteUserSyncForm extends FormBase {
         [$this->t('Group events added / removed'), $number('events_added') . ' / ' . $number('events_removed')],
         [$this->t('Birthdays / anniversaries / addresses changed'), $number('birthday_changed') . ' / ' . $number('anniversary_changed') . ' / ' . $number('address_changed')],
         [$this->t('Memberships changed'), $number('membership_changed')],
+        [$this->t('Groups made / members added / taken off'), $number('groups_created') . ' / ' . $number('group_members_added') . ' / ' . $number('group_members_removed')],
         [$this->t('Emails / phones changed (accounts the sync made)'), $number('email_changed') . ' / ' . $number('phone_changed')],
         [$this->t('Imports that failed'), $number('import_failed')],
       ];

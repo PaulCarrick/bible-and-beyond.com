@@ -41,6 +41,14 @@ class GroupController extends ControllerBase {
         '#attributes' => ['class' => ['button', 'button--primary', 'button--small']],
       ],
     ];
+    if ($this->currentUser()->hasPermission('administer groups')) {
+      $build['import'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Import from Planning Center'),
+        '#url' => Url::fromRoute('bible_admin.group_planning_center_import'),
+        '#attributes' => ['class' => ['button', 'button--small']],
+      ];
+    }
     try {
       $groups = $this->manager->listGroups();
     }
