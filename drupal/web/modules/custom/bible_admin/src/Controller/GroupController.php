@@ -311,6 +311,14 @@ class GroupController extends ControllerBase {
           '#url' => Url::fromRoute('bible_admin.group_edit', $id, ['fragment' => 'edit-leader']),
         ] : [],
       ],
+      // The Planning Center group it is linked to (Change the group; 2026-12-18), when it is.
+      'planning_center_link' => empty($group['linked_planning_center_group_id']) ? [] : [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('Linked to the Planning Center group @name.', [
+          '@name' => $group['linked_planning_center_group_name'] !== '' ? '“' . $group['linked_planning_center_group_name'] . '”' : $this->t('(no longer on the site)'),
+        ]),
+      ],
       'send_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Send to the group')],
       'send_note' => [
         '#type' => 'html_tag',

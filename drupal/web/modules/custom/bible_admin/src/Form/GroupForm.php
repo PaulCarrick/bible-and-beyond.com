@@ -83,6 +83,35 @@ class GroupForm extends FormBase {
         '#description' => $this->t('The group moves to the person chosen: only they (and those who administer all groups) see it, and replies to its emails go to their address. The list holds the Drupal users who can lead groups; give someone the Group leader role to add them.'),
       ];
     }
+    // A group made on the site can be linked to a Planning Center group (2026-12-18, the owner's request): only
+    // when Planning Center is set up and some groups were imported from it; none to start.
+    if (empty($group['planning_center_group_id'])) {
+      try {
+        $choices = $this->manager->planningCenterGroupLinkChoices();
+      }
+      catch (BibleManagerException $exception) {
+        $choices = ['set_up' => FALSE, 'groups' => []];
+      }
+      if ($choices['set_up'] && $choices['groups']) {
+        $options = [];
+        foreach ($choices['groups'] as $choice) {
+          $options[(string) $choice['id']] = $choice['name'];
+        }
+        $current = (string) ($group['linked_planning_center_group_id'] ?? '');
+        if ($current !== '' && !isset($options[$current])) {
+          $options[$current] = (string) $this->t('(a Planning Center group no longer on the site)');
+        }
+        $form['linked_planning_center_group_id'] = [
+          '#type' => 'select',
+          '#title' => $this->t('Planning Center group'),
+          '#options' => $options,
+          '#empty_option' => $this->t('- No association -'),
+          '#empty_value' => '',
+          '#default_value' => $current,
+          '#description' => $this->t('Optionally link this group to one of the groups imported from Planning Center.'),
+        ];
+      }
+    }
     // The editor (GroupEditor; the owner's request, 2026-11-17).
     $form['description'] = GroupEditor::field((string) $this->t('Notes (only the leader and those who administer all groups see them)'), (string) ($group['description'] ?? ''), 3, FALSE);
     $form['actions'] = ['#type' => 'actions'];
@@ -101,7 +130,9 @@ class GroupForm extends FormBase {
     try {
       $leaderId = $form_state->getValue('leader');
       $leader = $leaderId ? $this->entityTypes->getStorage('user')->load((int) $leaderId) : NULL;
-      $group = $this->manager->saveGroup($groupId === NULL ? NULL : (int) $groupId, (string) $form_state->getValue('name'), GroupEditor::value($form_state->getValue('description')), $leader, (string) $form_state->getValue('headline'));
+      $group = $this->manager->saveGroup($groupId === NULL ? NULL : (int) $groupId, (string) $form_state->getValue('name'), GroupEditor::value($form_state->getValue('description')), $leader, (string) $form_state->getValue('headline'),
+        // NULL (no drop-down shown) keeps the link as it is.
+        $form_state->hasValue('linked_planning_center_group_id') ? (string) $form_state->getValue('linked_planning_center_group_id') : NULL);
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());

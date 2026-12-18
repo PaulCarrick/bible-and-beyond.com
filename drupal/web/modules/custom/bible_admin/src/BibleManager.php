@@ -1119,6 +1119,15 @@ class BibleManager {
   /**
    * The groups this user may see: their own (Group leader), or every group (with "administer groups").
    */
+  /**
+   * For the group form's Planning Center drop-down (2026-12-18): 'set_up' (Planning Center's token is saved) and
+   * 'groups', those imported from Planning Center as [{id: Planning Center id, name}], by name.
+   */
+  public function planningCenterGroupLinkChoices(): array {
+    $answer = $this->run(['planning-center-links'], 'manage_groups.py');
+    return ['set_up' => !empty($answer['set_up']), 'groups' => $answer['groups'] ?? []];
+  }
+
   public function listGroups(): array {
     $arguments = ['list'];
     if (!$this->currentUser->hasPermission('administer groups')) {
@@ -1150,7 +1159,7 @@ class BibleManager {
    * administer all groups, moves the group to that Drupal user (who must be able to lead groups): its emails'
    * Reply-To becomes their address.
    */
-  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL): array {
+  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL): array {
     $owner = $this->currentUser;
     $previous = NULL;
     if ($groupId !== NULL) {
@@ -1191,6 +1200,8 @@ class BibleManager {
       'description_html' => $notes['html'] ?? NULL,
       // The Description (one line; the sign-up sheet's title). NULL keeps it.
       'headline' => $headline,
+      // The Planning Center group it is linked to (its Planning Center id; '' for none). NULL keeps it.
+      'linked_planning_center_group_id' => $linkedPlanningCenterGroupId,
       'owner_name' => $ownerName,
       'owner_email' => $ownerEmail,
     ]))['group'];
