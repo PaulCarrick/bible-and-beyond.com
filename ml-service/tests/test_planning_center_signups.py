@@ -306,3 +306,28 @@ def test_a_position_is_filled_only_when_someone_is_on_it_and_nothing_more_is_nee
   assert not planning_center.position_filled("55", "1", TEAM, "Usher")
   answers["team_members"] = [{**usher, "relationships": {"team": "other-team"}}]
   assert not planning_center.position_filled("55", "1", TEAM, "Usher")
+
+
+def test_a_removed_sign_up_takes_the_same_imported_place_off_my_schedule(setup):
+  fake = setup["fake"]
+  plan(fake, "2026-12-20", "plan-20")
+  scheduled = schedule(setup, "2026-12-20")
+  planning_center_signups.process(today=TODAY)
+  with connect() as connection:
+    # The import brought the place back from Planning Center, and another of Grace's places on that day.
+    for schedule_id, position_id in (("993000401", POSITION), ("993000402", "993000299")):
+      connection.execute(
+        """INSERT INTO planning_center_schedule_items
+          (user_id, schedule_id, plan_id, on_date, dates_text, service_type_name, team_name, position_name, status,
+           planning_center_team_id, planning_center_position_id)
+        VALUES (%s, %s, 'plan-20', '2026-12-20', 'December 20, 2026', 'Sunday', 'Hospitality', 'Greeter', 'confirmed',
+          %s, %s)""",
+        (setup["grace"], schedule_id, TEAM, position_id),
+      )
+  scheduled_tasks.remove_scheduled(scheduled["id"])
+  assert planning_center_signups.process(today=TODAY)["removed"] == 1
+  with connect() as connection:
+    left = [row[0] for row in connection.execute(
+      "SELECT schedule_id FROM planning_center_schedule_items WHERE user_id = %s", (setup["grace"],),
+    ).fetchall()]
+  assert left == ["993000402"]

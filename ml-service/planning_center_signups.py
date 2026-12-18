@@ -214,12 +214,19 @@ def _take_off(connection, row: dict, today: date) -> str:
     except planning_center.PlanningCenterProblem as problem:
       _set(connection, row["id"], "remove_failed", str(problem))
       return "remove_failed"
+    # The same place imported from Planning Center (My schedule's Planning Center items) is gone there now, so it goes
+    # here too, rather than showing until the next import (found 2026-12-18: a removed Usher stayed on My schedule).
+    connection.execute(
+      """DELETE FROM planning_center_schedule_items
+      WHERE user_id = %s AND on_date = %s AND planning_center_team_id = %s AND planning_center_position_id = %s""",
+      (row["user_id"], row["on_date"], str(row["team_id"]), str(row["position_id"] or "")),
+    )
   connection.execute("DELETE FROM planning_center_signups WHERE id = %s", (row["id"],))
   return "removed"
 
 
 COLUMNS = (
-  "id, scheduled_task_id, user_id, team_id, position_name, on_date, state, service_type_id, plan_id, plan_person_id, "
+  "id, scheduled_task_id, user_id, team_id, position_id, position_name, on_date, state, service_type_id, plan_id, plan_person_id, "
   "created_here"
 )
 
