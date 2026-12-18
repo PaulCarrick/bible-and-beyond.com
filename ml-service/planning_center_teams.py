@@ -373,11 +373,8 @@ def _add_to_planning_center(group_id: int, team_name: str, team: dict, found: di
       counts["not_in_planning_center"] += 1
       problems.append({"group": team_name, "name": who, "reason": "not added in Planning Center: they hold none of the team's Planning Center positions here (a person is on a team there through a position)"})
       continue
+    to_add = []
     for pc_position_id, position_name, from_planning_center in held:
-      if pc_position_id is not None and (person_id, pc_position_id) not in held_there and not from_planning_center and not team.get("service_type_id"):
-        counts["not_added_to_planning_center"] += 1
-        problems.append({"group": team_name, "name": who, "reason": f"“{position_name}” not added in Planning Center: Planning Center does not say which service type the team belongs to, so its positions cannot be given from here"})
-        continue
       if pc_position_id is None:
         problems.append({"group": team_name, "name": who, "reason": f"“{position_name}” is the site's own position, so it is not in Planning Center"})
         continue
@@ -387,6 +384,29 @@ def _add_to_planning_center(group_id: int, team_name: str, team: dict, found: di
         # Held there once and given up there since: putting it back would undo that.
         counts["left_in_planning_center"] += 1
         continue
+      to_add.append((pc_position_id, position_name))
+    if not to_add:
+      continue
+    names = "“" + "”, “".join(name for _, name in to_add) + "”"
+    if not team.get("service_type_id"):
+      counts["not_added_to_planning_center"] += len(to_add)
+      problems.append({"group": team_name, "name": who, "reason": f"{names} not added in Planning Center: Planning Center does not say which service type the team belongs to, so its positions cannot be given from here"})
+      continue
+    # Asked of the person too before adding (2026-12-18: Sync Team on Hospitality tried to add positions people
+    # held and was refused "must exist" for people Services does not have): read only.
+    try:
+      own = planning_center.person_team_position_ids(person_id)
+    except planning_center.PlanningCenterProblem:
+      own = set()
+    if own is None:
+      counts["not_added_to_planning_center"] += len(to_add)
+      problems.append({"group": team_name, "name": who, "reason": f"{names} not added in Planning Center: Planning Center Services has no person {person_id}, the Planning Center person this account is connected to (they may need adding to Services there, or the account may be connected to another Planning Center record of theirs)"})
+      continue
+    refused: dict[str, list[str]] = {}
+    for pc_position_id, position_name in to_add:
+      if str(pc_position_id) in own:
+        held_there.add((person_id, pc_position_id))
+        continue
       try:
         planning_center.add_team_position_assignment(team.get("service_type_id"), pc_position_id, person_id)
       except (planning_center.PlanningCenterProblem, TypeError, ValueError) as problem:
@@ -394,10 +414,13 @@ def _add_to_planning_center(group_id: int, team_name: str, team: dict, found: di
         if getattr(problem, "status", None) in (401, 403):
           problems.append({"group": team_name, "name": "", "reason": f"Planning Center refused adding positions, so no more were tried: {problem}"})
           return
-        problems.append({"group": team_name, "name": who, "reason": f"“{position_name}” not added in Planning Center: {problem}"})
+        refused.setdefault(str(problem), []).append(position_name)
         continue
       held_there.add((person_id, pc_position_id))
       counts["added_to_planning_center"] += 1
+    # One line a person and reason, not one a position.
+    for reason, refused_names in refused.items():
+      problems.append({"group": team_name, "name": who, "reason": "“" + "”, “".join(refused_names) + f"” not added in Planning Center: {reason}"})
 
 
 # The Sync Team button: in the background, its progress and result in STATUS_FILE (the last run, with its group_id).

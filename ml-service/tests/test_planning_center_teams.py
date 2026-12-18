@@ -30,13 +30,15 @@ def faked(monkeypatch):
   monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
   monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   monkeypatch.setattr(planning_center_login, "_church_id", lambda: "77")
-  fake = {"teams": [], "positions": {}, "assignments": {}, "members": {}, "leaders": {}, "added": [], "refuse": {}}
+  fake = {"teams": [], "positions": {}, "assignments": {}, "members": {}, "leaders": {}, "added": [], "refuse": {}, "person_positions": {}}
   monkeypatch.setattr(planning_center, "teams", lambda *arguments, **options: fake["teams"])
   monkeypatch.setattr(planning_center, "service_types", lambda: [{"id": "55", "name": "Sunday Service"}, {"id": "56", "name": "Wednesday Night"}])
   monkeypatch.setattr(planning_center, "team_positions", lambda team_id: fake["positions"].get(team_id, []))
   monkeypatch.setattr(planning_center, "team_position_assignments", lambda team_id: fake["assignments"].get(team_id, []))
   monkeypatch.setattr(planning_center, "team_member_ids", lambda team_id: fake["members"].get(team_id, []))
   monkeypatch.setattr(planning_center, "team_leader_ids", lambda team_id: fake["leaders"].get(team_id, []))
+  # A person's own positions in Services (None: Services has no such person).
+  monkeypatch.setattr(planning_center, "person_team_position_ids", lambda person_id: fake["person_positions"].get(person_id, set()))
 
   def add_assignment(service_type_id, position_id, person_id):
     # Never Planning Center itself (it is live): the adds are only recorded, or refused as asked.
@@ -203,6 +205,39 @@ def test_sync_team_adds_missing_positions_in_planning_center_and_nothing_else(fa
   result = planning_center_teams.sync_one_team(site_id)
   assert faked["added"] == [] or all(person != pc("004") for _, _, person in faked["added"])
   assert any("refused" in problem["reason"] for problem in result["problems"])
+
+
+def test_sync_team_skips_positions_a_person_holds_and_people_services_does_not_have(faked):
+  # Found 2026-12-18 on Hospitality: positions people held were sent again, and people Services does not have were
+  # refused "must exist", one line a position.
+  ruth, sam = account("ruth", "001"), account("sam", "002")
+  amy = account("amy", "003")
+  team = hospitality(faked)
+  planning_center_teams.import_teams()
+  site_id = site_team(team)
+  positions = {position["name"]: position["id"] for position in groups.get_group(site_id)["positions"]}
+  carl = account("carl", "004")
+  groups.add_accounts(site_id, [amy], position_ids=[positions["Greeter"], positions["Coffee"]])
+  groups.add_accounts(site_id, [carl], position_ids=[positions["Greeter"], positions["Coffee"]])
+  # Carl holds Greeter in Planning Center though the team's list did not show it; Services has no Amy.
+  faked["person_positions"][pc("004")] = {pc(201)}
+  faked["person_positions"][pc("003")] = None
+  result = planning_center_teams.sync_one_team(site_id)
+  assert faked["added"] == [("55", pc(202), pc("004"))]
+  amy_lines = [problem for problem in result["problems"] if problem["name"] == "Amy Test"]
+  assert len(amy_lines) == 1
+  assert "Greeter" in amy_lines[0]["reason"] and "Coffee" in amy_lines[0]["reason"] and "no person" in amy_lines[0]["reason"]
+  assert result["counts"]["not_added_to_planning_center"] == 2
+  assert result["counts"]["added_to_planning_center"] == 1
+  assert ruth and sam
+
+
+def test_planning_centers_refusal_names_its_field():
+  class Answer:
+    status_code = 422
+    def json(self):
+      return {"errors": [{"detail": "must exist", "source": {"parameter": "person"}}, {"detail": "Team position must exist", "source": {"pointer": "/data/relationships/team_position"}}]}
+  assert planning_center._refusal(Answer()) == "person must exist; Team position must exist"
 
 
 def test_sync_team_is_refused_for_a_team_tied_to_nothing_and_for_a_group(faked):
