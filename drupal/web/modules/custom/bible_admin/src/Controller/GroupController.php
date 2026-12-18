@@ -574,6 +574,12 @@ class GroupController extends ControllerBase {
           '#url' => Url::fromRoute('bible_admin.team_position_add', $id),
           '#attributes' => ['class' => ['button', 'button--small']],
         ],
+        'all' => $rows ? [
+          '#type' => 'link',
+          '#title' => $this->t('Assign positions to all members'),
+          '#url' => Url::fromRoute('bible_admin.team_all_positions', $id),
+          '#attributes' => ['class' => ['button', 'button--small']],
+        ] : [],
       ],
       'positions' => [
         '#type' => 'table',

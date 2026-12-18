@@ -234,3 +234,21 @@ def test_sync_team_says_why_when_planning_center_names_no_service_type(faked):
   assert result["counts"]["not_added_to_planning_center"] == 1
   assert any("service type" in problem["reason"] and "Coffee" in problem["reason"] for problem in result["problems"])
   assert not any("NoneType" in problem["reason"] for problem in result["problems"])
+
+
+def test_every_member_can_be_given_every_position_of_the_team_on_the_site_only(faked):
+  ruth, sam = account("ruth", "001"), account("sam", "002")
+  team = hospitality(faked)
+  planning_center_teams.import_teams()
+  site_id = site_team(team)
+  groups.save_position(site_id, None, "Setup")
+  members = {member["user_id"]: member["id"] for member in groups.list_members(site_id)}
+  # Sam gave up Coffee here; the button gives it back, as ticking it would.
+  greeter = next(position["id"] for position in groups.get_group(site_id)["positions"] if position["name"] == "Greeter")
+  groups.set_member_positions(site_id, members[sam], [greeter])
+  result = groups.give_every_position(site_id)
+  assert result == {"members": 2, "positions": 3, "added": 4}
+  held = positions_by_user(site_id)
+  assert sorted(held[ruth]) == sorted(held[sam]) == ["Coffee", "Greeter", "Setup"]
+  assert faked["added"] == []
+  assert groups.give_every_position(site_id)["added"] == 0

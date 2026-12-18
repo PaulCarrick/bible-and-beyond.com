@@ -752,6 +752,28 @@ def set_member_positions(group_id: int, member_id: int, position_ids: list) -> d
   return next(member for member in list_members(group_id) if member["id"] == member_id)
 
 
+def give_every_position(group_id: int) -> dict:
+  """Assign positions to all members (the owner's request, 2026-12-18): every member of the team is given every
+  one of its positions, those from Planning Center and the site's own. Only adds; a position given again clears its
+  removal, as when ticked by hand. Nothing is changed in Planning Center (Sync Team does that, adding only).
+  Returns {members, positions, added}."""
+  with connect() as connection:
+    _team(connection, group_id)
+    positions = [each[0] for each in connection.execute("SELECT id FROM team_positions WHERE group_id = %s", (group_id,)).fetchall()]
+    members = connection.execute("SELECT id, user_id FROM group_members WHERE group_id = %s", (group_id,)).fetchall()
+    added = 0
+    for member_id, user_id in members:
+      for position_id in positions:
+        inserted = connection.execute(
+          "INSERT INTO team_member_positions (member_id, position_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+          (member_id, position_id),
+        ).rowcount
+        added += inserted
+        if user_id is not None:
+          connection.execute("DELETE FROM team_position_removals WHERE position_id = %s AND user_id = %s", (position_id, user_id))
+  return {"members": len(members), "positions": len(positions), "added": added}
+
+
 def stop_with_token(connection, token: str) -> str | None:
   """The stop link of a group email: that member gets no more messages from that group. Returns the group's
   name, or None when the token is not a group's."""

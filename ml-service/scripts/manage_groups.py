@@ -17,6 +17,7 @@ tool's standard input as JSON, never as arguments, so they never show in the ser
     manage_groups.py update-position --group=ID --position=ID   input {name}: renames one of the site's own
     manage_groups.py delete-position --group=ID --position=ID   deletes one of the site's own
     manage_groups.py member-positions --group=ID --member=ID    input {position_ids}: the member's positions on the team
+    manage_groups.py all-positions --group=ID          gives every member of the team every one of its positions
     manage_groups.py add-accounts --group=ID           input {user_ids: [...], position_ids: [...]}: those accounts
                                                        (on a team, each given those positions)
     manage_groups.py memberships                       the Planning Center memberships the site's accounts have
@@ -71,7 +72,7 @@ def parse_arguments(arguments=None):
   commands.add_parser("run-planning-center-sync").add_argument("--group", type=int, required=True)
   # The groups a site account is in (the Add to groups page; 2026-12-03).
   commands.add_parser("user-groups").add_argument("--user", type=int, required=True)
-  for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts", "import", "add-position"):
+  for name in ("get", "delete", "add-member", "add-schedule", "candidates", "add-accounts", "import", "add-position", "all-positions"):
     commands.add_parser(name).add_argument("--group", type=int, required=True)
   save = commands.add_parser("save")
   save.add_argument("--group", type=int)
@@ -202,6 +203,8 @@ def run(arguments) -> dict:
     return {"ok": True, "position": groups.save_position(arguments.group, arguments.position, str(read_input().get("name", "")))}
   if command == "delete-position":
     return {"ok": True, "position": groups.delete_position(arguments.group, arguments.position)}
+  if command == "all-positions":
+    return {"ok": True, **groups.give_every_position(arguments.group)}
   if command == "member-positions":
     return {"ok": True, "member": groups.set_member_positions(arguments.group, arguments.member, read_input().get("position_ids") or [])}
   if command in ("sync-planning-center", "planning-center-sync-status", "run-planning-center-sync"):
