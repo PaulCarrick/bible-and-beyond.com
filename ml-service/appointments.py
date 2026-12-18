@@ -381,9 +381,11 @@ def groups(viewer_id: int) -> list[dict]:
   (never an address): the open accounts that have not stopped the group's messages. The form lists them one by
   one under the group, each required or optional (the owner's request, 2026-12-04)."""
   name = _NAME.format(table="u")
+  from groups import shown_name
+
   with connect() as connection:
     group_rows = connection.execute(
-      """SELECT g.id, g.name, g.kind FROM member_groups g
+      f"""SELECT g.id, {shown_name("g")}, g.kind FROM member_groups g
       WHERE EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = %s)
       ORDER BY lower(g.name), g.id""",
       (viewer_id,),

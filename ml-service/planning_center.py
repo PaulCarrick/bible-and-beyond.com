@@ -494,9 +494,19 @@ def teams(most: int = 1000) -> list[dict]:
     {
       "id": str(each["id"]), "name": each.get("name") or "", "service_type_id": _team_service_type(each),
       "archived": bool(each.get("archived_at")), "sequence": each.get("sequence") or 0,
+      "service_type_ids": _team_service_types(each),
     }
     for each in found
   ]
+
+
+def _team_service_types(team: dict) -> list[str]:
+  """Every service type a team belongs to (one, or several for a shared team), for showing them beside its name."""
+  relationships = team.get("relationships") or {}
+  single = relationships.get("service_type")
+  if single:
+    return [str(single)]
+  return [str(each) for each in relationships.get("service_types") or []]
 
 
 def _team_service_type(team: dict) -> str | None:

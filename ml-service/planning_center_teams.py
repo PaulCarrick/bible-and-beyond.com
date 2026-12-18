@@ -70,9 +70,23 @@ class ImportProblem(Exception):
   pass
 
 
-def _site_team(connection, team: dict, owner_uid: int, owner_name: str, owner_email: str, counts: dict) -> int:
-  """The site team of a Planning Center team: the one made from it before, else a new one. Its name follows Planning
-  Center's."""
+def service_type_names() -> dict[str, str]:
+  """Planning Center's service types: id → name (read with the teams, to show beside each team's name)."""
+  return {str(each["id"]): " ".join((each.get("name") or "").split()) for each in planning_center.service_types()}
+
+
+def service_type_label(team: dict, names: dict[str, str]) -> str:
+  """The name of a Planning Center team's service type, or of its service types joined with ", " for a shared team
+  ('' when Planning Center names none). Planning Center may have teams of the same name in different service types
+  (found 2026-12-18: two Communion teams, two Pulpit teams), so the lists show it after the team's name."""
+  ids = team.get("service_type_ids") or ([team["service_type_id"]] if team.get("service_type_id") else [])
+  found = [names[str(each)] for each in ids if names.get(str(each))]
+  return ", ".join(dict.fromkeys(found))[:200]
+
+
+def _site_team(connection, team: dict, owner_uid: int, owner_name: str, owner_email: str, counts: dict, service_type: str = "") -> int:
+  """The site team of a Planning Center team: the one made from it before, else a new one. Its name and service type
+  follow Planning Center's."""
   pc_id = str(team["id"])
   name = " ".join((team.get("name") or "").split())[:200] or f"Planning Center team {pc_id}"
   row = connection.execute("SELECT id, name FROM member_groups WHERE planning_center_team_id = %s", (pc_id,)).fetchone()
@@ -82,13 +96,14 @@ def _site_team(connection, team: dict, owner_uid: int, owner_name: str, owner_em
       counts["teams_renamed"] += 1
     else:
       counts["teams_had"] += 1
+    connection.execute("UPDATE member_groups SET planning_center_service_type = %s WHERE id = %s", (service_type, row[0]))
     return row[0]
   counts["teams_created"] += 1
   return connection.execute(
     """INSERT INTO member_groups (name, owner_uid, owner_name, owner_email, owner_email_lookup, planning_center_team_id,
-      made_from_planning_center, kind)
-    VALUES (%s, %s, %s, %s, %s, %s, true, 'team') RETURNING id""",
-    (name, owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), pc_id),
+      made_from_planning_center, kind, planning_center_service_type)
+    VALUES (%s, %s, %s, %s, %s, %s, true, 'team', %s) RETURNING id""",
+    (name, owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), pc_id, service_type),
   ).fetchone()[0]
 
 
@@ -233,6 +248,7 @@ def _sync(church, owner_uid, owner_name, owner_email) -> dict:
     linked = _linked_teams(connection)
   try:
     found_teams = [team for team in planning_center.teams() if not team.get("archived")]
+    type_names = service_type_names()
     # Every team is read before anything is changed, so a failure part way changes nothing.
     read = {team["id"]: _read_team(team["id"]) for team in found_teams}
   except planning_center.PlanningCenterProblem as problem:
@@ -248,7 +264,7 @@ def _sync(church, owner_uid, owner_name, owner_email) -> dict:
   with connect() as connection:
     for team in found_teams:
       counts["teams"] += 1
-      site_id = _site_team(connection, team, owner_uid, owner_name, owner_email, counts)
+      site_id = _site_team(connection, team, owner_uid, owner_name, owner_email, counts, service_type_label(team, type_names))
       _bring_in(connection, site_id, team.get("name") or "", read[team["id"]], accounts, counts, problems)
     for site_id, site_name, pc_id in linked:
       counts["linked_teams"] += 1
@@ -293,6 +309,7 @@ def _sync_one(church, group_id: int) -> dict:
     if team is None:
       raise ImportProblem("Its Planning Center team is archived or no longer in Planning Center, so it was not synced.")
     found = _read_team(pc_id)
+    service_type = service_type_label(team, service_type_names())
     with connect() as connection:
       accounts = planning_center_groups._connected_accounts(connection, church)
     missing = found["member_ids"] - set(accounts)
@@ -313,6 +330,7 @@ def _sync_one(church, group_id: int) -> dict:
         connection.execute("UPDATE member_groups SET name = %s WHERE id = %s", (name, group_id))
         counts["teams_renamed"] = 1
         site_name = name
+      connection.execute("UPDATE member_groups SET planning_center_service_type = %s WHERE id = %s", (service_type, group_id))
     _bring_in(connection, group_id, site_name, found, accounts, counts, problems)
   _add_to_planning_center(group_id, site_name, team, found, church, counts, problems)
   log.info("Planning Center team synced (site team %s): %s", group_id, {key: value for key, value in counts.items() if value})

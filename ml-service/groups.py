@@ -95,6 +95,16 @@ def _text(value: str, label: str, limit: int) -> str:
 # --- groups ------------------------------------------------------------------------------------------------
 
 
+def shown_name(table: str = "g") -> str:
+  """SQL for a group's or team's name as the lists show it: a team imported from Planning Center has its service
+  type after it, "Communion (Sunday Service)" (migration 138; the owner's request, 2026-12-18, as Planning Center
+  has teams of one name in different service types). The name itself is unchanged (Change the team edits it)."""
+  return (
+    f"({table}.name || CASE WHEN {table}.planning_center_service_type <> '' "
+    f"THEN ' (' || {table}.planning_center_service_type || ')' ELSE '' END)"
+  )
+
+
 def _describe_group(row) -> dict:
   return {
     "id": row[0], "name": row[1], "description": row[2], "owner_uid": row[3], "owner_name": row[4],
@@ -116,6 +126,10 @@ def _describe_group(row) -> dict:
     # The Planning Center team a team made on the site is linked to, with the name of the team imported from it.
     "linked_planning_center_team_id": row[15],
     "linked_planning_center_team_name": row[16] or "",
+    # Its name with its Planning Center service type after it, as the lists show it (shown_name), and that
+    # service type alone ('' for none).
+    "shown_name": row[17],
+    "planning_center_service_type": row[18],
   }
 
 
@@ -126,8 +140,11 @@ GROUP_COLUMNS = """
   g.headline, g.planning_center_group_id, g.linked_planning_center_group_id,
   (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id),
   g.kind, g.planning_center_team_id, g.linked_planning_center_team_id,
-  (SELECT p.name FROM member_groups p WHERE p.planning_center_team_id = g.linked_planning_center_team_id)
+  (SELECT {linked} FROM member_groups p WHERE p.planning_center_team_id = g.linked_planning_center_team_id),
+  {shown}, g.planning_center_service_type
 """
+
+GROUP_COLUMNS = GROUP_COLUMNS.format(linked=shown_name("p"), shown=shown_name("g"))
 
 GROUP_KINDS = ("group", "team")
 
@@ -141,7 +158,8 @@ def list_groups(owner_uid: int | None = None, kind: str | None = None) -> list[d
       ORDER BY lower(g.name), g.id""",
       {"owner": owner_uid, "kind": kind},
     ).fetchall()
-  return [_describe_group(row) for row in rows]
+  # The lists show each team with its Planning Center service type (shown_name).
+  return [{**group, "name": group["shown_name"]} for group in (_describe_group(row) for row in rows)]
 
 
 def get_group(group_id: int) -> dict:
@@ -251,7 +269,7 @@ def planning_center_link_choices(kind: str = "group") -> dict:
   column = "planning_center_team_id" if kind == "team" else "planning_center_group_id"
   with connect() as connection:
     rows = connection.execute(
-      f"SELECT {column}, name FROM member_groups WHERE {column} IS NOT NULL ORDER BY lower(name), id"
+      f"SELECT {column}, {shown_name('member_groups')} FROM member_groups WHERE {column} IS NOT NULL ORDER BY lower(name), id"
     ).fetchall()
   return {"set_up": planning_center.is_configured(), "groups": [{"id": row[0], "name": row[1]} for row in rows]}
 
