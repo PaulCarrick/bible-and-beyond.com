@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Url;
@@ -42,6 +43,11 @@ class TaskListController extends ControllerBase {
       $this->messenger()->addError($exception->getMessage());
       return $build;
     }
+    // A box that filters the list as you type, and headers that sort it (2026-12-19, the owner's request: "search for
+    // a specific team or position"; a generated task's name is "Team (service type) – Position", so the name and the
+    // Group column find both).
+    $build['filter'] = ListFilter::element((string) $this->t('Name, group, owner or description contains'));
+    $build['#attached']['library'][] = 'bible_admin/sortable_table';
     $showOwner = $this->currentUser()->hasPermission('administer signatures and tasks');
     // The group of each task (2026-11-27): its name, from the groups this user may see.
     $groupNames = [];
@@ -66,7 +72,7 @@ class TaskListController extends ControllerBase {
       }
       $row[] = ['data' => ['#plain_text' => empty($task['group_id']) ? (string) $this->t('None') : ($groupNames[(int) $task['group_id']] ?? (string) $this->t('Another leader’s group'))]];
       $row[] = ['data' => ['#plain_text' => $task['how_often']]];
-      $row[] = ['data' => ['#plain_text' => $this->formatDay($task['next_date'])]];
+      $row[] = ['data' => ['#plain_text' => $this->formatDay($task['next_date'])], 'data-sort-value' => $task['next_date']];
       $row[] = ['data' => ['#plain_text' => $task['preview']]];
       $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
       $rows[] = $row;
@@ -77,15 +83,16 @@ class TaskListController extends ControllerBase {
       $header[] = $this->t('Owner');
     }
     $header[] = $this->t('Group');
-    $header[] = $this->t('How often');
+    $header[] = ['data' => $this->t('How often'), 'data-no-sort' => ''];
     $header[] = $this->t('Next');
-    $header[] = $this->t('Description');
-    $header[] = $this->t('Operations');
+    $header[] = ['data' => $this->t('Description'), 'data-no-sort' => ''];
+    $header[] = ['data' => $this->t('Operations'), 'data-no-sort' => ''];
     $build['table'] = [
       '#type' => 'table',
       '#header' => $header,
       '#rows' => $rows,
       '#empty' => $this->t('There are no tasks yet.'),
+      '#attributes' => ['class' => ['bible-admin-sortable', ListFilter::TABLE_CLASS]],
     ];
     return $build;
   }
