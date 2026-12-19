@@ -18,6 +18,8 @@ REAL_ATTACHMENT_ADDRESS = planning_center.attachment_address
 def _clean():
   with connect() as connection:
     connection.execute("DELETE FROM planning_center_songs WHERE song_id LIKE %s", (f"{PREFIX}%",))
+    connection.execute("DELETE FROM planning_center_plan_files WHERE plan_id LIKE %s", (f"{PREFIX}%",))
+    connection.execute("DELETE FROM planning_center_plans_read WHERE plan_id LIKE %s", (f"{PREFIX}%",))
 
 
 def song(number, title):
@@ -41,7 +43,23 @@ def faked(monkeypatch, tmp_path):
   monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
   monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   monkeypatch.setattr(planning_center_songs, "CACHE_FOLDER", tmp_path / "songs")
-  fake = {"songs": [], "arrangements": {}, "attachments": {}, "opened": [], "fetched": []}
+  fake = {
+    "songs": [], "arrangements": {}, "attachments": {}, "opened": [], "fetched": [],
+    "service_types": [], "plans": {}, "plan_items": {}, "item_attachments": {}, "plans_read": [],
+  }
+  monkeypatch.setattr(planning_center, "service_types", lambda: fake["service_types"])
+  monkeypatch.setattr(
+    planning_center, "recent_plans", lambda service_type_id, past=8, coming=26: fake["plans"].get(service_type_id, []),
+  )
+
+  def plan_items(service_type_id, plan_id):
+    fake["plans_read"].append(plan_id)
+    return fake["plan_items"].get(plan_id, [])
+  monkeypatch.setattr(planning_center, "plan_song_items", plan_items)
+  monkeypatch.setattr(
+    planning_center, "item_attachments",
+    lambda service_type_id, plan_id, item_id: fake["item_attachments"].get(item_id, []),
+  )
   monkeypatch.setattr(planning_center, "songs", lambda most=20000: fake["songs"])
   monkeypatch.setattr(planning_center, "song_arrangements", lambda song_id: fake["arrangements"].get(song_id, []))
   monkeypatch.setattr(
@@ -111,7 +129,7 @@ def test_the_sync_adds_new_songs_and_arrangements_only_and_never_deletes(faked):
   faked["songs"] = [song(1, "Amazing Grace (renamed)")]
   faked["attachments"][f"{PREFIX}011"].append(attachment(24, "Grace Vocal.pdf"))
   again = _sync(faked)
-  assert again["counts"] == {"songs": 1, "songs_added": 0, "arrangements_added": 0, "items_added": 0}
+  assert again["counts"] == {"songs": 1, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "plan_files_added": 0, "plan_links_added": 0}
 
   # A new arrangement of the song is added; a song gone from Planning Center stays.
   faked["arrangements"][f"{PREFIX}001"].append(arrangement(12, "Key of D"))
@@ -200,3 +218,66 @@ def test_an_attachment_id_that_is_not_planning_centers_is_refused_before_asking(
   for wrong in ("../people/v2", "", "lyric_chart-12/x"):
     with pytest.raises(planning_center.PlanningCenterProblem):
       REAL_ATTACHMENT_ADDRESS(wrong)
+
+
+def test_files_and_links_on_the_songs_of_plans_are_listed_and_a_file_is_fetched_only_when_downloaded(faked):
+  faked["songs"] = [song(1, "Amazing Grace")]
+  faked["arrangements"] = {f"{PREFIX}001": [arrangement(11, "Default")]}
+  faked["attachments"] = {f"{PREFIX}011": [attachment(21, "Grace Lead Sheet.pdf")]}
+  faked["service_types"] = [{"id": "1", "name": "Sunday Service"}]
+  faked["plans"] = {"1": [
+    {"id": f"{PREFIX}501", "title": "", "dates": "December 7, 2025", "sort_date": "2025-12-07T10:00:00Z"},
+    {"id": f"{PREFIX}502", "title": "Christmas", "dates": "December 27, 2099", "sort_date": "2099-12-27T10:00:00Z"},
+  ]}
+  faked["plan_items"] = {
+    f"{PREFIX}501": [{"id": f"{PREFIX}601", "title": "Amazing Grace", "song_id": f"{PREFIX}001", "arrangement_id": ""}],
+    f"{PREFIX}502": [{"id": f"{PREFIX}602", "title": "O Holy Night", "song_id": "", "arrangement_id": ""}],
+  }
+  faked["item_attachments"] = {
+    f"{PREFIX}601": [
+      attachment(21, "Grace Lead Sheet.pdf"),  # the arrangement's own file: listed there already
+      attachment(31, "Grace rehearsal.mp3", content_type="audio/mpeg"),
+    ],
+    f"{PREFIX}602": [
+      attachment(32, "", display_name="O Holy Night on YouTube", pco_type="AttachmentLink",
+                 linked_url="https://www.youtube.com/watch?v=abc", downloadable=False),
+      attachment(33, "", display_name="Bad link", pco_type="AttachmentLink", linked_url="javascript:alert(1)",
+                 downloadable=False),
+    ],
+  }
+  result = planning_center_songs.sync_songs()
+  assert result["counts"]["plan_files_added"] == 1
+  assert result["counts"]["plan_links_added"] == 1
+  assert faked["opened"] == [] and faked["fetched"] == []
+  assert "1 new files and 1 new links from plans" in planning_center_songs.summary(result)
+
+  shown = planning_center_songs.choices()
+  files = [each for each in shown["plan_files"] if "Grace rehearsal" in each["label"]]
+  assert len(files) == 1 and files[0]["id"].startswith("p") and not files[0]["cached"]
+  assert "Sun, Dec 7, 2025 · Sunday Service · Amazing Grace: Grace rehearsal.mp3" == files[0]["label"]
+  links = [each for each in shown["plan_links"] if "O Holy Night" in each["label"]]
+  assert links == [{"label": "Sun, Dec 27, 2099 · Sunday Service · O Holy Night: O Holy Night on YouTube",
+                    "url": "https://www.youtube.com/watch?v=abc"}]
+  assert not any("Bad link" in each["label"] for each in shown["plan_links"])
+
+  # The past plan is read once; the coming one again at the next sync, adding nothing twice.
+  faked["plans_read"].clear()
+  again = planning_center_songs.sync_songs()
+  assert faked["plans_read"] == [f"{PREFIX}502"]
+  assert again["counts"]["plan_files_added"] == 0 and again["counts"]["plan_links_added"] == 0
+
+  got = planning_center_songs.download([files[0]["id"]])
+  assert got["keep"] and got["items"] == 1 and got["fetched"] == 1
+  assert got["name"] == "Amazing Grace - Sun, Dec 7, 2025 Sunday Service - Grace rehearsal.mp3"
+  assert got["content_type"] == "audio/mpeg"
+  assert faked["opened"] == [f"{PREFIX}031"]
+  assert any(each["cached"] for each in planning_center_songs.choices()["plan_files"] if each["id"] == files[0]["id"])
+  # Mixed with a song item, both come in one zip; the plan file now from the cache.
+  song_item = next(each for each in shown["lists"]["score"]["items"] if "Grace Lead Sheet" in each["label"])
+  both = planning_center_songs.download([files[0]["id"], str(song_item["id"])])
+  assert both["items"] == 2 and both["cached"] == 1 and both["fetched"] == 1
+  with zipfile.ZipFile(both["path"]) as archive:
+    assert sorted(archive.namelist()) == [
+      "Amazing Grace/Default - Grace Lead Sheet.pdf",
+      "Amazing Grace/Sun, Dec 7, 2025 Sunday Service - Grace rehearsal.mp3",
+    ]

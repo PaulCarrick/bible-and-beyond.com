@@ -55,6 +55,11 @@ DOWNLOAD_SECONDS = 120
 # Zips made for a download are deleted once sent; any left behind are deleted after a day.
 ZIP_KEEP_SECONDS = 24 * 60 * 60
 NAME_LIMIT = 300
+# The plans read for files and links on their songs: the last few and the next few of each service type. A plan
+# whose date has passed is read once more and then left alone (planning_center_plans_read).
+PLANS_BEFORE = 4
+PLANS_AHEAD = 8
+LINK_LIMIT = 2000
 
 # Words that sort an attachment into a kind, looked for in its file name, display name, attachment types and
 # Planning Center's type, in this order (lyrics before chord charts, since "AttachmentChart::Lyrics" names a chart).
@@ -139,8 +144,9 @@ def sync_songs() -> dict:
   is listed and the rest go on."""
   if not planning_center.is_configured():
     raise SongsProblem("Planning Center is not set up (Site settings, Planning Center).")
-  counts = {"songs": 0, "songs_added": 0, "arrangements_added": 0, "items_added": 0}
+  counts = {"songs": 0, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "plan_files_added": 0, "plan_links_added": 0}
   problems = []
+  stopped = False
   with connect() as lock_connection:
     if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
       raise SongsProblem("The songs are being synced already; try again when that has finished.")
@@ -179,19 +185,119 @@ def sync_songs() -> dict:
         except planning_center.PlanningCenterProblem as problem:
           if problem.status in (401, 403, 429):
             problems.append({"song": song["title"], "reason": f"stopped: {problem}"})
+            stopped = True
             break
           problems.append({"song": song["title"], "reason": str(problem)})
+      if not stopped:
+        sync_plan_files(counts, problems)
     finally:
       lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
   log.info("Planning Center songs: %s", json.dumps(counts))
   return {"counts": counts, "problems": problems}
 
 
+def sync_plan_files(counts: dict, problems: list) -> None:
+  """The files (an MP3, a PDF) and links (a video, a song on another site) attached to the song items of recent and
+  coming plans (the owner's request, 2026-12-19: "just list them don't download them unless the admin requests
+  it"). Only their names and addresses are kept; nothing is downloaded and nothing is changed or deleted on either
+  side. A file already listed as an arrangement's is left out. Run by sync_songs, under its lock."""
+  today = datetime.now(timezone.utc).date()
+  try:
+    service_types = planning_center.service_types()
+  except planning_center.PlanningCenterProblem as problem:
+    problems.append({"song": "Plans", "reason": f"the service types could not be read: {problem}"})
+    return
+  with connect() as connection:
+    song_files = {
+      row[0] for row in connection.execute(
+        "SELECT attachment_id FROM planning_center_song_items WHERE attachment_id <> ''"
+      ).fetchall()
+    }
+    read_already = {row[0] for row in connection.execute("SELECT plan_id FROM planning_center_plans_read").fetchall()}
+  for service_type in service_types:
+    try:
+      plans = planning_center.recent_plans(service_type["id"], PLANS_BEFORE, PLANS_AHEAD)
+    except planning_center.PlanningCenterProblem as problem:
+      if problem.status in (401, 403, 429):
+        problems.append({"song": "Plans", "reason": f"stopped: {problem}"})
+        return
+      problems.append({"song": f"Plans of {service_type['name']}", "reason": str(problem)})
+      continue
+    for plan in plans:
+      if plan["id"] in read_already:
+        continue
+      plan_date = _plan_date(plan.get("sort_date"))
+      try:
+        found = []
+        for item in planning_center.plan_song_items(service_type["id"], plan["id"]):
+          for attachment in planning_center.item_attachments(service_type["id"], plan["id"], item["id"]):
+            found.append((item, attachment))
+      except planning_center.PlanningCenterProblem as problem:
+        if problem.status in (401, 403, 429):
+          problems.append({"song": "Plans", "reason": f"stopped: {problem}"})
+          return
+        problems.append({"song": f"Plan {plan.get('dates') or plan['id']}", "reason": str(problem)})
+        continue
+      with connect() as connection:
+        for item, attachment in found:
+          listed = _plan_file_of(attachment, song_files)
+          if not listed:
+            continue
+          added = connection.execute(
+            """INSERT INTO planning_center_plan_files
+            (attachment_id, plan_id, plan_date, plan_title, service_type, item_title, song_id, source, file_name,
+             content_type, file_size, link_url)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (plan_id, attachment_id) DO NOTHING
+            RETURNING id""",
+            (
+              attachment["id"], plan["id"], plan_date, (plan.get("title") or "")[:NAME_LIMIT],
+              (service_type.get("name") or "")[:NAME_LIMIT], (item.get("title") or "Song")[:NAME_LIMIT],
+              item.get("song_id") or "", listed["source"], listed["file_name"], listed["content_type"],
+              listed["file_size"], listed["link_url"],
+            ),
+          ).fetchone()
+          if added:
+            counts["plan_files_added" if listed["source"] == "file" else "plan_links_added"] += 1
+        if plan_date is not None and plan_date < today:
+          connection.execute(
+            "INSERT INTO planning_center_plans_read (plan_id) VALUES (%s) ON CONFLICT DO NOTHING", (plan["id"],),
+          )
+
+
+def _plan_date(sort_date):
+  """The plan's day: the date part of sort_date (Planning Center writes the church's clock time marked Z)."""
+  try:
+    return datetime.strptime(str(sort_date or "")[:10], "%Y-%m-%d").date()
+  except ValueError:
+    return None
+
+
+def _plan_file_of(attachment: dict, song_files: set) -> dict | None:
+  """What is kept of a plan item's attachment: a file, or a link to an http(s) address; None for anything else or
+  a file already listed with its arrangement."""
+  name = (attachment.get("display_name") or attachment.get("filename") or f"file-{attachment['id']}")[:NAME_LIMIT]
+  if not _is_file(attachment):
+    address = (attachment.get("linked_url") or attachment.get("remote_link") or "").strip()
+    if not re.match(r"https?://[^\s]+$", address, re.IGNORECASE) or len(address) > LINK_LIMIT:
+      return None
+    return {"source": "link", "file_name": name, "content_type": "", "file_size": None, "link_url": address}
+  if attachment["id"] in song_files:
+    return None
+  return {
+    "source": "file",
+    "file_name": (attachment.get("filename") or name)[:NAME_LIMIT],
+    "content_type": (attachment.get("content_type") or "")[:200],
+    "file_size": attachment.get("file_size") if isinstance(attachment.get("file_size"), int) else None,
+    "link_url": "",
+  }
+
+
 def summary(result: dict) -> str:
   counts = result.get("counts") or {}
   words = (
     f"{counts.get('songs', 0)} songs in Planning Center: {counts.get('songs_added', 0)} new songs, "
-    f"{counts.get('arrangements_added', 0)} new arrangements and {counts.get('items_added', 0)} new items added."
+    f"{counts.get('arrangements_added', 0)} new arrangements and {counts.get('items_added', 0)} new items added; "
+    f"{counts.get('plan_files_added', 0)} new files and {counts.get('plan_links_added', 0)} new links from plans."
   )
   if result.get("problems"):
     words += f" {len(result['problems'])} songs could not be read."
@@ -209,6 +315,11 @@ def choices() -> dict:
       JOIN planning_center_songs s ON s.id = a.song_ref
       ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, lower(i.file_name), i.id"""
     ).fetchall()
+    plan_rows = connection.execute(
+      """SELECT id, source, plan_date, service_type, item_title, file_name, link_url, cached_file IS NOT NULL
+      FROM planning_center_plan_files ORDER BY plan_date NULLS LAST, lower(service_type), lower(item_title),
+      lower(file_name), id"""
+    ).fetchall()
     songs = connection.execute("SELECT count(*) FROM planning_center_songs").fetchone()[0]
     arrangements = connection.execute("SELECT count(*) FROM planning_center_arrangements").fetchone()[0]
   lists = {kind: {"name": KIND_NAMES[kind], "items": []} for kind in KINDS}
@@ -216,7 +327,22 @@ def choices() -> dict:
     label = f"{title} – {arrangement}"
     label += " (Planning Center's text)" if source == "text" else f": {file_name}"
     lists[kind]["items"].append({"id": item_id, "label": label, "cached": bool(cached)})
-  return {"lists": lists, "songs": songs, "arrangements": arrangements}
+  plan_files, plan_links = [], []
+  for plan_file_id, source, plan_date, service_type, item_title, file_name, link_url, cached in plan_rows:
+    label = _plan_label(plan_date, service_type) + f" · {item_title}: {file_name}"
+    if source == "file":
+      plan_files.append({"id": f"p{plan_file_id}", "label": label, "cached": bool(cached)})
+    else:
+      plan_links.append({"label": label, "url": link_url})
+  return {
+    "lists": lists, "songs": songs, "arrangements": arrangements, "plan_files": plan_files, "plan_links": plan_links,
+  }
+
+
+def _plan_label(plan_date, service_type: str) -> str:
+  """"Sun, Dec 21, 2026 · Sunday Service"."""
+  day = f"{plan_date:%a, %b} {plan_date.day}, {plan_date.year}" if plan_date else "No date"
+  return f"{day} · {service_type}" if service_type else day
 
 
 def _safe(name: str, fallback: str = "file") -> str:
@@ -241,7 +367,7 @@ def _fetch(item: dict) -> Path:
     waiting.write_text(content + "\n", encoding="utf-8")
   else:
     address = planning_center.attachment_address(item["attachment_id"])
-    name = f"{item['id']}-{_safe(item['file_name'])}"
+    name = f"{item['key']}-{_safe(item['file_name'])}"
     waiting = CACHE_FOLDER / (name + ".part")
     size = 0
     try:
@@ -262,10 +388,9 @@ def _fetch(item: dict) -> Path:
       raise
   final = CACHE_FOLDER / name
   os.replace(waiting, final)
+  table = "planning_center_plan_files" if item["table"] == "plan" else "planning_center_song_items"
   with connect() as connection:
-    connection.execute(
-      "UPDATE planning_center_song_items SET cached_file = %s, cached_at = now() WHERE id = %s", (name, item["id"]),
-    )
+    connection.execute(f"UPDATE {table} SET cached_file = %s, cached_at = now() WHERE id = %s", (name, item["id"]))
   return final
 
 
@@ -274,35 +399,53 @@ def download(item_ids: list) -> dict:
   the cache, so it must not be deleted after sending: keep true); several as a zip made for this download. Answers
   {path, name, content_type, keep, items, cached, fetched, problems: [{label, reason}]}; refused when nothing could
   be downloaded."""
-  wanted = []
+  wanted, wanted_plan = [], []
   for value in item_ids or []:
-    try:
-      wanted.append(int(value))
-    except (TypeError, ValueError):
-      continue
+    text = str(value).strip()
+    matched = re.fullmatch(r"(p?)([0-9]{1,9})", text)
+    if matched:
+      (wanted_plan if matched.group(1) else wanted).append(int(matched.group(2)))
   wanted = list(dict.fromkeys(wanted))
-  if not wanted:
+  wanted_plan = list(dict.fromkeys(wanted_plan))
+  if not wanted and not wanted_plan:
     raise SongsProblem("Choose at least one item to download.")
-  if len(wanted) > MOST_ITEMS:
+  if len(wanted) + len(wanted_plan) > MOST_ITEMS:
     raise SongsProblem(f"Choose at most {MOST_ITEMS} items at once.")
-  with connect() as connection:
-    rows = connection.execute(
-      """SELECT i.id, i.kind, i.source, i.attachment_id, i.file_name, i.cached_file, i.content_type, s.title,
-        s.song_id, a.name, a.arrangement_id
-      FROM planning_center_song_items i
-      JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
-      JOIN planning_center_songs s ON s.id = a.song_ref
-      WHERE i.id = ANY(%s) ORDER BY lower(s.title), lower(a.name), i.id""",
-      (wanted,),
-    ).fetchall()
-  if not rows:
-    raise SongsProblem("Those items are not on this site.")
   names = ("id", "kind", "source", "attachment_id", "file_name", "cached_file", "content_type", "title", "song_id",
            "arrangement", "arrangement_id")
+  items = []
+  with connect() as connection:
+    if wanted:
+      for row in connection.execute(
+        """SELECT i.id, i.kind, i.source, i.attachment_id, i.file_name, i.cached_file, i.content_type, s.title,
+          s.song_id, a.name, a.arrangement_id
+        FROM planning_center_song_items i
+        JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
+        JOIN planning_center_songs s ON s.id = a.song_ref
+        WHERE i.id = ANY(%s) ORDER BY lower(s.title), lower(a.name), i.id""",
+        (wanted,),
+      ).fetchall():
+        item = dict(zip(names, row))
+        items.append({**item, "table": "song", "key": str(item["id"])})
+    if wanted_plan:
+      for row in connection.execute(
+        """SELECT id, attachment_id, file_name, cached_file, content_type, item_title, song_id, plan_date, service_type
+        FROM planning_center_plan_files WHERE source = 'file' AND id = ANY(%s)
+        ORDER BY plan_date NULLS LAST, lower(item_title), id""",
+        (wanted_plan,),
+      ).fetchall():
+        plan_file_id, attachment_id, file_name, cached_file, content_type, item_title, song_id, plan_date, service_type = row
+        items.append({
+          "id": plan_file_id, "kind": "other", "source": "attachment", "attachment_id": attachment_id,
+          "file_name": file_name, "cached_file": cached_file, "content_type": content_type, "title": item_title,
+          "song_id": song_id, "arrangement": _plan_label(plan_date, service_type).replace(" · ", " "),
+          "arrangement_id": "", "table": "plan", "key": f"p{plan_file_id}",
+        })
+  if not items:
+    raise SongsProblem("Those items are not on this site.")
   found, problems = [], []
   cached = fetched = 0
-  for row in rows:
-    item = dict(zip(names, row))
+  for item in items:
     label = f"{item['title']} – {item['arrangement']}"
     was_cached = bool(item["cached_file"]) and (CACHE_FOLDER / item["cached_file"]).is_file()
     try:
@@ -311,7 +454,7 @@ def download(item_ids: list) -> dict:
       problems.append({"label": label, "reason": str(problem)})
       continue
     except Exception as error:  # One item that fails in an unforeseen way must not stop the others.
-      log.exception("Planning Center song item %s could not be downloaded", item["id"])
+      log.exception("Planning Center song item %s could not be downloaded", item["key"])
       problems.append({"label": label, "reason": f"it could not be downloaded ({type(error).__name__})"})
       continue
     if was_cached:

@@ -1,7 +1,7 @@
 /**
  * @file
  * The "Find songs" box of Planning Center Songs (PlanningCenterSongsForm.php): as you type, each of the lists keeps
- * only the items with every word typed (any case, any part of a word), so "amazing lead" finds Amazing Grace's lead
+ * (and the links from plans) only the items with every word typed (any case, any part of a word), so "amazing lead" finds Amazing Grace's lead
  * sheets. Items already chosen always stay in their list, so a choice is never lost while filtering. The options are
  * taken out of the list and put back rather than hidden, as Safari does not hide options. Enter in the box does not
  * send the form.
@@ -21,6 +21,8 @@
       select,
       options: Array.from(select.options),
     }));
+    // The links from plans are hidden rather than taken out; they cannot be chosen.
+    const links = Array.from(form.querySelectorAll('[data-song-link]'));
     let timer = null;
 
     function apply() {
@@ -37,6 +39,14 @@
           return matches || option.selected;
         });
         select.replaceChildren(...keep);
+      });
+      links.forEach((link) => {
+        total += 1;
+        const matches = words.every((word) => link.textContent.toLowerCase().includes(word));
+        if (matches) {
+          shown += 1;
+        }
+        link.hidden = !matches;
       });
       count.textContent = words.length
         ? (shown ? Drupal.t('Showing @shown of @total items.', { '@shown': shown, '@total': total }) : Drupal.t('Nothing matches.'))
@@ -73,6 +83,9 @@
           option.selected = false;
         });
         select.replaceChildren(...options);
+      });
+      links.forEach((link) => {
+        link.hidden = false;
       });
       input.value = '';
       count.textContent = '';

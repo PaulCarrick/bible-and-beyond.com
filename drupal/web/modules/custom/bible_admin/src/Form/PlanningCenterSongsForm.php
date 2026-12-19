@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -22,6 +23,10 @@ use Symfony\Component\HttpFoundation\Cookie;
  * items may be chosen from any of them. "Download the chosen items" gives one zip: each item is taken from the
  * cache when it was downloaded before, else fetched from Planning Center and kept in the cache. A "Find songs" box
  * above the lists narrows all of them as you type (2026-12-19, the owner's request), in the browser.
+ *
+ * The files and links attached to the songs of recent and coming plans (an MP3, a YouTube or Spotify link; the
+ * owner's request the same day, "just list them don't download them unless the admin requests it") are listed too:
+ * the files in a "Files from plans" list downloaded like the others, the links as links opening in a new tab.
  */
 class PlanningCenterSongsForm extends FormBase {
 
@@ -43,7 +48,7 @@ class PlanningCenterSongsForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache'] = ['max-age' => 0];
     $form['intro'] = [
-      '#markup' => '<p>' . $this->t('The songs in Planning Center and what each arrangement has: its lyrics and chord chart, and its files (scores, lead and vocal sheets, chord charts, audio and other attachments). Sync songs adds new songs with all their arrangements, and new arrangements of songs already here. It changes and deletes nothing, here or in Planning Center. It also runs at the end of each Planning Center sync.') . '</p><p>' . $this->t('Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to choose more than one), then download them: one item comes as its own file, several as one zip. Each item is fetched from Planning Center the first time and kept, so the next download of it comes from here. Lyrics are for projection under the church\'s CCLI licence.') . '</p>',
+      '#markup' => '<p>' . $this->t('The songs in Planning Center and what each arrangement has: its lyrics and chord chart, and its files (scores, lead and vocal sheets, chord charts, audio and other attachments). Sync songs adds new songs with all their arrangements, and new arrangements of songs already here. It changes and deletes nothing, here or in Planning Center. It also runs at the end of each Planning Center sync. It also lists the files and links attached to the songs of the last few and the next few plans, without downloading them.') . '</p><p>' . $this->t('Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to choose more than one), then download them: one item comes as its own file, several as one zip. Each item is fetched from Planning Center the first time and kept, so the next download of it comes from here. Lyrics are for projection under the church\'s CCLI licence.') . '</p>',
     ];
 
     try {
@@ -129,6 +134,53 @@ class PlanningCenterSongsForm extends FormBase {
         '#size' => min(12, max(4, count($options))),
         '#attributes' => ['style' => 'width: 100%; max-width: 60rem;', 'data-song-list' => ''],
       ];
+    }
+
+    // Files on the songs of plans, chosen and downloaded like the others ("p" and a number).
+    $planFiles = is_array($songs['plan_files'] ?? NULL) ? $songs['plan_files'] : [];
+    if ($planFiles) {
+      $any = TRUE;
+      $options = [];
+      foreach ($planFiles as $item) {
+        $label = (string) ($item['label'] ?? '');
+        $options[(string) $item['id']] = !empty($item['cached']) ? $this->t('@label (kept here)', ['@label' => $label]) : $label;
+      }
+      $form['lists']['plan_files'] = [
+        '#type' => 'select',
+        '#title' => $this->t('Files from plans (@count)', ['@count' => count($options)]),
+        '#description' => $this->t('Files attached to the songs of plans, such as an MP3. Each is fetched from Planning Center only when you download it.'),
+        '#options' => $options,
+        '#multiple' => TRUE,
+        '#size' => min(12, max(4, count($options))),
+        '#attributes' => ['style' => 'width: 100%; max-width: 60rem;', 'data-song-list' => ''],
+      ];
+    }
+
+    // Links on the songs of plans (a video or a song on another site): shown as links only.
+    $planLinks = is_array($songs['plan_links'] ?? NULL) ? $songs['plan_links'] : [];
+    if ($planLinks) {
+      $items = [];
+      foreach ($planLinks as $link) {
+        $url = (string) ($link['url'] ?? '');
+        if (!preg_match('#^https?://#i', $url)) {
+          continue;
+        }
+        $items[] = [
+          '#type' => 'html_tag',
+          '#tag' => 'a',
+          '#value' => Html::escape((string) ($link['label'] ?? $url)),
+          '#attributes' => ['href' => $url, 'target' => '_blank', 'rel' => 'noopener noreferrer'],
+          '#wrapper_attributes' => ['data-song-link' => ''],
+        ];
+      }
+      if ($items) {
+        $form['plan_links'] = [
+          '#type' => 'details',
+          '#title' => $this->t('Links from plans (@count)', ['@count' => count($items)]),
+          '#open' => TRUE,
+          'list' => ['#theme' => 'item_list', '#items' => $items, '#attributes' => ['data-song-links' => '']],
+        ];
+      }
     }
 
     if (!$any) {
@@ -227,8 +279,9 @@ class PlanningCenterSongsForm extends FormBase {
     $ids = [];
     foreach ((array) $form_state->getValue('lists', []) as $values) {
       foreach ((array) $values as $id) {
-        if ((string) $id !== '') {
-          $ids[(int) $id] = (int) $id;
+        $id = (string) $id;
+        if (preg_match('/^p?[0-9]{1,9}$/', $id)) {
+          $ids[$id] = $id;
         }
       }
     }

@@ -493,6 +493,53 @@ def upcoming_plans(service_type_id: str, most: int = 12) -> list[dict]:
   ]
 
 
+def recent_plans(service_type_id: str, past: int = 8, coming: int = 26) -> list[dict]:
+  """The last `past` plans of a service type and its next `coming`, by date: id, title, dates, sort_date (Planning
+  Center Songs: the files and links on the songs of plans, 2026-12-19)."""
+  base = f"services/v2/service_types/{int(service_type_id)}/plans"
+  earlier, _ = get_all(base, {"filter": "past", "order": "-sort_date"}, past) if past else ([], {})
+  later, _ = get_all(base, {"filter": "future", "order": "sort_date"}, coming) if coming else ([], {})
+  return [
+    {"id": str(each["id"]), "title": each.get("title") or "", "dates": each.get("dates") or "", "sort_date": each.get("sort_date")}
+    for each in list(reversed(earlier)) + later
+  ]
+
+
+def plan_song_items(service_type_id: str, plan_id: str) -> list[dict]:
+  """The song items of a plan: id, title, song_id, arrangement_id."""
+  found, _ = get_all(
+    f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/items", {"per_page": 100}, 300,
+  )
+  items = []
+  for each in found:
+    if (each.get("item_type") or "") != "song":
+      continue
+    relationships = each.get("relationships") or {}
+    items.append({
+      "id": str(each["id"]), "title": each.get("title") or "",
+      "song_id": str(relationships.get("song") or ""), "arrangement_id": str(relationships.get("arrangement") or ""),
+    })
+  return items
+
+
+def item_attachments(service_type_id: str, plan_id: str, item_id: str) -> list[dict]:
+  """The files and links on a plan item: id, filename, display_name, content_type, filetype, file_size, pco_type,
+  linked_url, remote_link, url (for a link), downloadable."""
+  found, _ = get_all(
+    f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/items/{int(item_id)}/attachments", None, 200,
+  )
+  return [
+    {
+      "id": str(each["id"]), "filename": each.get("filename") or "", "display_name": each.get("display_name") or "",
+      "content_type": each.get("content_type") or "", "filetype": each.get("filetype") or "",
+      "file_size": each.get("file_size"), "pco_type": each.get("pco_type") or "",
+      "linked_url": each.get("linked_url") or "", "remote_link": each.get("remote_link") or "",
+      "downloadable": each.get("downloadable"),
+    }
+    for each in found
+  ]
+
+
 def songs(most: int = 20000) -> list[dict]:
   """Every song in Services' song library: id, title, author, ccli_number (Planning Center Songs, 2026-12-19)."""
   found, _ = get_all("services/v2/songs", {"order": "title"}, most)
