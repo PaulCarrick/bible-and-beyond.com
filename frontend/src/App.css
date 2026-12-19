@@ -4719,6 +4719,31 @@ div.welcome-lead > p {
   margin-bottom: 0.3rem;
 }
 
+/* My schedule with tasks of more than one group: a heading per group that opens and closes (closed to start). */
+.my-task-group {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+  margin: 0.6rem 0;
+}
+
+.my-task-group summary {
+  cursor: pointer;
+  padding: 0.25rem 0;
+}
+
+.my-task-group-name {
+  font-weight: 600;
+}
+
+.my-task-group-count {
+  opacity: 0.8;
+}
+
+.my-task-group[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
 /* Add a task: a heading per date with a box for each task free that day. */
 .my-task-add-hint {
   margin: 0 0 0.6rem;

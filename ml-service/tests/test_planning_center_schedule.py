@@ -218,3 +218,5 @@ def test_items_keep_planning_centers_team_and_position_ids_and_are_tied_to_site_
   assert [team["id"] for team in items[0]["teams"]] == [linked, imported]
   assert "Team on this site: PC schedule test Singers, PC schedule test Worship" in items[0]["description_html"]
   assert items[2]["teams"] == [] and "Team on this site" not in items[2]["description_html"]
+  # My schedule's heading for each: the site team imported from its team (before one only linked), else Planning Center.
+  assert [item["group"] for item in items] == ["PC schedule test Worship", "PC schedule test Worship", "Planning Center"]

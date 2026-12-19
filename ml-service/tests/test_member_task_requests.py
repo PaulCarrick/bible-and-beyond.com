@@ -56,6 +56,8 @@ def setup(monkeypatch):
 def test_a_member_is_offered_their_leaders_tasks_for_two_months(setup):
   offered = member_task_requests.offered(setup["member"], TODAY)["tasks"]
   assert [task["name"] for task in offered] == ["Greeter"]
+  # Each task names its group, so My schedule can list each group's tasks under its own heading.
+  assert offered[0]["group"] == "Greeters"
   days = [day["value"] for day in offered[0]["dates"]]
   # Every Sunday from today to the same day two months on (November 26 to January 26).
   assert days == ["2026-11-29", "2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24"]
@@ -66,6 +68,7 @@ def test_a_member_is_offered_their_leaders_tasks_for_two_months(setup):
 def test_asking_for_a_task_adds_it_unconfirmed_and_emails_the_group_leader(setup):
   added = member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-12-06", TODAY)
   assert added["scheduled"]["confirmed"] is False and added["scheduled"]["on_date"] == "2026-12-06"
+  assert [task["group"] for task in scheduled_tasks.member_tasks(setup["member"], TODAY)["upcoming"]] == ["Greeters"]
   assert added["scheduled"]["created_by_name"] == "Grace Sample (on the site)"
   assert member_task_requests.tell_leaders(added["notice"]) == 1
   email = setup["sent"][0]

@@ -20,6 +20,7 @@ from email.message import EmailMessage
 from html import escape
 
 import admin_tasks
+import groups as groups_module
 import scheduled_tasks
 import sms
 from admin_tasks import TaskProblem
@@ -67,11 +68,13 @@ def _member(connection, user_id: int) -> dict:
 def _groups(connection, user_id: int) -> list[dict]:
   """The member's groups with their leaders (only as a site account)."""
   rows = connection.execute(
-    """SELECT DISTINCT g.id, g.name, g.owner_uid, g.owner_name, g.owner_email
+    f"""SELECT DISTINCT g.id, g.name, g.owner_uid, g.owner_name, g.owner_email, {groups_module.shown_name("g")}
     FROM member_groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = %s ORDER BY g.id""",
     (user_id,),
   ).fetchall()
-  return [{"id": row[0], "name": row[1], "owner_uid": row[2], "owner_name": row[3], "owner_email": pii.decrypt(row[4])} for row in rows]
+  # shown_name: as the lists show it, a Planning Center team with its service type, "Musicians (Sunday Service)".
+  return [{"id": row[0], "name": row[1], "owner_uid": row[2], "owner_name": row[3], "owner_email": pii.decrypt(row[4]),
+           "shown_name": row[5]} for row in rows]
 
 
 def _leaders(groups: list[dict], task_group_id: int | None) -> list[dict]:
@@ -141,13 +144,15 @@ def _offered_tasks(connection, user_id: int, groups: list[dict]) -> list[dict]:
 
 def offered(user_id: int, today: date | None = None) -> dict:
   """The tasks this member may ask for, each with its dates in the next two months they do not have yet:
-  {"tasks": [{id, name, description_html, dates: [{value, label}]}], "groups": [names]}. Tasks with no free date are
+  {"tasks": [{id, name, group, dates: [{value, label}]}], "groups": [names]}; group is the shown name of the task's
+  group, so the page can put each group's tasks under its own heading. Tasks with no free date are
   left out; "groups" names the member's groups, so the page can say where it looked when nothing is offered."""
   today = today or date.today()
   with connect() as connection:
     member = _member(connection, user_id)
     groups = _groups(connection, user_id)
     tasks = _offered_tasks(connection, user_id, groups)
+    group_names = {group["id"]: group["shown_name"] for group in groups}
     answer = []
     for task in tasks:
       days = _open_dates(connection, user_id, task, today)
@@ -155,6 +160,7 @@ def offered(user_id: int, today: date | None = None) -> dict:
         answer.append({
           "id": task["id"],
           "name": scheduled_tasks.fill_names(task["name"], member["first_name"], member["last_name"]),
+          "group": group_names.get(task["group_id"], ""),
           "dates": [{"value": day.isoformat(), "label": scheduled_tasks.date_label(day)} for day in days],
         })
   return {"tasks": answer, "groups": [group["name"] for group in groups]}
