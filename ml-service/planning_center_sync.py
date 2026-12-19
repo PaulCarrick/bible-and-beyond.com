@@ -503,6 +503,8 @@ COUNTS = (
   "pictures_added",
   # Team sign-ups tried again at the end of each sync (planning_center_signups.py).
   "signups_sent", "signups_waiting", "signups_removed",
+  # Tasks whose expected occurrences were set to the people Planning Center's coming plans need.
+  "expected_updated",
 )
 
 
@@ -689,6 +691,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
   if result["finished"] and not dry_run:
     _import_groups(result)
     _import_teams(result)
+    _update_expected(result)
     _import_workflow_cards(result)
   if not dry_run:
     _retry_signups(result)
@@ -742,6 +745,18 @@ def _import_teams(result: dict) -> None:
     result["problems"].append({"person_id": "", "reason": f"team: {problem['reason']}", "name": problem["group"]})
 
 
+def _update_expected(result: dict) -> None:
+  """Once the teams are imported: each task that stands for a Planning Center team position expects as many people as
+  the coming plans need there at most (planning_center_signups.update_expected; the owner's request, 2026-12-19).
+  Only reads from Planning Center."""
+  try:
+    done = planning_center_signups.update_expected()
+  except Exception as problem:  # Tried again at the next sync; the sync itself has worked.
+    result["problems"].append({"person_id": "", "reason": f"expected occurrences not updated: {type(problem).__name__}", "name": ""})
+    return
+  result["counts"]["expected_updated"] += done["updated"]
+
+
 def _import_workflow_cards(result: dict) -> None:
   """Once everyone's account is made and connected: the open workflow cards assigned to them
   (planning_center_workflows.py; the owner's request, 2026-12-18)."""
@@ -787,7 +802,8 @@ def summary(result: dict, show_names: bool = False) -> str:
       f"Pictures added from Planning Center: {counts['pictures_added']}. Workflow cards: "
       f"{counts['workflow_cards_added']} added, {counts['workflow_cards_updated']} brought up to date, "
       f"{counts['workflow_cards_removed']} removed. Team sign-ups: {counts['signups_sent']} put on a plan, "
-      f"{counts['signups_waiting']} still waiting for a plan, {counts['signups_removed']} taken off."
+      f"{counts['signups_waiting']} still waiting for a plan, {counts['signups_removed']} taken off. Tasks whose "
+      f"expected occurrences were set from Planning Center's people needed: {counts['expected_updated']}."
     )
   if result["stopped"]:
     lines.append(f"Stopped part way (Sync again carries on from there): {result['stopped']}")

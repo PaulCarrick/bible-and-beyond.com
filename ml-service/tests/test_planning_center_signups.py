@@ -381,3 +381,47 @@ def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_wi
     admin_tasks.generate_team_tasks(untied, OWNER, "Pastor Dan")
   with pytest.raises(admin_tasks.TaskProblem, match="not found"):
     admin_tasks.generate_team_tasks(999999999, OWNER, "Pastor Dan")
+
+
+def test_people_needed_counts_those_on_the_plan_not_declined_and_the_open_places(monkeypatch):
+  answers = {
+    "team_members": [
+      {"team_position_name": "Greeter", "status": "C", "relationships": {"team": TEAM}},
+      {"team_position_name": "greeter ", "status": "U", "relationships": {"team": TEAM}},
+      {"team_position_name": "Greeter", "status": "D", "relationships": {"team": TEAM}},
+      {"team_position_name": "Greeter", "status": "C", "relationships": {"team": "other"}},
+    ],
+    "needed_positions": [
+      {"team_position_name": "Greeter", "quantity": 2, "relationships": {"team": TEAM}},
+      {"team_position_name": "Usher", "quantity": 3, "relationships": {"team": TEAM}},
+      {"team_position_name": "Door", "quantity": 0, "relationships": {"team": TEAM}},
+    ],
+  }
+  monkeypatch.setattr(planning_center, "get_all", lambda path, params=None, most=2000: (answers[path.rsplit("/", 1)[1]], {}))
+  assert planning_center.people_needed("55", "1") == {(TEAM, "greeter"): 4, ("other", "greeter"): 1, (TEAM, "usher"): 3}
+
+
+def test_a_task_expects_the_most_people_any_coming_plan_needs(setup, monkeypatch):
+  needs = {
+    ("55", "p1"): {(TEAM, "greeter"): 2},
+    ("55", "p2"): {(TEAM, "greeter"): 4, (TEAM, "usher"): 9},
+    ("56", "p3"): {(TEAM, "greeter"): 3},
+  }
+  monkeypatch.setattr(planning_center, "upcoming_plans", lambda service_type_id, most=12: [
+    {"id": plan_id, "sort_date": f"2026-12-2{index}T09:00:00Z"} for index, (each, plan_id) in enumerate(needs) if each == service_type_id
+  ])
+  monkeypatch.setattr(planning_center, "people_needed", lambda service_type_id, plan_id: needs[(service_type_id, plan_id)])
+  # Tasks of other teams in the database have no service types here (the fake), so only this one changes.
+  assert planning_center_signups.update_expected()["updated"] == 1
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == 4
+  assert admin_tasks.get_task(setup["plain"]["id"])["expected_occurrences"] == 1
+  # The same again changes nothing; more than the most a task may expect is held to it.
+  assert planning_center_signups.update_expected()["updated"] == 0
+  needs[("55", "p1")] = {(TEAM, "greeter"): 50}
+  planning_center_signups.update_expected()
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == admin_tasks.MAX_EXPECTED
+  # When no coming plan needs anyone there, the task keeps its own.
+  for key in needs:
+    needs[key] = {}
+  assert planning_center_signups.update_expected()["updated"] == 0
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == admin_tasks.MAX_EXPECTED
