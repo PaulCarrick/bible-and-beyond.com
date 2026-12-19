@@ -5863,3 +5863,50 @@ div.welcome-lead > p {
 .my-form-pdf .buttonWidgetAnnotation.pushButton {
   cursor: pointer;
 }
+
+/* My schedule's coming tasks: no boxes, only headings (the owner's request, 2026-12-19). Under its date each task is
+   one line, its name with its status and buttons at the end, and its note under it when it has one. */
+.my-task-date > .my-task-group {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0.35rem 0;
+}
+
+.my-tasks-list.is-brief {
+  margin: 0.25rem 0 0.5rem 1.1rem;
+  gap: 0.4rem;
+}
+
+.my-task.is-brief {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+.my-task.is-brief .my-task-heading {
+  align-items: center;
+}
+
+.my-task.is-brief .my-task-heading h3 {
+  font-size: 1rem;
+}
+
+.my-task-heading-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.my-task.is-brief .my-task-actions {
+  margin-top: 0;
+}
+
+.my-task.is-brief .my-task-note {
+  margin-top: 0.3rem;
+}
+
+.my-task.is-brief .my-task-note {
+  font-weight: normal;
+}

@@ -31,9 +31,12 @@ interface TaskItemProps {
   // Coming tasks can be removed and their note changed; past ones cannot.
   onRemove?: (task: MemberScheduledTask) => Promise<void>
   onSaveNote?: (task: MemberScheduledTask, html: string) => Promise<void>
+  // Under its date's heading a coming task is one line: its name, whether it is confirmed and its buttons at the end,
+  // with its note under it when it has one (the owner's request, 2026-12-19: no boxes, no other details).
+  isBrief?: boolean
 }
 
-function TaskItem({ task, onRemove, onSaveNote }: TaskItemProps) {
+function TaskItem({ task, onRemove, onSaveNote, isBrief = false }: TaskItemProps) {
   const [isConfirming, setIsConfirming] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
@@ -77,24 +80,79 @@ function TaskItem({ task, onRemove, onSaveNote }: TaskItemProps) {
     }
   }
 
+  const actions = onRemove && !isEditing && (
+    <div className="my-task-actions">
+      {isConfirming ? (
+        <>
+          <span>Take yourself off this task? Your group leader will be told by email.</span>
+          <button type="button" className="secondary-button small-button danger-button" disabled={isBusy} onClick={remove}>
+            Yes, remove it
+          </button>
+          <button type="button" className="secondary-button small-button" disabled={isBusy} onClick={() => setIsConfirming(false)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <>
+          {onSaveNote && (
+            <button
+              type="button"
+              className="secondary-button small-button"
+              aria-label={`Edit the note on ${task.task_name} on ${dayLabel(task.on_date)}`}
+              onClick={() => setIsEditing(true)}
+            >
+              Edit
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary-button small-button"
+            aria-label={`Remove ${task.task_name} on ${dayLabel(task.on_date)}`}
+            onClick={() => setIsConfirming(true)}
+          >
+            Remove
+          </button>
+        </>
+      )}
+    </div>
+  )
+
+  const status = (
+    <span className={`my-task-status${task.confirmed ? ' is-confirmed' : ''}`}>
+      {task.confirmed ? 'Confirmed' : 'Not confirmed yet'}
+    </span>
+  )
+
   return (
-    <li className="my-task">
-      <div className="my-task-heading">
-        <h3>{task.task_name}</h3>
-        <span className={`my-task-status${task.confirmed ? ' is-confirmed' : ''}`}>
-          {task.confirmed ? 'Confirmed' : 'Not confirmed yet'}
-        </span>
-      </div>
-      <p className="my-task-date">
-        {dayLabel(task.on_date)}
-        {task.owner_name && <span className="my-task-owner"> · set by {task.owner_name}</span>}
-      </p>
-      {task.planning_center && <p className="my-task-planning-center">{task.planning_center}</p>}
-      {/* Both are cleaned on the server (formatted_text.clean), like the other editor text the site shows. */}
-      {task.description_html && <div className="my-task-text" dangerouslySetInnerHTML={{ __html: task.description_html }} />}
+    <li className={`my-task${isBrief ? ' is-brief' : ''}`}>
+      {isBrief ? (
+        <div className="my-task-heading">
+          <h3>{task.task_name}</h3>
+          <span className="my-task-heading-end">
+            {status}
+            {actions}
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="my-task-heading">
+            <h3>{task.task_name}</h3>
+            {status}
+          </div>
+          <p className="my-task-date">
+            {dayLabel(task.on_date)}
+            {task.owner_name && <span className="my-task-owner"> · set by {task.owner_name}</span>}
+          </p>
+          {task.planning_center && <p className="my-task-planning-center">{task.planning_center}</p>}
+          {/* Both are cleaned on the server (formatted_text.clean), like the other editor text the site shows. */}
+          {task.description_html && <div className="my-task-text" dangerouslySetInnerHTML={{ __html: task.description_html }} />}
+        </>
+      )}
+      {/* Kept under the heading too (the owner, 2026-12-18: "You can leave the warning"). */}
+      {isBrief && task.planning_center && <p className="my-task-planning-center">{task.planning_center}</p>}
       {task.note_html && !isEditing && (
         <div className="my-task-note">
-          <strong>A note for you</strong>
+          {!isBrief && <strong>A note for you</strong>}
           <div dangerouslySetInnerHTML={{ __html: task.note_html }} />
         </div>
       )}
@@ -121,42 +179,7 @@ function TaskItem({ task, onRemove, onSaveNote }: TaskItemProps) {
           </div>
         </div>
       )}
-      {onRemove && !isEditing && (
-        <div className="my-task-actions">
-          {isConfirming ? (
-            <>
-              <span>Take yourself off this task? Your group leader will be told by email.</span>
-              <button type="button" className="secondary-button small-button danger-button" disabled={isBusy} onClick={remove}>
-                Yes, remove it
-              </button>
-              <button type="button" className="secondary-button small-button" disabled={isBusy} onClick={() => setIsConfirming(false)}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              {onSaveNote && (
-                <button
-                  type="button"
-                  className="secondary-button small-button"
-                  aria-label={`Edit the note on ${task.task_name} on ${dayLabel(task.on_date)}`}
-                  onClick={() => setIsEditing(true)}
-                >
-                  Edit
-                </button>
-              )}
-              <button
-                type="button"
-                className="secondary-button small-button"
-                aria-label={`Remove ${task.task_name} on ${dayLabel(task.on_date)}`}
-                onClick={() => setIsConfirming(true)}
-              >
-                Remove
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      {!isBrief && actions}
     </li>
   )
 }
@@ -498,30 +521,29 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
     }
   }
 
-  // With coming tasks of more than one group, the list is a heading per date, soonest first, with each group's
-  // tasks that day under a closed heading of its own (the owner's request, 2026-12-19: dates on top, groups under).
+  // The coming tasks are a heading per date, soonest first. With tasks of more than one group each group's tasks that
+  // day are under a closed heading of its own (the owner's request, 2026-12-19: dates on top, groups under).
   const upcomingDays = useMemo(() => {
     const upcoming = tasks?.upcoming ?? []
-    if (byGroup(upcoming, (task) => task.group).length <= 1) {
-      return null
-    }
+    const hasGroups = byGroup(upcoming, (task) => task.group).length > 1
     const found = new Map<string, MemberScheduledTask[]>()
     for (const task of upcoming) {
       found.set(task.on_date, [...(found.get(task.on_date) ?? []), task])
     }
     return [...found.entries()]
       .sort(([first], [second]) => first.localeCompare(second))
-      .map(([onDate, items]) => ({ onDate, groups: byGroup(items, (task) => task.group) }))
+      .map(([onDate, items]) => ({ onDate, items, groups: hasGroups ? byGroup(items, (task) => task.group) : null }))
   }, [tasks])
 
+  // Coming tasks under their date's heading, each one line with its note under it.
   function renderList(shown: MemberScheduledTask[]) {
     return (
-      <ul className="my-tasks-list">
+      <ul className="my-tasks-list is-brief">
         {shown.map((task) =>
           task.source === 'planning_center' ? (
-            <TaskItem key={`planning-center-${task.id}`} task={task} />
+            <TaskItem key={`planning-center-${task.id}`} task={task} isBrief />
           ) : (
-            <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} />
+            <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} isBrief />
           ),
         )}
       </ul>
@@ -594,26 +616,24 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
       {tasks && (
         <>
           {tasks.upcoming.length > 0 ? (
-            upcomingDays ? (
-              upcomingDays.map((day) => (
-                <section key={day.onDate} className="my-task-date">
-                  <h2 className="my-task-date-heading">{dateHeading(day.onDate)}</h2>
-                  {day.groups.map((group) => (
-                    <details key={group.name} className="my-task-group">
-                      <summary>
-                        <span className="my-task-group-name">{group.name}</span>
-                        <span className="my-task-group-count">
-                          {' '}({group.items.length === 1 ? '1 task' : `${group.items.length} tasks`})
-                        </span>
-                      </summary>
-                      {renderList(group.items)}
-                    </details>
-                  ))}
-                </section>
-              ))
-            ) : (
-              renderList(tasks.upcoming)
-            )
+            upcomingDays.map((day) => (
+              <section key={day.onDate} className="my-task-date">
+                <h2 className="my-task-date-heading">{dateHeading(day.onDate)}</h2>
+                {day.groups
+                  ? day.groups.map((group) => (
+                      <details key={group.name} className="my-task-group">
+                        <summary>
+                          <span className="my-task-group-name">{group.name}</span>
+                          <span className="my-task-group-count">
+                            {' '}({group.items.length === 1 ? '1 task' : `${group.items.length} tasks`})
+                          </span>
+                        </summary>
+                        {renderList(group.items)}
+                      </details>
+                    ))
+                  : renderList(day.items)}
+              </section>
+            ))
           ) : (
             <p>You have no scheduled tasks coming up.</p>
           )}
