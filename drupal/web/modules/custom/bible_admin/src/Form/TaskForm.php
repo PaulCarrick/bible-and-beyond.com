@@ -153,9 +153,28 @@ class TaskForm extends FormBase {
       '#description' => $this->t('No date comes before this one. Every few weeks or months counts from its week or month, and a task once a year comes in its month.'),
     ];
 
+    // "Send notice" for each notification (2026-12-19, the owner's request): ticked (to start), the notice needs its
+    // words and its days before; unticked, both are kept but greyed out and nothing is sent, so a notice can be
+    // stopped for a while (js/task-notices.js makes them read only: disabled fields would not be sent, and lost).
+    $form['#attached']['library'][] = 'bible_admin/task_notices';
     foreach (['first' => $this->t('First notification'), 'second' => $this->t('Second notification')] as $which => $title) {
-      $form[$which . '_notification'] = GroupEditor::field((string) $title, (string) ($task[$which . '_notification_html'] ?? ''), 4, FALSE, (string) $this->t('[FIRST_NAME], [LAST_NAME] and [FULL_NAME] are replaced with the site user’s name (“friend” when the account has no name).'));
-      $form[$which . '_notice_days'] = [
+      $form[$which . '_notice'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['bible-admin-task-notice']],
+      ];
+      $form[$which . '_notice'][$which . '_notice_on'] = [
+        '#type' => 'checkbox',
+        '#title' => $which === 'first' ? $this->t('Send the first notice') : $this->t('Send the second notice'),
+        '#default_value' => $task === NULL ? TRUE : (bool) ($task[$which . '_notice_on'] ?? FALSE),
+        '#attributes' => ['class' => ['bible-admin-task-notice-on']],
+        '#description' => $this->t('Ticked: the notification and its days before are needed, and it is sent. Unticked: it is not sent, and its words and days are kept (greyed out) for when you tick it again.'),
+      ];
+      $form[$which . '_notice']['words'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['bible-admin-task-notice-words']],
+      ];
+      $form[$which . '_notice']['words'][$which . '_notification'] = GroupEditor::field((string) $title, (string) ($task[$which . '_notification_html'] ?? ''), 4, FALSE, (string) $this->t('[FIRST_NAME], [LAST_NAME] and [FULL_NAME] are replaced with the site user’s name (“friend” when the account has no name).'));
+      $form[$which . '_notice']['words'][$which . '_notice_days'] = [
         '#type' => 'number',
         '#title' => $this->t('Days before'),
         '#min' => 0,
@@ -163,11 +182,11 @@ class TaskForm extends FormBase {
         '#default_value' => $task[$which . '_notice_days'] ?? NULL,
         '#field_suffix' => $this->t('days before the scheduled date'),
         '#description' => $which === 'first'
-          ? $this->t('The first notification is sent to the site user (by email, text or both, as they chose on My account) this many days before each date the task is scheduled for them, at 8:00 AM your time. Leave it empty to send none.')
-          : $this->t('Fewer days than the first (1 for the day before, 0 for the day itself). Leave it empty to send none.'),
+          ? $this->t('The first notification is sent to the site user (by email, text or both, as they chose on My account) this many days before each date the task is scheduled for them, at 8:00 AM your time.')
+          : $this->t('Fewer days than the first (1 for the day before, 0 for the day itself).'),
       ];
       // "Send the sign-up sheet" (2026-11-30, the owner's request): the day's sheet attached to this reminder.
-      $form[$which . '_notice_sheet'] = [
+      $form[$which . '_notice'][$which . '_notice_sheet'] = [
         '#type' => 'checkbox',
         '#title' => $this->t('Send the sign-up sheet'),
         '#default_value' => (bool) ($task[$which . '_notice_sheet'] ?? FALSE),
@@ -340,6 +359,19 @@ class TaskForm extends FormBase {
     if ($repeat === 'monthly_day' && (string) $form_state->getValue('day_of_month') === '') {
       $form_state->setErrorByName('day_of_month', $this->t('Choose a day of the month from 1 to 31.'));
     }
+    foreach (['first', 'second'] as $which) {
+      if (!$form_state->getValue($which . '_notice_on')) {
+        continue;
+      }
+      $words = GroupEditor::value($form_state->getValue($which . '_notification'));
+      $text = html_entity_decode(strip_tags((string) ($words['html'] ?? $words['text'] ?? '')), ENT_QUOTES | ENT_HTML5);
+      if (preg_replace('/[\s\x{00A0}]+/u', '', $text) === '') {
+        $form_state->setErrorByName($which . '_notification', $this->t('Write the @which notification, or untick Send the @which notice.', ['@which' => $which]));
+      }
+      if ((string) $form_state->getValue($which . '_notice_days') === '') {
+        $form_state->setErrorByName($which . '_notice_days', $this->t('Give the days before for the @which notice, or untick Send the @which notice.', ['@which' => $which]));
+      }
+    }
     $team = (string) $form_state->getValue('planning_center_team');
     if ($team !== '' && (string) $form_state->getValue('planning_center_position_' . $team) === '') {
       $form_state->setErrorByName('planning_center_position_' . $team, $this->t('Choose the position in the Planning Center team, or set the team to None.'));
@@ -386,6 +418,8 @@ class TaskForm extends FormBase {
         'signature_id' => (string) $form_state->getValue('signature_id'),
         'owner_uid' => $form_state->getValue('owner_uid') ? (int) $form_state->getValue('owner_uid') : NULL,
         'show_sent_by' => (bool) $form_state->getValue('show_sent_by'),
+        'first_notice_on' => (bool) $form_state->getValue('first_notice_on'),
+        'second_notice_on' => (bool) $form_state->getValue('second_notice_on'),
         'first_notice_sheet' => (bool) $form_state->getValue('first_notice_sheet'),
         'second_notice_sheet' => (bool) $form_state->getValue('second_notice_sheet'),
         'expected_occurrences' => (int) $form_state->getValue('expected_occurrences'),

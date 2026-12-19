@@ -415,6 +415,32 @@ def test_each_reminder_goes_once_at_eight_in_the_tasks_time_zone(site_users, mai
   assert after["first_notice_result"] == "Sent by email." and after["second_notice_result"] == "Sent by email." and len(mailbox) == 2
 
 
+def test_send_notice_unticked_keeps_the_words_and_days_but_sends_nothing(site_users, mailbox):
+  open_id, _ = site_users
+  # Ticked, a notice needs its words and its days before.
+  with pytest.raises(TaskProblem, match="Give the days before for the first notice"):
+    admin_tasks.create_task(reminder_task(first_notice_on=True, first_notice_days=None), OWNER, "Paul")
+  with pytest.raises(TaskProblem, match="Write the second notification, or untick"):
+    admin_tasks.create_task(reminder_task(second_notice_on=True, second_notification={"text": ""}), OWNER, "Paul")
+  # Unticked, the words and days stay, and the days are not compared with the other notice's.
+  task = admin_tasks.create_task(reminder_task(first_notice_on=False, second_notice_on=True, second_notice_days=7), OWNER, "Paul")
+  assert (task["first_notice_on"], task["first_notice_days"], task["second_notice_on"]) == (False, 7, True)
+  assert "greeter" in task["first_notification_html"]
+  scheduled = scheduled_tasks.add_scheduled(task["id"], {"user_id": open_id, "on_date": "2026-11-29"}, OWNER, "Paul", THURSDAY)
+  assert scheduled["first_notice_date"] is None and scheduled["second_notice_date"] == "2026-11-22"
+  assert scheduled_tasks.send_due(at_utc(2026, 11, 22, 15))["sent"] == 1
+  assert "greeter tomorrow" in mailbox[0].get_body(("plain",)).get_content()
+  # Both unticked, nothing is sent; ticked again, the kept words go.
+  admin_tasks.update_task(task["id"], reminder_task(first_notice_on=False, second_notice_on=False, first_notice_days=7, second_notice_days=1))
+  other = scheduled_tasks.add_scheduled(task["id"], {"user_id": open_id, "on_date": "2026-12-06"}, OWNER, "Paul", THURSDAY)
+  assert scheduled_tasks.send_due(at_utc(2026, 11, 29, 15))["sent"] == 0
+  assert scheduled_tasks.get_scheduled(other["id"])["first_notice_result"] == ""
+  changed = admin_tasks.update_task(task["id"], reminder_task(first_notice_on=True, second_notice_on=False))
+  assert changed["first_notice_on"] is True and changed["second_notice_on"] is False
+  assert scheduled_tasks.send_due(at_utc(2026, 11, 29, 15))["sent"] == 1
+  assert "greeter</strong> next week" in mailbox[1].get_body(("html",)).get_content()
+
+
 def test_a_late_schedule_sends_only_the_second_reminder(site_users, mailbox):
   open_id, _ = site_users
   task = admin_tasks.create_task(reminder_task(), OWNER, "Paul")

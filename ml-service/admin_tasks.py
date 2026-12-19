@@ -44,7 +44,7 @@ COLUMNS = """
   first_notification_html, first_notification_text, second_notification_html, second_notification_text,
   owner_uid, owner_name, created_at, updated_at, first_notice_days, second_notice_days, timezone, owner_email,
   interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
-  first_notice_sheet, second_notice_sheet, team_position_id
+  first_notice_sheet, second_notice_sheet, team_position_id, first_notice_on, second_notice_on
 """
 
 
@@ -162,6 +162,9 @@ def _describe(row, today: date | None = None) -> dict:
     # The Planning Center team position the task stands for (migration 137), or None: its sign-ups are then sent to
     # that day's plan (planning_center_signups.py).
     "team_position_id": row[30],
+    # "Send notice" for each notification (migration 139): unticked, it is not sent, and its words and days stay.
+    "first_notice_on": row[31],
+    "second_notice_on": row[32],
   }
   task["how_often"] = describe(task)
   task["next_date"] = next_date(task, today or date.today()).isoformat()
@@ -178,8 +181,14 @@ def _integer(value, low: int, high: int) -> int | None:
   return value if isinstance(value, int) and low <= value <= high else None
 
 
+def _switch(value) -> bool:
+  return value is True or value in (1, "1", "yes", "true")
+
+
 def _check(details: dict) -> dict:
-  """The values to keep, checked. Only the field the repeat uses is kept; the others are NULL."""
+  """The values to keep, checked. Only the field the repeat uses is kept; the others are NULL. Each notice has a
+  switch ("Send notice", migration 139): on, it needs its words and its days before; off, both are kept but nothing
+  is sent. Left out of the details (callers from before the switch), it is on when days before are given."""
   if not isinstance(details, dict):
     raise TaskProblem("The task could not be read.")
   try:
@@ -196,14 +205,19 @@ def _check(details: dict) -> dict:
     days = details.get(f"{which}_notice_days")
     if days is None or days == "":
       values[f"{which}_notice_days"] = None
-      continue
-    values[f"{which}_notice_days"] = _integer(days, 0, MAX_NOTICE_DAYS)
-    if values[f"{which}_notice_days"] is None:
-      raise TaskProblem(f"The days before for the {which} notice must be a whole number from 0 to {MAX_NOTICE_DAYS}.")
-    if not values[f"{which}_notification"]["text"]:
-      raise TaskProblem(f"Write the {which} notification, or leave its days before empty.")
+    else:
+      values[f"{which}_notice_days"] = _integer(days, 0, MAX_NOTICE_DAYS)
+      if values[f"{which}_notice_days"] is None:
+        raise TaskProblem(f"The days before for the {which} notice must be a whole number from 0 to {MAX_NOTICE_DAYS}.")
+    key = f"{which}_notice_on"
+    values[key] = _switch(details[key]) if key in details else values[f"{which}_notice_days"] is not None
+    if values[key]:
+      if not values[f"{which}_notification"]["text"]:
+        raise TaskProblem(f"Write the {which} notification, or untick Send the {which} notice.")
+      if values[f"{which}_notice_days"] is None:
+        raise TaskProblem(f"Give the days before for the {which} notice, or untick Send the {which} notice.")
   first, second = values["first_notice_days"], values["second_notice_days"]
-  if first is not None and second is not None and second >= first:
+  if values["first_notice_on"] and values["second_notice_on"] and second >= first:
     raise TaskProblem("The second notice comes after the first, so it needs fewer days before the date.")
   values["timezone"] = None
   if details.get("timezone"):
@@ -331,6 +345,7 @@ def _parameters(values: dict) -> tuple:
     values["second_notification"]["html"], values["second_notification"]["text"],
     values["first_notice_days"], values["second_notice_days"],
     values["interval_count"], values["weekdays"] or None, values["weeks_of_month"] or None,
+    values["first_notice_on"], values["second_notice_on"],
   )
 
 
@@ -397,9 +412,9 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
         name, description_html, description_text, repeat, weekday, first_date, day_of_month,
         first_notification_html, first_notification_text, second_notification_html, second_notification_text,
         first_notice_days, second_notice_days, interval_count, weekdays, weeks_of_month,
-        owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
+        first_notice_on, second_notice_on, owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
         first_notice_sheet, second_notice_sheet, team_position_id
-      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
+      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
       (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", pii.encrypt(values["owner_email"] or ""), signature_id,
        details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id),
     ).fetchone()
@@ -440,7 +455,7 @@ def update_task(task_id: int, details: dict) -> dict:
         day_of_month = %s, first_notification_html = %s, first_notification_text = %s,
         second_notification_html = %s, second_notification_text = %s, first_notice_days = %s,
         second_notice_days = %s, interval_count = %s, weekdays = %s, weeks_of_month = %s,
-        timezone = COALESCE(%s, timezone), owner_email = COALESCE(%s, owner_email), signature_id = %s,
+        first_notice_on = %s, second_notice_on = %s, timezone = COALESCE(%s, timezone), owner_email = COALESCE(%s, owner_email), signature_id = %s,
         show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s,
         first_notice_sheet = %s, second_notice_sheet = %s, team_position_id = %s, updated_at = now()
       WHERE id = %s RETURNING {COLUMNS}""",
