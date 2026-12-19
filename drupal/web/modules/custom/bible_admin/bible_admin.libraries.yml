@@ -205,3 +205,14 @@ working_spinner:
   dependencies:
     - core/drupal
     - core/once
+
+# "Send notice" on the task form (2026-12-19): an unticked notice's words and days greyed out and read only.
+task_notices:
+  js:
+    js/task-notices.js: {}
+  css:
+    component:
+      css/task-notices.css: {}
+  dependencies:
+    - core/drupal
+    - core/once

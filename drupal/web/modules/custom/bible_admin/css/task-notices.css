@@ -1,0 +1,14 @@
+/* "Send notice" unticked: the notice's words and days stay, greyed out (js/task-notices.js). */
+.bible-admin-task-notice {
+  margin-block: 1.5rem;
+}
+
+.bible-admin-task-notice-words.is-off {
+  opacity: 0.5;
+}
+
+.bible-admin-task-notice-words.is-off input,
+.bible-admin-task-notice-words.is-off textarea {
+  background-color: #f0f0f0;
+  cursor: not-allowed;
+}

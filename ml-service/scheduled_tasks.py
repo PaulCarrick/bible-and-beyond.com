@@ -82,7 +82,7 @@ COLUMNS = """
   COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), ''), COALESCE(u.email, u.phone),
   s.on_date, s.created_by_name, s.created_at, s.updated_at,
   s.first_notice_at, s.first_notice_result, s.second_notice_at, s.second_notice_result,
-  t.first_notice_days, t.second_notice_days, s.note_html, s.note_text, u.email, u.phone, s.confirmed, t.group_id, pcs.state, pcs.message
+  CASE WHEN t.first_notice_on THEN t.first_notice_days END, CASE WHEN t.second_notice_on THEN t.second_notice_days END, s.note_html, s.note_text, u.email, u.phone, s.confirmed, t.group_id, pcs.state, pcs.message
 """
 FROM = (
   "admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id"
@@ -546,7 +546,8 @@ def send_due(now: datetime | None = None) -> dict:
       rows = connection.execute(
         """
         SELECT s.id, s.on_date, s.first_notice_at IS NULL, s.second_notice_at IS NULL,
-               t.name, t.timezone, t.owner_name, t.owner_email, t.first_notice_days, t.second_notice_days,
+               t.name, t.timezone, t.owner_name, t.owner_email, CASE WHEN t.first_notice_on THEN t.first_notice_days END,
+               CASE WHEN t.second_notice_on THEN t.second_notice_days END,
                t.first_notification_html, t.first_notification_text, t.second_notification_html, t.second_notification_text,
                u.email, (u.email_verified_at IS NOT NULL), u.disabled_at IS NOT NULL,
                s.user_id, u.first_name, u.last_name, s.note_html, s.note_text, sg.html, sg.text, t.show_sent_by,
@@ -554,8 +555,8 @@ def send_due(now: datetime | None = None) -> dict:
         FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
         LEFT JOIN admin_signatures sg ON sg.id = t.signature_id
         WHERE s.on_date >= %s
-          AND ((s.first_notice_at IS NULL AND t.first_notice_days IS NOT NULL)
-            OR (s.second_notice_at IS NULL AND t.second_notice_days IS NOT NULL))
+          AND ((s.first_notice_at IS NULL AND t.first_notice_on AND t.first_notice_days IS NOT NULL)
+            OR (s.second_notice_at IS NULL AND t.second_notice_on AND t.second_notice_days IS NOT NULL))
         ORDER BY s.on_date, s.id
         """,
         ((now - timedelta(days=2)).date(),),
