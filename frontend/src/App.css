@@ -5864,18 +5864,18 @@ div.welcome-lead > p {
   cursor: pointer;
 }
 
-/* My schedule's coming tasks: no boxes, only headings (the owner's request, 2026-12-19). Under its date each task is
-   one line, its name with its status and buttons at the end, and its note under it when it has one. */
-.my-task-date > .my-task-group {
-  border: none;
-  border-radius: 0;
-  padding: 0;
-  margin: 0.35rem 0;
-}
-
+/* My schedule's coming tasks (the owner's request, 2026-12-19): a heading per date and one box holding that date's
+   tasks, each task one line, its name with its status and buttons at the end, and its note under it when it has one. */
 .my-tasks-list.is-brief {
   margin: 0.25rem 0 0.5rem 1.1rem;
   gap: 0.4rem;
+}
+
+.my-tasks-list.is-brief.is-boxed {
+  margin: 0.35rem 0 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
 .my-task.is-brief {
