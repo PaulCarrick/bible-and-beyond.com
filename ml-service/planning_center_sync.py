@@ -83,6 +83,7 @@ import planning_center_login
 import planning_center_photos
 import planning_center_schedule
 import planning_center_signups
+import planning_center_songs
 import planning_center_workflows
 from site_users import UserProblem, create_user, get_user, update_user
 from sms import texting_number
@@ -503,6 +504,8 @@ COUNTS = (
   "pictures_added",
   # Team sign-ups tried again at the end of each sync (planning_center_signups.py).
   "signups_sent", "signups_waiting", "signups_removed",
+  # New songs and arrangements from Services' song library (planning_center_songs.py).
+  "songs_added", "arrangements_added",
   # Tasks whose expected occurrences were set to the people Planning Center's coming plans need.
   "expected_updated",
 )
@@ -693,6 +696,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     _import_teams(result)
     _update_expected(result)
     _import_workflow_cards(result)
+    _import_songs(result)
   if not dry_run:
     _retry_signups(result)
     _save(last_done, started_at, result["finished"], result, len(people), done)
@@ -770,6 +774,21 @@ def _import_workflow_cards(result: dict) -> None:
     counts[f"workflow_cards_{name}"] += imported[name]
 
 
+def _import_songs(result: dict) -> None:
+  """Once the rest is done: the songs and arrangements of Services' song library the site has not got yet
+  (planning_center_songs.py; the owner's request, 2026-12-19). Only adds; only reads from Planning Center."""
+  try:
+    imported = planning_center_songs.sync_songs()
+  except planning_center_songs.SongsProblem as problem:
+    result["problems"].append({"person_id": "", "reason": f"songs not imported: {problem}", "name": ""})
+    return
+  except Exception as problem:  # The songs are tried again at the next sync; the sync itself has worked.
+    result["problems"].append({"person_id": "", "reason": f"songs not imported: {type(problem).__name__}", "name": ""})
+    return
+  result["counts"]["songs_added"] += imported["counts"]["songs_added"]
+  result["counts"]["arrangements_added"] += imported["counts"]["arrangements_added"]
+
+
 REASONS = {
   "closed": "their account is closed", "several": "more than one account seems to be theirs",
   "no-address": "no email address or cell phone that another account does not already use",
@@ -803,7 +822,8 @@ def summary(result: dict, show_names: bool = False) -> str:
       f"{counts['workflow_cards_added']} added, {counts['workflow_cards_updated']} brought up to date, "
       f"{counts['workflow_cards_removed']} removed. Team sign-ups: {counts['signups_sent']} put on a plan, "
       f"{counts['signups_waiting']} still waiting for a plan, {counts['signups_removed']} taken off. Tasks whose "
-      f"expected occurrences were set from Planning Center's people needed: {counts['expected_updated']}."
+      f"expected occurrences were set from Planning Center's people needed: {counts['expected_updated']}. Songs: "
+      f"{counts['songs_added']} new songs and {counts['arrangements_added']} new arrangements."
     )
   if result["stopped"]:
     lines.append(f"Stopped part way (Sync again carries on from there): {result['stopped']}")

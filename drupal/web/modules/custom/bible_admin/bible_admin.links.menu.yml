@@ -183,6 +183,12 @@ bible_admin.planning_center_sync:
   parent: bible_admin.scheduling
   weight: 0
 
+bible_admin.planning_center_songs:
+  title: 'Planning Center Songs'
+  description: 'The songs in Planning Center and what each arrangement has (lyrics, chord charts, scores, audio, other files): sync them and download the ones you choose.'
+  route_name: bible_admin.planning_center_songs
+  parent: bible_admin.contents
+
 # The headings that group the pages (2026-12-19, the owner's request, to keep the menu short). Each opens a page
 # listing what is under it; Drupal shows a heading only to someone who may open something under it. Drupal's own
 # Appearance, Configuration, Extend, People, Reports, Structure and Announcements are put under System by

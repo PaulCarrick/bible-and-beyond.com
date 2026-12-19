@@ -185,6 +185,10 @@ def test_a_finished_sync_imports_the_groups_led_by_planning_center(faked, monkey
   monkeypatch.setattr(
     planning_center_sync.planning_center_workflows, "import_cards", lambda: {"added": 0, "updated": 0, "removed": 0},
   )
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_songs, "sync_songs",
+    lambda: {"counts": {"songs_added": 0, "arrangements_added": 0}, "problems": []},
+  )
   # The teams imported after the groups are tested in test_planning_center_teams.py.
   monkeypatch.setattr(
     planning_center_sync.planning_center_teams, "import_teams",

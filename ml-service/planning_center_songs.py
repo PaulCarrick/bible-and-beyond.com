@@ -1,0 +1,425 @@
+"""Planning Center Songs (added 2026-12-19 at the owner's request): the songs of Planning Center Services, their
+arrangements, and what each arrangement has, for the Drupal page "Planning Center Songs" (under Contents).
+
+The sync (sync_songs) only reads from Planning Center and only adds: "Unless it is a new song or there is a new
+arrangement nothing needs to be done. If it's a new song add it and all its arrangements. If it's an existing song
+and there's a new arrangement add it. Don't delete anything on either side." So a song already here is not changed
+(even if renamed in Planning Center), an arrangement already here keeps the items it came with, and nothing is ever
+taken off. Only names and what is there are kept: the song's title, author and CCLI number, the arrangement's name,
+and for each arrangement its items (planning_center_song_items): Planning Center's own lyrics and chord chart text,
+and each attached file, sorted into a kind (lyrics, chord_chart, score, audio, other) by its name, its attachment
+types and its file type.
+
+A file is fetched from Planning Center the first time an administrator downloads it (download) and kept in
+CACHE_FOLDER (cached_file); after that it comes from there. A lyrics or chord chart text is kept as a .txt file the
+same way. download() puts the chosen items in one zip for the page.
+
+It runs at the end of each finished Planning Center sync (planning_center_sync._import_songs), and with the page's
+Sync songs button in a process of its own (start_in_background), its result kept in STATUS_FILE. Lyrics are used for
+projection in services under the church's CCLI licence; nothing here is shown on the public site."""
+
+import json
+import logging
+import os
+import re
+import secrets
+import subprocess
+import sys
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+
+import planning_center
+from search import connect
+
+log = logging.getLogger("planning_center_songs")
+
+KINDS = ("lyrics", "chord_chart", "score", "audio", "other")
+KIND_NAMES = {
+  "lyrics": "Lyrics", "chord_chart": "Chord charts", "score": "Scores", "audio": "Audio", "other": "Other attachments",
+}
+ML_DIRECTORY = Path(__file__).resolve().parent
+CACHE_FOLDER = Path(os.environ.get("PLANNING_CENTER_SONGS_FOLDER") or ML_DIRECTORY / "data" / "planning-center-songs")
+STATUS_FILE = ML_DIRECTORY / "data" / "planning-center-songs-sync.json"
+LOG_FILE = ML_DIRECTORY / "data" / "planning-center-songs-sync.log"
+# Only one song sync at a time (a Postgres advisory lock number; the other Planning Center jobs use 7281007 to 7281010).
+LOCK_NUMBER = 7281011
+STARTING_SECONDS = 120
+# The most items one download may hold, and the largest file fetched.
+MOST_ITEMS = 500
+LARGEST_FILE = 300 * 1024 * 1024
+DOWNLOAD_SECONDS = 120
+# Zips made for a download are deleted once sent; any left behind are deleted after a day.
+ZIP_KEEP_SECONDS = 24 * 60 * 60
+NAME_LIMIT = 300
+
+# Words that sort an attachment into a kind, looked for in its file name, display name, attachment types and
+# Planning Center's type, in this order (lyrics before chord charts, since "AttachmentChart::Lyrics" names a chart).
+KIND_WORDS = (
+  ("lyrics", ("lyric", "words")),
+  ("chord_chart", ("chord", "chart", "nashville", "number")),
+  ("score", ("score", "lead sheet", "leadsheet", "lead-sheet", "vocal", "sheet music", "satb", "choral", "piano",
+             "orchestra", "orchestration", "instrument", "part", "musicxml", ".mxl", ".sib", ".mus")),
+)
+
+
+class SongsProblem(Exception):
+  pass
+
+
+def kind_of(attachment: dict) -> str:
+  """Which list an attached file goes in."""
+  content_type = (attachment.get("content_type") or "").lower()
+  filetype = (attachment.get("filetype") or "").lower()
+  if content_type.startswith("audio/") or filetype == "audio":
+    return "audio"
+  pco_type = (attachment.get("pco_type") or "").split("::")[-1]
+  words = " ".join([
+    attachment.get("filename") or "", attachment.get("display_name") or "", " ".join(attachment.get("types") or []),
+    pco_type if "::" in (attachment.get("pco_type") or "") else "",
+  ]).lower()
+  for kind, found in KIND_WORDS:
+    if any(word in words for word in found):
+      return kind
+  return "other"
+
+
+def _is_file(attachment: dict) -> bool:
+  """A file that can be downloaded (not a link to a web page or a video site)."""
+  if attachment.get("linked_url") or "link" in (attachment.get("pco_type") or "").lower():
+    return False
+  return attachment.get("downloadable") is not False
+
+
+def _items_of(arrangement: dict, attachments: list[dict]) -> list[dict]:
+  items = []
+  for kind in ("lyrics", "chord_chart"):
+    if (arrangement.get(kind) or "").strip():
+      items.append({"kind": kind, "source": "text", "attachment_id": "", "file_name": "", "content_type": "text/plain", "file_size": None})
+  for attachment in attachments:
+    if not _is_file(attachment):
+      continue
+    items.append({
+      "kind": kind_of(attachment), "source": "attachment", "attachment_id": attachment["id"],
+      "file_name": (attachment.get("filename") or attachment.get("display_name") or f"file-{attachment['id']}")[:NAME_LIMIT],
+      "content_type": (attachment.get("content_type") or "")[:200],
+      "file_size": attachment.get("file_size") if isinstance(attachment.get("file_size"), int) else None,
+    })
+  return items
+
+
+def _add_arrangement(connection, song_ref: int, song_id: str, arrangement: dict, counts: dict) -> None:
+  attachments = planning_center.arrangement_attachments(song_id, arrangement["id"])
+  arrangement_ref = connection.execute(
+    """INSERT INTO planning_center_arrangements (song_ref, arrangement_id, name) VALUES (%s, %s, %s)
+    ON CONFLICT (arrangement_id) DO NOTHING RETURNING id""",
+    (song_ref, arrangement["id"], (arrangement.get("name") or "Arrangement")[:NAME_LIMIT]),
+  ).fetchone()
+  if not arrangement_ref:
+    return
+  counts["arrangements_added"] += 1
+  for item in _items_of(arrangement, attachments):
+    added = connection.execute(
+      """INSERT INTO planning_center_song_items
+      (arrangement_ref, kind, source, attachment_id, file_name, content_type, file_size)
+      VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id""",
+      (arrangement_ref[0], item["kind"], item["source"], item["attachment_id"], item["file_name"], item["content_type"], item["file_size"]),
+    ).fetchone()
+    if added:
+      counts["items_added"] += 1
+
+
+def sync_songs() -> dict:
+  """Adds the songs and arrangements Planning Center has that the site has not. Answers {counts: {songs,
+  songs_added, arrangements_added, items_added}, problems: [{song, reason}]}. Each song is saved as it is done, so
+  a run stopped part way keeps what it added. Refused (401/403) or limited (429) stops it; another song's failure
+  is listed and the rest go on."""
+  if not planning_center.is_configured():
+    raise SongsProblem("Planning Center is not set up (Site settings, Planning Center).")
+  counts = {"songs": 0, "songs_added": 0, "arrangements_added": 0, "items_added": 0}
+  problems = []
+  with connect() as lock_connection:
+    if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
+      raise SongsProblem("The songs are being synced already; try again when that has finished.")
+    try:
+      try:
+        songs = planning_center.songs()
+      except planning_center.PlanningCenterProblem as problem:
+        raise SongsProblem(f"Planning Center's songs could not be read: {problem}") from problem
+      counts["songs"] = len(songs)
+      with connect() as connection:
+        known = {
+          row[0]: row[1] for row in connection.execute("SELECT song_id, id FROM planning_center_songs").fetchall()
+        }
+        known_arrangements = {
+          row[0] for row in connection.execute("SELECT arrangement_id FROM planning_center_arrangements").fetchall()
+        }
+      for song in songs:
+        try:
+          arrangements = planning_center.song_arrangements(song["id"])
+          new = [each for each in arrangements if each["id"] not in known_arrangements]
+          if song["id"] in known and not new:
+            continue
+          with connect() as connection:
+            song_ref = known.get(song["id"])
+            if song_ref is None:
+              song_ref = connection.execute(
+                """INSERT INTO planning_center_songs (song_id, title, author, ccli_number) VALUES (%s, %s, %s, %s)
+                ON CONFLICT (song_id) DO UPDATE SET song_id = EXCLUDED.song_id RETURNING id""",
+                (song["id"], (song["title"] or "Untitled")[:NAME_LIMIT], song["author"][:NAME_LIMIT], song["ccli_number"][:50]),
+              ).fetchone()[0]
+              known[song["id"]] = song_ref
+              counts["songs_added"] += 1
+            for arrangement in new:
+              _add_arrangement(connection, song_ref, song["id"], arrangement, counts)
+              known_arrangements.add(arrangement["id"])
+        except planning_center.PlanningCenterProblem as problem:
+          if problem.status in (401, 403, 429):
+            problems.append({"song": song["title"], "reason": f"stopped: {problem}"})
+            break
+          problems.append({"song": song["title"], "reason": str(problem)})
+    finally:
+      lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
+  log.info("Planning Center songs: %s", json.dumps(counts))
+  return {"counts": counts, "problems": problems}
+
+
+def summary(result: dict) -> str:
+  counts = result.get("counts") or {}
+  words = (
+    f"{counts.get('songs', 0)} songs in Planning Center: {counts.get('songs_added', 0)} new songs, "
+    f"{counts.get('arrangements_added', 0)} new arrangements and {counts.get('items_added', 0)} new items added."
+  )
+  if result.get("problems"):
+    words += f" {len(result['problems'])} songs could not be read."
+  return words
+
+
+def choices() -> dict:
+  """For the page: {lists: {kind: {name, items: [{id, label, cached}]}}, songs, arrangements}. Each list holds the
+  items of that kind, by song, arrangement and file name."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT i.id, i.kind, i.source, i.file_name, i.cached_file IS NOT NULL, s.title, a.name
+      FROM planning_center_song_items i
+      JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
+      JOIN planning_center_songs s ON s.id = a.song_ref
+      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, lower(i.file_name), i.id"""
+    ).fetchall()
+    songs = connection.execute("SELECT count(*) FROM planning_center_songs").fetchone()[0]
+    arrangements = connection.execute("SELECT count(*) FROM planning_center_arrangements").fetchone()[0]
+  lists = {kind: {"name": KIND_NAMES[kind], "items": []} for kind in KINDS}
+  for item_id, kind, source, file_name, cached, title, arrangement in rows:
+    label = f"{title} – {arrangement}"
+    label += " (Planning Center's text)" if source == "text" else f": {file_name}"
+    lists[kind]["items"].append({"id": item_id, "label": label, "cached": bool(cached)})
+  return {"lists": lists, "songs": songs, "arrangements": arrangements}
+
+
+def _safe(name: str, fallback: str = "file") -> str:
+  name = re.sub(r"[\x00-\x1f/\\:*?\"<>|]+", " ", name or "").strip().strip(".")
+  return re.sub(r"\s+", " ", name)[:150] or fallback
+
+
+def _fetch(item: dict) -> Path:
+  """The item's file in the cache, fetched from Planning Center when it is not there yet."""
+  if item["cached_file"]:
+    kept = CACHE_FOLDER / item["cached_file"]
+    if kept.is_file():
+      return kept
+  CACHE_FOLDER.mkdir(parents=True, exist_ok=True)
+  if item["source"] == "text":
+    arrangement = planning_center.arrangement(item["song_id"], item["arrangement_id"])
+    content = (arrangement.get(item["kind"]) or "").strip()
+    if not content:
+      raise SongsProblem("Planning Center no longer has that text.")
+    name = f"{item['id']}-{item['kind']}.txt"
+    waiting = CACHE_FOLDER / (name + ".part")
+    waiting.write_text(content + "\n", encoding="utf-8")
+  else:
+    address = planning_center.attachment_address(item["attachment_id"])
+    name = f"{item['id']}-{_safe(item['file_name'])}"
+    waiting = CACHE_FOLDER / (name + ".part")
+    size = 0
+    try:
+      with httpx.stream("GET", address, timeout=DOWNLOAD_SECONDS, follow_redirects=True) as response:
+        if response.status_code != 200:
+          raise SongsProblem(f"The file could not be downloaded (answer {response.status_code}).")
+        with open(waiting, "wb") as file:
+          for piece in response.iter_bytes():
+            size += len(piece)
+            if size > LARGEST_FILE:
+              raise SongsProblem("The file is larger than the site downloads.")
+            file.write(piece)
+    except httpx.HTTPError as error:
+      waiting.unlink(missing_ok=True)
+      raise SongsProblem(f"The file could not be downloaded ({type(error).__name__}).") from error
+    except SongsProblem:
+      waiting.unlink(missing_ok=True)
+      raise
+  final = CACHE_FOLDER / name
+  os.replace(waiting, final)
+  with connect() as connection:
+    connection.execute(
+      "UPDATE planning_center_song_items SET cached_file = %s, cached_at = now() WHERE id = %s", (name, item["id"]),
+    )
+  return final
+
+
+def download(item_ids: list) -> dict:
+  """A zip of the chosen items, each from the cache or fetched (and then kept). Answers {path, name, items,
+  cached, fetched, problems: [{label, reason}]}; refused when nothing could be put in it."""
+  wanted = []
+  for value in item_ids or []:
+    try:
+      wanted.append(int(value))
+    except (TypeError, ValueError):
+      continue
+  wanted = list(dict.fromkeys(wanted))
+  if not wanted:
+    raise SongsProblem("Choose at least one item to download.")
+  if len(wanted) > MOST_ITEMS:
+    raise SongsProblem(f"Choose at most {MOST_ITEMS} items at once.")
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT i.id, i.kind, i.source, i.attachment_id, i.file_name, i.cached_file, s.title, s.song_id, a.name, a.arrangement_id
+      FROM planning_center_song_items i
+      JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
+      JOIN planning_center_songs s ON s.id = a.song_ref
+      WHERE i.id = ANY(%s) ORDER BY lower(s.title), lower(a.name), i.id""",
+      (wanted,),
+    ).fetchall()
+  if not rows:
+    raise SongsProblem("Those items are not on this site.")
+  _remove_old_zips()
+  zips = CACHE_FOLDER / "zips"
+  zips.mkdir(parents=True, exist_ok=True)
+  zip_path = zips / f"{secrets.token_hex(12)}.zip"
+  used, problems = set(), []
+  cached = fetched = 0
+  with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+    for row in rows:
+      item = dict(zip(("id", "kind", "source", "attachment_id", "file_name", "cached_file", "title", "song_id", "arrangement", "arrangement_id"), row))
+      label = f"{item['title']} – {item['arrangement']}"
+      was_cached = bool(item["cached_file"]) and (CACHE_FOLDER / item["cached_file"]).is_file()
+      try:
+        path = _fetch(item)
+      except (SongsProblem, planning_center.PlanningCenterProblem) as problem:
+        problems.append({"label": label, "reason": str(problem)})
+        continue
+      if was_cached:
+        cached += 1
+      else:
+        fetched += 1
+      shown = (
+        f"{_safe(item['arrangement'])} - {KIND_NAMES[item['kind']]}.txt" if item["source"] == "text"
+        else f"{_safe(item['arrangement'])} - {_safe(item['file_name'])}"
+      )
+      inside = f"{_safe(item['title'], 'Song')}/{shown}"
+      stem, dot, ending = inside.rpartition(".")
+      number = 2
+      while inside.lower() in used:
+        inside = f"{stem} ({number}).{ending}" if dot else f"{ending} ({number})"
+        number += 1
+      used.add(inside.lower())
+      archive.write(path, inside)
+  if not used:
+    zip_path.unlink(missing_ok=True)
+    reasons = "; ".join(f"{each['label']}: {each['reason']}" for each in problems[:5])
+    raise SongsProblem(f"Nothing could be downloaded. {reasons}")
+  stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+  return {
+    "path": str(zip_path), "name": f"planning-center-songs-{stamp}.zip", "items": len(used), "cached": cached,
+    "fetched": fetched, "problems": problems,
+  }
+
+
+def _remove_old_zips() -> None:
+  folder = CACHE_FOLDER / "zips"
+  if not folder.is_dir():
+    return
+  limit = datetime.now(timezone.utc).timestamp() - ZIP_KEEP_SECONDS
+  for path in folder.glob("*.zip"):
+    try:
+      if path.stat().st_mtime < limit:
+        path.unlink()
+    except OSError:
+      pass
+
+
+# The Sync songs button: in the background, its progress and result kept in STATUS_FILE.
+
+def _write_status(status: dict) -> None:
+  STATUS_FILE.parent.mkdir(parents=True, exist_ok=True)
+  waiting = STATUS_FILE.with_suffix(".tmp")
+  waiting.write_text(json.dumps(status))
+  os.replace(waiting, STATUS_FILE)
+
+
+def _read_status() -> dict:
+  try:
+    return json.loads(STATUS_FILE.read_text())
+  except (OSError, ValueError):
+    return {}
+
+
+def is_running() -> bool:
+  with connect() as connection:
+    free = connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]
+    if free:
+      connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
+  return not free
+
+
+def status() -> dict:
+  """{state: none|running|finished|failed, started_at, finished_at, started_by, summary, problems, error}."""
+  found = _read_status()
+  if not found:
+    return {"state": "none"}
+  if found.get("state") == "running" and not is_running():
+    try:
+      age = (datetime.now(timezone.utc) - datetime.fromisoformat(found.get("started_at") or "")).total_seconds()
+    except ValueError:
+      age = STARTING_SECONDS + 1
+    if age > STARTING_SECONDS:
+      found = {**found, "state": "failed", "error": "The sync stopped before it finished; press Sync songs again."}
+  return found
+
+
+def start_in_background(started_by: str) -> dict:
+  if not planning_center.is_configured():
+    raise SongsProblem("Planning Center is not set up (Site settings, Planning Center).")
+  if is_running():
+    raise SongsProblem("The songs are being synced already.")
+  _write_status({"state": "running", "started_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by})
+  LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+  with open(LOG_FILE, "a") as log_file:
+    process = subprocess.Popen(
+      [sys.executable, str(ML_DIRECTORY / "scripts" / "manage_planning_center_songs.py"), "run-sync"],
+      cwd=str(ML_DIRECTORY), stdin=subprocess.PIPE, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True,
+    )
+  process.stdin.write(json.dumps({"started_by": started_by}).encode())
+  process.stdin.close()
+  return status()
+
+
+def run_in_background(started_by: str) -> None:
+  started = _read_status()
+  base = {"started_at": started.get("started_at") or datetime.now(timezone.utc).isoformat(), "started_by": started_by}
+  # Within Planning Center's request limit (shared with the site's pages), as the sync does.
+  planning_center.set_pace(40, 20)
+  try:
+    result = sync_songs()
+  except SongsProblem as problem:
+    _write_status({**base, "state": "failed", "finished_at": datetime.now(timezone.utc).isoformat(), "error": str(problem)})
+    return
+  except Exception:
+    log.exception("The Planning Center songs sync failed.")
+    _write_status({**base, "state": "failed", "finished_at": datetime.now(timezone.utc).isoformat(), "error": "Something went wrong; it is in the server's log."})
+    return
+  _write_status({
+    **base, "state": "finished", "finished_at": datetime.now(timezone.utc).isoformat(), "counts": result["counts"],
+    "problems": result["problems"][:50], "summary": summary(result),
+  })
