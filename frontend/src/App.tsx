@@ -896,6 +896,7 @@ function App() {
                   books={books}
                   offersPlanningCenter={siteSettings.planning_center_login === true}
                   planningCenterResult={planningCenterResult}
+                  hasPlanningCenter={siteSettings.planning_center_schedule === true}
                 />
               )}
               {activeView === 'copyright' && (

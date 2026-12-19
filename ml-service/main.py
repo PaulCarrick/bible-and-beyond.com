@@ -151,6 +151,7 @@ import direct_posts
 import accounts
 import head_shots
 import two_step
+import planning_center
 import planning_center_login
 import planning_center_auto_connect
 import planning_center_group_events
@@ -1264,7 +1265,9 @@ def appointments_list(request: Request):
     **appointments.overview(user["id"]),
     "people": appointments.people(user["id"]),
     "groups": appointments.groups(user["id"]),
-    "planning_center_events": planning_center_group_events.member_events(user["id"]),
+    # Nothing of Planning Center while its token is not saved (the owner's rule, 2026-12-19).
+    "planning_center_events": (planning_center_group_events.member_events(user["id"])
+                               if planning_center.is_configured() else []),
   }
 
 
@@ -1577,8 +1580,10 @@ def my_forms_list(request: Request):
   they are in), and the forms they sent in."""
   user = require_user(request, "Please log in to see your forms.")
   answer = my_forms.my_forms(user["id"])
-  answer["planning_center_forms"] = planning_center_forms.offered(user["id"])
-  answer["planning_center_sent"] = planning_center_forms.sends(user["id"])
+  # Nothing of Planning Center while its token is not saved (the owner's rule, 2026-12-19).
+  has_planning_center = planning_center.is_configured()
+  answer["planning_center_forms"] = planning_center_forms.offered(user["id"]) if has_planning_center else []
+  answer["planning_center_sent"] = planning_center_forms.sends(user["id"]) if has_planning_center else []
   return answer
 
 
@@ -1719,8 +1724,9 @@ def site_settings():
   return {
     **get_public_settings(), **site_icons.public_paths(),
     "youversion_app_key": service_settings.get_setting("youversion_app_key") or None,
-    # Log in with Planning Center is set up (its OAuth application's Client ID and Secret are saved).
-    "planning_center_login": planning_center_login.is_configured(),
+    # Log in with Planning Center is set up (its OAuth application's Client ID and Secret are saved), and so is the
+    # Personal Access Token: without the token nothing of Planning Center shows (the owner's rule, 2026-12-19).
+    "planning_center_login": planning_center_login.is_configured() and planning_center.is_configured(),
     # Import from Planning Center on My schedule can run (the Personal Access Token is saved).
     "planning_center_schedule": planning_center_schedule.is_available(),
   }

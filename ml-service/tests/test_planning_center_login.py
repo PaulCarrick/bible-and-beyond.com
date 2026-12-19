@@ -110,6 +110,8 @@ def test_connecting_an_account_and_one_person_only_once(monkeypatch):
   first = account("naomi")
   second = account("orpah")
   fake_planning_center(monkeypatch, {"sub": "900", "organization_id": "77"})
+  # The account shows as connected only while the site has its Planning Center token (2026-12-19).
+  monkeypatch.setattr(planning_center, "is_configured", lambda: True)
   _, state = login.begin("connect", first)
   result = login.finish(state, state, "code")
   assert result["purpose"] == "connect" and result["user"]["planning_center"] is True
