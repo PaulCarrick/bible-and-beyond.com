@@ -634,7 +634,8 @@ class BibleManager {
    * problems}; the zip at path is the caller's to send and delete.
    */
   public function downloadPlanningCenterSongItems(array $itemIds): array {
-    $itemIds = array_values(array_map('intval', $itemIds));
+    // Song items by number, files from plans as "p" and a number (planning_center_songs.download).
+    $itemIds = array_values(array_filter(array_map('strval', $itemIds), fn(string $id): bool => (bool) preg_match('/^p?[0-9]{1,9}$/', $id)));
     $result = $this->run(['download'], 'manage_planning_center_songs.py', json_encode(['item_ids' => $itemIds]), self::DOCUMENT_TIMEOUT_SECONDS);
     $this->logger->notice('@user downloaded @count Planning Center song items (@cached from the cache, @fetched fetched).', [
       '@user' => $this->currentUser->getDisplayName(),

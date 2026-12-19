@@ -1011,11 +1011,19 @@ sections:
       file name (every word must be there). Items you have chosen stay in their list while you search for more.</p>
       <p>The page has one list for each kind of material: Lyrics, Chord charts, Scores, Audio and Other attachments.
       Each entry is "Song – Arrangement". Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to
-      choose more than one), then press <em>Download the chosen items</em> for one zip, a folder for each song. Each
+      choose more than one), then press <em>Download the chosen items</em>: one item comes as its own file, several as one zip with a
+      folder for each song. Once the download has come the page loads again with nothing chosen, ready for the next.
+      Each
       item is fetched from Planning Center the first time and kept on the server, so later downloads of it come from
       here ("kept here" after its name). Lyrics and chord charts typed in Planning Center come as text files. A file
-      Planning Center would not give is named above the page and left out of the zip. Planning Center notes that a
+      Planning Center would not give is named above the page and left out. Planning Center notes that a
       file was opened, as it does when someone opens one there.</p>
+      <p><strong>Files and links from plans</strong>: Sync songs also reads the songs of the last few and the next
+      few plans of each service type and lists what is attached to them there, without downloading anything. Files
+      (such as a rehearsal MP3) are in the <em>Files from plans</em> list, as "date · service type · song: file", and
+      are downloaded like the other items, fetched only the first time. Links (a YouTube video, a song on Spotify)
+      are under <em>Links from plans</em> and open in a new tab. A plan whose date has passed is read once more and
+      then left alone; nothing is deleted.</p>
   - id: site-settings
     title: Site settings
     permissions: ['administer bibles', 'administer site settings']

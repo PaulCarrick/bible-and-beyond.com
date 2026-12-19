@@ -2,14 +2,16 @@
 Prints one JSON object for each command but run-sync; "ok": false with an "error" for the administrator on failure.
 
     manage_planning_center_songs.py list          ({"ok", "lists": {kind: {name, items: [{id, label, cached}]}},
-                                                  "songs", "arrangements", "sync": the Sync songs status})
+                                                  "songs", "arrangements", "plan_files": [{id "pN", label, cached}],
+                                                  "plan_links": [{label, url}], "sync": the Sync songs status})
     manage_planning_center_songs.py start-sync    (input {started_by}: starts Sync songs in the background)
     manage_planning_center_songs.py status        (how Sync songs is going or how it went)
     manage_planning_center_songs.py run-sync      (started by start-sync: the run itself)
     manage_planning_center_songs.py sync          (the sync in the foreground, as the main sync runs it)
-    manage_planning_center_songs.py download      (input {item_ids}: a zip of them, from the cache or fetched;
-                                                  answers {"ok", "path", "name", "items", "cached", "fetched",
-                                                  "problems"})"""
+    manage_planning_center_songs.py download      (input {item_ids}: song item ids, and plan files as "pN"; one
+                                                  as its own file or several in a zip, from the cache or fetched;
+                                                  answers {"ok", "path", "name", "content_type", "keep", "items",
+                                                  "cached", "fetched", "problems"})"""
 
 import argparse
 import json
