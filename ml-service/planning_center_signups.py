@@ -344,13 +344,13 @@ def _chosen(counts: list[int]) -> int | None:
   return max(wanted) if wanted else None
 
 
-def update_expected() -> dict:
+def update_expected(group_id: int | None = None) -> dict:
   """Sets each task's expected occurrences (admin_tasks.expected_occurrences, the rows of the sign-up sheet and how
   many My schedule lets sign up) to the people Planning Center's coming plans need in the team position it stands for
   (2026-12-19, the owner's request: "update expected occurrences to match the people needed in planning center"):
   the most planning_center.people_needed gives for the next PLANS_AHEAD plans of the team's service types, at
   most admin_tasks.MAX_EXPECTED. A task whose position no coming plan needs keeps its own. Only reads from Planning
-  Center. Answers {"tasks": looked at, "updated": changed}."""
+  Center. With group_id, only that team's tasks (Sync Team does so). Answers {"tasks": looked at, "updated": changed}."""
   import admin_tasks
 
   with connect() as connection:
@@ -358,7 +358,9 @@ def update_expected() -> dict:
       """SELECT t.id, t.expected_occurrences, COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id), p.name
       FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id JOIN member_groups g ON g.id = p.group_id
       WHERE p.planning_center_position_id IS NOT NULL
-        AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL"""
+        AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL
+        AND (%s::integer IS NULL OR g.id = %s::integer)""",
+      (group_id, group_id),
     ).fetchall()
   if not tasks:
     return {"tasks": 0, "updated": 0}

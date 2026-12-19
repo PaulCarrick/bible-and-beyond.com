@@ -411,6 +411,13 @@ def test_a_task_expects_the_most_people_any_coming_plan_needs(setup, monkeypatch
     {"id": plan_id, "sort_date": f"2026-12-2{index}T09:00:00Z"} for index, (each, plan_id) in enumerate(needs) if each == service_type_id
   ])
   monkeypatch.setattr(planning_center, "people_needed", lambda service_type_id, plan_id: needs[(service_type_id, plan_id)])
+  # Sync Team asks for its own team's tasks only: another team's leaves this one alone.
+  assert planning_center_signups.update_expected(setup["team"] + 100000)["updated"] == 0
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == 1
+  assert planning_center_signups.update_expected(setup["team"]) == {"tasks": 1, "updated": 1}
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == 4
+  with connect() as connection:
+    connection.execute("UPDATE admin_tasks SET expected_occurrences = 1 WHERE id = %s", (setup["task"]["id"],))
   # Tasks of other teams in the database have no service types here (the fake), so only this one changes.
   assert planning_center_signups.update_expected()["updated"] == 1
   assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == 4
