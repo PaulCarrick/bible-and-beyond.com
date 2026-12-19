@@ -329,3 +329,61 @@ def sent_places(connection, user_id: int) -> set[tuple[str, str, str]]:
     (user_id,),
   ).fetchall()
   return {(row[0].isoformat(), str(row[1]), str(row[2] or "")) for row in rows}
+
+
+# --- expected occurrences from Planning Center's people needed ------------------------------------------------
+
+# How many coming plans of each service type are read for the people needed (about three months of weekly services).
+PLANS_AHEAD = 12
+
+
+def _chosen(counts: list[int]) -> int | None:
+  """The count a task takes from its coming plans' counts: the most any of them needs (the owner's choice,
+  2026-12-19, so the sign-up sheet always has enough rows), or None when none needs anyone."""
+  wanted = [count for count in counts if count > 0]
+  return max(wanted) if wanted else None
+
+
+def update_expected() -> dict:
+  """Sets each task's expected occurrences (admin_tasks.expected_occurrences, the rows of the sign-up sheet and how
+  many My schedule lets sign up) to the people Planning Center's coming plans need in the team position it stands for
+  (2026-12-19, the owner's request: "update expected occurrences to match the people needed in planning center"):
+  the most planning_center.people_needed gives for the next PLANS_AHEAD plans of the team's service types, at
+  most admin_tasks.MAX_EXPECTED. A task whose position no coming plan needs keeps its own. Only reads from Planning
+  Center. Answers {"tasks": looked at, "updated": changed}."""
+  import admin_tasks
+
+  with connect() as connection:
+    tasks = connection.execute(
+      """SELECT t.id, t.expected_occurrences, COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id), p.name
+      FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id JOIN member_groups g ON g.id = p.group_id
+      WHERE p.planning_center_position_id IS NOT NULL
+        AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL"""
+    ).fetchall()
+  if not tasks:
+    return {"tasks": 0, "updated": 0}
+  plans_of: dict[str, list] = {}
+  needs_of: dict[tuple[str, str], dict] = {}
+  changes = []
+  for task_id, expected, team_id, position_name in tasks:
+    team_id = str(team_id)
+    plans = []
+    for service_type_id in planning_center.team_service_type_ids(team_id):
+      if service_type_id not in plans_of:
+        plans_of[service_type_id] = planning_center.upcoming_plans(service_type_id, PLANS_AHEAD)
+      plans += [(plan.get("sort_date") or "", service_type_id, str(plan["id"])) for plan in plans_of[service_type_id]]
+    counts = []
+    for _, service_type_id, plan_id in sorted(plans):
+      if (service_type_id, plan_id) not in needs_of:
+        needs_of[(service_type_id, plan_id)] = planning_center.people_needed(service_type_id, plan_id)
+      counts.append(needs_of[(service_type_id, plan_id)].get((team_id, position_name.strip().lower()), 0))
+    chosen = _chosen(counts)
+    if chosen is not None:
+      chosen = min(chosen, admin_tasks.MAX_EXPECTED)
+      if chosen != expected:
+        changes.append((chosen, task_id))
+  if changes:
+    with connect() as connection:
+      for chosen, task_id in changes:
+        connection.execute("UPDATE admin_tasks SET expected_occurrences = %s WHERE id = %s", (chosen, task_id))
+  return {"tasks": len(tasks), "updated": len(changes)}

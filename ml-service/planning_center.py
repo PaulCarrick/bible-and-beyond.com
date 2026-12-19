@@ -644,6 +644,29 @@ def position_filled(service_type_id: str, plan_id: str, team_id: str, position_n
   )
 
 
+def people_needed(service_type_id: str, plan_id: str) -> dict[tuple[str, str], int]:
+  """How many people each team position of a plan needs in all (2026-12-19, the owner's request: tasks' expected
+  occurrences follow Planning Center): those on the plan there and not declined, plus the places its needed positions
+  (services/v2/service_types/{st}/plans/{plan}/needed_positions, the places still open) list. Keyed by (team id,
+  position name in lower case). Read only."""
+  base = f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}"
+  counts: dict[tuple[str, str], int] = {}
+  people, _ = get_all(f"{base}/team_members", None, 2000)
+  for each in people:
+    team = str((each.get("relationships") or {}).get("team") or "")
+    position = (each.get("team_position_name") or "").strip().lower()
+    if team and position and (each.get("status") or "") != "D":
+      counts[(team, position)] = counts.get((team, position), 0) + 1
+  needed, _ = get_all(f"{base}/needed_positions", None, 500)
+  for each in needed:
+    team = str((each.get("relationships") or {}).get("team") or "")
+    position = (each.get("team_position_name") or "").strip().lower()
+    quantity = int(each.get("quantity") or 0)
+    if team and position and quantity > 0:
+      counts[(team, position)] = counts.get((team, position), 0) + quantity
+  return counts
+
+
 def team_service_type_ids(team_id: str) -> list[str]:
   """The service types a team belongs to (one, or several for a shared team), in Planning Center's order."""
   team = _flat(get(f"services/v2/teams/{int(team_id)}").get("data") or {})

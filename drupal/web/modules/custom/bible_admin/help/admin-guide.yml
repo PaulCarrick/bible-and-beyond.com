@@ -702,7 +702,9 @@ sections:
       it is tried again at each scheduled sync (and at Sync on the Planning Center page) until the date has passed.
       Removing the scheduled task, or changing its person or date, takes them off that plan again, but only when this
       site put them there (someone a Planning Center leader scheduled is left alone). The Scheduled tasks list then has
-      a <em>Planning Center</em> column saying how each went.</p><!--/pc-->
+      a <em>Planning Center</em> column saying how each went. Each Planning Center sync then sets the task's Expected occurrences to the most people the coming plans
+      (about three months) need in that position: those on the plan, not declined, plus the places still open. A
+      change made by hand is replaced at the next sync while Planning Center needs anyone there.</p><!--/pc-->
       <p>How often:</p>
       <ul>
         <li><strong>Weekly</strong>: every week, or every 2 to 8 weeks, on one or more days of the week (every week on
