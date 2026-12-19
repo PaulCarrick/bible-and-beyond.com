@@ -216,3 +216,10 @@ task_notices:
   dependencies:
     - core/drupal
     - core/once
+
+planning_center_songs:
+  js:
+    js/planning-center-songs.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

@@ -1007,6 +1007,8 @@ sections:
       downloaded. A song that is new is added with all its arrangements, and a new arrangement of a song already
       here is added. Nothing else is changed, and nothing is deleted, here or in Planning Center. It runs in the
       background (the page reloads itself until it is done), and also at the end of each Planning Center sync.</p>
+      <p><strong>Find songs</strong>, above the lists, narrows them all as you type part of a song, arrangement or
+      file name (every word must be there). Items you have chosen stay in their list while you search for more.</p>
       <p>The page has one list for each kind of material: Lyrics, Chord charts, Scores, Audio and Other attachments.
       Each entry is "Song – Arrangement". Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to
       choose more than one), then press <em>Download the chosen items</em> for one zip, a folder for each song. Each
