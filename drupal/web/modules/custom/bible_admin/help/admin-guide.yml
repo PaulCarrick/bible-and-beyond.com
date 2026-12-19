@@ -16,13 +16,14 @@ sections:
     title: Getting around
     body: |
       <p>Everything is in the menu on the left, in alphabetical order at every level, with headings that open to show
-      more: <strong>Contents</strong> (Bibles, Christian music, Commentaries, Connecting, Devotionals, Maps and Other resources),
+      more: <strong>Communications</strong> (Conversations and Prayer Wall, and Forms), <strong>Contents</strong>
+      (Bibles, Christian music, Commentaries, Connecting, Devotionals, <strong>FAQs</strong> (FAQ asked questions,
+      FAQ notes and FAQ questions), Maps and Other resources),
       <strong>Scheduling</strong> (Appointments, Scheduled tasks, <!--pc-->Sync with Planning Center, <!--/pc-->Tasks and Teams) and
-      <strong>System</strong> (API tokens, Backup and restore, External sites, <strong>FAQs</strong> (FAQ asked
-      questions, FAQ notes and FAQ questions), Signatures, Site settings, Site users, Verse a day pictures and
-      Voicemail, with Drupal's own Announcements, Appearance, Configuration, Extend, People, Reports and Structure).
-      Clicking a heading also opens a page listing what is under it. The other pages of this site are on the menu
-      itself: Admin guide (this page), Conversations and Prayer Wall, Forms and Groups.
+      <strong>System</strong> (API tokens, Backup and restore, External sites, Signatures, Site settings, Site users,
+      Verse a day pictures and Voicemail, with Drupal's own Announcements, Appearance, Configuration, Extend, People,
+      Reports and Structure). Clicking a heading also opens a page listing what is under it. The other pages of this
+      site are on the menu itself: Admin guide (this page) and Groups.
       Content and Help belong to Drupal itself and are rarely needed. You see a heading only when you may open
       something under it.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
