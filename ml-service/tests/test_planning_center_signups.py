@@ -245,6 +245,13 @@ def test_my_schedule_shows_a_sent_sign_up_once(setup, monkeypatch):
   upcoming = scheduled_tasks.member_tasks(setup["grace"], TODAY)["upcoming"]
   assert [task["task_name"] for task in upcoming] == ["Greeter", "Hospitality – Coffee"]
   assert upcoming[0]["planning_center"] == "On the Planning Center plan"
+  # The site's own flag is not ticked, but a sign-up on the plan shows Planning Center's status: confirmed until the
+  # import says otherwise (the owner, 2026-12-19: his place showed "Not confirmed yet").
+  assert upcoming[0]["confirmed"] is True
+  imported[0]["confirmed"] = False
+  assert scheduled_tasks.member_tasks(setup["grace"], TODAY)["upcoming"][0]["confirmed"] is False
+  imported[0]["confirmed"] = True
+  assert scheduled_tasks.member_tasks(setup["grace"], TODAY)["upcoming"][0]["confirmed"] is True
 
 
 def test_nothing_is_sent_without_planning_center(setup, monkeypatch):
