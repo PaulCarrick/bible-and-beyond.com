@@ -580,6 +580,7 @@ class GroupController extends ControllerBase {
           '#url' => Url::fromRoute('bible_admin.team_all_positions', $id),
           '#attributes' => ['class' => ['button', 'button--small']],
         ] : [],
+        'generate' => $this->generateTasksLink($group),
       ],
       'positions' => [
         '#type' => 'table',
@@ -597,6 +598,27 @@ class GroupController extends ControllerBase {
       $result[$key] = $value;
     }
     return $result;
+  }
+
+  /**
+   * Generate tasks (GenerateTeamTasksForm) beside the position buttons, for a team with positions from Planning Center
+   * when the user may keep tasks; the same button is on the team's Change the team page.
+   */
+  private function generateTasksLink(array $group): array {
+    $fromPlanningCenter = array_filter($group['positions'] ?? [], fn(array $position): bool => !empty($position['from_planning_center']));
+    if (!$fromPlanningCenter) {
+      return [];
+    }
+    $url = Url::fromRoute('bible_admin.team_generate_tasks', ['group_id' => $group['id']]);
+    if (!$url->access()) {
+      return [];
+    }
+    return [
+      '#type' => 'link',
+      '#title' => $this->t('Generate tasks'),
+      '#url' => $url,
+      '#attributes' => ['class' => ['button', 'button--small']],
+    ];
   }
 
   /**
