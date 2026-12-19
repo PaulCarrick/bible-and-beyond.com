@@ -78,7 +78,10 @@ class GenerateTeamTasksForm extends ConfirmFormBase {
       $this->messenger()->addStatus($created === 0
         ? $this->t('No tasks were needed: every Planning Center position of this team already has one (@skipped in all).', ['@skipped' => (int) $answer['skipped']])
         : $this->formatPlural($created, 'Made 1 task, every Sunday with no notices.', 'Made @count tasks, every Sunday with no notices.')
-          . ' ' . $this->formatPlural((int) $answer['skipped'], '1 position already had a task.', '@count positions already had a task.'));
+          . ' ' . $this->formatPlural((int) $answer['skipped'], '1 position already had a task.', '@count positions already had a task.')
+          . (!empty($answer['expected_updated']) ? ' ' . $this->formatPlural((int) $answer['expected_updated'],
+            '1 of them expects as many people as Planning Center\'s coming plans need.',
+            '@count of them expect as many people as Planning Center\'s coming plans need.') : ''));
       if (!empty($answer['left_out'])) {
         $this->messenger()->addWarning($this->formatPlural((int) $answer['left_out'],
           '1 position got no task: you have reached the most tasks one person can keep. Delete some on the Tasks page and press Generate tasks again.',

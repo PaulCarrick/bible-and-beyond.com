@@ -340,7 +340,7 @@ def test_a_removed_sign_up_takes_the_same_imported_place_off_my_schedule(setup):
   assert left == ["993000402"]
 
 
-def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_with_none(setup):
+def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_with_none(setup, monkeypatch):
   with connect() as connection:
     usher = connection.execute(
       "INSERT INTO team_positions (group_id, name, sequence, planning_center_position_id) VALUES (%s, 'Usher', 2, '993000202') RETURNING id",
@@ -360,9 +360,13 @@ def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_wi
       "INSERT INTO member_groups (name, owner_uid, owner_name, kind) VALUES ('Setup', %s, 'Pastor Dan', 'team') RETURNING id",
       (OWNER,),
     ).fetchone()[0]
+  # The coming plans need two Ushers: the new task expects two at once.
+  monkeypatch.setattr(planning_center, "upcoming_plans", lambda service_type_id, most=12: [{"id": "p1", "sort_date": "2026-12-27T09:00:00Z"}])
+  monkeypatch.setattr(planning_center, "people_needed", lambda service_type_id, plan_id: {(TEAM, "usher"): 2})
   answer = admin_tasks.generate_team_tasks(setup["team"], OWNER, "Pastor Dan", "dan@example.test", "America/Chicago")
   # Greeter already has a task (setup's), so only the Usher gets one.
   assert answer["skipped"] == 1 and answer["left_out"] == 0
+  assert answer["expected_updated"] == 1 and answer["created"][0]["expected_occurrences"] == 2
   assert [task["team_position_id"] for task in answer["created"]] == [usher]
   task = answer["created"][0]
   assert task["name"] == "Hospitality – Usher" and task["group_id"] == setup["team"]
@@ -371,7 +375,7 @@ def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_wi
   assert task["owner_uid"] == OWNER
   # Pressed again, nothing more is made.
   again = admin_tasks.generate_team_tasks(setup["team"], OWNER, "Pastor Dan", "dan@example.test", "America/Chicago")
-  assert again == {"created": [], "skipped": 2, "left_out": 0}
+  assert again == {"created": [], "skipped": 2, "left_out": 0, "expected_updated": 0}
   with connect() as connection:
     assert connection.execute(
       "SELECT count(*) FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id WHERE p.group_id = %s", (other,),
