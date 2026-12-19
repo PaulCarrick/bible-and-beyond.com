@@ -241,7 +241,8 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   with connect() as connection:
     rows = connection.execute(
       f"""SELECT s.id, t.name, s.on_date, s.confirmed, t.owner_name, t.description_html, s.note_html,
-                u.first_name, u.last_name, pcs.state, pcs.message, {groups.shown_name("g")}
+                u.first_name, u.last_name, pcs.state, pcs.message, {groups.shown_name("g")},
+                pcs.team_id, pcs.position_id
       FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
         LEFT JOIN planning_center_signups pcs ON pcs.scheduled_task_id = s.id
         LEFT JOIN member_groups g ON g.id = t.group_id
@@ -251,12 +252,19 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
     ).fetchall()
     sent_places = planning_center_signups.sent_places(connection, user_id)
   has_planning_center = planning_center.is_configured()
+  # The items the member imported from Planning Center (planning_center_schedule.py), in the same lists; the page
+  # tells them apart by "source". Sorted by date, the administrators' tasks first on a day.
+  imported = (planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
+              if has_planning_center else [])
+  # Planning Center's own confirmed status of each imported place, by (date, team id, position id).
+  imported_confirmed = {(item["on_date"], str(item.get("planning_center_team_id") or ""),
+                         str(item.get("planning_center_position_id") or "")): bool(item.get("confirmed")) for item in imported}
   tasks = [
     {
       "id": row[0],
       "task_name": fill_names(row[1], row[7], row[8]),
       "on_date": row[2].isoformat(),
-      "confirmed": row[3],
+      "confirmed": _shown_confirmed(row, has_planning_center, imported_confirmed),
       "owner_name": row[4],
       "description_html": fill_names(row[5] or "", row[7], row[8], html=True),
       "note_html": fill_names(row[6] or "", row[7], row[8], html=True),
@@ -269,10 +277,6 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
     }
     for row in rows
   ]
-  # The items the member imported from Planning Center (planning_center_schedule.py), in the same lists; the page
-  # tells them apart by "source". Sorted by date, the administrators' tasks first on a day.
-  imported = (planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
-              if has_planning_center else [])
   # A sign-up the site put on a plan comes back from Planning Center at the next import: shown once, as the site's
   # task (matched by date and Planning Center's team and position ids).
   imported = [item for item in imported if (item["on_date"], str(item.get("planning_center_team_id") or ""),
@@ -284,6 +288,18 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   # The open Planning Center workflow cards assigned to them (planning_center_workflows.py), read only.
   workflow_cards = planning_center_workflows.member_cards(user_id) if has_planning_center else []
   return {"upcoming": upcoming, "past": past, "workflow_cards": workflow_cards}
+
+
+def _shown_confirmed(row, has_planning_center: bool, imported_confirmed: dict) -> bool:
+  """Whether My schedule calls a scheduled task confirmed. A sign-up on a Planning Center plan (state "sent") shows
+  what Planning Center says (the owner, 2026-12-19: his place showed "Not confirmed yet" on the site while Planning
+  Center had it confirmed): the imported place of the same date, team and position when there is one, else
+  confirmed, as the site puts it on the plan confirmed ("by submitting it they are accepting it"). Otherwise the
+  site's own flag, ticked by a leader."""
+  if has_planning_center and row[9] == "sent" and row[12]:
+    place = (row[2].isoformat(), str(row[12]), str(row[13] or ""))
+    return imported_confirmed.get(place, True)
+  return row[3]
 
 
 def _taken(connection, task_id: int, user_id: int, day: date, other_than: int | None = None) -> bool:
