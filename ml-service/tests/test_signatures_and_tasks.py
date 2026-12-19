@@ -897,7 +897,7 @@ def test_a_member_sees_their_own_scheduled_tasks(site_users, monkeypatch):
   assert upcoming["task_name"] == "Greeter for Ruth" and upcoming["confirmed"] is True and upcoming["owner_name"] == "Paul"
   assert "Welcome people, Ruth Test." in upcoming["description_html"] and "Bring the bulletins" in upcoming["note_html"]
   assert mine["past"][0]["confirmed"] is False
-  assert scheduled_tasks.member_tasks(closed_id, today) == {"upcoming": [], "past": [], "workflow_cards": []}
+  assert scheduled_tasks.member_tasks(closed_id, today) == {"upcoming": [], "past": [], "workflow_cards": [], "led_days": []}
 
   client = TestClient(main.app)
   assert client.get("/scheduled-tasks/mine").status_code == 401

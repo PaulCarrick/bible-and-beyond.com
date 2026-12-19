@@ -5916,3 +5916,43 @@ div.welcome-lead > p {
 .my-task.is-brief .my-task-note {
   font-weight: normal;
 }
+
+/* My schedule for a group or team leader (the owner's request, 2026-12-19): at the foot of a date's box, a closed
+   section per group they lead listing each of its tasks that day with who is on it. */
+.my-task-led {
+  list-style: none;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+}
+
+.my-task-led summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.my-task-led-list {
+  margin: 0.35rem 0 0.2rem 1.1rem;
+  padding: 0;
+}
+
+.my-task-led-list li {
+  margin: 0.15rem 0;
+  font-weight: normal;
+}
+
+.my-task-led-list li.is-open,
+.my-task-led-needed {
+  color: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .my-task-led-list li.is-open,
+  .my-task-led-needed {
+    color: #f2b8b5;
+  }
+}
+
+.my-task-led:first-child {
+  border-top: none;
+  padding-top: 0;
+}

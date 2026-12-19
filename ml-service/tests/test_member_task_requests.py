@@ -98,7 +98,7 @@ def test_taking_yourself_off_a_task_emails_the_group_leader(setup):
   removed = member_task_requests.withdraw(setup["member"], scheduled_id, TODAY)
   member_task_requests.tell_leaders(removed["notice"])
   assert setup["sent"][-1]["Subject"] == "Task removed: Grace Sample is off Greeter on Sunday, December 13, 2026"
-  assert scheduled_tasks.member_tasks(setup["member"], TODAY) == {"upcoming": [], "past": [], "workflow_cards": []}
+  assert scheduled_tasks.member_tasks(setup["member"], TODAY) == {"upcoming": [], "past": [], "workflow_cards": [], "led_days": []}
   # A past one cannot be removed.
   past = member_task_requests.request_task(setup["member"], setup["greeter"]["id"], "2026-11-29", TODAY)
   with pytest.raises(member_task_requests.RequestProblem, match="already happened"):
