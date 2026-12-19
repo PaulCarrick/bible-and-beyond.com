@@ -23,7 +23,7 @@ bible_admin.conversations:
   title: 'Conversations and Prayer Wall'
   description: 'The posts members write on the public site''s Conversations and Prayer Wall pages: read and remove them.'
   route_name: bible_admin.conversations
-  parent: system.admin
+  parent: bible_admin.communications
   weight: -3
 
 bible_admin.commentaries:
@@ -168,7 +168,7 @@ bible_admin.api_forms:
   title: 'Forms'
   description: 'PDF forms that members and others fill in, who is emailed about them, and the forms sent in.'
   route_name: bible_admin.api_forms
-  parent: system.admin
+  parent: bible_admin.communications
 
 bible_admin.api_tokens:
   title: 'API tokens'
@@ -195,13 +195,19 @@ bible_admin.scheduling:
 
 bible_admin.contents:
   title: 'Contents'
-  description: 'The Bibles, commentaries, devotionals, other resources, Christian music and maps shown on the site.'
+  description: 'The Bibles, commentaries, devotionals, other resources, Christian music, maps, connections and FAQs shown on the site.'
   route_name: bible_admin.contents
+  parent: system.admin
+
+bible_admin.communications:
+  title: 'Communications'
+  description: 'The forms members fill in, and the posts on Conversations and the Prayer Wall.'
+  route_name: bible_admin.communications
   parent: system.admin
 
 bible_admin.system:
   title: 'System'
-  description: 'Site settings, site users, the FAQs, backups, voicemail, signatures and the other pages that keep the site running, with Drupal''s own.'
+  description: 'Site settings, site users, backups, voicemail, signatures and the other pages that keep the site running, with Drupal''s own.'
   route_name: bible_admin.system
   parent: system.admin
 
@@ -209,4 +215,4 @@ bible_admin.faqs:
   title: 'FAQs'
   description: 'The FAQ page''s questions, the site owner''s notes under the answers, and the questions members asked.'
   route_name: bible_admin.faqs
-  parent: bible_admin.system
+  parent: bible_admin.contents
