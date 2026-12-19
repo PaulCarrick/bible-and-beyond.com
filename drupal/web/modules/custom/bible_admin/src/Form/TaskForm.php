@@ -279,7 +279,7 @@ class TaskForm extends FormBase {
       '#required' => TRUE,
       '#default_value' => (int) ($task['expected_occurrences'] ?? 1),
       '#description' => $this->t('How many people the task needs on each of its dates (2 for “Baked Goods 1” and “Baked Goods 2”). A blank sign-up sheet has that many rows for it, numbered when more than one, and members cannot ask for a date that already has that many.')
-        . (PlanningCenterAccess::isSetUp() ? ' ' . $this->t('For a task that stands for a Planning Center position, each sync, and its team's Sync Team, sets it to the most people the coming plans need in that position.') : ''),
+        . (PlanningCenterAccess::isSetUp() ? ' ' . $this->t('For a task that stands for a Planning Center position, each sync, and its team’s Sync Team, sets it to the most people the coming plans need in that position.') : ''),
     ];
     $form['sheet']['sheet_order'] = [
       '#type' => 'number',
