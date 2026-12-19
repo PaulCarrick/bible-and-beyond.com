@@ -169,7 +169,7 @@ interface AddTaskBoxProps {
 interface OfferedDay {
   value: string
   label: string
-  tasks: { id: number; name: string }[]
+  tasks: { id: number; name: string; group?: string }[]
 }
 
 // The offered tasks (each with its dates) turned into one entry per date, soonest first, each with the tasks free
@@ -179,7 +179,7 @@ function byDate(offered: OfferedTask[]): OfferedDay[] {
   for (const task of offered) {
     for (const day of task.dates) {
       const entry = days.get(day.value) ?? { value: day.value, label: day.label, tasks: [] }
-      entry.tasks.push({ id: task.id, name: task.name })
+      entry.tasks.push({ id: task.id, name: task.name, group: task.group })
       days.set(day.value, entry)
     }
   }
@@ -254,12 +254,10 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   }, [])
 
   const days = useMemo(() => (offered ? byDate(offered) : []), [offered])
-  // With tasks of more than one group, each group's tasks go under a heading of its own, closed to start (the
-  // owner's request, 2026-12-19: a member of several teams saw dozens of tasks under every date).
-  const offeredGroups = useMemo(
-    () => byGroup(offered ?? [], (task) => task.group).map((entry) => ({ name: entry.name, days: byDate(entry.items) })),
-    [offered],
-  )
+  // With tasks of more than one group, each date's tasks go under a heading per group, closed to start (the
+  // owner's request, 2026-12-19: a member of several teams saw dozens of tasks under every date; the dates stay
+  // the top level, the groups under each).
+  const isGrouped = useMemo(() => byGroup(offered ?? [], (task) => task.group).length > 1, [offered])
 
   function toggle(key: string) {
     setPicked((current) => {
@@ -273,36 +271,56 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
     })
   }
 
-  // The date boxes for some days, each with a tick per task free that day. Under a group's heading (groupName) a
-  // task's name leaves out the group's.
-  function renderDays(shownDays: OfferedDay[], groupName: string) {
+  // A tick for a task on a day, with a box for a note once ticked. Under a group's heading (groupName) the task's
+  // name leaves out the group's.
+  function renderPick(task: OfferedDay['tasks'][number], day: OfferedDay, groupName: string) {
+    const key = pickKey(task.id, day.value)
+    return (
+      <div key={key} className="my-task-pick">
+        <label>
+          <input type="checkbox" checked={picked.has(key)} disabled={isSaving} onChange={() => toggle(key)} />
+          {groupName ? nameUnderGroup(task.name, groupName) : task.name}
+        </label>
+        {picked.has(key) && (
+          <textarea
+            rows={2}
+            maxLength={2000}
+            placeholder="A note (optional)"
+            aria-label={`A note for ${task.name} on ${day.label}`}
+            value={notes[key] ?? ''}
+            disabled={isSaving}
+            onChange={(event) => setNotes((current) => ({ ...current, [key]: event.target.value }))}
+          />
+        )}
+      </div>
+    )
+  }
+
+  // A box for each date, with a tick per task free that day; when grouped, the day's tasks sit under a closed
+  // heading for each group, with how many it has and how many are ticked.
+  function renderDays() {
     return (
       <div className="my-task-days">
-        {shownDays.map((day) => (
+        {days.map((day) => (
           <fieldset key={day.value} className="my-task-day">
             <legend>{dateHeading(day.value)}</legend>
-            {day.tasks.map((task) => {
-              const key = pickKey(task.id, day.value)
-              return (
-                <div key={key} className="my-task-pick">
-                  <label>
-                    <input type="checkbox" checked={picked.has(key)} disabled={isSaving} onChange={() => toggle(key)} />
-                    {groupName ? nameUnderGroup(task.name, groupName) : task.name}
-                  </label>
-                  {picked.has(key) && (
-                    <textarea
-                      rows={2}
-                      maxLength={2000}
-                      placeholder="A note (optional)"
-                      aria-label={`A note for ${task.name} on ${day.label}`}
-                      value={notes[key] ?? ''}
-                      disabled={isSaving}
-                      onChange={(event) => setNotes((current) => ({ ...current, [key]: event.target.value }))}
-                    />
-                  )}
-                </div>
-              )
-            })}
+            {isGrouped
+              ? byGroup(day.tasks, (task) => task.group).map((group) => {
+                  const tickedCount = group.items.filter((task) => picked.has(pickKey(task.id, day.value))).length
+                  return (
+                    <details key={group.name} className="my-task-group">
+                      <summary>
+                        <span className="my-task-group-name">{group.name}</span>
+                        <span className="my-task-group-count">
+                          {' '}({group.items.length === 1 ? '1 task' : `${group.items.length} tasks`}
+                          {tickedCount > 0 && `, ${tickedCount} ticked`})
+                        </span>
+                      </summary>
+                      {group.items.map((task) => renderPick(task, day, groupOf(task.group)))}
+                    </details>
+                  )
+                })
+              : day.tasks.map((task) => renderPick(task, day, ''))}
           </fieldset>
         ))}
       </div>
@@ -362,29 +380,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
       {days.length > 0 && (
         <>
           <p className="my-task-add-hint">Tick each task you would like to do (a box opens for a note to your group leader if you want one), then Save.</p>
-          {offeredGroups.length > 1 ? (
-            offeredGroups.map((group) => {
-              const taskCount = new Set(group.days.flatMap((day) => day.tasks.map((task) => task.id))).size
-              const tickedCount = group.days.reduce(
-                (count, day) => count + day.tasks.filter((task) => picked.has(pickKey(task.id, day.value))).length,
-                0,
-              )
-              return (
-                <details key={group.name} className="my-task-group">
-                  <summary>
-                    <span className="my-task-group-name">{group.name}</span>
-                    <span className="my-task-group-count">
-                      {' '}({taskCount === 1 ? '1 task' : `${taskCount} tasks`}
-                      {tickedCount > 0 && `, ${tickedCount} ticked`})
-                    </span>
-                  </summary>
-                  {renderDays(group.days, group.name)}
-                </details>
-              )
-            })
-          ) : (
-            renderDays(days, '')
-          )}
+          {renderDays()}
         </>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
@@ -502,9 +498,21 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
     }
   }
 
-  // With coming tasks of more than one group, each group's go under a heading of its own, closed to start, ordered
-  // by each group's soonest task (the owner's request, 2026-12-19: a member of several teams saw dozens of items).
-  const upcomingGroups = useMemo(() => byGroup(tasks?.upcoming ?? [], (task) => task.group), [tasks])
+  // With coming tasks of more than one group, the list is a heading per date, soonest first, with each group's
+  // tasks that day under a closed heading of its own (the owner's request, 2026-12-19: dates on top, groups under).
+  const upcomingDays = useMemo(() => {
+    const upcoming = tasks?.upcoming ?? []
+    if (byGroup(upcoming, (task) => task.group).length <= 1) {
+      return null
+    }
+    const found = new Map<string, MemberScheduledTask[]>()
+    for (const task of upcoming) {
+      found.set(task.on_date, [...(found.get(task.on_date) ?? []), task])
+    }
+    return [...found.entries()]
+      .sort(([first], [second]) => first.localeCompare(second))
+      .map(([onDate, items]) => ({ onDate, groups: byGroup(items, (task) => task.group) }))
+  }, [tasks])
 
   function renderList(shown: MemberScheduledTask[]) {
     return (
@@ -586,17 +594,22 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
       {tasks && (
         <>
           {tasks.upcoming.length > 0 ? (
-            upcomingGroups.length > 1 ? (
-              upcomingGroups.map((group) => (
-                <details key={group.name} className="my-task-group">
-                  <summary>
-                    <span className="my-task-group-name">{group.name}</span>
-                    <span className="my-task-group-count">
-                      {' '}({group.items.length} coming, the next on {dayLabel(group.items[0].on_date)})
-                    </span>
-                  </summary>
-                  {renderList(group.items)}
-                </details>
+            upcomingDays ? (
+              upcomingDays.map((day) => (
+                <section key={day.onDate} className="my-task-date">
+                  <h2 className="my-task-date-heading">{dateHeading(day.onDate)}</h2>
+                  {day.groups.map((group) => (
+                    <details key={group.name} className="my-task-group">
+                      <summary>
+                        <span className="my-task-group-name">{group.name}</span>
+                        <span className="my-task-group-count">
+                          {' '}({group.items.length === 1 ? '1 task' : `${group.items.length} tasks`})
+                        </span>
+                      </summary>
+                      {renderList(group.items)}
+                    </details>
+                  ))}
+                </section>
               ))
             ) : (
               renderList(tasks.upcoming)

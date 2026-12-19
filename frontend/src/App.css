@@ -4744,6 +4744,22 @@ div.welcome-lead > p {
   margin-bottom: 0.5rem;
 }
 
+/* My schedule's coming tasks when grouped: a heading per date, the groups that day under it. */
+.my-task-date {
+  margin: 1rem 0;
+}
+
+.my-task-date-heading {
+  font-size: 1.1rem;
+  margin: 0 0 0.25rem;
+}
+
+/* Inside a date's box in Add a task the group headings sit closer. */
+.my-task-day .my-task-group {
+  margin: 0.35rem 0;
+  padding: 0.25rem 0.5rem;
+}
+
 /* Add a task: a heading per date with a box for each task free that day. */
 .my-task-add-hint {
   margin: 0 0 0.6rem;
