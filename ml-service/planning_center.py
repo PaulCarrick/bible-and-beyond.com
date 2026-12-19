@@ -7,6 +7,7 @@ kept in memory for a minute. What comes back is members' personal information: k
 addresses and phones (pii.py) before storing any. It only reads, except post(), which sends a member's answers to a
 People form (planning_center_forms.py, 2026-12-17)."""
 
+import re
 import threading
 import time
 from collections import deque
@@ -545,8 +546,12 @@ def arrangement_attachments(song_id: str, arrangement_id: str) -> list[dict]:
 def attachment_address(attachment_id: str) -> str:
   """A short-lived address to download an attachment's file. Planning Center gives it only through POST
   services/v2/attachments/{id}/open, which records that the file was opened (an attachment activity) and changes
-  nothing else."""
-  answer = post(f"services/v2/attachments/{int(attachment_id)}/open", {"data": {"type": "AttachmentActivity", "attributes": {}}})
+  nothing else. The id is a number for an uploaded file, and a word, a hyphen and a number for a chart Planning
+  Center makes from the arrangement (such as "lyric_chart-21252634" or "number_chart-19439159")."""
+  attachment_id = str(attachment_id or "")
+  if not re.fullmatch(r"[A-Za-z0-9_]+(-[0-9]+)?", attachment_id):
+    raise PlanningCenterProblem("That file has no Planning Center id the site can use.")
+  answer = post(f"services/v2/attachments/{attachment_id}/open", {"data": {"type": "AttachmentActivity", "attributes": {}}})
   address = ((answer.get("data") or {}).get("attributes") or {}).get("attachment_url") or ""
   if not address.startswith("https://"):
     raise PlanningCenterProblem("Planning Center gave no address for that file.")

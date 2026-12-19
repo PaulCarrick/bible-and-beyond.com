@@ -10,6 +10,7 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Cookie;
 
 /**
  * Planning Center Songs, under Contents (2026-12-19, the owner's request). Sync songs (also at the end of every
@@ -42,7 +43,7 @@ class PlanningCenterSongsForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache'] = ['max-age' => 0];
     $form['intro'] = [
-      '#markup' => '<p>' . $this->t('The songs in Planning Center and what each arrangement has: its lyrics and chord chart, and its files (scores, lead and vocal sheets, chord charts, audio and other attachments). Sync songs adds new songs with all their arrangements, and new arrangements of songs already here. It changes and deletes nothing, here or in Planning Center. It also runs at the end of each Planning Center sync.') . '</p><p>' . $this->t('Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to choose more than one), then download them as one zip. Each item is fetched from Planning Center the first time and kept, so the next download of it comes from here. Lyrics are for projection under the church\'s CCLI licence.') . '</p>',
+      '#markup' => '<p>' . $this->t('The songs in Planning Center and what each arrangement has: its lyrics and chord chart, and its files (scores, lead and vocal sheets, chord charts, audio and other attachments). Sync songs adds new songs with all their arrangements, and new arrangements of songs already here. It changes and deletes nothing, here or in Planning Center. It also runs at the end of each Planning Center sync.') . '</p><p>' . $this->t('Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to choose more than one), then download them: one item comes as its own file, several as one zip. Each item is fetched from Planning Center the first time and kept, so the next download of it comes from here. Lyrics are for projection under the church\'s CCLI licence.') . '</p>',
     ];
 
     try {
@@ -137,6 +138,14 @@ class PlanningCenterSongsForm extends FormBase {
       return $form;
     }
 
+    // Set by js/planning-center-songs.js for each download and sent back as a cookie with the file, so the page knows
+    // the download has come and reloads with nothing chosen. Browsers must not put old choices back on a reload.
+    $form['download_token'] = [
+      '#type' => 'hidden',
+      '#default_value' => '',
+      '#attributes' => ['data-song-download-token' => ''],
+    ];
+    $form['#attributes']['autocomplete'] = 'off';
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['download'] = [
       '#type' => 'submit',
@@ -176,25 +185,38 @@ class PlanningCenterSongsForm extends FormBase {
       return;
     }
     $path = (string) ($result['path'] ?? '');
-    if (!preg_match('/\.zip$/', $path) || !is_file($path)) {
-      $this->messenger()->addError($this->t('The zip could not be made.'));
+    $keep = !empty($result['keep']);
+    if ($path === '' || !is_file($path) || (!$keep && !preg_match('/\.zip$/', $path))) {
+      $this->messenger()->addError($this->t('The download could not be made.'));
       $form_state->setRebuild();
       return;
     }
-    // Items that could not be fetched are named on the next page shown; the zip holds the rest.
+    // Items that could not be fetched are named on the next page shown (the page reloads after the download).
     foreach (array_slice(is_array($result['problems'] ?? NULL) ? $result['problems'] : [], 0, 10) as $problem) {
-      $this->messenger()->addWarning($this->t('Not in the zip: @label (@reason)', [
+      $this->messenger()->addWarning($this->t('Not downloaded: @label (@reason)', [
         '@label' => (string) ($problem['label'] ?? ''),
         '@reason' => (string) ($problem['reason'] ?? ''),
       ]));
     }
+    $contentType = (string) ($result['content_type'] ?? '');
+    if (!preg_match('#^[\w.+-]+/[\w.+-]+(; charset=utf-8)?$#', $contentType)) {
+      $contentType = $keep ? 'application/octet-stream' : 'application/zip';
+    }
     $response = new BinaryFileResponse($path, 200, [
-      'Content-Type' => 'application/zip',
+      'Content-Type' => $contentType,
       'Cache-Control' => 'private, no-store',
       'X-Content-Type-Options' => 'nosniff',
     ], FALSE);
-    $response->setContentDisposition('attachment', (string) ($result['name'] ?? 'planning-center-songs.zip'));
-    $response->deleteFileAfterSend(TRUE);
+    $name = (string) ($result['name'] ?? '') ?: 'planning-center-songs.zip';
+    $plain = preg_replace('/[^\x20-\x7e]/', '_', $name);
+    $plain = str_replace(['%', '/', '\\', '"'], '_', $plain);
+    $response->setContentDisposition('attachment', $name, $plain);
+    // A file kept in the cache (one item) must stay there; a zip made for this download goes once sent.
+    $response->deleteFileAfterSend(!$keep);
+    $token = (string) $form_state->getValue('download_token');
+    if (preg_match('/^[A-Za-z0-9]{8,40}$/', $token)) {
+      $response->headers->setCookie(Cookie::create('bible_admin_song_download', $token, time() + 120, '/', NULL, NULL, FALSE, FALSE, Cookie::SAMESITE_STRICT));
+    }
     $form_state->setResponse($response);
   }
 

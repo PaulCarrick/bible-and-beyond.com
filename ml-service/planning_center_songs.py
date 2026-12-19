@@ -20,6 +20,7 @@ projection in services under the church's CCLI licence; nothing here is shown on
 
 import json
 import logging
+import mimetypes
 import os
 import re
 import secrets
@@ -269,8 +270,10 @@ def _fetch(item: dict) -> Path:
 
 
 def download(item_ids: list) -> dict:
-  """A zip of the chosen items, each from the cache or fetched (and then kept). Answers {path, name, items,
-  cached, fetched, problems: [{label, reason}]}; refused when nothing could be put in it."""
+  """The chosen items, each from the cache or fetched (and then kept). One item is given as its own file (path in
+  the cache, so it must not be deleted after sending: keep true); several as a zip made for this download. Answers
+  {path, name, content_type, keep, items, cached, fetched, problems: [{label, reason}]}; refused when nothing could
+  be downloaded."""
   wanted = []
   for value in item_ids or []:
     try:
@@ -284,7 +287,8 @@ def download(item_ids: list) -> dict:
     raise SongsProblem(f"Choose at most {MOST_ITEMS} items at once.")
   with connect() as connection:
     rows = connection.execute(
-      """SELECT i.id, i.kind, i.source, i.attachment_id, i.file_name, i.cached_file, s.title, s.song_id, a.name, a.arrangement_id
+      """SELECT i.id, i.kind, i.source, i.attachment_id, i.file_name, i.cached_file, i.content_type, s.title,
+        s.song_id, a.name, a.arrangement_id
       FROM planning_center_song_items i
       JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
       JOIN planning_center_songs s ON s.id = a.song_ref
@@ -293,26 +297,44 @@ def download(item_ids: list) -> dict:
     ).fetchall()
   if not rows:
     raise SongsProblem("Those items are not on this site.")
+  names = ("id", "kind", "source", "attachment_id", "file_name", "cached_file", "content_type", "title", "song_id",
+           "arrangement", "arrangement_id")
+  found, problems = [], []
+  cached = fetched = 0
+  for row in rows:
+    item = dict(zip(names, row))
+    label = f"{item['title']} – {item['arrangement']}"
+    was_cached = bool(item["cached_file"]) and (CACHE_FOLDER / item["cached_file"]).is_file()
+    try:
+      path = _fetch(item)
+    except (SongsProblem, planning_center.PlanningCenterProblem) as problem:
+      problems.append({"label": label, "reason": str(problem)})
+      continue
+    except Exception as error:  # One item that fails in an unforeseen way must not stop the others.
+      log.exception("Planning Center song item %s could not be downloaded", item["id"])
+      problems.append({"label": label, "reason": f"it could not be downloaded ({type(error).__name__})"})
+      continue
+    if was_cached:
+      cached += 1
+    else:
+      fetched += 1
+    found.append((item, path))
+  if not found:
+    reasons = "; ".join(f"{each['label']}: {each['reason']}" for each in problems[:5])
+    raise SongsProblem(f"Nothing could be downloaded. {reasons}")
+  if len(found) == 1:
+    item, path = found[0]
+    return {
+      "path": str(path), "name": _single_name(item), "content_type": _content_type(item), "keep": True,
+      "items": 1, "cached": cached, "fetched": fetched, "problems": problems,
+    }
   _remove_old_zips()
   zips = CACHE_FOLDER / "zips"
   zips.mkdir(parents=True, exist_ok=True)
   zip_path = zips / f"{secrets.token_hex(12)}.zip"
-  used, problems = set(), []
-  cached = fetched = 0
+  used = set()
   with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
-    for row in rows:
-      item = dict(zip(("id", "kind", "source", "attachment_id", "file_name", "cached_file", "title", "song_id", "arrangement", "arrangement_id"), row))
-      label = f"{item['title']} – {item['arrangement']}"
-      was_cached = bool(item["cached_file"]) and (CACHE_FOLDER / item["cached_file"]).is_file()
-      try:
-        path = _fetch(item)
-      except (SongsProblem, planning_center.PlanningCenterProblem) as problem:
-        problems.append({"label": label, "reason": str(problem)})
-        continue
-      if was_cached:
-        cached += 1
-      else:
-        fetched += 1
+    for item, path in found:
       shown = (
         f"{_safe(item['arrangement'])} - {KIND_NAMES[item['kind']]}.txt" if item["source"] == "text"
         else f"{_safe(item['arrangement'])} - {_safe(item['file_name'])}"
@@ -325,15 +347,28 @@ def download(item_ids: list) -> dict:
         number += 1
       used.add(inside.lower())
       archive.write(path, inside)
-  if not used:
-    zip_path.unlink(missing_ok=True)
-    reasons = "; ".join(f"{each['label']}: {each['reason']}" for each in problems[:5])
-    raise SongsProblem(f"Nothing could be downloaded. {reasons}")
   stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
   return {
-    "path": str(zip_path), "name": f"planning-center-songs-{stamp}.zip", "items": len(used), "cached": cached,
-    "fetched": fetched, "problems": problems,
+    "path": str(zip_path), "name": f"planning-center-songs-{stamp}.zip", "content_type": "application/zip",
+    "keep": False, "items": len(found), "cached": cached, "fetched": fetched, "problems": problems,
   }
+
+
+def _single_name(item: dict) -> str:
+  """The name a file downloaded alone is saved as: "Title - Arrangement - file.pdf" (or "- Lyrics.txt")."""
+  start = f"{_safe(item['title'], 'Song')} - {_safe(item['arrangement'], 'Arrangement')}"
+  if item["source"] == "text":
+    return f"{start} - {KIND_NAMES[item['kind']]}.txt"
+  return f"{start} - {_safe(item['file_name'])}"
+
+
+def _content_type(item: dict) -> str:
+  if item["source"] == "text":
+    return "text/plain; charset=utf-8"
+  given = (item.get("content_type") or "").strip()
+  if re.fullmatch(r"[\w.+-]+/[\w.+-]+", given):
+    return given
+  return mimetypes.guess_type(item.get("file_name") or "")[0] or "application/octet-stream"
 
 
 def _remove_old_zips() -> None:

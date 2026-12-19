@@ -12,6 +12,7 @@ import planning_center_songs
 from search import connect
 
 PREFIX = "993000"
+REAL_ATTACHMENT_ADDRESS = planning_center.attachment_address
 
 
 def _clean():
@@ -155,3 +156,47 @@ def test_a_download_is_kept_in_the_cache_and_taken_from_it_next_time(faked):
 def test_a_download_needs_items():
   with pytest.raises(planning_center_songs.SongsProblem):
     planning_center_songs.download([])
+
+
+def test_one_item_is_downloaded_as_its_own_file_and_kept_in_the_cache(faked):
+  faked["songs"] = [song(2, "Be Thou My Vision")]
+  faked["arrangements"] = {f"{PREFIX}002": [arrangement(12, "Hymn", lyrics="Be Thou my vision")]}
+  faked["attachments"] = {f"{PREFIX}012": [attachment(22, "Vision - lyrics.pdf", content_type="", id="lyric_chart-22")]}
+  _sync(faked)
+  lists = planning_center_songs.choices()["lists"]
+  text = next(each["id"] for each in lists["lyrics"]["items"] if "Planning Center's text" in each["label"])
+  chart = next(each["id"] for each in lists["lyrics"]["items"] if "Vision - lyrics.pdf" in each["label"])
+
+  alone = planning_center_songs.download([text])
+  assert (alone["name"], alone["content_type"], alone["keep"]) == ("Be Thou My Vision - Hymn - Lyrics.txt", "text/plain; charset=utf-8", True)
+  assert open(alone["path"], encoding="utf-8").read().startswith("Be Thou my vision")
+  assert alone["path"].startswith(str(planning_center_songs.CACHE_FOLDER))
+
+  file = planning_center_songs.download([chart])
+  assert (file["name"], file["content_type"], file["keep"]) == ("Be Thou My Vision - Hymn - Vision - lyrics.pdf", "application/pdf", True)
+  assert faked["opened"] == ["lyric_chart-22"]
+
+
+def test_an_item_that_fails_unexpectedly_is_reported_and_the_others_still_come(faked, monkeypatch):
+  faked["songs"] = [song(3, "Abide With Me")]
+  faked["arrangements"] = {f"{PREFIX}003": [arrangement(13, "Default", lyrics="Abide with me", chord_chart="C F G")]}
+  _sync(faked)
+  lists = planning_center_songs.choices()["lists"]
+  chosen = [each["id"] for kind in ("lyrics", "chord_chart") for each in lists[kind]["items"] if "Abide" in each["label"]]
+  real_fetch = planning_center_songs._fetch
+
+  def fetch(item):
+    if item["kind"] == "chord_chart":
+      raise ValueError("unforeseen")
+    return real_fetch(item)
+  monkeypatch.setattr(planning_center_songs, "_fetch", fetch)
+
+  answer = planning_center_songs.download(chosen)
+  assert answer["items"] == 1 and answer["keep"]
+  assert answer["problems"] == [{"label": "Abide With Me – Default", "reason": "it could not be downloaded (ValueError)"}]
+
+
+def test_an_attachment_id_that_is_not_planning_centers_is_refused_before_asking():
+  for wrong in ("../people/v2", "", "lyric_chart-12/x"):
+    with pytest.raises(planning_center.PlanningCenterProblem):
+      REAL_ATTACHMENT_ADDRESS(wrong)
