@@ -16,6 +16,7 @@ member's link to them is, so the table is left out of the public data like the o
 from datetime import date
 from html import escape
 
+import groups
 import planning_center
 from planning_center import PlanningCenterProblem
 from search import connect
@@ -137,20 +138,21 @@ def _title(row) -> str:
 
 def _site_teams(connection, team_ids: list[str]) -> dict[str, list[dict]]:
   """The site's teams for each Planning Center team id: the team imported from it and any site team linked to it
-  on Change the team (by id, never by name)."""
+  on Change the team (by id, never by name), each named as the lists show it (with its service type)."""
   if not team_ids:
     return {}
   rows = connection.execute(
-    """SELECT id, name, planning_center_team_id, linked_planning_center_team_id FROM member_groups
-    WHERE kind = 'team' AND (planning_center_team_id = ANY(%s) OR linked_planning_center_team_id = ANY(%s))
-    ORDER BY name, id""",
+    f"""SELECT g.id, {groups.shown_name("g")}, g.planning_center_team_id, g.linked_planning_center_team_id
+    FROM member_groups g
+    WHERE g.kind = 'team' AND (g.planning_center_team_id = ANY(%s) OR g.linked_planning_center_team_id = ANY(%s))
+    ORDER BY g.name, g.id""",
     (team_ids, team_ids),
   ).fetchall()
   teams: dict[str, list[dict]] = {}
   for group_id, name, imported_from, linked_to in rows:
     for team_id in {imported_from, linked_to} - {None}:
       if team_id in team_ids:
-        teams.setdefault(team_id, []).append({"id": group_id, "name": name})
+        teams.setdefault(team_id, []).append({"id": group_id, "name": name, "imported": team_id == imported_from})
   return teams
 
 
@@ -186,5 +188,8 @@ def member_items(user_id: int, since: date) -> list[dict]:
       "planning_center_team_id": row[7],
       "planning_center_position_id": row[8],
       "teams": site_teams,
+      # The heading My schedule puts it under: the site team imported from its Planning Center team, else one
+      # linked to it, else "Planning Center".
+      "group": next((team["name"] for team in site_teams if team["imported"]), site_teams[0]["name"] if site_teams else "Planning Center"),
     })
   return items

@@ -32,6 +32,7 @@ from html import escape
 from zoneinfo import ZoneInfo
 
 import admin_tasks
+import groups
 import planning_center_schedule
 import planning_center_signups
 import planning_center_workflows
@@ -233,15 +234,16 @@ MEMBER_PAST_DAYS = 60
 def member_tasks(user_id: int, today: date | None = None) -> dict:
   """A logged-in member's own scheduled tasks for "My schedule" on the site (the owner's request, 2026-11-27):
   "upcoming" (today and later, soonest first) and "past" (the last MEMBER_PAST_DAYS days, latest first). Each has id,
-  task_name, on_date, confirmed, owner_name (who set the task), description_html (the task's description) and
-  note_html (the note for them on that date), with the name fields filled in with the member's name."""
+  task_name, on_date, confirmed, owner_name (who set the task), description_html (the task's description),
+  note_html (the note for them on that date) and group (the shown name of the task's group, or ''), with the name fields filled in with the member's name."""
   today = today or date.today()
   with connect() as connection:
     rows = connection.execute(
-      """SELECT s.id, t.name, s.on_date, s.confirmed, t.owner_name, t.description_html, s.note_html,
-                u.first_name, u.last_name, pcs.state, pcs.message
+      f"""SELECT s.id, t.name, s.on_date, s.confirmed, t.owner_name, t.description_html, s.note_html,
+                u.first_name, u.last_name, pcs.state, pcs.message, {groups.shown_name("g")}
       FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
         LEFT JOIN planning_center_signups pcs ON pcs.scheduled_task_id = s.id
+        LEFT JOIN member_groups g ON g.id = t.group_id
       WHERE s.user_id = %s AND s.on_date >= %s
       ORDER BY s.on_date, lower(t.name), s.id""",
       (user_id, today - timedelta(days=MEMBER_PAST_DAYS)),
@@ -258,6 +260,9 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
       "note_html": fill_names(row[6] or "", row[7], row[8], html=True),
       # Its sign-up sent to Planning Center (planning_center_signups.py), or None.
       "planning_center": planning_center_signups.describe(row[9], row[10] or ""),
+      # The shown name of the task's group ('' for a task with no group): My schedule puts each group's tasks
+      # under its own heading when the member has tasks of more than one (the owner's request, 2026-12-19).
+      "group": row[11] or "",
     }
     for row in rows
   ]

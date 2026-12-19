@@ -858,6 +858,9 @@ export interface MemberScheduledTask {
   // Planning Center team position: "On the Planning Center plan", "Waiting for Planning Center to have a plan on
   // that date" and the like. Absent or null otherwise.
   planning_center?: string | null
+  // The shown name of the task's group or team ('' for a task with no group; for a Planning Center item its site
+  // team, else "Planning Center"). My schedule puts each group's tasks under its own heading.
+  group?: string
 }
 
 // An open Planning Center People workflow card assigned to the member (planning_center_workflows.member_cards),
@@ -904,6 +907,8 @@ export async function fetchMyScheduledTasks(): Promise<{
 export interface OfferedTask {
   id: number
   name: string
+  // The shown name of the task's group, "Musicians (Sunday Worship Service)".
+  group?: string
   dates: { value: string; label: string }[]
 }
 
