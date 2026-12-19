@@ -126,6 +126,29 @@ class GroupForm extends FormBase {
     }
     // The editor (GroupEditor; the owner's request, 2026-11-17).
     $form['description'] = GroupEditor::field((string) $this->t('Notes (only the leader and those who administer all groups see them)'), (string) ($group['description'] ?? ''), 3, FALSE);
+    // Generate tasks (2026-12-19, the owner's request: on each team's own edit page, for that team only): for a team
+    // tied to a Planning Center team, and those who keep tasks.
+    if ($group !== NULL && $isTeam && (!empty($group['planning_center_team_id']) || !empty($group['linked_planning_center_team_id']))) {
+      $generate = Url::fromRoute('bible_admin.team_generate_tasks', ['group_id' => $group['id']]);
+      if ($generate->access()) {
+        $form['generate_tasks'] = [
+          '#type' => 'details',
+          '#title' => $this->t('Tasks for this team’s positions'),
+          '#open' => TRUE,
+          'about' => [
+            '#type' => 'html_tag',
+            '#tag' => 'p',
+            '#value' => $this->t('Makes a task, every Sunday with no notices, for each of this team’s Planning Center positions that has no task yet. Only this team is changed.'),
+          ],
+          'button' => [
+            '#type' => 'link',
+            '#title' => $this->t('Generate tasks'),
+            '#url' => $generate,
+            '#attributes' => ['class' => ['button', 'button--small']],
+          ],
+        ];
+      }
+    }
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $group === NULL ? ($isTeam ? $this->t('Make the team') : $this->t('Make the group')) : $this->t('Save')];
     $form['actions']['cancel'] = [

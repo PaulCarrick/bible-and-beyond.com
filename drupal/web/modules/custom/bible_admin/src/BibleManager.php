@@ -1938,25 +1938,23 @@ class BibleManager {
   }
 
   /**
-   * Generate tasks (2026-12-19, the owner's request; the Teams page's Planning Center section): a task, every Sunday
-   * with both notices off, for each Planning Center team position that no task stands for yet. The tasks are the
-   * current user's; those who administer groups do every Planning Center team, a leader only the teams they lead.
+   * Generate tasks (2026-12-19, the owner's request; a team's own Change the team page): a task, every Sunday with
+   * both notices off, for each of that team's Planning Center positions that no task stands for yet. The tasks are
+   * the current user's. getGroup refuses a team that is not this user's (unless they administer groups).
    * Answers {created, skipped, left_out}.
    */
-  public function generateTeamTasks(): array {
+  public function generateTeamTasks(int $groupId): array {
+    $group = $this->getGroup($groupId);
     $timezone = $this->currentUser->getTimeZone() ?: (string) \Drupal::config('system.date')->get('timezone.default');
-    $arguments = ['generate-team-tasks', '--owner=' . (int) $this->currentUser->id()];
-    if (!$this->currentUser->hasPermission('administer groups')) {
-      $arguments[] = '--leader=' . (int) $this->currentUser->id();
-    }
     $input = $this->groupInput([
       'owner_name' => $this->currentUser->getDisplayName(),
       'owner_email' => (string) $this->currentUser->getEmail(),
       'timezone' => $timezone,
     ]);
-    $answer = $this->run($arguments, 'manage_tasks.py', $input);
-    $this->logger->notice('@user generated @count tasks for Planning Center team positions (@skipped already had one, @left left out).', [
+    $answer = $this->run(['generate-team-tasks', '--group=' . (int) $group['id'], '--owner=' . (int) $this->currentUser->id()], 'manage_tasks.py', $input);
+    $this->logger->notice('@user generated @count tasks for the positions of the team “@team” (@skipped already had one, @left left out).', [
       '@user' => $this->currentUser->getAccountName(),
+      '@team' => $group['name'],
       '@count' => count($answer['created']),
       '@skipped' => (int) $answer['skipped'],
       '@left' => (int) $answer['left_out'],
