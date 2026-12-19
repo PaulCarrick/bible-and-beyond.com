@@ -144,7 +144,7 @@ bible_admin.connecting:
   title: 'Connecting'
   description: 'Ways visitors can get help or connect with others, listed on the site''s Connect page.'
   route_name: bible_admin.connecting
-  parent: system.admin
+  parent: bible_admin.contents
 
 bible_admin.external_sites:
   title: 'External sites'
@@ -162,7 +162,7 @@ bible_admin.appointments:
   title: 'Appointments'
   description: 'The members'' appointments: record an answer for someone who replied to the email, add or remove people.'
   route_name: bible_admin.appointments
-  parent: system.admin
+  parent: bible_admin.scheduling
 
 bible_admin.api_forms:
   title: 'Forms'
