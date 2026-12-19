@@ -2,21 +2,21 @@ bible_admin.list:
   title: 'Bibles'
   description: 'Upload, publish and remove Bible translations.'
   route_name: bible_admin.list
-  parent: system.admin
+  parent: bible_admin.contents
   weight: -5
 
 bible_admin.site_settings:
   title: 'Site settings'
   description: 'The site title, the copyright line, the verse windows and the email server.'
   route_name: bible_admin.site_settings
-  parent: system.admin
+  parent: bible_admin.system
   weight: -4
 
 bible_admin.site_users:
   title: 'Site users'
   description: 'The accounts of the public site''s visitors (not Drupal users): add, change and delete them.'
   route_name: bible_admin.site_users
-  parent: system.admin
+  parent: bible_admin.system
   weight: -3
 
 bible_admin.conversations:
@@ -32,7 +32,7 @@ bible_admin.commentaries:
   route_name: bible_admin.library
   route_parameters:
     collection: commentaries
-  parent: system.admin
+  parent: bible_admin.contents
   weight: -5
 
 bible_admin.devotionals:
@@ -41,7 +41,7 @@ bible_admin.devotionals:
   route_name: bible_admin.library
   route_parameters:
     collection: devotionals
-  parent: system.admin
+  parent: bible_admin.contents
   weight: -5
 
 bible_admin.books:
@@ -50,49 +50,49 @@ bible_admin.books:
   route_name: bible_admin.library
   route_parameters:
     collection: books
-  parent: system.admin
+  parent: bible_admin.contents
   weight: -5
 
 bible_admin.faq_notes:
   title: 'FAQ notes'
   description: 'The notes from the site owner shown under the FAQ answers: add, change and delete them.'
   route_name: bible_admin.faq_notes
-  parent: system.admin
+  parent: bible_admin.faqs
   weight: -3
 
 bible_admin.faq_asked:
   title: 'FAQ asked questions'
   description: 'The questions members asked on the FAQ page, listed under “Questions others have asked”: change their words or answers, hide or delete them.'
   route_name: bible_admin.faq_asked
-  parent: system.admin
+  parent: bible_admin.faqs
   weight: -3
 
 bible_admin.faq_questions:
   title: 'FAQ questions'
   description: 'The questions on the FAQ page, under their headings, and the words about the site sent with them to the AI.'
   route_name: bible_admin.faq_questions
-  parent: system.admin
+  parent: bible_admin.faqs
   weight: -3
 
 bible_admin.music:
   title: 'Christian music'
   description: 'Upload, publish, hide and delete the songs (MP3, WAV and MP4) of the Christian music section.'
   route_name: bible_admin.music
-  parent: system.admin
+  parent: bible_admin.contents
   weight: -5
 
 bible_admin.maps:
   title: 'Maps'
   description: 'Upload, publish, hide and delete the maps (pictures and PDFs) with their verses and keywords.'
   route_name: bible_admin.maps
-  parent: system.admin
+  parent: bible_admin.contents
   weight: -5
 
 bible_admin.verse_images:
   title: 'Verse a day pictures'
   description: 'Upload the backgrounds of the picture messages (verse a day and devotionals); they are not shown on the site.'
   route_name: bible_admin.verse_images
-  parent: system.admin
+  parent: bible_admin.system
   weight: -5
 
 bible_admin.guide:
@@ -112,33 +112,33 @@ bible_admin.teams:
   title: 'Teams'
   description: 'Your teams, like groups but with positions: add and remove members, give them their positions, and send them messages.'
   route_name: bible_admin.teams
-  parent: system.admin
+  parent: bible_admin.scheduling
   weight: -6
 
 bible_admin.backup:
   title: 'Backup and restore'
   description: 'Save the databases and the files of the site as a zip in a folder on your computer, or restore them from one.'
   route_name: bible_admin.backup
-  parent: system.admin
+  parent: bible_admin.system
   weight: -2
 
 bible_admin.signatures:
   title: 'Signatures'
   description: 'Your email signatures: a name and formatted words to go at the foot of emails.'
   route_name: bible_admin.signatures
-  parent: system.admin
+  parent: bible_admin.system
 
 bible_admin.tasks:
   title: 'Tasks'
   description: 'Your recurring tasks (weekly, monthly on a day, or monthly on a weekday such as the first Sunday), with the words of their first and second notifications.'
   route_name: bible_admin.tasks
-  parent: system.admin
+  parent: bible_admin.scheduling
 
 bible_admin.scheduled_tasks:
   title: 'Scheduled tasks'
   description: 'Who does which task on which date: a task given to a site user on one of its next four dates.'
   route_name: bible_admin.scheduled_tasks
-  parent: system.admin
+  parent: bible_admin.scheduling
 
 bible_admin.connecting:
   title: 'Connecting'
@@ -150,13 +150,13 @@ bible_admin.external_sites:
   title: 'External sites'
   description: 'Other sites you use, such as the Kindle web reader: each opens in its own window beside this one.'
   route_name: bible_admin.external_sites
-  parent: system.admin
+  parent: bible_admin.system
 
 bible_admin.voicemail:
   title: 'Voicemail'
   description: 'Messages left by people who called the site''s number when no one answered: play them, call back, delete.'
   route_name: bible_admin.voicemail
-  parent: system.admin
+  parent: bible_admin.system
 
 bible_admin.appointments:
   title: 'Appointments'
@@ -174,16 +174,39 @@ bible_admin.api_tokens:
   title: 'API tokens'
   description: 'Tokens that let another application use the external API in your name.'
   route_name: bible_admin.api_tokens
-  parent: system.admin
-
-bible_admin.planning_center:
-  title: 'Planning Center'
-  description: 'What the site does with the church''s Planning Center as a whole: syncing everyone.'
-  route_name: bible_admin.planning_center
-  parent: system.admin
+  parent: bible_admin.system
 
 bible_admin.planning_center_sync:
   title: 'Sync with Planning Center'
+  description: 'Make accounts for the people in Planning Center, keep connected accounts up to date and import their schedules, groups and teams. Now or on a schedule.'
   route_name: bible_admin.site_user_planning_center_sync
-  parent: bible_admin.planning_center
+  parent: bible_admin.scheduling
   weight: 0
+
+# The headings that group the pages (2026-12-19, the owner's request, to keep the menu short). Each opens a page
+# listing what is under it; Drupal shows a heading only to someone who may open something under it. Drupal's own
+# Appearance, Configuration, Extend, People, Reports, Structure and Announcements are put under System by
+# bible_admin_menu_links_discovered_alter().
+bible_admin.scheduling:
+  title: 'Scheduling'
+  description: 'Tasks, who is scheduled for them, teams and the Planning Center sync.'
+  route_name: bible_admin.scheduling
+  parent: system.admin
+
+bible_admin.contents:
+  title: 'Contents'
+  description: 'The Bibles, commentaries, devotionals, other resources, Christian music and maps shown on the site.'
+  route_name: bible_admin.contents
+  parent: system.admin
+
+bible_admin.system:
+  title: 'System'
+  description: 'Site settings, site users, the FAQs, backups, voicemail, signatures and the other pages that keep the site running, with Drupal''s own.'
+  route_name: bible_admin.system
+  parent: system.admin
+
+bible_admin.faqs:
+  title: 'FAQs'
+  description: 'The FAQ page''s questions, the site owner''s notes under the answers, and the questions members asked.'
+  route_name: bible_admin.faqs
+  parent: bible_admin.system
