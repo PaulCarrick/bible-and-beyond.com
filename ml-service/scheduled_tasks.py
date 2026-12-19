@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import admin_tasks
 import groups
+import planning_center
 import planning_center_schedule
 import planning_center_signups
 import planning_center_workflows
@@ -249,6 +250,7 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
       (user_id, today - timedelta(days=MEMBER_PAST_DAYS)),
     ).fetchall()
     sent_places = planning_center_signups.sent_places(connection, user_id)
+  has_planning_center = planning_center.is_configured()
   tasks = [
     {
       "id": row[0],
@@ -258,8 +260,9 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
       "owner_name": row[4],
       "description_html": fill_names(row[5] or "", row[7], row[8], html=True),
       "note_html": fill_names(row[6] or "", row[7], row[8], html=True),
-      # Its sign-up sent to Planning Center (planning_center_signups.py), or None.
-      "planning_center": planning_center_signups.describe(row[9], row[10] or ""),
+      # Its sign-up sent to Planning Center (planning_center_signups.py), or None; never shown while the Planning
+      # Center token is not saved (the owner's rule, 2026-12-19: nothing of Planning Center without it).
+      "planning_center": planning_center_signups.describe(row[9], row[10] or "") if has_planning_center else None,
       # The shown name of the task's group ('' for a task with no group): My schedule puts each group's tasks
       # under its own heading when the member has tasks of more than one (the owner's request, 2026-12-19).
       "group": row[11] or "",
@@ -268,7 +271,8 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   ]
   # The items the member imported from Planning Center (planning_center_schedule.py), in the same lists; the page
   # tells them apart by "source". Sorted by date, the administrators' tasks first on a day.
-  imported = planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
+  imported = (planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
+              if has_planning_center else [])
   # A sign-up the site put on a plan comes back from Planning Center at the next import: shown once, as the site's
   # task (matched by date and Planning Center's team and position ids).
   imported = [item for item in imported if (item["on_date"], str(item.get("planning_center_team_id") or ""),
@@ -278,7 +282,8 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   past = [task for task in tasks if task["on_date"] < today.isoformat()]
   past.reverse()
   # The open Planning Center workflow cards assigned to them (planning_center_workflows.py), read only.
-  return {"upcoming": upcoming, "past": past, "workflow_cards": planning_center_workflows.member_cards(user_id)}
+  workflow_cards = planning_center_workflows.member_cards(user_id) if has_planning_center else []
+  return {"upcoming": upcoming, "past": past, "workflow_cards": workflow_cards}
 
 
 def _taken(connection, task_id: int, user_id: int, day: date, other_than: int | None = None) -> bool:

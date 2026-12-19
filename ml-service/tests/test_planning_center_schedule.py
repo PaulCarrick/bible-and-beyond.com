@@ -98,6 +98,12 @@ def test_the_coming_schedule_is_imported_and_a_second_run_adds_nothing(monkeypat
   assert imported[0]["owner_name"] == "Planning Center"
   assert "Sunday Service" in imported[0]["description_html"]
 
+  # Without the Planning Center token nothing of Planning Center shows on My schedule (the owner's rule, 2026-12-19).
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "")
+  hidden = scheduled_tasks.member_tasks(user_id, today=TODAY)
+  assert [task for task in hidden["upcoming"] if task.get("source") == "planning_center"] == []
+  assert hidden["workflow_cards"] == []
+
 
 def test_only_new_items_are_added_when_planning_center_has_more(monkeypatch):
   user_id = account("boaz", planning_center_person_id="556", planning_center_org_id="77")

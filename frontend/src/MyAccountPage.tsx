@@ -33,6 +33,9 @@ interface MyAccountPageProps {
   offersPlanningCenter?: boolean
   // The result a Planning Center sign-in came back with (?planning-center=...), "" for none.
   planningCenterResult?: string
+  // The site has its Planning Center token: only then is "Connected to Planning Center" shown (the owner's rule,
+  // 2026-12-19: nothing of Planning Center without it).
+  hasPlanningCenter?: boolean
 }
 
 // My account (added 2026-11-15 with text messages, the owner's request): the logged-in member's address, their
@@ -42,7 +45,7 @@ interface MyAccountPageProps {
 // the password (ChangePasswordSection), and at the foot the
 // member can close their account (CloseAccountSection, 2026-11-17). The optional username (top of the form) and
 // two-step login (above Save) were added 2026-12-01 and are saved with Save.
-function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed, books, offersPlanningCenter = false, planningCenterResult = '' }: MyAccountPageProps) {
+function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, onNavigate, onAccountClosed, books, offersPlanningCenter = false, planningCenterResult = '', hasPlanningCenter = false }: MyAccountPageProps) {
   const [phone, setPhone] = useState(user?.phone ?? '')
   const [phoneIsCell, setPhoneIsCell] = useState(user?.phone_is_cell ?? false)
   const [sendViaEmail, setSendViaEmail] = useState(user?.send_via_email ?? true)
@@ -332,15 +335,17 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
           </label>
           {/* Shown, not chosen (the owner's request, 2026-12-05): ticked when the account is connected to a person in
               Planning Center (by an administrator, when the email address is confirmed, or with Connect Planning Center). */}
-          <label className="inline-label">
-            <input type="checkbox" checked={user.planning_center === true} disabled readOnly />
-            Connected to Planning Center
-            <small>
-              {user.planning_center
-                ? 'Your account is linked to you in your church’s Planning Center, so you can import your schedule and your groups’ events.'
-                : 'Your account is not linked to Planning Center yet. An administrator can connect it.'}
-            </small>
-          </label>
+          {hasPlanningCenter && (
+            <label className="inline-label">
+              <input type="checkbox" checked={user.planning_center === true} disabled readOnly />
+              Connected to Planning Center
+              <small>
+                {user.planning_center
+                  ? 'Your account is linked to you in your church’s Planning Center, so you can import your schedule and your groups’ events.'
+                  : 'Your account is not linked to Planning Center yet. An administrator can connect it.'}
+              </small>
+            </label>
+          )}
         </div>
         {errorMessage && (
           <p className="error" role="alert">

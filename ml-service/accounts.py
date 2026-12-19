@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 
 import pii
+import planning_center
 import planning_center_details
 
 from contact import CONTROL_CHARACTERS, EMAIL_LIMIT, EMAIL_PATTERN, MailUnavailable, send_plain_message
@@ -178,7 +179,9 @@ def _describe_user(row) -> dict:
     # The optional username the member may log in with (My account; 2026-12-01), "" when none.
     "username": row[21],
     # Connected to a person in Planning Center, so "Log in with Planning Center" works (planning_center_login.py).
-    "planning_center": row[22],
+    # Shown as not connected while the Planning Center token is not saved, so the site shows nothing of Planning
+    # Center and the personal details can be typed in (the owner's rule, 2026-12-19).
+    "planning_center": bool(row[22]) and planning_center.is_configured(),
     # From Planning Center (planning_center_details.py; shown, not changed, on My account): "" or None for none.
     **planning_center_details.describe(row[23], row[24], row[25]),
     # The Bible the member's Bible lists start on (Default version on My account; 2026-12-06), "" for the site's own.
