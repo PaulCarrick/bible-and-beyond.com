@@ -277,10 +277,13 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   }, [])
 
   const days = useMemo(() => (offered ? byDate(offered) : []), [offered])
-  // With tasks of more than one group, each date's tasks go under a heading per group, closed to start (the
-  // owner's request, 2026-12-19: a member of several teams saw dozens of tasks under every date; the dates stay
-  // the top level, the groups under each).
-  const isGrouped = useMemo(() => byGroup(offered ?? [], (task) => task.group).length > 1, [offered])
+  // Each date's tasks go under a heading per group, closed to start (the owner's request, 2026-12-19: a member of
+  // several teams saw dozens of tasks under every date; the dates stay the top level, the groups under each).
+  // Also for a member of one group (the owner, the same day: a Musicians-only member still saw every task with
+  // the group's name in front), whose one heading starts open. Only when no task has a group is it a plain list.
+  const offeredGroups = useMemo(() => byGroup(offered ?? [], (task) => task.group), [offered])
+  const isGrouped = offeredGroups.some((group) => group.name !== OTHER_TASKS)
+  const isOneGroup = offeredGroups.length === 1
 
   function toggle(key: string) {
     setPicked((current) => {
@@ -331,7 +334,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
               ? byGroup(day.tasks, (task) => task.group).map((group) => {
                   const tickedCount = group.items.filter((task) => picked.has(pickKey(task.id, day.value))).length
                   return (
-                    <details key={group.name} className="my-task-group">
+                    <details key={group.name} className="my-task-group" open={isOneGroup || undefined}>
                       <summary>
                         <span className="my-task-group-name">{group.name}</span>
                         <span className="my-task-group-count">
