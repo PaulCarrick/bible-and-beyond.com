@@ -408,7 +408,7 @@ sections:
       member here whose account is connected to Planning Center is given, on the Planning Center team, any position
       they have here but not there. That is the only change it makes in Planning Center: nothing there is changed or
       removed, and positions you made on this site are not added there.</p>
-      <p><strong>Generate tasks</strong> (on a team's <em>Change the team</em> page, for a team tied to Planning
+      <p><strong>Generate tasks</strong> (beside <em>Assign positions to all members</em> on a team's page and on its <em>Change the team</em> page, for a team tied to Planning
       Center, for those who keep tasks) makes a task for each of that team's Planning Center positions that no task
       stands for yet: named after the team and the position, every Sunday from today, the team as its group, and both
       notices turned off, since Planning Center sends its own reminders. Only that team is changed. Sign-ups for these
