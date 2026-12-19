@@ -115,7 +115,7 @@ def test_an_address_line_must_be_one_line():
     planning_center_details.set_by_hand(user_id, "", "", {**ADDRESS, "city": "East\nsound"})
 
 
-def test_the_member_saves_their_own_on_my_account():
+def test_the_member_saves_their_own_on_my_account(monkeypatch):
   user_id = account("member")
   with connect() as connection:
     connection.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password("a-good-password"), user_id))
@@ -128,6 +128,9 @@ def test_the_member_saves_their_own_on_my_account():
   assert user["birthday"] == "1961-05-04" and user["address"]["city"] == "Eastsound" and user["anniversary"] == ""
   with connect() as connection:
     connection.execute("UPDATE users SET planning_center_person_id = '991000010' WHERE id = %s", (user_id,))
+  # A connected account is refused only while Planning Center is set up.
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   assert client.put("/account/details", json={"birthday": "", "anniversary": "", "address": None}).status_code == 409
 
 
