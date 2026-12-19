@@ -105,7 +105,7 @@ bible_admin.groups:
   title: 'Groups'
   description: 'Your groups of people: add and remove members, and send them a message, a verse card or a picture message by email and text.'
   route_name: bible_admin.groups
-  parent: system.admin
+  parent: bible_admin.system
   weight: -6
 
 bible_admin.teams:
@@ -207,7 +207,7 @@ bible_admin.communications:
 
 bible_admin.system:
   title: 'System'
-  description: 'Site settings, site users, backups, voicemail, signatures and the other pages that keep the site running, with Drupal''s own.'
+  description: 'Groups, site settings, site users, backups, voicemail, signatures and the other pages that keep the site running, with Drupal''s own.'
   route_name: bible_admin.system
   parent: system.admin
 
