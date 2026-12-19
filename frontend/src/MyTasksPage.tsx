@@ -286,8 +286,9 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   // the top level, the groups under each).
   const offeredGroups = useMemo(() => byGroup(offered ?? [], (task) => task.group), [offered])
   const isGrouped = offeredGroups.length > 1
-  // With tasks of only one group, its name is said once above the dates and left out of each task's name
-  // (2026-12-19: a member only in Musicians saw "Musicians (Sunday Worship Service) – " before every task).
+  // With tasks of only one group, each date's box has that group's heading too, but as a plain heading with its
+  // tasks always shown, and the group's name is left out of each task's name (2026-12-19, the owner's request:
+  // like the grouped layout, without the heading to open).
   const onlyGroup = offeredGroups.length === 1 && offeredGroups[0].name !== OTHER_TASKS ? offeredGroups[0].name : ''
 
   function toggle(key: string) {
@@ -328,7 +329,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   }
 
   // A box for each date, with a tick per task free that day; when grouped, the day's tasks sit under a closed
-  // heading for each group, with how many it has and how many are ticked.
+  // heading for each group, with how many it has and how many are ticked; with one group, under its plain heading.
   function renderDays() {
     return (
       <div className="my-task-days">
@@ -351,7 +352,16 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
                     </details>
                   )
                 })
-              : day.tasks.map((task) => renderPick(task, day, onlyGroup))}
+              : onlyGroup
+                ? (
+                    <div className="my-task-group is-open">
+                      <h3 className="my-task-group-heading">
+                        <span className="my-task-group-name">{onlyGroup}</span>
+                      </h3>
+                      {day.tasks.map((task) => renderPick(task, day, onlyGroup))}
+                    </div>
+                  )
+                : day.tasks.map((task) => renderPick(task, day, ''))}
           </fieldset>
         ))}
       </div>
@@ -411,7 +421,6 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
       {days.length > 0 && (
         <>
           <p className="my-task-add-hint">Tick each task you would like to do (a box opens for a note to your group leader if you want one), then Save.</p>
-          {onlyGroup && <h3 className="my-task-only-group">{onlyGroup}</h3>}
           {renderDays()}
         </>
       )}

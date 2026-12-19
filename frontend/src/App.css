@@ -4766,8 +4766,8 @@ div.welcome-lead > p {
 }
 
 /* With tasks of one group only: its name once, above the dates. */
-.my-task-only-group {
-  margin: 0 0 0.5rem;
+.my-task-group-heading {
+  margin: 0.25rem 0 0.5rem;
   font-size: 1rem;
 }
 
