@@ -15,10 +15,16 @@ sections:
   - id: getting-around
     title: Getting around
     body: |
-      <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
-      page), API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
-      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, <!--pc-->Planning Center, <!--/pc-->Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
-      Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
+      <p>Everything is in the menu on the left, in alphabetical order at every level, with headings that open to show
+      more: <strong>Contents</strong> (Bibles, Christian music, Commentaries, Devotionals, Maps and Other resources),
+      <strong>Scheduling</strong> (Scheduled tasks, <!--pc-->Sync with Planning Center, <!--/pc-->Tasks and Teams) and
+      <strong>System</strong> (API tokens, Backup and restore, External sites, <strong>FAQs</strong> (FAQ asked
+      questions, FAQ notes and FAQ questions), Signatures, Site settings, Site users, Verse a day pictures and
+      Voicemail, with Drupal's own Announcements, Appearance, Configuration, Extend, People, Reports and Structure).
+      Clicking a heading also opens a page listing what is under it. The other pages of this site are on the menu
+      itself: Admin guide (this page), Appointments, Connecting, Conversations and Prayer Wall, Forms and Groups.
+      Content and Help belong to Drupal itself and are rarely needed. You see a heading only when you may open
+      something under it.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
       Kindle books), Scheduled tasks and Verse a day pictures have a box above them: type part of a name, title,
@@ -386,7 +392,7 @@ sections:
     body: |
       <p><strong>Teams</strong> work just like groups (members, messages, verse cards, notices, scheduled emails,
       notes and calls), and each team also has <strong>positions</strong>, such as Greeter, Usher or Coffee. Open
-      <em>Teams</em> in the admin menu; <em>Make a team</em> starts one. A team's page is a group's page with a
+      <em>Teams</em> under Scheduling in the admin menu; <em>Make a team</em> starts one. A team's page is a group's page with a
       <strong>Positions</strong> section before its members and a <em>Positions</em> column in the members list.</p>
       <h3>Positions</h3>
       <p><em>Add a position</em> adds one of your own; <em>Rename</em> and <em>Delete</em> change it (a member who had
@@ -951,8 +957,8 @@ sections:
     planning_center: true
     permissions: ['administer site users']
     body: |
-      <p><em>Planning Center</em> in the menu holds what deals with everyone in Planning Center at once: the sync and
-      its schedule. Finding, importing and connecting one person stay on Site users, and the Planning Center forms on
+      <p><em>Sync with Planning Center</em>, under Scheduling in the menu, deals with everyone in Planning Center at
+      once: the sync and its schedule. Finding, importing and connecting one person stay on Site users, and the Planning Center forms on
       Forms.</p>
       <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
       none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center

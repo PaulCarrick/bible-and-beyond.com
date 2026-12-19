@@ -19,16 +19,43 @@ function bible_admin_cron(): void {
 /**
  * Implements hook_menu_links_discovered_alter().
  *
- * Sorts the entries of the admin menu (everything under Administration: this module's pages and Drupal's own,
- * such as Structure, Appearance and People) alphabetically by title, at the owner's request (2026-11-16). Done
- * by weight, so a site's own changes to the menu (Structure > Menus) still win.
+ * Puts Drupal's own Appearance, Configuration, Extend, People, Reports, Structure and Announcements under this
+ * module's System heading (their own entries stay under them), at the owner's request (2026-12-19), and sorts the
+ * entries of the admin menu alphabetically by title at every level (the top level since 2026-11-16, every level
+ * under it since 2026-12-19, both the owner's requests). Done by parent and weight, so a site's
+ * own changes to the menu (Structure > Menus) still win.
  */
 function bible_admin_menu_links_discovered_alter(array &$links): void {
-  $children = array_filter($links, fn (array $link) => ($link['parent'] ?? '') === 'system.admin');
-  uasort($children, fn (array $first, array $second) => strnatcasecmp((string) $first['title'], (string) $second['title']));
-  $weight = -50;
-  foreach (array_keys($children) as $id) {
-    $links[$id]['weight'] = $weight++;
+  $underSystem = [
+    'announcements_feed.announcement',
+    'entity.user.collection',
+    'system.admin_config',
+    'system.admin_reports',
+    'system.admin_structure',
+    'system.modules_list',
+    'system.themes_page',
+  ];
+  if (isset($links['bible_admin.system'])) {
+    foreach ($underSystem as $id) {
+      if (isset($links[$id]) && ($links[$id]['parent'] ?? '') === 'system.admin') {
+        $links[$id]['parent'] = 'bible_admin.system';
+      }
+    }
+  }
+  // Every level under Administration, sorted by title (the owner's request, 2026-12-19: "alphabetize everything").
+  $childrenOf = [];
+  foreach ($links as $id => $link) {
+    $childrenOf[$link['parent'] ?? ''][] = $id;
+  }
+  $parents = ['system.admin'];
+  while (($parent = array_shift($parents)) !== NULL) {
+    $children = $childrenOf[$parent] ?? [];
+    usort($children, fn (string $first, string $second) => strnatcasecmp((string) $links[$first]['title'], (string) $links[$second]['title']));
+    $weight = -50;
+    foreach ($children as $id) {
+      $links[$id]['weight'] = $weight++;
+      $parents[] = $id;
+    }
   }
 }
 
