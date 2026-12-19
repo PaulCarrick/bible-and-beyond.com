@@ -17,6 +17,7 @@ anyone with "administer all signatures and tasks"). The Drupal "Tasks" page runs
 """
 
 import calendar
+import logging
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -26,6 +27,8 @@ from formatted_text import FormattedTextProblem, clean, one_line
 import pii
 import planning_center_signups
 from search import connect
+
+log = logging.getLogger("admin_tasks")
 
 NAME_LIMIT = 200
 PREVIEW_LENGTH = 160
@@ -490,7 +493,8 @@ def generate_team_tasks(group_id: int, owner_uid: int, owner_name: str, owner_em
   it, as the lists show it). Only positions that came from Planning Center, of a team tied to a Planning Center team,
   can stand for a task; a team that is not tied is refused. A position that already has a task, whoever owns it, is
   left alone. Who may do it for the team is Drupal's to check (its group pages). Answers {created: [tasks], skipped:
-  count already with a task, left_out: count not made for the owner's task limit}."""
+  count already with a task, left_out: count not made for the owner's task limit, expected_updated: how many of
+  the new tasks had their expected occurrences set from the people Planning Center's coming plans need}."""
   try:
     check_timezone(timezone or "UTC")
   except SubscriptionProblem:
@@ -540,4 +544,14 @@ def generate_team_tasks(group_id: int, owner_uid: int, owner_name: str, owner_em
       if count < MAX_PER_OWNER:
         raise
       left_out += 1
-  return {"created": created, "skipped": skipped, "left_out": left_out}
+  expected_updated = 0
+  if created:
+    # The new tasks expect as many as Planning Center's coming plans need at once (the owner's request, 2026-12-19),
+    # not only from the next sync. Only reads; a failure leaves them at 1 for the next sync to set.
+    try:
+      expected_updated = planning_center_signups.update_expected(group_id)["updated"]
+    except Exception as problem:  # noqa: BLE001 - the tasks are made already
+      log.warning("Expected occurrences not set for the generated tasks of site team %s: %s", group_id, problem)
+    if expected_updated:
+      created = [get_task(task["id"]) for task in created]
+  return {"created": created, "skipped": skipped, "left_out": left_out, "expected_updated": expected_updated}
