@@ -24,6 +24,9 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_tasks.py sheet-groups [--owner=UID]   the groups for the sign-up sheet, with their remembered title and notes
     manage_tasks.py sign-up-sheet [--owner=UID]  input {group_id, start, end, filled, title, notes}; answers the PDF (base64)
     manage_tasks.py team-positions               the Planning Center team positions a task may send its sign-ups to
+    manage_tasks.py generate-team-tasks --group=ID --owner=UID   input {owner_name, owner_email, timezone}; a task,
+                                                every Sunday with no notices, for each Planning Center team position
+                                                of that one team that has none
 """
 
 import argparse
@@ -73,6 +76,9 @@ def parse_arguments(arguments=None):
   commands.add_parser("sheet-groups").add_argument("--owner", type=int)
   commands.add_parser("sign-up-sheet").add_argument("--owner", type=int)
   commands.add_parser("team-positions")
+  generate = commands.add_parser("generate-team-tasks")
+  generate.add_argument("--group", type=int, required=True)
+  generate.add_argument("--owner", type=int, required=True)
   for name in ("get-schedule", "update-schedule", "remove-schedule"):
     commands.add_parser(name).add_argument("--schedule", type=int, required=True)
   return parser.parse_args(arguments)
@@ -97,6 +103,12 @@ def run(arguments) -> dict:
     return {"ok": True, "task": admin_tasks.delete_task(arguments.id)}
   if arguments.command == "team-positions":
     return {"ok": True, "positions": planning_center_signups.position_choices()}
+  if arguments.command == "generate-team-tasks":
+    details = read_details()
+    return {"ok": True, **admin_tasks.generate_team_tasks(
+      arguments.group, arguments.owner, str(details.get("owner_name") or ""), str(details.get("owner_email") or ""),
+      str(details.get("timezone") or "UTC"),
+    )}
   if arguments.command == "sheet-groups":
     return {"ok": True, "groups": signup_sheet.groups(arguments.owner)}
   if arguments.command == "sign-up-sheet":

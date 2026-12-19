@@ -408,6 +408,13 @@ sections:
       member here whose account is connected to Planning Center is given, on the Planning Center team, any position
       they have here but not there. That is the only change it makes in Planning Center: nothing there is changed or
       removed, and positions you made on this site are not added there.</p>
+      <p><strong>Generate tasks</strong> (on a team's <em>Change the team</em> page, for a team tied to Planning
+      Center, for those who keep tasks) makes a task for each of that team's Planning Center positions that no task
+      stands for yet: named after the team and the position, every Sunday from today, the team as its group, and both
+      notices turned off, since Planning Center sends its own reminders. Only that team is changed. Sign-ups for these
+      tasks go to the Planning Center plan. Positions that already have a task, and positions made on this site, are
+      left alone, so it can be pressed again after new positions come in. The new tasks are yours; change their days or
+      notices on the Tasks page.</p>
       <p>Teams are offered wherever groups are: members choose them under <em>Your teams</em> when sending a post,
       a prayer request or an appointment; forms can be kept to a team; and a task's <em>Group</em> list includes your
       teams, marked <em>(team)</em>.</p>

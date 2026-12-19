@@ -331,3 +331,46 @@ def test_a_removed_sign_up_takes_the_same_imported_place_off_my_schedule(setup):
       "SELECT schedule_id FROM planning_center_schedule_items WHERE user_id = %s", (setup["grace"],),
     ).fetchall()]
   assert left == ["993000402"]
+
+
+def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_with_none(setup):
+  with connect() as connection:
+    usher = connection.execute(
+      "INSERT INTO team_positions (group_id, name, sequence, planning_center_position_id) VALUES (%s, 'Usher', 2, '993000202') RETURNING id",
+      (setup["team"],),
+    ).fetchone()[0]
+    # A position made on the site cannot stand for a task, so none is made for it.
+    connection.execute("INSERT INTO team_positions (group_id, name, sequence) VALUES (%s, 'Helper', 3)", (setup["team"],))
+    # Another tied team's position is left alone: Generate tasks is for one team only.
+    other = connection.execute(
+      """INSERT INTO member_groups (name, owner_uid, owner_name, kind, linked_planning_center_team_id)
+      VALUES ('Pulpit', %s, 'Pastor Dan', 'team', '993000099') RETURNING id""", (OWNER,),
+    ).fetchone()[0]
+    connection.execute(
+      "INSERT INTO team_positions (group_id, name, planning_center_position_id) VALUES (%s, 'Reader', '993000203')", (other,),
+    )
+    untied = connection.execute(
+      "INSERT INTO member_groups (name, owner_uid, owner_name, kind) VALUES ('Setup', %s, 'Pastor Dan', 'team') RETURNING id",
+      (OWNER,),
+    ).fetchone()[0]
+  answer = admin_tasks.generate_team_tasks(setup["team"], OWNER, "Pastor Dan", "dan@example.test", "America/Chicago")
+  # Greeter already has a task (setup's), so only the Usher gets one.
+  assert answer["skipped"] == 1 and answer["left_out"] == 0
+  assert [task["team_position_id"] for task in answer["created"]] == [usher]
+  task = answer["created"][0]
+  assert task["name"] == "Hospitality – Usher" and task["group_id"] == setup["team"]
+  assert task["repeat"] == "weekly" and task["weekdays"] == [6] and task["interval_count"] == 1
+  assert task["first_notice_on"] is False and task["second_notice_on"] is False
+  assert task["owner_uid"] == OWNER
+  # Pressed again, nothing more is made.
+  again = admin_tasks.generate_team_tasks(setup["team"], OWNER, "Pastor Dan", "dan@example.test", "America/Chicago")
+  assert again == {"created": [], "skipped": 2, "left_out": 0}
+  with connect() as connection:
+    assert connection.execute(
+      "SELECT count(*) FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id WHERE p.group_id = %s", (other,),
+    ).fetchone()[0] == 0
+  # A team not tied to Planning Center, and a group that is no team, are refused.
+  with pytest.raises(admin_tasks.TaskProblem, match="not tied"):
+    admin_tasks.generate_team_tasks(untied, OWNER, "Pastor Dan")
+  with pytest.raises(admin_tasks.TaskProblem, match="not found"):
+    admin_tasks.generate_team_tasks(999999999, OWNER, "Pastor Dan")

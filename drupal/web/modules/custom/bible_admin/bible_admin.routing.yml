@@ -613,6 +613,18 @@ bible_admin.group_planning_center_sync:
     _permission: 'administer groups'
     group_id: '\d+'
 
+# Generate tasks (2026-12-19): one team's Planning Center positions, from its Change the team page. Its leader (or
+# those who administer groups) who also keeps tasks.
+bible_admin.team_generate_tasks:
+  path: '/admin/groups/{group_id}/generate-tasks'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\GenerateTeamTasksForm'
+    _title: 'Generate tasks'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    _permission: 'keep signatures and tasks+administer signatures and tasks'
+    group_id: '\d+'
+
 bible_admin.group:
   path: '/admin/groups/{group_id}'
   defaults:
