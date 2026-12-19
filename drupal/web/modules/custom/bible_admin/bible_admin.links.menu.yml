@@ -110,7 +110,7 @@ bible_admin.groups:
 
 bible_admin.teams:
   title: 'Teams'
-  description: 'Your teams, like groups but with positions: add and remove members, give them their positions, and send them messages. Teams can come from Planning Center Services.'
+  description: 'Your teams, like groups but with positions: add and remove members, give them their positions, and send them messages.'
   route_name: bible_admin.teams
   parent: system.admin
   weight: -6

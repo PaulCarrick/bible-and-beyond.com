@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -210,8 +211,11 @@ class SiteUserForm extends FormBase {
       ];
     }
     // Log in with Planning Center (added 2026-12-05): shown for an account connected to a Planning Center person;
-    // untick to disconnect it (the member can connect again on My account).
-    if (!empty($user['planning_center'])) {
+    // untick to disconnect it (the member can connect again on My account). Nothing about Planning Center while its
+    // token is not saved (the owner's rule, 2026-12-19); the details below are then typed here like anyone's.
+    $hasPlanningCenter = PlanningCenterAccess::isSetUp();
+    $connected = $hasPlanningCenter && !empty($user['planning_center']);
+    if ($connected) {
       $form['planning_center'] = [
         '#type' => 'checkbox',
         '#title' => $this->t('Connected to Planning Center'),
@@ -219,7 +223,7 @@ class SiteUserForm extends FormBase {
         '#description' => $this->t('They can use Log in with Planning Center. Untick to disconnect it, for example if it was connected to the wrong Planning Center person; they can connect again on My account.'),
       ];
     }
-    elseif ($user !== NULL) {
+    elseif ($user !== NULL && $hasPlanningCenter) {
       // Not connected: shown unticked and read only (the owner's request, 2026-12-05); connect it with Site users,
       // Find in Planning Center, Connect.
       $form['planning_center_status'] = [
@@ -237,10 +241,10 @@ class SiteUserForm extends FormBase {
       $address = is_array($user['address'] ?? NULL) ? $user['address'] : [];
       $form['personal_details'] = [
         '#type' => 'details',
-        '#title' => !empty($user['planning_center']) ? $this->t('Birthday, anniversary, address and membership') : $this->t('Birthday, anniversary and address'),
+        '#title' => $connected ? $this->t('Birthday, anniversary, address and membership') : $this->t('Birthday, anniversary and address'),
         '#open' => TRUE,
       ];
-      if (!empty($user['planning_center'])) {
+      if ($connected) {
         $none = $this->t('None in Planning Center');
         $form['personal_details']['from_planning_center'] = [
           '#type' => 'item',

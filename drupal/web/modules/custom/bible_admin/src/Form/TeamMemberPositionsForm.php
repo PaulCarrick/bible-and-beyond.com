@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\FormBase;
@@ -53,9 +54,11 @@ class TeamMemberPositionsForm extends FormBase {
     }
     $form_state->set('group_id', (int) $team['id']);
     $form_state->set('member_id', (int) $member['id']);
+    // Nothing about Planning Center while its token is not saved (the owner's rule, 2026-12-19).
+    $hasPlanningCenter = PlanningCenterAccess::isSetUp();
     $options = [];
     foreach ($team['positions'] as $position) {
-      $options[(int) $position['id']] = $position['name'] . ($position['from_planning_center'] ? ' ' . $this->t('(Planning Center)') : '');
+      $options[(int) $position['id']] = $position['name'] . ($position['from_planning_center'] && $hasPlanningCenter ? ' ' . $this->t('(Planning Center)') : '');
     }
     $held = array_map(fn ($position) => (int) $position['id'], $member['positions'] ?? []);
     $form['positions'] = [
@@ -64,7 +67,7 @@ class TeamMemberPositionsForm extends FormBase {
       '#options' => $options,
       '#default_value' => $held,
       '#description' => $options
-        ? $this->t('Tick every position they fill on this team. Nothing changes in Planning Center from here; Sync Team adds positions there that are missing. A Planning Center position you take off is not given back by the sync.')
+        ? ($hasPlanningCenter ? $this->t('Tick every position they fill on this team. Nothing changes in Planning Center from here; Sync Team adds positions there that are missing. A Planning Center position you take off is not given back by the sync.') : $this->t('Tick every position they fill on this team.'))
         : $this->t('The team has no positions yet. Add some on the team page with "Add a position".'),
     ];
     $form['actions'] = ['#type' => 'actions'];

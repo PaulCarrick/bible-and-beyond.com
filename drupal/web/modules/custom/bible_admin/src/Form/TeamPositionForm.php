@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\FormBase;
@@ -51,7 +52,7 @@ class TeamPositionForm extends FormBase {
       if ($position === NULL || $position['from_planning_center']) {
         $this->messenger()->addError($position === NULL
           ? $this->t('That position is not on the team (it may have been deleted).')
-          : $this->t('That position comes from Planning Center: its name follows Planning Center.'));
+          : (PlanningCenterAccess::isSetUp() ? $this->t('That position comes from Planning Center: its name follows Planning Center.') : $this->t('That position is read only.')));
         return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the team'), '#url' => $back]];
       }
       $form_state->set('position_id', (int) $position['id']);

@@ -448,6 +448,8 @@ class BibleManager {
     \Drupal::state()->set('bible_admin.live_calls', !empty($settings['telnyx_api_key']['is_set'])
       && !empty($settings['telnyx_voice_number']['is_set']) && !empty($settings['telnyx_webrtc_connection_id']['is_set']));
     \Drupal\Core\Cache\Cache::invalidateTags(['bible_admin_live_calls']);
+    // Whether Planning Center's token is saved: every Planning Center part of the admin pages follows it.
+    PlanningCenterAccess::remember($settings);
     // Only which keys changed is logged, never a key.
     $changedKeys = array_keys(array_filter($values, static fn ($value, $name) => in_array($name, ['gemini_api_key', 'api_bible_key', 'recaptcha_secret_key'], TRUE) && $value !== '', ARRAY_FILTER_USE_BOTH));
     $this->logger->notice('@user saved the service settings@keys@removed.', [

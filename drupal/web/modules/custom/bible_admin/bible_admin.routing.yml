@@ -88,6 +88,7 @@ bible_admin.site_user_import:
     _form: '\Drupal\bible_admin\Form\SiteUserImportForm'
     _title: 'Import a site user from Planning Center'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
 
 # Look a person up in Planning Center People by full name and only show who was found (nothing is imported).
@@ -97,6 +98,7 @@ bible_admin.site_user_find:
     _form: '\Drupal\bible_admin\Form\SiteUserFindForm'
     _title: 'Find in Planning Center'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
 
 # Sync with Planning Center: the Sync button starts planning_center_sync.py (an account for everyone in People).
@@ -106,6 +108,7 @@ bible_admin.site_user_planning_center_sync:
     _form: '\Drupal\bible_admin\Form\SiteUserSyncForm'
     _title: 'Sync with Planning Center'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
 
 # Schedule the sync (2026-12-18): when the five-minute job starts it by itself (planning_center_sync_schedule.py).
@@ -115,6 +118,7 @@ bible_admin.site_user_planning_center_sync_schedule:
     _form: '\Drupal\bible_admin\Form\SiteUserSyncScheduleForm'
     _title: 'Schedule the Planning Center sync'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
 
 bible_admin.site_user_planning_center_connect:
@@ -123,6 +127,7 @@ bible_admin.site_user_planning_center_connect:
     _form: '\Drupal\bible_admin\Form\ConnectSiteUserPlanningCenterForm'
     _title: 'Connect to Planning Center'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
     user_id: '\d+'
     person_id: '\d+'
@@ -610,6 +615,7 @@ bible_admin.group_planning_center_sync:
     _form: '\Drupal\bible_admin\Form\GroupPlanningCenterSyncForm'
     _title: 'Sync Group with Planning Center'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer groups'
     group_id: '\d+'
 
@@ -1346,6 +1352,7 @@ bible_admin.planning_center_form_edit:
     _form: '\Drupal\bible_admin\Form\PlanningCenterFormForm'
     _title: 'Offer a Planning Center form'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'use the api'
     planning_center_form_id: '\d{1,20}'
 
@@ -1355,6 +1362,7 @@ bible_admin.planning_center_sends:
     _controller: '\Drupal\bible_admin\Controller\ApiController::planningCenterSends'
     _title: 'Planning Center forms sent in'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'use the api'
 
 bible_admin.planning_center_send:
@@ -1363,6 +1371,7 @@ bible_admin.planning_center_send:
     _controller: '\Drupal\bible_admin\Controller\ApiController::planningCenterSend'
     _title: 'A Planning Center form sent in'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'use the api'
     send_id: '\d+'
 
@@ -1372,6 +1381,7 @@ bible_admin.planning_center_send_delete:
     _form: '\Drupal\bible_admin\Form\DeletePlanningCenterSendForm'
     _title: 'Delete a Planning Center form sent in'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'use the api'
     send_id: '\d+'
 
@@ -1443,6 +1453,7 @@ bible_admin.planning_center:
     _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::overview'
     _title: 'Planning Center'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
 
 # The sync's addresses before it had its own menu entry, sent on to the new ones.
@@ -1452,6 +1463,7 @@ bible_admin.planning_center_moved_sync:
     _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
     to: 'bible_admin.site_user_planning_center_sync'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'
 
 bible_admin.planning_center_moved_sync_schedule:
@@ -1460,4 +1472,5 @@ bible_admin.planning_center_moved_sync_schedule:
     _controller: '\Drupal\bible_admin\Controller\PlanningCenterController::moved'
     to: 'bible_admin.site_user_planning_center_sync_schedule'
   requirements:
+    _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer site users'

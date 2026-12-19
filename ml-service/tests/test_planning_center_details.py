@@ -87,7 +87,9 @@ def test_update_writes_encrypted_and_only_what_changed():
   assert planning_center_details.one_line(held["address"]) == "40 Orcas Rd, Eastsound, WA 98245"
 
 
-def test_typed_by_hand_only_when_not_connected():
+def test_typed_by_hand_only_when_not_connected(monkeypatch):
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   free = account("free")
   assert planning_center_details.set_by_hand(free, "1961-05-04", "", ADDRESS) == ["birthday", "address"]
   assert stored(free)[3] is None
@@ -95,6 +97,9 @@ def test_typed_by_hand_only_when_not_connected():
   with pytest.raises(planning_center_details.DetailsProblem) as refused:
     planning_center_details.set_by_hand(connected, "1961-05-04", "", None)
   assert refused.value.status_code == 409
+  # Without Planning Center set up, a connected account's details are typed here like anyone's.
+  monkeypatch.delenv("PLANNING_CENTER_APP_ID")
+  assert planning_center_details.set_by_hand(connected, "1961-05-04", "", None) == ["birthday"]
 
 
 @pytest.mark.parametrize("birthday", ["05/04/1961", "1850-01-01", "2999-01-01"])
@@ -110,7 +115,7 @@ def test_an_address_line_must_be_one_line():
     planning_center_details.set_by_hand(user_id, "", "", {**ADDRESS, "city": "East\nsound"})
 
 
-def test_the_member_saves_their_own_on_my_account():
+def test_the_member_saves_their_own_on_my_account(monkeypatch):
   user_id = account("member")
   with connect() as connection:
     connection.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password("a-good-password"), user_id))
@@ -123,6 +128,9 @@ def test_the_member_saves_their_own_on_my_account():
   assert user["birthday"] == "1961-05-04" and user["address"]["city"] == "Eastsound" and user["anniversary"] == ""
   with connect() as connection:
     connection.execute("UPDATE users SET planning_center_person_id = '991000010' WHERE id = %s", (user_id,))
+  # A connected account is refused only while Planning Center is set up.
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   assert client.put("/account/details", json={"birthday": "", "anniversary": "", "address": None}).status_code == 409
 
 

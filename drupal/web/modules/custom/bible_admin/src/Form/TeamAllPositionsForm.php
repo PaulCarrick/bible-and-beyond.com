@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\ConfirmFormBase;
@@ -53,10 +54,14 @@ class TeamAllPositionsForm extends ConfirmFormBase {
 
   public function getDescription() {
     $names = array_map(fn ($position) => $position['name'], $this->team['positions'] ?? []);
-    return $this->t('Each of the @members members will hold every position: @positions. Positions they already hold stay; nothing is taken off. This changes the site only: Planning Center changes only if you press Sync Team, which then adds the Planning Center positions there too.', [
+    $arguments = [
       '@members' => count($this->team['members'] ?? []),
       '@positions' => implode(', ', $names),
-    ]);
+    ];
+    // Nothing about Planning Center while its token is not saved (the owner's rule, 2026-12-19).
+    return PlanningCenterAccess::isSetUp()
+      ? $this->t('Each of the @members members will hold every position: @positions. Positions they already hold stay; nothing is taken off. This changes the site only: Planning Center changes only if you press Sync Team, which then adds the Planning Center positions there too.', $arguments)
+      : $this->t('Each of the @members members will hold every position: @positions. Positions they already hold stay; nothing is taken off.', $arguments);
   }
 
   public function getConfirmText() {

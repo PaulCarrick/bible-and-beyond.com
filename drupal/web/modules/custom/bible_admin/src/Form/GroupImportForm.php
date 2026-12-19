@@ -6,10 +6,12 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Import people into a group (added 2026-12-16 at the owner's request). For now it takes one or more Planning
@@ -30,6 +32,10 @@ class GroupImportForm extends FormBase {
   }
 
   public function buildForm(array $form, FormStateInterface $form_state, ?int $group_id = NULL): array {
+    // Only while Planning Center is set up (its token saved; the owner's rule, 2026-12-19).
+    if (!PlanningCenterAccess::isSetUp()) {
+      throw new AccessDeniedHttpException();
+    }
     try {
       $group = $this->manager->getGroup((int) $group_id);
       $memberships = $this->manager->groupImportMemberships();
