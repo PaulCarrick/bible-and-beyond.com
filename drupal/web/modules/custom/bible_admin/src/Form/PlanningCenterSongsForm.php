@@ -19,7 +19,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  *
  * The page has one multi-select for each kind of material (Lyrics, Chord charts, Scores, Audio, Other attachments);
  * items may be chosen from any of them. "Download the chosen items" gives one zip: each item is taken from the
- * cache when it was downloaded before, else fetched from Planning Center and kept in the cache.
+ * cache when it was downloaded before, else fetched from Planning Center and kept in the cache. A "Find songs" box
+ * above the lists narrows all of them as you type (2026-12-19, the owner's request), in the browser.
  */
 class PlanningCenterSongsForm extends FormBase {
 
@@ -97,6 +98,16 @@ class PlanningCenterSongsForm extends FormBase {
 
     $lists = is_array($songs['lists'] ?? NULL) ? $songs['lists'] : [];
     $any = FALSE;
+    // Narrows every list as you type (js/planning-center-songs.js); chosen items stay. Not sent with the form.
+    $form['find'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Find songs'),
+      '#description' => $this->t('Type part of a song, arrangement or file name; each list keeps only what has every word. Items you have chosen stay.'),
+      '#size' => 40,
+      '#attributes' => ['data-song-filter' => '', 'autocomplete' => 'off', 'placeholder' => $this->t('Song, arrangement or file')],
+      '#field_suffix' => '<span data-song-filter-count aria-live="polite"></span>',
+    ];
+    $form['#attached']['library'][] = 'bible_admin/planning_center_songs';
     $form['lists'] = ['#tree' => TRUE];
     foreach ($lists as $kind => $list) {
       $items = is_array($list['items'] ?? NULL) ? $list['items'] : [];
@@ -115,7 +126,7 @@ class PlanningCenterSongsForm extends FormBase {
         '#options' => $options,
         '#multiple' => TRUE,
         '#size' => min(12, max(4, count($options))),
-        '#attributes' => ['style' => 'width: 100%; max-width: 60rem;'],
+        '#attributes' => ['style' => 'width: 100%; max-width: 60rem;', 'data-song-list' => ''],
       ];
     }
 
