@@ -331,3 +331,26 @@ def test_a_removed_sign_up_takes_the_same_imported_place_off_my_schedule(setup):
       "SELECT schedule_id FROM planning_center_schedule_items WHERE user_id = %s", (setup["grace"],),
     ).fetchall()]
   assert left == ["993000402"]
+
+
+def test_generate_tasks_makes_a_sunday_task_without_notices_for_each_position_with_none(setup):
+  with connect() as connection:
+    usher = connection.execute(
+      "INSERT INTO team_positions (group_id, name, sequence, planning_center_position_id) VALUES (%s, 'Usher', 2, '993000202') RETURNING id",
+      (setup["team"],),
+    ).fetchone()[0]
+    # A position made on the site cannot stand for a task, so none is made for it.
+    connection.execute("INSERT INTO team_positions (group_id, name, sequence) VALUES (%s, 'Helper', 3)", (setup["team"],))
+  answer = admin_tasks.generate_team_tasks(OWNER, "Pastor Dan", "dan@example.test", "America/Chicago", leader_uid=OWNER)
+  # Greeter already has a task (setup's), so only the Usher gets one.
+  assert answer["skipped"] == 1 and answer["left_out"] == 0
+  assert [task["team_position_id"] for task in answer["created"]] == [usher]
+  task = answer["created"][0]
+  assert task["name"] == "Hospitality – Usher" and task["group_id"] == setup["team"]
+  assert task["repeat"] == "weekly" and task["weekdays"] == [6] and task["interval_count"] == 1
+  assert task["first_notice_on"] is False and task["second_notice_on"] is False
+  assert task["owner_uid"] == OWNER
+  # Pressed again, nothing more is made; another leader's teams are left alone.
+  again = admin_tasks.generate_team_tasks(OWNER, "Pastor Dan", "dan@example.test", "America/Chicago", leader_uid=OWNER)
+  assert again == {"created": [], "skipped": 2, "left_out": 0}
+  assert admin_tasks.generate_team_tasks(OWNER, "Pastor Dan", leader_uid=OWNER + 1)["created"] == []

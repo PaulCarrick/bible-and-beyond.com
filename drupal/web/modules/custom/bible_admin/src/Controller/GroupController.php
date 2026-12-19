@@ -85,6 +85,24 @@ class GroupController extends ControllerBase {
           : $this->t('Groups brought in from Planning Center Groups by the Planning Center sync, with their members. Sync Group on a group’s page syncs that one group both ways (only adding). Nobody is taken off. Their names follow Planning Center; the rest (leader, notes, messages) is the site’s own.'),
       ],
     ];
+    // Generate tasks (2026-12-19, the owner's request): a task, every Sunday with no notices, for each Planning
+    // Center team position that has none (GenerateTeamTasksForm). For those who keep tasks.
+    $generate = Url::fromRoute('bible_admin.team_generate_tasks');
+    if ($isTeam && $generate->access()) {
+      $build['planning_center']['generate'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['form-actions']],
+        'button' => [
+          '#type' => 'link',
+          '#title' => $this->t('Generate tasks'),
+          '#url' => $generate,
+          '#attributes' => [
+            'class' => ['button', 'button--small'],
+            'title' => (string) $this->t('A task, every Sunday with no notices, for each position of these teams that has none yet'),
+          ],
+        ],
+      ];
+    }
     $build['planning_center']['table'] = $this->groupTable($planningCenterGroups, $showsLeader, $isTeam
       ? ($showsLeader ? $this->t('No teams have come from Planning Center yet; the Planning Center sync brings them in.') : $this->t('You lead no teams imported from Planning Center.'))
       : ($showsLeader ? $this->t('No groups have come from Planning Center yet; the Planning Center sync brings them in.') : $this->t('You lead no groups imported from Planning Center.')), $kind);

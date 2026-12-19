@@ -17,7 +17,8 @@ anyone with "administer all signatures and tasks"). The Drupal "Tasks" page runs
 """
 
 import calendar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from subscriptions import SubscriptionProblem, check_timezone
 
@@ -475,3 +476,60 @@ def delete_task(task_id: int) -> dict:
   # Its scheduled tasks went with it: those the site put on a Planning Center plan come off it.
   planning_center_signups.start()
   return _describe(row)
+
+
+SUNDAY = 6
+
+
+def generate_team_tasks(owner_uid: int, owner_name: str, owner_email: str = "", timezone: str = "UTC",
+                        leader_uid: int | None = None) -> dict:
+  """Generate tasks (2026-12-19, the owner's request, from the Teams page's Planning Center section): a task for
+  every Planning Center team position that no task stands for yet (admin_tasks.team_position_id), every Sunday from
+  today, with both notices off (Planning Center sends its own), the team as its group and the position's place in
+  the team as its sign-up sheet order. Named "Team – Position" (the team's service type after it, as the lists show
+  it). Only positions that came from Planning Center, of teams tied to a Planning Center team, can stand for a task;
+  with leader_uid, only the teams that person leads. A position that already has a task, whoever owns it, is left
+  alone. Answers {created: [tasks], skipped: count already with a task, left_out: count not made for the owner's
+  task limit}."""
+  try:
+    check_timezone(timezone or "UTC")
+  except SubscriptionProblem:
+    timezone = "UTC"
+  today = datetime.now(ZoneInfo(timezone or "UTC")).date()
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT p.id, EXISTS (SELECT 1 FROM admin_tasks t WHERE t.team_position_id = p.id)
+      FROM team_positions p JOIN member_groups g ON g.id = p.group_id
+      WHERE g.kind = 'team' AND p.planning_center_position_id IS NOT NULL
+        AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL
+        AND (%(leader)s::int IS NULL OR g.owner_uid = %(leader)s)""",
+      {"leader": leader_uid},
+    ).fetchall()
+    sequences = {row[0]: row[1] for row in connection.execute(
+      "SELECT id, row_number() OVER (PARTITION BY group_id ORDER BY sequence, lower(name), id) FROM team_positions"
+    ).fetchall()}
+  wanted = {row[0] for row in rows if not row[1]}
+  skipped = sum(1 for row in rows if row[1])
+  created, left_out = [], 0
+  for choice in planning_center_signups.position_choices():
+    if choice["id"] not in wanted:
+      continue
+    details = {
+      "name": f"{choice['team']} – {choice['position']}"[:NAME_LIMIT],
+      "description": {"text": f"{choice['position']} on the Planning Center team {choice['team']}."},
+      "repeat": "weekly", "interval_count": 1, "weekdays": [SUNDAY], "first_date": today.isoformat(),
+      "first_notification": {"text": ""}, "second_notification": {"text": ""},
+      "first_notice_on": False, "second_notice_on": False,
+      "group_id": choice["team_id"], "team_position_id": choice["id"],
+      "sheet_order": min(sequences.get(choice["id"], 0), MAX_SHEET_ORDER),
+      "timezone": timezone or "UTC", "owner_email": owner_email or "",
+    }
+    try:
+      created.append(create_task(details, owner_uid, owner_name))
+    except TaskProblem:
+      with connect() as connection:
+        count = connection.execute("SELECT count(*) FROM admin_tasks WHERE owner_uid = %s", (owner_uid,)).fetchone()[0]
+      if count < MAX_PER_OWNER:
+        raise
+      left_out += 1
+  return {"created": created, "skipped": skipped, "left_out": left_out}

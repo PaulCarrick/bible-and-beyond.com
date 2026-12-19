@@ -1937,6 +1937,33 @@ class BibleManager {
     return $this->run(['team-positions'], 'manage_tasks.py')['positions'];
   }
 
+  /**
+   * Generate tasks (2026-12-19, the owner's request; the Teams page's Planning Center section): a task, every Sunday
+   * with both notices off, for each Planning Center team position that no task stands for yet. The tasks are the
+   * current user's; those who administer groups do every Planning Center team, a leader only the teams they lead.
+   * Answers {created, skipped, left_out}.
+   */
+  public function generateTeamTasks(): array {
+    $timezone = $this->currentUser->getTimeZone() ?: (string) \Drupal::config('system.date')->get('timezone.default');
+    $arguments = ['generate-team-tasks', '--owner=' . (int) $this->currentUser->id()];
+    if (!$this->currentUser->hasPermission('administer groups')) {
+      $arguments[] = '--leader=' . (int) $this->currentUser->id();
+    }
+    $input = $this->groupInput([
+      'owner_name' => $this->currentUser->getDisplayName(),
+      'owner_email' => (string) $this->currentUser->getEmail(),
+      'timezone' => $timezone,
+    ]);
+    $answer = $this->run($arguments, 'manage_tasks.py', $input);
+    $this->logger->notice('@user generated @count tasks for Planning Center team positions (@skipped already had one, @left left out).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@count' => count($answer['created']),
+      '@skipped' => (int) $answer['skipped'],
+      '@left' => (int) $answer['left_out'],
+    ]);
+    return $answer;
+  }
+
   public function signUpSheetGroups(): array {
     return $this->run(['sheet-groups', ...$this->ownerArguments()], 'manage_tasks.py')['groups'];
   }
