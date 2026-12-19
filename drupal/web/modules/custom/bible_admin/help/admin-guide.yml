@@ -684,7 +684,9 @@ sections:
     body: |
       <p>Things that come round again: each task has a name, a description, how often it comes round and the words of
       a first and a second notification. Only you see your tasks; a Website administrator sees everyone's, with an
-      Owner column. The list shows how often each comes round and its next date.</p>
+      Owner column. The list shows how often each comes round and its next date. The box above it keeps the tasks
+      whose name, group, owner or description has every word typed (a team or a position, such as "Usher"), as you
+      type; a click on Name, Group or Next sorts the list.</p>
       <figure><img data-guide="tasks" alt="Tasks: Add a task, and a table of Communion (every month on the first Sunday), Greeter (every week on Sunday) and Set up the room (every two weeks on Thursday), each with its next date, and Schedule, Edit and Delete"><figcaption>Tasks.</figcaption></figure>
       <p><strong>Add a task</strong> (or Edit) and choose how often (below). Under <em>Group and sign-up sheet</em>,
       <strong>Group</strong> is the group the task is for: only that group's sign-up sheet lists it, and only its
