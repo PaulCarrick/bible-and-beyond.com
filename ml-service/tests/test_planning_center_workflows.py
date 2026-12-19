@@ -109,6 +109,10 @@ def test_a_finished_sync_imports_the_cards_and_counts_them(faked, monkeypatch):
     planning_center_sync.planning_center_teams, "import_teams",
     lambda *arguments: {"counts": {"teams_created": 0, "members_added": 0}, "problems": []},
   )
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_songs, "sync_songs",
+    lambda: {"counts": {"songs_added": 0, "arrangements_added": 0}, "problems": []},
+  )
   ruth = account("ruth", "001")
   faked["workflows"] = [{"id": "11", "name": "New visitor"}]
   faked["cards"] = {"11": [card(1, "101", "001")]}

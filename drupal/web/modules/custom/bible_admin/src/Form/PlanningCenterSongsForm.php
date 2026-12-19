@@ -1,0 +1,227 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\bible_admin\Form;
+
+use Drupal\bible_admin\BibleManager;
+use Drupal\bible_admin\BibleManagerException;
+use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+/**
+ * Planning Center Songs, under Contents (2026-12-19, the owner's request). Sync songs (also at the end of every
+ * finished Planning Center sync) reads only the songs' names and what each arrangement has: Planning Center's
+ * lyrics and chord chart text and the arrangement's files. A new song is added with all its arrangements, and a new
+ * arrangement of a song already here is added; nothing else is changed, and nothing is deleted on either side.
+ *
+ * The page has one multi-select for each kind of material (Lyrics, Chord charts, Scores, Audio, Other attachments);
+ * items may be chosen from any of them. "Download the chosen items" gives one zip: each item is taken from the
+ * cache when it was downloaded before, else fetched from Planning Center and kept in the cache.
+ */
+class PlanningCenterSongsForm extends FormBase {
+
+  /**
+   * Seconds between reloads while Sync songs runs.
+   */
+  private const RELOAD_SECONDS = 15;
+
+  public function __construct(protected BibleManager $manager) {}
+
+  public static function create(ContainerInterface $container): static {
+    return new static($container->get('bible_admin.manager'));
+  }
+
+  public function getFormId(): string {
+    return 'bible_admin_planning_center_songs';
+  }
+
+  public function buildForm(array $form, FormStateInterface $form_state): array {
+    $form['#cache'] = ['max-age' => 0];
+    $form['intro'] = [
+      '#markup' => '<p>' . $this->t('The songs in Planning Center and what each arrangement has: its lyrics and chord chart, and its files (scores, lead and vocal sheets, chord charts, audio and other attachments). Sync songs adds new songs with all their arrangements, and new arrangements of songs already here. It changes and deletes nothing, here or in Planning Center. It also runs at the end of each Planning Center sync.') . '</p><p>' . $this->t('Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to choose more than one), then download them as one zip. Each item is fetched from Planning Center the first time and kept, so the next download of it comes from here. Lyrics are for projection under the church\'s CCLI licence.') . '</p>',
+    ];
+
+    try {
+      $songs = $this->manager->planningCenterSongs();
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return $form;
+    }
+    $sync = is_array($songs['sync'] ?? NULL) ? $songs['sync'] : [];
+    $running = ($sync['state'] ?? '') === 'running';
+    if ($running) {
+      $form['#attached']['html_head'][] = [
+        ['#tag' => 'meta', '#attributes' => ['http-equiv' => 'refresh', 'content' => (string) self::RELOAD_SECONDS]],
+        'bible_admin_planning_center_songs_reload',
+      ];
+    }
+
+    $form['state'] = [
+      '#type' => 'item',
+      '#title' => $this->t('Sync songs'),
+      '#markup' => $this->stateText($sync),
+    ];
+    $form['sync'] = ['#type' => 'actions'];
+    $form['sync']['start'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Sync songs'),
+      '#name' => 'sync',
+      '#disabled' => $running,
+      '#limit_validation_errors' => [],
+      '#submit' => ['::startSync'],
+    ];
+
+    $problems = is_array($sync['problems'] ?? NULL) ? $sync['problems'] : [];
+    if ($problems) {
+      $form['problems'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Not synced (@count)', ['@count' => count($problems)]),
+        '#open' => FALSE,
+        'list' => ['#theme' => 'item_list', '#items' => array_map(
+          fn($problem): string => is_array($problem) ? ((string) ($problem['song'] ?? '') . ': ' . (string) ($problem['reason'] ?? '')) : (string) $problem,
+          $problems,
+        )],
+      ];
+    }
+
+    $form['counts'] = [
+      '#markup' => '<p>' . $this->t('@songs songs and @arrangements arrangements from Planning Center.', [
+        '@songs' => (int) ($songs['songs'] ?? 0),
+        '@arrangements' => (int) ($songs['arrangements'] ?? 0),
+      ]) . '</p>',
+    ];
+
+    $lists = is_array($songs['lists'] ?? NULL) ? $songs['lists'] : [];
+    $any = FALSE;
+    $form['lists'] = ['#tree' => TRUE];
+    foreach ($lists as $kind => $list) {
+      $items = is_array($list['items'] ?? NULL) ? $list['items'] : [];
+      if (!$items) {
+        continue;
+      }
+      $any = TRUE;
+      $options = [];
+      foreach ($items as $item) {
+        $label = (string) ($item['label'] ?? '');
+        $options[(string) $item['id']] = !empty($item['cached']) ? $this->t('@label (kept here)', ['@label' => $label]) : $label;
+      }
+      $form['lists'][$kind] = [
+        '#type' => 'select',
+        '#title' => $this->t('@name (@count)', ['@name' => (string) ($list['name'] ?? $kind), '@count' => count($options)]),
+        '#options' => $options,
+        '#multiple' => TRUE,
+        '#size' => min(12, max(4, count($options))),
+        '#attributes' => ['style' => 'width: 100%; max-width: 60rem;'],
+      ];
+    }
+
+    if (!$any) {
+      $form['none'] = [
+        '#markup' => '<p>' . $this->t('No songs yet. Press Sync songs to bring in the songs from Planning Center.') . '</p>',
+      ];
+      return $form;
+    }
+
+    $form['actions'] = ['#type' => 'actions'];
+    $form['actions']['download'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Download the chosen items'),
+      '#name' => 'download',
+      '#button_type' => 'primary',
+    ];
+    return $form;
+  }
+
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    if (($form_state->getTriggeringElement()['#name'] ?? '') !== 'download') {
+      return;
+    }
+    if (!$this->chosen($form_state)) {
+      $form_state->setErrorByName('lists', $this->t('Choose at least one item to download.'));
+    }
+  }
+
+  public function startSync(array &$form, FormStateInterface $form_state): void {
+    try {
+      $this->manager->startPlanningCenterSongSync();
+      $this->messenger()->addStatus($this->t('Sync songs has started. This page reloads by itself until it finishes.'));
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+    }
+  }
+
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+    try {
+      $result = $this->manager->downloadPlanningCenterSongItems($this->chosen($form_state));
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      $form_state->setRebuild();
+      return;
+    }
+    $path = (string) ($result['path'] ?? '');
+    if (!preg_match('/\.zip$/', $path) || !is_file($path)) {
+      $this->messenger()->addError($this->t('The zip could not be made.'));
+      $form_state->setRebuild();
+      return;
+    }
+    // Items that could not be fetched are named on the next page shown; the zip holds the rest.
+    foreach (array_slice(is_array($result['problems'] ?? NULL) ? $result['problems'] : [], 0, 10) as $problem) {
+      $this->messenger()->addWarning($this->t('Not in the zip: @label (@reason)', [
+        '@label' => (string) ($problem['label'] ?? ''),
+        '@reason' => (string) ($problem['reason'] ?? ''),
+      ]));
+    }
+    $response = new BinaryFileResponse($path, 200, [
+      'Content-Type' => 'application/zip',
+      'Cache-Control' => 'private, no-store',
+      'X-Content-Type-Options' => 'nosniff',
+    ], FALSE);
+    $response->setContentDisposition('attachment', (string) ($result['name'] ?? 'planning-center-songs.zip'));
+    $response->deleteFileAfterSend(TRUE);
+    $form_state->setResponse($response);
+  }
+
+  /**
+   * The ids chosen in all the lists together.
+   */
+  private function chosen(FormStateInterface $form_state): array {
+    $ids = [];
+    foreach ((array) $form_state->getValue('lists', []) as $values) {
+      foreach ((array) $values as $id) {
+        if ((string) $id !== '') {
+          $ids[(int) $id] = (int) $id;
+        }
+      }
+    }
+    return array_values($ids);
+  }
+
+  /**
+   * How Sync songs is going, or how it last went, in one sentence.
+   */
+  private function stateText(array $sync): string {
+    $state = (string) ($sync['state'] ?? 'none');
+    $started = $this->when((string) ($sync['started_at'] ?? ''));
+    $finished = $this->when((string) ($sync['finished_at'] ?? ''));
+    return match ($state) {
+      'running' => (string) $this->t('Running (begun @started). This page reloads by itself.', ['@started' => $started]),
+      'finished' => (string) $this->t('The last one finished @finished: @summary', ['@finished' => $finished, '@summary' => (string) ($sync['summary'] ?? '')]),
+      'failed' => (string) $this->t('The last one, begun @started, did not finish: @error', ['@started' => $started, '@error' => (string) ($sync['error'] ?? '')]),
+      default => (string) $this->t('Not run yet from this page (the Planning Center sync also brings in new songs).'),
+    };
+  }
+
+  private function when(string $iso): string {
+    if ($iso === '' || ($time = strtotime($iso)) === FALSE) {
+      return '';
+    }
+    return \Drupal::service('date.formatter')->format($time, 'custom', 'D, M j, Y g:i A');
+  }
+
+}

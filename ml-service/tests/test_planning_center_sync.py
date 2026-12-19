@@ -62,6 +62,10 @@ def faked(monkeypatch):
     planning_center_sync.planning_center_workflows, "import_cards",
     lambda: {"added": 0, "updated": 0, "removed": 0},
   )
+  monkeypatch.setattr(
+    planning_center_sync.planning_center_songs, "sync_songs",
+    lambda: {"counts": {"songs_added": 0, "arrangements_added": 0}, "problems": []},
+  )
   monkeypatch.setattr(planning_center_sync, "activity", lambda now: fake["activity"])
 
   def schedule(user_id, today=None):

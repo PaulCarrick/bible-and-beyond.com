@@ -492,6 +492,67 @@ def upcoming_plans(service_type_id: str, most: int = 12) -> list[dict]:
   ]
 
 
+def songs(most: int = 20000) -> list[dict]:
+  """Every song in Services' song library: id, title, author, ccli_number (Planning Center Songs, 2026-12-19)."""
+  found, _ = get_all("services/v2/songs", {"order": "title"}, most)
+  return [
+    {"id": str(each["id"]), "title": each.get("title") or "", "author": each.get("author") or "",
+     "ccli_number": str(each.get("ccli_number") or "")}
+    for each in found
+  ]
+
+
+def song_arrangements(song_id: str) -> list[dict]:
+  """A song's arrangements: id, name, and its own lyrics and chord chart text (empty when it has none)."""
+  found, _ = get_all(f"services/v2/songs/{int(song_id)}/arrangements", None, 500)
+  return [
+    {"id": str(each["id"]), "name": each.get("name") or "", "lyrics": each.get("lyrics") or "",
+     "chord_chart": each.get("chord_chart") or ""}
+    for each in found
+  ]
+
+
+def arrangement(song_id: str, arrangement_id: str) -> dict:
+  """One arrangement, as song_arrangements gives it."""
+  item = _flat((get(f"services/v2/songs/{int(song_id)}/arrangements/{int(arrangement_id)}").get("data") or {}))
+  return {"id": str(item.get("id")), "name": item.get("name") or "", "lyrics": item.get("lyrics") or "",
+          "chord_chart": item.get("chord_chart") or ""}
+
+
+def arrangement_attachments(song_id: str, arrangement_id: str) -> list[dict]:
+  """The files attached to an arrangement, with the names of their attachment types (such as "Chord Chart" or
+  "Lead Sheet"): id, filename, display_name, content_type, filetype, file_size, pco_type, linked_url, downloadable,
+  types."""
+  found, included = get_all(
+    f"services/v2/songs/{int(song_id)}/arrangements/{int(arrangement_id)}/attachments", {"include": "attachment_types"}, 500,
+  )
+  attachments = []
+  for each in found:
+    type_ids = (each.get("relationships") or {}).get("attachment_types") or []
+    types = [
+      (included.get(("AttachmentType", type_id)) or {}).get("name") or ""
+      for type_id in (type_ids if isinstance(type_ids, list) else [type_ids])
+    ]
+    attachments.append({
+      "id": str(each["id"]), "filename": each.get("filename") or "", "display_name": each.get("display_name") or "",
+      "content_type": each.get("content_type") or "", "filetype": each.get("filetype") or "",
+      "file_size": each.get("file_size"), "pco_type": each.get("pco_type") or "", "linked_url": each.get("linked_url") or "",
+      "downloadable": each.get("downloadable"), "types": [name for name in types if name],
+    })
+  return attachments
+
+
+def attachment_address(attachment_id: str) -> str:
+  """A short-lived address to download an attachment's file. Planning Center gives it only through POST
+  services/v2/attachments/{id}/open, which records that the file was opened (an attachment activity) and changes
+  nothing else."""
+  answer = post(f"services/v2/attachments/{int(attachment_id)}/open", {"data": {"type": "AttachmentActivity", "attributes": {}}})
+  address = ((answer.get("data") or {}).get("attributes") or {}).get("attachment_url") or ""
+  if not address.startswith("https://"):
+    raise PlanningCenterProblem("Planning Center gave no address for that file.")
+  return address
+
+
 def teams(most: int = 1000) -> list[dict]:
   """The church's Services teams (services/v2/teams): id, name, service type id, archived. Teams are the
   Planning Center side of the site's teams (planning_center_teams.py)."""

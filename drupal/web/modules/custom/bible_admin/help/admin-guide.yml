@@ -994,6 +994,26 @@ sections:
       <em>Sync</em> had been pressed; if a sync is still running then, that time is skipped. The sync page says when
       the next one starts and how the last scheduled one went. <em>Change the schedule</em> changes it or, with
       <em>Remove the schedule</em>, takes it away; <em>Sync</em> still works at any time.</p>
+
+  - id: planning-center-songs
+    title: Planning Center Songs
+    planning_center: true
+    permissions: ['administer bibles']
+    body: |
+      <p><em>Planning Center Songs</em>, under Contents, lists the songs in Planning Center and what each
+      arrangement has: its lyrics and chord chart, and its files (scores, lead and vocal sheets, chord charts, audio
+      and other attachments).</p>
+      <p><strong>Sync songs</strong> reads only the songs' names and what each arrangement has; no file is
+      downloaded. A song that is new is added with all its arrangements, and a new arrangement of a song already
+      here is added. Nothing else is changed, and nothing is deleted, here or in Planning Center. It runs in the
+      background (the page reloads itself until it is done), and also at the end of each Planning Center sync.</p>
+      <p>The page has one list for each kind of material: Lyrics, Chord charts, Scores, Audio and Other attachments.
+      Each entry is "Song – Arrangement". Choose items from one list or from several (hold Ctrl, or Cmd on a Mac, to
+      choose more than one), then press <em>Download the chosen items</em> for one zip, a folder for each song. Each
+      item is fetched from Planning Center the first time and kept on the server, so later downloads of it come from
+      here ("kept here" after its name). Lyrics and chord charts typed in Planning Center come as text files. A file
+      Planning Center would not give is named above the page and left out of the zip. Planning Center notes that a
+      file was opened, as it does when someone opens one there.</p>
   - id: site-settings
     title: Site settings
     permissions: ['administer bibles', 'administer site settings']

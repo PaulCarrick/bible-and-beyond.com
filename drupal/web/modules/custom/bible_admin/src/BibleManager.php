@@ -610,6 +610,42 @@ class BibleManager {
   }
 
   /**
+   * Planning Center Songs (2026-12-19, the owner's request): the songs and arrangements kept from Planning Center,
+   * as one list for each kind of material (lyrics, chord_chart, score, audio, other; each {name, items: [{id,
+   * label, cached}]}), with how many songs and arrangements there are and how Sync songs went (sync).
+   */
+  public function planningCenterSongs(): array {
+    return $this->run(['list'], 'manage_planning_center_songs.py', NULL, 60);
+  }
+
+  /**
+   * Starts Sync songs in the background: new songs with all their arrangements, and new arrangements of songs
+   * already here, are added; nothing is changed or deleted, here or in Planning Center.
+   */
+  public function startPlanningCenterSongSync(): array {
+    $result = $this->run(['start-sync'], 'manage_planning_center_songs.py', json_encode(['started_by' => $this->currentUser->getDisplayName()]), 30);
+    $this->logger->notice('@user started Sync songs with Planning Center.', ['@user' => $this->currentUser->getDisplayName()]);
+    return $result['sync'] ?? [];
+  }
+
+  /**
+   * A zip of the chosen song items (their ids from planningCenterSongs()): each from the cache when it was
+   * downloaded before, else fetched from Planning Center and kept. Answers {path, name, items, cached, fetched,
+   * problems}; the zip at path is the caller's to send and delete.
+   */
+  public function downloadPlanningCenterSongItems(array $itemIds): array {
+    $itemIds = array_values(array_map('intval', $itemIds));
+    $result = $this->run(['download'], 'manage_planning_center_songs.py', json_encode(['item_ids' => $itemIds]), self::DOCUMENT_TIMEOUT_SECONDS);
+    $this->logger->notice('@user downloaded @count Planning Center song items (@cached from the cache, @fetched fetched).', [
+      '@user' => $this->currentUser->getDisplayName(),
+      '@count' => (int) ($result['items'] ?? 0),
+      '@cached' => (int) ($result['cached'] ?? 0),
+      '@fetched' => (int) ($result['fetched'] ?? 0),
+    ]);
+    return $result;
+  }
+
+  /**
    * Takes away the schedule of the Planning Center sync (a sync running now carries on; Sync still works).
    */
   public function removePlanningCenterSyncSchedule(): void {
