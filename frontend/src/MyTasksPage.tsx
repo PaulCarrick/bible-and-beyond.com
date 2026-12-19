@@ -521,24 +521,25 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
     }
   }
 
-  // The coming tasks are a heading per date, soonest first. With tasks of more than one group each group's tasks that
-  // day are under a closed heading of its own (the owner's request, 2026-12-19: dates on top, groups under).
+  // The coming tasks are a heading per date, soonest first, each date's tasks in one box with no group headings
+  // (the owner's request, 2026-12-19); a date's tasks are kept together by group.
   const upcomingDays = useMemo(() => {
-    const upcoming = tasks?.upcoming ?? []
-    const hasGroups = byGroup(upcoming, (task) => task.group).length > 1
     const found = new Map<string, MemberScheduledTask[]>()
-    for (const task of upcoming) {
+    for (const task of tasks?.upcoming ?? []) {
       found.set(task.on_date, [...(found.get(task.on_date) ?? []), task])
     }
     return [...found.entries()]
       .sort(([first], [second]) => first.localeCompare(second))
-      .map(([onDate, items]) => ({ onDate, items, groups: hasGroups ? byGroup(items, (task) => task.group) : null }))
+      .map(([onDate, items]) => ({
+        onDate,
+        items: byGroup(items, (task) => task.group).flatMap((group) => group.items),
+      }))
   }, [tasks])
 
   // Coming tasks under their date's heading, each one line with its note under it.
   function renderList(shown: MemberScheduledTask[]) {
     return (
-      <ul className="my-tasks-list is-brief">
+      <ul className="my-tasks-list is-brief is-boxed">
         {shown.map((task) =>
           task.source === 'planning_center' ? (
             <TaskItem key={`planning-center-${task.id}`} task={task} isBrief />
@@ -619,19 +620,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
             upcomingDays.map((day) => (
               <section key={day.onDate} className="my-task-date">
                 <h2 className="my-task-date-heading">{dateHeading(day.onDate)}</h2>
-                {day.groups
-                  ? day.groups.map((group) => (
-                      <details key={group.name} className="my-task-group">
-                        <summary>
-                          <span className="my-task-group-name">{group.name}</span>
-                          <span className="my-task-group-count">
-                            {' '}({group.items.length === 1 ? '1 task' : `${group.items.length} tasks`})
-                          </span>
-                        </summary>
-                        {renderList(group.items)}
-                      </details>
-                    ))
-                  : renderList(day.items)}
+                {renderList(day.items)}
               </section>
             ))
           ) : (
