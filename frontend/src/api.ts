@@ -863,6 +863,22 @@ export interface MemberScheduledTask {
   group?: string
 }
 
+// For a group or team leader (led_schedule.led_days): each coming date on which something is scheduled in a group
+// they lead, with every task of the group falling on that date and who is on it. "open" is how many more people
+// the task expects that day; names only.
+export interface LedTask {
+  id: number
+  name: string
+  people: { name: string; confirmed: boolean }[]
+  expected: number
+  open: number
+}
+
+export interface LedDay {
+  on_date: string
+  groups: { id: number; name: string; tasks: LedTask[] }[]
+}
+
 // An open Planning Center People workflow card assigned to the member (planning_center_workflows.member_cards),
 // copied in by the Planning Center sync and shown read only on My schedule. address opens the workflow in
 // Planning Center, where the card is worked.
@@ -898,9 +914,10 @@ export async function fetchMyScheduledTasks(): Promise<{
   upcoming: MemberScheduledTask[]
   past: MemberScheduledTask[]
   workflow_cards?: MemberWorkflowCard[]
+  led_days?: LedDay[]
 }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine`, { credentials: 'include' })
-  return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[] }>(response)
+  return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[]; led_days?: LedDay[] }>(response)
 }
 
 // A task a member of a group may ask for, with its free dates in the next two months (member_task_requests.offered).

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchMyScheduledTasks, fetchOfferedTasks, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawPlanningCenterItem, withdrawScheduledTask } from './api'
-import type { MemberScheduledTask, MemberWorkflowCard, OfferedTask } from './api'
+import type { LedDay, LedTask, MemberScheduledTask, MemberWorkflowCard, OfferedTask } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
@@ -12,7 +12,7 @@ interface MyTasksPageProps {
   offersPlanningCenter: boolean
 }
 
-type TaskLists = { upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[] }
+type TaskLists = { upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[]; led_days?: LedDay[] }
 
 // "Sunday, November 29, 2026" for a date written 2026-11-29 (read as that calendar day, whatever the time zone).
 function dayLabel(isoDate: string): string {
@@ -244,6 +244,21 @@ function byGroup<Item>(items: Item[], group: (item: Item) => string | undefined)
   }
   const list = [...found.entries()].map(([name, groupItems]) => ({ name, items: groupItems }))
   return [...list.filter((entry) => entry.name !== OTHER_TASKS), ...list.filter((entry) => entry.name === OTHER_TASKS)]
+}
+
+// One task of a group the member leads, on one date: who is on it ("Baked Goods – Jane Doe"), or that no one is
+// assigned to it, and how many more it needs when fewer are on it than it expects.
+function LedTaskLine({ task, groupName }: { task: LedTask; groupName: string }) {
+  const people = task.people.map((person) => (person.confirmed ? person.name : `${person.name} (not confirmed yet)`))
+  return (
+    <li className={task.people.length === 0 ? 'is-open' : undefined}>
+      {nameUnderGroup(task.name, groupName)} –{' '}
+      {people.length > 0 ? people.join(', ') : 'No one is assigned to this.'}
+      {people.length > 0 && task.open > 0 && (
+        <span className="my-task-led-needed"> ({task.open} more needed)</span>
+      )}
+    </li>
+  )
 }
 
 // Under its group's heading a task's name need not repeat the group: "Musicians (Sunday Worship Service) – Banjo"
@@ -541,16 +556,29 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
 
   // The coming tasks are a heading per date, soonest first, each date's tasks in one box with no group headings
   // (the owner's request, 2026-12-19); a date's tasks are kept together by group.
+  // For a group or team leader, a date with something scheduled in a group they lead has that date's box even when
+  // they have no task of their own on it, with a closed section per group they lead at its foot (the owner's
+  // request, 2026-12-19).
   const upcomingDays = useMemo(() => {
     const found = new Map<string, MemberScheduledTask[]>()
     for (const task of tasks?.upcoming ?? []) {
       found.set(task.on_date, [...(found.get(task.on_date) ?? []), task])
+    }
+    const led = new Map<string, LedDay['groups']>()
+    for (const day of tasks?.led_days ?? []) {
+      if (day.groups.length > 0) {
+        led.set(day.on_date, day.groups)
+        if (!found.has(day.on_date)) {
+          found.set(day.on_date, [])
+        }
+      }
     }
     return [...found.entries()]
       .sort(([first], [second]) => first.localeCompare(second))
       .map(([onDate, items]) => ({
         onDate,
         items: byGroup(items, (task) => task.group).flatMap((group) => group.items),
+        led: led.get(onDate) ?? [],
       }))
   }, [tasks])
 
@@ -566,8 +594,9 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
     }
   }
 
-  // Coming tasks under their date's heading, each one line with its note under it.
-  function renderList(shown: MemberScheduledTask[]) {
+  // Coming tasks under their date's heading, each one line with its note under it, then, for a leader, a closed
+  // section for each group they lead with who is on each of its tasks that day.
+  function renderList(shown: MemberScheduledTask[], led: LedDay['groups']) {
     return (
       <ul className="my-tasks-list is-brief is-boxed">
         {shown.map((task) =>
@@ -577,6 +606,18 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
             <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} isBrief />
           ),
         )}
+        {led.map((group) => (
+          <li key={`led-${group.id}`} className="my-task-led">
+            <details>
+              <summary>{group.name}</summary>
+              <ul className="my-task-led-list">
+                {group.tasks.map((task) => (
+                  <LedTaskLine key={task.id} task={task} groupName={group.name} />
+                ))}
+              </ul>
+            </details>
+          </li>
+        ))}
       </ul>
     )
   }
@@ -602,6 +643,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
         The tasks you are scheduled for, soonest first. Each says whether it is confirmed, and Edit lets you change
         the note on a coming one.
         {user.in_a_group && ' You can ask for tasks with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
+        {(tasks?.led_days ?? []).length > 0 && ' At the foot of each date, a closed section for each group you lead shows who is on each of its tasks that day.'}
         {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped, and ones no longer on it there are taken off. Remove on one of those takes you off the plan in Planning Center too; change anything else there.'}
       </p>
       {((user.in_a_group && !isAdding) || (user.planning_center && offersPlanningCenter)) && (
@@ -646,11 +688,11 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
       {!tasks && !problem && <p>Loading…</p>}
       {tasks && (
         <>
-          {tasks.upcoming.length > 0 ? (
+          {upcomingDays.length > 0 ? (
             upcomingDays.map((day) => (
               <section key={day.onDate} className="my-task-date">
                 <h2 className="my-task-date-heading">{dateHeading(day.onDate)}</h2>
-                {renderList(day.items)}
+                {renderList(day.items, day.led)}
               </section>
             ))
           ) : (

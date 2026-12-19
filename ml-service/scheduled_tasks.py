@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import admin_tasks
 import groups
+import led_schedule
 import planning_center
 import planning_center_schedule
 import planning_center_signups
@@ -288,7 +289,10 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   past.reverse()
   # The open Planning Center workflow cards assigned to them (planning_center_workflows.py), read only.
   workflow_cards = planning_center_workflows.member_cards(user_id) if has_planning_center else []
-  return {"upcoming": upcoming, "past": past, "workflow_cards": workflow_cards}
+  # For a group or team leader, each coming date with something scheduled in the groups they lead, with who is on
+  # each task (led_schedule.py; the owner's request, 2026-12-19). [] for everyone else.
+  return {"upcoming": upcoming, "past": past, "workflow_cards": workflow_cards,
+          "led_days": led_schedule.led_days(user_id, today)}
 
 
 def _shown_confirmed(row, has_planning_center: bool, imported_confirmed: dict) -> bool:

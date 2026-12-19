@@ -193,6 +193,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <em>Remove</em> takes you off a coming one. Your group leader is emailed either way. If you are in more
           than one group or team, your tasks, and those offered under <em>Add a task</em>, are listed by date, with
           a heading for each group under each date; the group headings start closed, so click one to open it.{' '}
+          If you lead a group or team, each date on which something is scheduled in it has a closed section for that
+          group at the foot of the date&rsquo;s box (even when you have no task yourself that day): open it to see each
+          of the group&rsquo;s tasks that day with who is doing it, or that no one is assigned to it yet.{' '}
           If the church offers forms to everyone or to a group you are in,{' '}
           <em>My forms</em> is in the menu too: choose a form and <em>Fill it out here</em> (the form itself opens in the page: type in its boxes, then press <em>Send the form</em>), or{' '}
           <em>Download the form</em> to fill in with Adobe Acrobat or Adobe Reader and send with its own Submit button
