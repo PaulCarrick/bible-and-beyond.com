@@ -258,7 +258,8 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
               if has_planning_center else [])
   # Planning Center's own confirmed status of each imported place, by (date, team id, position id).
   imported_confirmed = {(item["on_date"], str(item.get("planning_center_team_id") or ""),
-                         str(item.get("planning_center_position_id") or "")): bool(item.get("confirmed")) for item in imported}
+                         str(item.get("planning_center_position_id") or "")): bool(item["confirmed"])
+                        for item in imported if "confirmed" in item}
   tasks = [
     {
       "id": row[0],
