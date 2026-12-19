@@ -226,3 +226,106 @@ def test_items_keep_planning_centers_team_and_position_ids_and_are_tied_to_site_
   assert items[2]["teams"] == [] and "Team on this site" not in items[2]["description_html"]
   # My schedule's heading for each: the site team imported from its team (before one only linked), else Planning Center.
   assert [item["group"] for item in items] == ["PC schedule test Worship", "PC schedule test Worship", "Planning Center"]
+
+
+def imported_item(monkeypatch, name, person_id):
+  """A connected member with one coming imported item, "s1" on plan 900; answers (user id, item id)."""
+  user_id = account(name, planning_center_person_id=person_id, planning_center_org_id="77")
+  fake_schedule(monkeypatch, [schedule("s1", "2026-12-13T09:00:00Z")])
+  planning_center_schedule.import_schedule(user_id, today=TODAY)
+  planning_center._cache.clear()
+  with connect() as connection:
+    item_id = connection.execute(
+      "SELECT id FROM planning_center_schedule_items WHERE user_id = %s", (user_id,),
+    ).fetchone()[0]
+  return user_id, item_id
+
+
+def fake_place(monkeypatch, person_id, status=200, plan_person="777", deleted_status=204):
+  """Planning Center answering the schedule item's own address, and recording what is deleted."""
+  deleted = []
+
+  def get(address, params=None, auth=None, headers=None, timeout=None):
+    assert address == f"{ROOT}/services/v2/people/{person_id}/schedules/s1"
+    if status != 200:
+      return Answer(status)
+    relationships = {
+      "service_type": {"data": {"type": "ServiceType", "id": "12"}},
+      "plan": {"data": {"type": "Plan", "id": "900"}},
+      "team": {"data": {"type": "Team", "id": "31"}},
+    }
+    if plan_person:
+      relationships["plan_person"] = {"data": {"type": "PlanPerson", "id": plan_person}}
+    return Answer(200, {"data": {"type": "Schedule", "id": "s1", "attributes": {"team_position_name": "Vocals"},
+                                  "relationships": relationships}})
+
+  def delete(address, auth=None, headers=None, timeout=None):
+    deleted.append(address)
+    return Answer(deleted_status)
+
+  monkeypatch.setattr(httpx, "get", get)
+  monkeypatch.setattr(httpx, "delete", delete)
+  return deleted
+
+
+def items_of(user_id):
+  with connect() as connection:
+    return connection.execute("SELECT count(*) FROM planning_center_schedule_items WHERE user_id = %s", (user_id,)).fetchone()[0]
+
+
+def test_remove_takes_the_member_off_the_planning_center_plan_and_my_schedule(monkeypatch):
+  user_id, item_id = imported_item(monkeypatch, "naomi", "601")
+  deleted = fake_place(monkeypatch, "601")
+  removed = planning_center_schedule.remove_item(user_id, item_id, today=TODAY)
+  assert deleted == [f"{ROOT}/services/v2/service_types/12/plans/900/team_members/777"]
+  assert removed == {"task_name": "Worship – Vocals", "on_date": "2026-12-13", "was_confirmed": True, "team_id": ""}
+  assert items_of(user_id) == 0
+
+
+def test_a_refusal_by_planning_center_changes_nothing(monkeypatch):
+  user_id, item_id = imported_item(monkeypatch, "naomi2", "602")
+  fake_place(monkeypatch, "602", deleted_status=403)
+  with pytest.raises(planning_center_schedule.ImportProblem, match="did not take you off") as refused:
+    planning_center_schedule.remove_item(user_id, item_id, today=TODAY)
+  assert refused.value.status_code == 502
+  assert items_of(user_id) == 1
+
+
+def test_an_item_gone_from_planning_center_is_only_removed_here(monkeypatch):
+  user_id, item_id = imported_item(monkeypatch, "naomi3", "603")
+  deleted = fake_place(monkeypatch, "603", status=404)
+  planning_center_schedule.remove_item(user_id, item_id, today=TODAY)
+  assert deleted == []
+  assert items_of(user_id) == 0
+
+
+def test_without_its_plan_person_the_place_is_found_on_the_plan(monkeypatch):
+  user_id, item_id = imported_item(monkeypatch, "naomi4", "604")
+  deleted = fake_place(monkeypatch, "604", plan_person="")
+  schedule_get = httpx.get
+
+  def get(address, params=None, auth=None, headers=None, timeout=None):
+    if address.endswith("/plans/900/team_members"):
+      return Answer(200, {"data": [
+        {"type": "PlanPerson", "id": "880", "attributes": {"team_position_name": "Vocals"},
+         "relationships": {"person": {"data": {"id": "999"}}, "team": {"data": {"id": "31"}}}},
+        {"type": "PlanPerson", "id": "881", "attributes": {"team_position_name": "vocals"},
+         "relationships": {"person": {"data": {"id": "604"}}, "team": {"data": {"id": "31"}}}},
+      ], "links": {}})
+    return schedule_get(address, params, auth, headers, timeout)
+
+  monkeypatch.setattr(httpx, "get", get)
+  planning_center_schedule.remove_item(user_id, item_id, today=TODAY)
+  assert deleted == [f"{ROOT}/services/v2/service_types/12/plans/900/team_members/881"]
+
+
+def test_a_past_item_or_another_members_item_is_refused(monkeypatch):
+  user_id, item_id = imported_item(monkeypatch, "naomi5", "605")
+  other = account("orpah", planning_center_person_id="606", planning_center_org_id="77")
+  deleted = fake_place(monkeypatch, "605")
+  with pytest.raises(planning_center_schedule.ImportProblem) as missing:
+    planning_center_schedule.remove_item(other, item_id, today=TODAY)
+  assert missing.value.status_code == 404
+  with pytest.raises(planning_center_schedule.ImportProblem, match="already happened"):
+    planning_center_schedule.remove_item(user_id, item_id, today=date(2026, 12, 14))
+  assert deleted == [] and items_of(user_id) == 1

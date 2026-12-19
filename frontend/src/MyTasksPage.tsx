@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchMyScheduledTasks, fetchOfferedTasks, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawScheduledTask } from './api'
+import { fetchMyScheduledTasks, fetchOfferedTasks, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawPlanningCenterItem, withdrawScheduledTask } from './api'
 import type { MemberScheduledTask, MemberWorkflowCard, OfferedTask } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
@@ -84,7 +84,11 @@ function TaskItem({ task, onRemove, onSaveNote, isBrief = false }: TaskItemProps
     <div className="my-task-actions">
       {isConfirming ? (
         <>
-          <span>Take yourself off this task? Your group leader will be told by email.</span>
+          <span>
+            {task.source === 'planning_center'
+              ? 'Take yourself off this? It also takes you off the plan in Planning Center.'
+              : 'Take yourself off this task? Your group leader will be told by email.'}
+          </span>
           <button type="button" className="secondary-button small-button danger-button" disabled={isBusy} onClick={remove}>
             Yes, remove it
           </button>
@@ -280,7 +284,11 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
   // With tasks of more than one group, each date's tasks go under a heading per group, closed to start (the
   // owner's request, 2026-12-19: a member of several teams saw dozens of tasks under every date; the dates stay
   // the top level, the groups under each).
-  const isGrouped = useMemo(() => byGroup(offered ?? [], (task) => task.group).length > 1, [offered])
+  const offeredGroups = useMemo(() => byGroup(offered ?? [], (task) => task.group), [offered])
+  const isGrouped = offeredGroups.length > 1
+  // With tasks of only one group, its name is said once above the dates and left out of each task's name
+  // (2026-12-19: a member only in Musicians saw "Musicians (Sunday Worship Service) – " before every task).
+  const onlyGroup = offeredGroups.length === 1 && offeredGroups[0].name !== OTHER_TASKS ? offeredGroups[0].name : ''
 
   function toggle(key: string) {
     setPicked((current) => {
@@ -343,7 +351,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
                     </details>
                   )
                 })
-              : day.tasks.map((task) => renderPick(task, day, ''))}
+              : day.tasks.map((task) => renderPick(task, day, onlyGroup))}
           </fieldset>
         ))}
       </div>
@@ -403,6 +411,7 @@ function AddTaskBox({ onSaved, onCancel }: AddTaskBoxProps) {
       {days.length > 0 && (
         <>
           <p className="my-task-add-hint">Tick each task you would like to do (a box opens for a note to your group leader if you want one), then Save.</p>
+          {onlyGroup && <h3 className="my-task-only-group">{onlyGroup}</h3>}
           {renderDays()}
         </>
       )}
@@ -536,13 +545,25 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
       }))
   }, [tasks])
 
+  // An item imported from Planning Center comes off the plan there too (the owner's request, 2026-12-19); it has no
+  // note to edit.
+  async function removePlanningCenterItem(task: MemberScheduledTask) {
+    try {
+      setTasks(await withdrawPlanningCenterItem(task.id))
+      setProblem('')
+      setMessage(`You are off ${task.task_name} on ${dayLabel(task.on_date)}, here and on the Planning Center plan.`)
+    } catch (error) {
+      setProblem((error as Error).message)
+    }
+  }
+
   // Coming tasks under their date's heading, each one line with its note under it.
   function renderList(shown: MemberScheduledTask[]) {
     return (
       <ul className="my-tasks-list is-brief is-boxed">
         {shown.map((task) =>
           task.source === 'planning_center' ? (
-            <TaskItem key={`planning-center-${task.id}`} task={task} isBrief />
+            <TaskItem key={`planning-center-${task.id}`} task={task} onRemove={removePlanningCenterItem} isBrief />
           ) : (
             <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} isBrief />
           ),
@@ -572,7 +593,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
         The tasks you are scheduled for, soonest first. Each says whether it is confirmed, and Edit lets you change
         the note on a coming one.
         {user.in_a_group && ' You can ask for tasks with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
-        {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped, and ones no longer on it there are taken off. Change those in Planning Center itself.'}
+        {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped, and ones no longer on it there are taken off. Remove on one of those takes you off the plan in Planning Center too; change anything else there.'}
       </p>
       {((user.in_a_group && !isAdding) || (user.planning_center && offersPlanningCenter)) && (
         <p className="my-tasks-buttons">

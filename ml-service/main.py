@@ -1219,6 +1219,20 @@ def withdraw_scheduled_task(scheduled_id: int, request: Request, background: Bac
   return scheduled_tasks.member_tasks(user["id"])
 
 
+@app.delete("/scheduled-tasks/mine/planning-center/{item_id}")
+def withdraw_planning_center_item(item_id: int, request: Request, background: BackgroundTasks):
+  """The member takes themselves off one of their coming items imported from Planning Center: off the plan in
+  Planning Center and off My schedule; the leader of a site team tied to it is emailed."""
+  user = require_user(request, "Please log in to change your tasks.")
+  try:
+    removed = member_task_requests.withdraw_planning_center(user["id"], item_id)
+  except member_task_requests.RequestProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  if removed["notice"]["leaders"]:
+    background.add_task(member_task_requests.tell_leaders, removed["notice"])
+  return scheduled_tasks.member_tasks(user["id"])
+
+
 # --- Appointments (the members' scheduler, appointments.py) -------------------------------------------------
 
 

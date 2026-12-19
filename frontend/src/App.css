@@ -4765,6 +4765,12 @@ div.welcome-lead > p {
   margin: 0 0 0.6rem;
 }
 
+/* With tasks of one group only: its name once, above the dates. */
+.my-task-only-group {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
 .my-task-days {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
