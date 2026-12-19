@@ -333,6 +333,7 @@ def _sync_one(church, group_id: int) -> dict:
       connection.execute("UPDATE member_groups SET planning_center_service_type = %s WHERE id = %s", (service_type, group_id))
     _bring_in(connection, group_id, site_name, found, accounts, counts, problems)
   _add_to_planning_center(group_id, site_name, team, found, church, counts, problems)
+  _update_expected(group_id, site_name, counts, problems)
   log.info("Planning Center team synced (site team %s): %s", group_id, {key: value for key, value in counts.items() if value})
   return {"counts": counts, "problems": problems}
 
@@ -497,6 +498,19 @@ def run_in_background(group_id: int, started_by: str) -> None:
   _write_status({**base, "state": "finished", "finished_at": datetime.now(timezone.utc).isoformat(), "result": result, "summary": summary(result)})
 
 
+def _update_expected(group_id: int, site_name: str, counts: dict, problems: list) -> None:
+  """Sets the expected occurrences of this team's tasks from the people its coming plans need, as the main sync does
+  for every task (2026-12-19, the owner pressed Sync Team on Greeters and expected it). Only reads from Planning
+  Center; a failure is one problem line and never undoes the rest."""
+  import planning_center_signups
+
+  try:
+    counts["expected_updated"] = planning_center_signups.update_expected(group_id)["updated"]
+  except Exception as problem:  # noqa: BLE001 - the team is synced already
+    log.warning("Expected occurrences not set for site team %s: %s", group_id, problem)
+    problems.append({"group": site_name, "name": "", "reason": "the expected occurrences of its tasks could not be set from Planning Center"})
+
+
 def summary(result: dict) -> str:
   """A few sentences for the team's Sync Team page."""
   counts = {name: 0 for name in COUNT_NAMES} | result["counts"]
@@ -516,4 +530,6 @@ def summary(result: dict) -> str:
     + (f", {counts['left_in_planning_center']} not put back (given up in Planning Center)" if counts["left_in_planning_center"] else "")
     + "."
   )
+  if result["counts"].get("expected_updated"):
+    sentences.append(f"{result['counts']['expected_updated']} of this team's tasks now expect the people Planning Center needs.")
   return " ".join(sentences)
