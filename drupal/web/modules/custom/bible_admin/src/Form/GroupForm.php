@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
@@ -95,7 +96,7 @@ class GroupForm extends FormBase {
     // to a Planning Center team: only when Planning Center is set up and some were imported from it; none to start.
     // Never by name (the owner's rule).
     $linkField = $isTeam ? 'linked_planning_center_team_id' : 'linked_planning_center_group_id';
-    if (empty($group[$isTeam ? 'planning_center_team_id' : 'planning_center_group_id'])) {
+    if (PlanningCenterAccess::isSetUp() && empty($group[$isTeam ? 'planning_center_team_id' : 'planning_center_group_id'])) {
       try {
         $choices = $this->manager->planningCenterGroupLinkChoices($kind);
       }
@@ -128,7 +129,7 @@ class GroupForm extends FormBase {
     $form['description'] = GroupEditor::field((string) $this->t('Notes (only the leader and those who administer all groups see them)'), (string) ($group['description'] ?? ''), 3, FALSE);
     // Generate tasks (2026-12-19, the owner's request: on each team's own edit page, for that team only): for a team
     // tied to a Planning Center team, and those who keep tasks.
-    if ($group !== NULL && $isTeam && (!empty($group['planning_center_team_id']) || !empty($group['linked_planning_center_team_id']))) {
+    if ($group !== NULL && $isTeam && PlanningCenterAccess::isSetUp() && (!empty($group['planning_center_team_id']) || !empty($group['linked_planning_center_team_id']))) {
       $generate = Url::fromRoute('bible_admin.team_generate_tasks', ['group_id' => $group['id']]);
       if ($generate->access()) {
         $form['generate_tasks'] = [

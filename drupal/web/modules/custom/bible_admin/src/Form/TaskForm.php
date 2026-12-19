@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
@@ -293,10 +294,14 @@ class TaskForm extends FormBase {
     // task, on the site or by a member on My schedule, they are put on that date's Planning Center plan in that
     // position, and taken off it again when the task is removed here. Two selects: the team, then one select of
     // positions for each team, shown by #states for the team chosen, so no AJAX is needed. Members choose nothing:
-    // the task carries it. Shown only when some team is tied to Planning Center.
+    // the task carries it. Shown only when Planning Center is set up (the owner's rule, 2026-12-19) and some team is
+    // tied to it.
     $teams = [];
     $positionsByTeam = [];
     try {
+      if (!PlanningCenterAccess::isSetUp()) {
+        throw new BibleManagerException('Planning Center is not set up.');
+      }
       foreach ($this->manager->taskTeamPositions() as $position) {
         $teamKey = (string) $position['team_id'];
         $teams[$teamKey] = $position['team'];

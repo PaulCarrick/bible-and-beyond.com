@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\ConfirmFormBase;
@@ -47,7 +48,7 @@ class DeleteTeamPositionForm extends ConfirmFormBase {
     if ($this->position === NULL || $this->position['from_planning_center']) {
       $this->messenger()->addError($this->position === NULL
         ? $this->t('That position is not on the team (it may have been deleted).')
-        : $this->t('That position comes from Planning Center and is not deleted here.'));
+        : (PlanningCenterAccess::isSetUp() ? $this->t('That position comes from Planning Center and is not deleted here.') : $this->t('That position is read only and is not deleted here.')));
       return ['back' => ['#type' => 'link', '#title' => $this->t('Back to the team'), '#url' => $this->getCancelUrl()]];
     }
     $form_state->set('group_id', (int) $this->team['id']);

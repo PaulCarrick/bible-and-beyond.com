@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\Form\SiteUserSearchForm;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -80,6 +81,7 @@ class SiteUserListController extends ControllerBase {
     ];
 
     $rows = [];
+    $hasPlanningCenter = PlanningCenterAccess::isSetUp();
     foreach ($listing['users'] as $user) {
       $links = [
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $user['id']])],
@@ -123,7 +125,8 @@ class SiteUserListController extends ControllerBase {
         ['data' => ['#plain_text' => !empty($user['share_lists']) ? $this->t('Yes (@count shared)', ['@count' => number_format((int) ($user['shared_list_count'] ?? 0))]) : $this->t('No')]],
         ['data' => ['#plain_text' => !empty($user['sms_opt_in']) ? $this->t('Yes') : (!empty($user['sms_stopped']) ? $this->t('Stopped') : $this->t('No'))]],
         // Connected to Planning Center: a read-only checkbox, as on the account's Edit (the owner's request, 2026-12-05).
-        ['data' => [
+        // Both Planning Center columns only while its token is saved (the owner's rule, 2026-12-19).
+        ...($hasPlanningCenter ? [['data' => [
           '#type' => 'html_tag',
           '#tag' => 'input',
           '#attributes' => array_filter([
@@ -134,7 +137,7 @@ class SiteUserListController extends ControllerBase {
           ]),
         ]],
         // Membership in Planning Center ("Member", "Regular Attender" ...; 2026-12-16), "" for none.
-        ['data' => ['#plain_text' => (string) ($user['membership'] ?? '')]],
+        ['data' => ['#plain_text' => (string) ($user['membership'] ?? '')]]] : []),
         ['data' => ['#plain_text' => number_format((int) $user['note_count'])]],
         ['data' => ['#plain_text' => $this->formatDate($user['created_at'])]],
         ['data' => ['#plain_text' => $user['last_login_at'] ? $this->formatDate($user['last_login_at']) : $this->t('Never')]],
@@ -156,8 +159,7 @@ class SiteUserListController extends ControllerBase {
         $this->t('Maps'),
         $this->t('Share lists'),
         $this->t('Texts'),
-        $this->t('Planning Center'),
-        $this->t('Membership'),
+        ...($hasPlanningCenter ? [$this->t('Planning Center'), $this->t('Membership')] : []),
         $this->t('Notes'),
         $this->t('Set up'),
         $this->t('Last login'),

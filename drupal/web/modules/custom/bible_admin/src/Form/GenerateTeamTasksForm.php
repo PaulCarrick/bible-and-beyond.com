@@ -6,10 +6,12 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\Core\Form\ConfirmFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * "Generate tasks" on a team's own Change the team page (added 2026-12-19 at the owner's request, for that team
@@ -35,6 +37,10 @@ class GenerateTeamTasksForm extends ConfirmFormBase {
   }
 
   public function buildForm(array $form, FormStateInterface $form_state, ?string $group_id = NULL): array {
+    // Only while Planning Center is set up (its token saved; the owner's rule, 2026-12-19).
+    if (!PlanningCenterAccess::isSetUp()) {
+      throw new AccessDeniedHttpException();
+    }
     try {
       $this->team = $this->manager->getGroup((int) $group_id);
     }

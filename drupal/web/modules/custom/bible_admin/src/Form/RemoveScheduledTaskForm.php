@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Form;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\Core\Form\ConfirmFormBase;
@@ -53,7 +54,7 @@ class RemoveScheduledTaskForm extends ConfirmFormBase {
   public function getDescription() {
     $words = $this->t('The task itself stays; only this date for this person is removed.');
     // Put on a Planning Center plan by this site (2026-12-18): it is taken off the plan too.
-    if (($this->schedule['planning_center_state'] ?? '') === 'sent') {
+    if (($this->schedule['planning_center_state'] ?? '') === 'sent' && PlanningCenterAccess::isSetUp()) {
       return $words . ' ' . $this->t('They are also taken off the Planning Center plan for that date, if this site put them there.');
     }
     return $words;

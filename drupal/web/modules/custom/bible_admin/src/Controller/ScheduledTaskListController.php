@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Controller;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\ListFilter;
@@ -226,7 +227,7 @@ class ScheduledTaskListController extends ControllerBase {
     $rows = [];
     // A Planning Center column (2026-12-18) when any of them stands for a Planning Center team position: whether the
     // person was put on that date's plan, is waiting for one, or could not be.
-    $showPlanningCenter = (bool) array_filter($schedules, fn ($schedule) => !empty($schedule['planning_center']));
+    $showPlanningCenter = PlanningCenterAccess::isSetUp() && (bool) array_filter($schedules, fn ($schedule) => !empty($schedule['planning_center']));
     foreach ($schedules as $schedule) {
       $links = [
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.scheduled_task_edit', ['schedule_id' => $schedule['id']])],

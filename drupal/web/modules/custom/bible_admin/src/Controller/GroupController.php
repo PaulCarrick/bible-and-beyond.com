@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -68,11 +69,17 @@ class GroupController extends ControllerBase {
     }
     $showsLeader = $this->currentUser()->hasPermission('administer groups');
     $importedKey = $isTeam ? 'planning_center_team_id' : 'planning_center_group_id';
-    $siteGroups = array_values(array_filter($groups, fn ($group) => empty($group[$importedKey])));
+    // Without Planning Center (its token not saved; the owner's rule, 2026-12-19) there is no Planning Center
+    // section: every group, those imported before included, is in the one list.
+    $hasPlanningCenter = PlanningCenterAccess::isSetUp();
+    $siteGroups = $hasPlanningCenter ? array_values(array_filter($groups, fn ($group) => empty($group[$importedKey]))) : $groups;
     $planningCenterGroups = array_values(array_filter($groups, fn ($group) => !empty($group[$importedKey])));
     $build['table'] = $this->groupTable($siteGroups, $showsLeader, $isTeam
       ? $this->t('You have no teams yet. Use "Make a team" to start one.')
       : $this->t('You have no groups yet. Use "Make a group" to start one.'), $kind);
+    if (!$hasPlanningCenter) {
+      return $build;
+    }
     // Those imported from Planning Center (planning_center_groups.py, planning_center_teams.py), in a section of
     // their own like the Planning Center forms on the Forms page (the owner's request, 2026-12-18).
     $build['planning_center'] = [
@@ -112,7 +119,7 @@ class GroupController extends ControllerBase {
         'open' => ['title' => $this->t('Open'), 'url' => Url::fromRoute('bible_admin.group', $parameters)],
         'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.group_edit', $parameters)],
       ];
-      if ($showsLeader && $this->isTied($group)) {
+      if ($showsLeader && $this->isTied($group) && PlanningCenterAccess::isSetUp()) {
         $links['sync'] = ['title' => ($group['kind'] ?? 'group') === 'team' ? $this->t('Sync Team') : $this->t('Sync Group'), 'url' => Url::fromRoute('bible_admin.group_planning_center_sync', $parameters)];
       }
       $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
@@ -319,6 +326,8 @@ class GroupController extends ControllerBase {
       $back = ['#type' => 'link', '#title' => $this->t('Back to the teams'), '#url' => Url::fromRoute('bible_admin.teams')];
     }
     $linkedName = $isTeam ? ($group['linked_planning_center_team_name'] ?? '') : ($group['linked_planning_center_group_name'] ?? '');
+    // Nothing about Planning Center while its token is not saved (the owner's rule, 2026-12-19).
+    $hasPlanningCenter = PlanningCenterAccess::isSetUp();
     $active = count(array_filter($group['members'], fn ($member) => !$member['stopped']));
     $button = fn (string $title, string $route, array $parameters, bool $primary = FALSE) => [
       '#type' => 'link',
@@ -354,7 +363,7 @@ class GroupController extends ControllerBase {
         ] : [],
       ],
       // The Planning Center group it is linked to (Change the group; 2026-12-18), when it is.
-      'planning_center_link' => empty($group[$isTeam ? 'linked_planning_center_team_id' : 'linked_planning_center_group_id']) ? [] : [
+      'planning_center_link' => !$hasPlanningCenter || empty($group[$isTeam ? 'linked_planning_center_team_id' : 'linked_planning_center_group_id']) ? [] : [
         '#type' => 'html_tag',
         '#tag' => 'p',
         '#value' => $isTeam
@@ -399,11 +408,11 @@ class GroupController extends ControllerBase {
         '#attributes' => ['class' => ['form-actions']],
         'add' => $button((string) $this->t('Add a member'), 'bible_admin.group_member_add', $id, TRUE),
         // Import (2026-12-16): everyone with the Planning Center memberships chosen (GroupImportForm).
-        'import' => $button((string) $this->t('Import'), 'bible_admin.group_import', $id),
+        'import' => $hasPlanningCenter ? $button((string) $this->t('Import'), 'bible_admin.group_import', $id) : [],
         // Sync Group (2026-12-18): this group and its Planning Center group only, both ways, adding only. For a group
         // made from a Planning Center group or linked to one, and those who administer all groups.
         // Sync Team for a team (planning_center_teams.sync_one_team): its Planning Center team, adding only.
-        'sync' => $this->isTied($group) && $this->currentUser()->hasPermission('administer groups')
+        'sync' => $hasPlanningCenter && $this->isTied($group) && $this->currentUser()->hasPermission('administer groups')
           ? $button((string) ($isTeam ? $this->t('Sync Team') : $this->t('Sync Group')), 'bible_admin.group_planning_center_sync', $id) : [],
         // Every note on this group's members on one page (2026-12-03).
         'notes' => $button((string) $this->t('Member notes'), 'bible_admin.member_notes', $id),
@@ -472,7 +481,7 @@ class GroupController extends ControllerBase {
         ];
       }
       // A leader of the team in Planning Center is marked beside the name (the site's own leader is the group's).
-      if (!empty($member['planning_center_leader'])) {
+      if (!empty($member['planning_center_leader']) && $hasPlanningCenter) {
         $nameCell = ['name' => $nameCell, 'leader' => ['#markup' => ' <em>' . $this->t('(Planning Center leader)') . '</em>']];
       }
       $row = [
@@ -550,18 +559,20 @@ class GroupController extends ControllerBase {
    */
   private function withPositions(array $build, array $group): array {
     $id = ['group_id' => $group['id']];
+    // The From column only while Planning Center is set up (the owner's rule, 2026-12-19).
+    $hasPlanningCenter = PlanningCenterAccess::isSetUp();
     $rows = [];
     foreach ($group['positions'] ?? [] as $position) {
       $parameters = $id + ['position_id' => $position['id']];
-      $rows[] = [
+      $rows[] = array_filter([
         ['data' => ['#plain_text' => $position['name']]],
-        ['data' => ['#plain_text' => (string) ($position['from_planning_center'] ? $this->t('Planning Center') : $this->t('This site'))]],
+        $hasPlanningCenter ? ['data' => ['#plain_text' => (string) ($position['from_planning_center'] ? $this->t('Planning Center') : $this->t('This site'))]] : NULL,
         ['data' => ['#plain_text' => (string) $position['member_count']]],
         ['data' => $position['from_planning_center'] ? ['#plain_text' => (string) $this->t('Read only')] : ['#type' => 'operations', '#links' => [
           ['title' => $this->t('Rename'), 'url' => Url::fromRoute('bible_admin.team_position_edit', $parameters)],
           ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.team_position_delete', $parameters)],
         ]]],
-      ];
+      ]);
     }
     $positions = [
       'positions_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Positions (@count)', ['@count' => count($rows)])],
@@ -583,9 +594,9 @@ class GroupController extends ControllerBase {
       ],
       'positions' => [
         '#type' => 'table',
-        '#header' => [$this->t('Position'), $this->t('From'), $this->t('Members'), $this->t('Operations')],
-        '#rows' => $rows,
-        '#empty' => $this->t('No positions yet. Add one, or link the team to a Planning Center team and sync it to bring in its positions.'),
+        '#header' => array_values(array_filter([$this->t('Position'), $hasPlanningCenter ? $this->t('From') : NULL, $this->t('Members'), $this->t('Operations')])),
+        '#rows' => array_map('array_values', $rows),
+        '#empty' => $hasPlanningCenter ? $this->t('No positions yet. Add one, or link the team to a Planning Center team and sync it to bring in its positions.') : $this->t('No positions yet. Add one.'),
       ],
     ];
     // Put them just before the members.

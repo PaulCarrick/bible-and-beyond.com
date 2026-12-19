@@ -23,6 +23,7 @@ import re
 from datetime import date
 
 import pii
+import planning_center
 from search import connect
 
 MEMBERSHIP_LIMIT = 100
@@ -145,7 +146,8 @@ def _checked_date(label: str, text: str, today: date) -> str:
 
 
 def set_by_hand(user_id: int, birthday: str, anniversary: str, address: dict | None, today: date | None = None) -> list[str]:
-  """Saves what was typed for an account not connected to Planning Center: dates as YYYY-MM-DD or "" for none, the
+  """Saves what was typed for an account not connected to Planning Center (or any account while Planning Center is
+  not set up): dates as YYYY-MM-DD or "" for none, the
   address's fields (all empty: none). Answers which changed. Refuses a connected account (Planning Center keeps its
   values) and anything that is not a date or a line of text."""
   today = today or date.today()
@@ -153,7 +155,9 @@ def set_by_hand(user_id: int, birthday: str, anniversary: str, address: dict | N
     row = connection.execute("SELECT planning_center_person_id FROM users WHERE id = %s", (user_id,)).fetchone()
   if not row:
     raise DetailsProblem("There is no such account.", 404)
-  if row[0]:
+  # Without Planning Center set up (its token not saved; the owner's rule, 2026-12-19: the site works without it),
+  # a connection from before keeps nothing there, so the details are typed here like anyone's.
+  if row[0] and planning_center.is_configured():
     raise DetailsProblem(
       "This account is connected to Planning Center, so its birthday, anniversary and address are kept there.", 409
     )

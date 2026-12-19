@@ -87,7 +87,9 @@ def test_update_writes_encrypted_and_only_what_changed():
   assert planning_center_details.one_line(held["address"]) == "40 Orcas Rd, Eastsound, WA 98245"
 
 
-def test_typed_by_hand_only_when_not_connected():
+def test_typed_by_hand_only_when_not_connected(monkeypatch):
+  monkeypatch.setenv("PLANNING_CENTER_APP_ID", "test-app")
+  monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   free = account("free")
   assert planning_center_details.set_by_hand(free, "1961-05-04", "", ADDRESS) == ["birthday", "address"]
   assert stored(free)[3] is None
@@ -95,6 +97,9 @@ def test_typed_by_hand_only_when_not_connected():
   with pytest.raises(planning_center_details.DetailsProblem) as refused:
     planning_center_details.set_by_hand(connected, "1961-05-04", "", None)
   assert refused.value.status_code == 409
+  # Without Planning Center set up, a connected account's details are typed here like anyone's.
+  monkeypatch.delenv("PLANNING_CENTER_APP_ID")
+  assert planning_center_details.set_by_hand(connected, "1961-05-04", "", None) == ["birthday"]
 
 
 @pytest.mark.parametrize("birthday", ["05/04/1961", "1850-01-01", "2999-01-01"])

@@ -17,7 +17,7 @@ sections:
     body: |
       <p>Everything is in the menu on the left, in alphabetical order. The pages of this site are Admin guide (this
       page), API tokens, Backup and restore, Bibles, Christian music, Commentaries, Connecting, Conversations and Prayer Wall,
-      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, Planning Center, Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
+      Devotionals, External sites, FAQ asked questions, FAQ notes, FAQ questions, Forms, Groups, Maps, Other resources, <!--pc-->Planning Center, <!--/pc-->Scheduled tasks, Signatures, Site settings, Site users, Tasks, Verse a day pictures and Voicemail. The others (Content,
       Structure, Appearance and so on) belong to Drupal itself and are rarely needed.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
@@ -225,12 +225,12 @@ sections:
       way each chose on the site's My account page: by email, by text, or both. Someone who has not confirmed their
       email address yet gets nothing until they do; the list says so.</p>
       <figure><img data-guide="group-member-add" alt="Add a member: Who to add, with People with an account on the site chosen and a list of accounts to tick"><figcaption>Adding site accounts: tick everyone to add.</figcaption></figure>
-      <p><strong>Import</strong>, beside Add a member, adds many people at once. Choose one or more
+      <!--pc--><p><strong>Import</strong>, beside Add a member, adds many people at once. Choose one or more
       <em>Memberships</em> (from Planning Center: Member, Attender, Visitor and so on; hold Ctrl, or Cmd on a Mac, to
       choose more than one) and click <em>Import</em>: everyone with a site account and one of those memberships is
       added. People already in the group are skipped, and Import never takes anyone out, so it is safe to run again
-      after new people join the church.</p>
-      <p><strong>Sync Group</strong>, on the page of a group made from a Planning Center group or linked to one on
+      after new people join the church.</p><!--/pc-->
+      <!--pc--><p><strong>Sync Group</strong>, on the page of a group made from a Planning Center group or linked to one on
       <em>Change the group</em> (for those who look after all groups), syncs <strong>that group only</strong> with its
       Planning Center group, both ways, and <strong>only ever adds</strong>. No other group, here or in Planning
       Center, is changed. From Planning Center to here: each member of the Planning Center group is added to this
@@ -250,7 +250,7 @@ sections:
       again here undoes that. Groups it
       makes have the leader "Planning Center" until you choose one with <em>Change the group</em>. They are listed in
       the <em>Planning Center groups</em> section, apart from the groups made here. Only Sync Group adds people in
-      Planning Center.</p>
+      Planning Center.</p><!--/pc-->
       <p>For someone <strong>without an account</strong>, choose <em>Someone without an account</em>: their email
       address, name and (for your reference) phone appear. They get emails only, never texts, as nobody has their
       agreement to texts. <em>Add and add another</em> keeps the form open for the next person. On the group's page,
@@ -371,9 +371,9 @@ sections:
       <h3>Changing the group or its leader</h3>
       <p><em>Change the group</em> changes its name and notes. A Website administrator also sees a
       <strong>Leader</strong> list there (or follows <em>Change the leader</em> on the group's page) to give the group to
-      someone else who can lead groups; it then belongs to them, and replies go to their address. When Planning
+      someone else who can lead groups; it then belongs to them, and replies go to their address. <!--pc-->When Planning
       Center is set up and some groups were imported from it, a group made here also has a <strong>Planning Center
-      group</strong> list to link it to one of them (none to start); the group's page then names it. <em>Delete the
+      group</strong> list to link it to one of them (none to start); the group's page then names it.<!--/pc--> <em>Delete the
       group</em> removes it with its members and record (their site accounts stay).</p>
       <figure><img data-guide="group-edit" alt="Change a group: name, Leader and the notes in the editor"><figcaption>Change the group, as a Website administrator sees it (with Leader).</figcaption></figure>
       <p>Members can also send a <strong>prayer request</strong> to their group, or to its leader only, from the
@@ -390,12 +390,12 @@ sections:
       <strong>Positions</strong> section before its members and a <em>Positions</em> column in the members list.</p>
       <h3>Positions</h3>
       <p><em>Add a position</em> adds one of your own; <em>Rename</em> and <em>Delete</em> change it (a member who had
-      a deleted position stays on the team). Positions that came from Planning Center say so and are read only: their
-      names follow Planning Center. To set what someone does on the team, use <strong>Positions</strong> beside their
+      a deleted position stays on the team). <!--pc-->Positions that came from Planning Center say so and are read only: their
+      names follow Planning Center.<!--/pc--> To set what someone does on the team, use <strong>Positions</strong> beside their
       name and tick every position they fill, then <em>Save</em>. On <em>Add a member</em>, the positions you tick go to
       everyone you add. <em>Assign positions to all members</em> gives every member every position of the team
-      (nothing is taken off); it changes the site only, and Planning Center only if you then press <em>Sync Team</em>.</p>
-      <h3>Teams from Planning Center</h3>
+      (nothing is taken off); it changes the site only<!--pc-->, and Planning Center only if you then press <em>Sync Team</em><!--/pc-->.</p>
+      <!--pc--><h3>Teams from Planning Center</h3>
       <p>When Planning Center is set up, the Planning Center sync brings in every team of Planning Center Services
       (under <em>Planning Center teams</em> on the Teams page) with its positions, its members and each member's
       positions; leaders of the team in Planning Center are marked <em>(Planning Center leader)</em> beside their name.
@@ -414,7 +414,7 @@ sections:
       notices turned off, since Planning Center sends its own reminders. Only that team is changed. Sign-ups for these
       tasks go to the Planning Center plan. Positions that already have a task, and positions made on this site, are
       left alone, so it can be pressed again after new positions come in. The new tasks are yours; change their days or
-      notices on the Tasks page.</p>
+      notices on the Tasks page.</p><!--/pc-->
       <p>Teams are offered wherever groups are: members choose them under <em>Your teams</em> when sending a post,
       a prayer request or an appointment; forms can be kept to a team; and a task's <em>Group</em> list includes your
       teams, marked <em>(team)</em>.</p>
@@ -468,11 +468,11 @@ sections:
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>View PDF</strong> (opens it in the browser), <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it
       usually holds people's names, addresses and phone numbers.</p>
-      <p><strong>Planning Center forms sent in</strong> (<em>See the Planning Center forms sent in</em> under the
+      <!--pc--><p><strong>Planning Center forms sent in</strong> (<em>See the Planning Center forms sent in</em> under the
       Planning Center forms): newest first, for one form or all of them, with who sent each and when. The site keeps
       only that record; <strong>View</strong> reads the answers from Planning Center each time. <strong>Delete</strong>
       removes the site's record only (it also leaves the member's <em>Forms you sent in</em>); the submission stays in
-      Planning Center. Nothing here can be changed, so nothing is sent to Planning Center again.</p>
+      Planning Center. Nothing here can be changed, so nothing is sent to Planning Center again.</p><!--/pc-->
       <p><strong>Versions.</strong> The API's address says its version: <code>/api/v1/...</code>. When the API has to
       change, a version 2 is added beside it, and applications written for version 1 keep working. The forms themselves
       have no version.</p>
@@ -692,7 +692,7 @@ sections:
       Group column). <strong>Expected occurrences</strong> is how many people the task needs on each date (2 gives "Baked Goods 1" and
       "Baked Goods 2" on the sheet, and members cannot ask for a date that already has that many), and
       <strong>Order on the sign-up sheet</strong> is where it comes within a date (lowest first).</p>
-      <p><strong>Planning Center team</strong> and <strong>Position</strong> (shown once a team is tied to Planning
+      <!--pc--><p><strong>Planning Center team</strong> and <strong>Position</strong> (shown once a team is tied to Planning
       Center; both empty to start): choose the team, then the position in it that this task stands for. Members
       choose nothing: the task carries it, and everyone scheduled for it, here or by a member on My schedule, is put
       on the first Planning Center plan of that date in that position, as confirmed and with no email from Planning
@@ -700,7 +700,7 @@ sections:
       it is tried again at each scheduled sync (and at Sync on the Planning Center page) until the date has passed.
       Removing the scheduled task, or changing its person or date, takes them off that plan again, but only when this
       site put them there (someone a Planning Center leader scheduled is left alone). The Scheduled tasks list then has
-      a <em>Planning Center</em> column saying how each went.</p>
+      a <em>Planning Center</em> column saying how each went.</p><!--/pc-->
       <p>How often:</p>
       <ul>
         <li><strong>Weekly</strong>: every week, or every 2 to 8 weeks, on one or more days of the week (every week on
@@ -840,7 +840,7 @@ sections:
       (click <em>Name</em> or <em>Email</em> at the top of the column to sort by it; again to reverse), 50 a page, with a search on the address or name, and for each its phone, whether the address is confirmed, what it is
       allowed and how many notes it has.</p>
       <figure><img data-guide="site-users" alt="Site users: search, Add a site user, and a table of accounts with their address (or none, for one that logs in with its phone), name, phone and flags"><figcaption>Site users.</figcaption></figure>
-      <p><strong>Import from Planning Center</strong> (once the Planning Center token is on Site settings): type
+      <!--pc--><p><strong>Import from Planning Center</strong> (once the Planning Center token is on Site settings): type
       the person's full name as Planning Center People has it and press <em>Look up in Planning Center</em>. When
       exactly one person has that name (or several whose records say the same, such as someone entered twice), and
       they have an email address or phone there, <em>Add a site user</em> opens with their name, email and phone
@@ -871,7 +871,8 @@ sections:
       can on My account. They are kept encrypted.</p>
       <p><strong>Membership</strong> (Member, Regular Attender and so on, as the church writes it in Planning
       Center) is copied in by Sync with Planning Center for connected accounts, kept encrypted, and shown in the
-      <em>Membership</em> column of the list and on Edit. Change it in Planning Center. Members never see it.</p>
+      <em>Membership</em> column of the list and on Edit. Change it in Planning Center. Members never see it.</p><!--/pc--><!--no-pc--><p><strong>Birthday, anniversary and address</strong> on Edit are ordinary fields to fill in, as the
+      member can on My account. They are kept encrypted.</p><!--/no-pc-->
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>
         <li>The email address (they log in with it), names and phone. Changing the phone turns their text messages off,
@@ -943,6 +944,7 @@ sections:
 
   - id: planning-center
     title: Planning Center
+    planning_center: true
     permissions: ['administer site users']
     body: |
       <p><em>Planning Center</em> in the menu holds what deals with everyone in Planning Center at once: the sync and

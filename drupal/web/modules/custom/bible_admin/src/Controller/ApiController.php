@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Controller;
 
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\Form\ApiTokenForm;
@@ -139,7 +140,10 @@ class ApiController extends ControllerBase {
       '#rows' => $rows,
       '#empty' => $this->t('There are no form templates yet. Use Upload a form template.'),
     ];
-    $build['planning_center'] = $this->planningCenterForms();
+    // Only while Planning Center is set up (its token saved; the owner's rule, 2026-12-19).
+    if (PlanningCenterAccess::isSetUp()) {
+      $build['planning_center'] = $this->planningCenterForms();
+    }
     return $build;
   }
 
