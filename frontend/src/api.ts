@@ -948,6 +948,13 @@ export async function withdrawScheduledTask(id: number): Promise<{ upcoming: Mem
   return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }>(response)
 }
 
+// Takes the member off one of their coming items imported from Planning Center: off the plan in Planning Center and
+// off My schedule (the leader of a site team tied to it is emailed). Answers the member's tasks again.
+export async function withdrawPlanningCenterItem(id: number): Promise<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }> {
+  const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine/planning-center/${id}`, { method: 'DELETE', credentials: 'include' })
+  return readJson<{ upcoming: MemberScheduledTask[]; past: MemberScheduledTask[] }>(response)
+}
+
 export async function fetchSavedCards(): Promise<SavedCard[]> {
   const response = await fetch(`${mlServiceUrl}/saved-cards`, { credentials: 'include' })
   return (await readJson<{ cards: SavedCard[] }>(response)).cards

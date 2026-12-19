@@ -13,6 +13,7 @@ their own table, so they never appear on the admin Scheduled tasks page and get 
 (Planning Center sends its own). Team, position and service type names are the church's, not personal; only the
 member's link to them is, so the table is left out of the public data like the other members' tables."""
 
+import logging
 from datetime import date
 from html import escape
 
@@ -20,6 +21,8 @@ import groups
 import planning_center
 from planning_center import PlanningCenterProblem
 from search import connect
+
+logger = logging.getLogger(__name__)
 
 # Planning Center's names are short; keep what we store bounded all the same.
 NAME_LIMIT = 200
@@ -158,7 +161,8 @@ def _site_teams(connection, team_ids: list[str]) -> dict[str, list[dict]]:
 
 def member_items(user_id: int, since: date) -> list[dict]:
   """The member's imported items from `since` on, in the shape of scheduled_tasks.member_tasks's tasks, with
-  source "planning_center" (the page offers no Edit or Remove on them: they belong to Planning Center), and
+  source "planning_center" (the page offers Remove on the coming ones, which takes them off the plan in Planning
+  Center too, remove_item; no Edit: they belong to Planning Center), and
   `teams`: the site's teams tied to the item's Planning Center team by id ([] when none)."""
   with connect() as connection:
     rows = connection.execute(
@@ -193,3 +197,52 @@ def member_items(user_id: int, since: date) -> list[dict]:
       "group": next((team["name"] for team in site_teams if team["imported"]), site_teams[0]["name"] if site_teams else "Planning Center"),
     })
   return items
+
+
+def remove_item(user_id: int, item_id: int, today: date | None = None) -> dict:
+  """The member takes themselves off one of their own coming imported items (Remove on My schedule; the owner's
+  request, 2026-12-19: "have it remove it from the schedule in planning center (and of course locally)"). Their place
+  on the plan is deleted in Planning Center (planning_center.remove_plan_person, the PlanPerson of that schedule item,
+  read with planning_center.schedule_place, else found on the plan by person, team and position), then the item is
+  deleted here. One already gone from Planning Center is only deleted here. When Planning Center refuses or does not
+  answer, nothing is deleted and the reason is raised (ImportProblem). Answers the item's title, date, whether it
+  was confirmed and its Planning Center team id, for the email to the team's leader."""
+  today = today or date.today()
+  with connect() as connection:
+    row = connection.execute(
+      # The first eight in member_items's order, for _title.
+      """SELECT id, on_date, dates_text, service_type_name, team_name, position_name, status, planning_center_team_id,
+        schedule_id, plan_id
+      FROM planning_center_schedule_items WHERE id = %s AND user_id = %s""",
+      (item_id, user_id),
+    ).fetchone()
+    if row is None:
+      raise ImportProblem("That item was not found. It may have been removed already.", 404)
+    if row[1] < today:
+      raise ImportProblem("An item that has already happened cannot be removed.")
+    person_id = _person_id(connection, user_id)
+  if not is_available():
+    raise ImportProblem("Planning Center is not set up on this site, so this can only be changed in Planning Center.", 503)
+  if not person_id:
+    raise ImportProblem("Your account is not connected to Planning Center, so this can only be changed there.", 409)
+  try:
+    place = planning_center.schedule_place(person_id, row[8])
+    if place is not None:
+      plan_person_id = place["plan_person_id"]
+      plan_id = place["plan_id"] or row[9]
+      if not plan_person_id and place["service_type_id"] and plan_id:
+        plan_person_id = planning_center.plan_person_on(
+          place["service_type_id"], plan_id, person_id, place["team_id"] or (row[7] or ""), place["position_name"] or row[5],
+        ) or ""
+      if not (place["service_type_id"] and plan_id and plan_person_id):
+        raise ImportProblem("Your place on the Planning Center plan could not be found, so nothing was changed. "
+                            "Please remove it in Planning Center itself.", 502)
+      planning_center.remove_plan_person(place["service_type_id"], plan_id, plan_person_id)
+  except PlanningCenterProblem as problem:
+    logger.warning("A Planning Center schedule item of account %s could not be taken off its plan: %s", user_id, problem)
+    raise ImportProblem(f"Planning Center did not take you off the plan, so nothing was changed: {problem}", 502) from problem
+  with connect() as connection:
+    connection.execute("DELETE FROM planning_center_schedule_items WHERE id = %s AND user_id = %s", (item_id, user_id))
+  logger.info("Account %s took itself off a Planning Center plan (schedule item %s).", user_id, item_id)
+  return {"task_name": _title(row), "on_date": row[1].isoformat(), "was_confirmed": row[6] == "confirmed",
+          "team_id": row[7] or ""}

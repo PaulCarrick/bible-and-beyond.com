@@ -26,6 +26,7 @@ import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
 import pii
+import planning_center_schedule
 import planning_center_signups
 from search import connect
 from site_settings import get_public_settings
@@ -237,6 +238,27 @@ def withdraw(user_id: int, scheduled_id: int, today: date | None = None) -> dict
   planning_center_signups.start()
   return {"notice": {"kind": "withdraw", "member": member, "task_name": row[2], "on_date": row[0].isoformat(),
                      "was_confirmed": row[1], "leaders": _leaders(groups, row[3])}}
+
+
+def withdraw_planning_center(user_id: int, item_id: int, today: date | None = None) -> dict:
+  """The member takes themselves off one of their coming items imported from Planning Center: off the plan in
+  Planning Center and off My schedule (planning_center_schedule.remove_item; the owner's request, 2026-12-19).
+  Answers {"notice": {...}} for tell_leaders: the leaders of the member's site teams tied to that Planning Center team
+  by id (teams imported from Planning Center are often led by no one with an address, so there may be none)."""
+  try:
+    removed = planning_center_schedule.remove_item(user_id, item_id, today)
+  except planning_center_schedule.ImportProblem as problem:
+    raise RequestProblem(str(problem), problem.status_code) from problem
+  with connect() as connection:
+    member = _member(connection, user_id)
+    team_ids = {str(row[0]) for row in connection.execute(
+      """SELECT id FROM member_groups WHERE kind = 'team' AND %s <> ''
+      AND (planning_center_team_id = %s OR linked_planning_center_team_id = %s)""",
+      (removed["team_id"], removed["team_id"], removed["team_id"]),
+    ).fetchall()}
+    tied = [group for group in _groups(connection, user_id) if str(group["id"]) in team_ids]
+  return {"notice": {"kind": "withdraw", "member": member, "task_name": removed["task_name"], "on_date": removed["on_date"],
+                     "was_confirmed": removed["was_confirmed"], "leaders": _leaders(tied, None) if tied else []}}
 
 
 def save_note(user_id: int, scheduled_id: int, note, today: date | None = None) -> None:

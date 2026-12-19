@@ -10,6 +10,7 @@ People form (planning_center_forms.py, 2026-12-17)."""
 import threading
 import time
 from collections import deque
+from urllib.parse import quote
 
 import httpx
 
@@ -703,6 +704,27 @@ def remove_plan_person(service_type_id: str, plan_id: str, plan_person_id: str) 
   """Takes a person the site scheduled off the plan (DELETE .../plans/{plan}/team_members/{id}); gone already counts
   as done. The owner asked for it on 2026-12-18: a task removed on the site comes off the plan."""
   delete(f"services/v2/service_types/{int(service_type_id)}/plans/{int(plan_id)}/team_members/{int(plan_person_id)}")
+
+
+def schedule_place(person_id: str, schedule_id: str) -> dict | None:
+  """Where one item of a person's schedule stands (GET services/v2/people/{id}/schedules/{schedule}, read only):
+  its service type, plan, team, position name and PlanPerson id ("" when Planning Center gives none), or None when
+  Planning Center no longer has it (404)."""
+  try:
+    answer = get(f"services/v2/people/{int(person_id)}/schedules/{quote(str(schedule_id), safe='')}")
+  except PlanningCenterProblem as problem:
+    if problem.status == 404:
+      return None
+    raise
+  item = _flat(answer.get("data") or {})
+  relationships = item["relationships"]
+  return {
+    "service_type_id": str(relationships.get("service_type") or ""),
+    "plan_id": str(relationships.get("plan") or ""),
+    "team_id": str(relationships.get("team") or ""),
+    "plan_person_id": str(relationships.get("plan_person") or ""),
+    "position_name": item.get("team_position_name") or "",
+  }
 
 
 def person_schedules(person_id: str, most: int = 500) -> list[dict]:
