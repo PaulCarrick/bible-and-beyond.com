@@ -23,7 +23,7 @@ function blockMenu(event: MouseEvent) {
 // Does the song have every word typed (any case, any part of a word), in its title, author or an arrangement's name?
 // With nothing typed in Find songs, the songs are shown this many at a time (2026-12-20, the owner's choice: the
 // library has 700+ songs).
-const PAGE_SIZE = 50
+const PAGE_SIZE = 20
 
 function matches(song: TeamSong, words: string[]): boolean {
   const text = [song.title, song.author, ...song.arrangements.map((arrangement) => arrangement.name)].join(' ').toLowerCase()
@@ -257,6 +257,11 @@ function TeamSongsPage() {
           <h2>Songs</h2>
           {library.songs.length === 0 && <p>There are no songs yet.</p>}
           {words.length > 0 && songs.length === 0 && library.songs.length > 0 && <p>No song has those words.</p>}
+          {words.length === 0 && songs.length > PAGE_SIZE && (
+            <p className="field-hint">
+              The first {PAGE_SIZE} of {songs.length} songs are listed. If yours is not here, type its name in Find songs.
+            </p>
+          )}
           <div className="team-songs-list">
             {(words.length > 0 ? songs : songs.slice(0, shownCount)).map((song) => (
               <details key={song.id} className="team-song">
@@ -288,7 +293,8 @@ function TeamSongsPage() {
           </div>
           {words.length === 0 && songs.length > shownCount && (
             <p className="team-songs-more">
-              Showing {shownCount} of {songs.length} songs.{' '}
+              Showing {shownCount} of {songs.length} songs. If the one you want is not listed, type its name in Find songs
+              above.{' '}
               <button type="button" className="secondary-button small-button" onClick={() => setShownCount((count) => count + PAGE_SIZE)}>
                 Show {Math.min(PAGE_SIZE, songs.length - shownCount)} more
               </button>
