@@ -1204,7 +1204,7 @@ class BibleManager {
    * administer all groups, moves the group to that Drupal user (who must be able to lead groups): its emails'
    * Reply-To becomes their address.
    */
-  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL): array {
+  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL, ?bool $canViewSongs = NULL): array {
     $owner = $this->currentUser;
     $previous = NULL;
     if ($groupId !== NULL) {
@@ -1251,6 +1251,8 @@ class BibleManager {
       // none, NULL keeps it).
       'kind' => $kind === 'team' ? 'team' : 'group',
       'linked_planning_center_team_id' => $linkedPlanningCenterTeamId,
+      // Can View Songs (2026-12-20, a team only; never synced with Planning Center). NULL keeps it.
+      'can_view_songs' => $canViewSongs,
       'owner_name' => $ownerName,
       'owner_email' => $ownerEmail,
     ]))['group'];

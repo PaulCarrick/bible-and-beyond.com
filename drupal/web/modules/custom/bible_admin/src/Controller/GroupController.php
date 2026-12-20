@@ -370,6 +370,12 @@ class GroupController extends ControllerBase {
           ? $this->t('Linked to the Planning Center team @name.', ['@name' => $linkedName !== '' ? '“' . $linkedName . '”' : $this->t('(no longer on the site)')])
           : $this->t('Linked to the Planning Center group @name.', ['@name' => $linkedName !== '' ? '“' . $linkedName . '”' : $this->t('(no longer on the site)')]),
       ],
+      // Can View Songs (Change the team; 2026-12-20).
+      'can_view_songs' => !$hasPlanningCenter || !$isTeam || empty($group['can_view_songs']) ? [] : [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('Its members can view the Planning Center songs (Team songs in their account menu).'),
+      ],
       'send_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $isTeam ? $this->t('Send to the team') : $this->t('Send to the group')],
       'send_note' => [
         '#type' => 'html_tag',

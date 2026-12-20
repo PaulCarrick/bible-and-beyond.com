@@ -203,6 +203,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           page says whether your form was received, and a note is emailed or texted to you the way you chose on Account
           settings. The forms you sent in are listed there with your answers and the filled-in PDF (they cannot be
           changed there).{' '}
+          If you are on a team the church lets view its songs, <em>Team songs</em> is in the menu too: find a song,
+          open it, and choose its lyrics, a chord chart or a file to see or play it in the page (some files, such as
+          Word documents, cannot be shown there). The first time a file is opened it can take a moment.{' '}
           {offersPlanningCenter && (
             <>
               If your account is connected to Planning Center, <em>My schedule</em> is in the menu for you too, with{' '}

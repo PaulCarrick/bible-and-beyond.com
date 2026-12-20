@@ -7,7 +7,7 @@ and there's a new arrangement add it. Don't delete anything on either side." So 
 (even if renamed in Planning Center), an arrangement already here keeps the items it came with, and nothing is ever
 taken off. Only names and what is there are kept: the song's title, author and CCLI number, the arrangement's name,
 and for each arrangement its items (planning_center_song_items): Planning Center's own lyrics and chord chart text,
-and each attached file, sorted into a kind (lyrics, chord_chart, score, audio, other) by its name, its attachment
+and each attached file, sorted into a kind (lyrics, chord_chart, score, audio, video, other) by its name, its attachment
 types and its file type.
 
 A file is fetched from Planning Center the first time an administrator downloads it (download) and kept in
@@ -37,10 +37,13 @@ from search import connect
 
 log = logging.getLogger("planning_center_songs")
 
-KINDS = ("lyrics", "chord_chart", "score", "audio", "other")
+KINDS = ("lyrics", "chord_chart", "score", "audio", "video", "other")
 KIND_NAMES = {
-  "lyrics": "Lyrics", "chord_chart": "Chord charts", "score": "Scores", "audio": "Audio", "other": "Other attachments",
+  "lyrics": "Lyrics", "chord_chart": "Chord charts", "score": "Scores", "audio": "Audio", "video": "Video",
+  "other": "Other attachments",
 }
+# File endings of videos (migration 142: videos have a kind of their own, so Team songs can play them).
+VIDEO_ENDINGS = (".mp4", ".m4v", ".mov", ".webm")
 ML_DIRECTORY = Path(__file__).resolve().parent
 CACHE_FOLDER = Path(os.environ.get("PLANNING_CENTER_SONGS_FOLDER") or ML_DIRECTORY / "data" / "planning-center-songs")
 STATUS_FILE = ML_DIRECTORY / "data" / "planning-center-songs-sync.json"
@@ -81,6 +84,9 @@ def kind_of(attachment: dict) -> str:
   filetype = (attachment.get("filetype") or "").lower()
   if content_type.startswith("audio/") or filetype == "audio":
     return "audio"
+  name = (attachment.get("filename") or "").lower()
+  if content_type.startswith("video/") or filetype == "video" or name.endswith(VIDEO_ENDINGS):
+    return "video"
   pco_type = (attachment.get("pco_type") or "").split("::")[-1]
   words = " ".join([
     attachment.get("filename") or "", attachment.get("display_name") or "", " ".join(attachment.get("types") or []),
@@ -394,11 +400,9 @@ def _fetch(item: dict) -> Path:
   return final
 
 
-def download(item_ids: list) -> dict:
-  """The chosen items, each from the cache or fetched (and then kept). One item is given as its own file (path in
-  the cache, so it must not be deleted after sending: keep true); several as a zip made for this download. Answers
-  {path, name, content_type, keep, items, cached, fetched, problems: [{label, reason}]}; refused when nothing could
-  be downloaded."""
+def _items_for(item_ids: list) -> list[dict]:
+  """The song items (ids) and plan files ("p" and their id) asked for, as dicts for _fetch, in the order the page
+  lists them."""
   wanted, wanted_plan = [], []
   for value in item_ids or []:
     text = str(value).strip()
@@ -441,6 +445,15 @@ def download(item_ids: list) -> dict:
           "song_id": song_id, "arrangement": _plan_label(plan_date, service_type).replace(" · ", " "),
           "arrangement_id": "", "table": "plan", "key": f"p{plan_file_id}",
         })
+  return items
+
+
+def download(item_ids: list) -> dict:
+  """The chosen items, each from the cache or fetched (and then kept). One item is given as its own file (path in
+  the cache, so it must not be deleted after sending: keep true); several as a zip made for this download. Answers
+  {path, name, content_type, keep, items, cached, fetched, problems: [{label, reason}]}; refused when nothing could
+  be downloaded."""
+  items = _items_for(item_ids)
   if not items:
     raise SongsProblem("Those items are not on this site.")
   found, problems = [], []

@@ -13,6 +13,7 @@ export function pageTitleFor(view: View): string {
 const privatePageTitles: Partial<Record<View, string>> = {
   tasks: 'My schedule',
   forms: 'My forms',
+  teamSongs: 'Team songs',
   appointments: 'Appointments',
   messages: 'My messages',
 }

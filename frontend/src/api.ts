@@ -2334,3 +2334,36 @@ export async function fetchPlanningCenterSent(id: number): Promise<MyFormSubmiss
     credentials: 'include', cache: 'no-store',
   }))
 }
+
+// Team songs (2026-12-20, the owner's request): the Planning Center songs, for a member of a team whose Can View Songs
+// is ticked; viewed on the page, never downloaded. `view` says how an item can be shown (null: not in a browser).
+export type TeamSongView = 'text' | 'pdf' | 'image' | 'audio' | 'video' | null
+
+export interface TeamSongItem {
+  id: string
+  kind: string
+  kind_name: string
+  name: string
+  view: TeamSongView
+}
+
+export interface TeamSong {
+  id: number
+  title: string
+  author: string
+  arrangements: { id: number, name: string, items: TeamSongItem[] }[]
+}
+
+export interface TeamSongLibrary {
+  songs: TeamSong[]
+  plan_files: { id: string, label: string, view: TeamSongView }[]
+  plan_links: { label: string, url: string }[]
+}
+
+export async function fetchTeamSongs(): Promise<TeamSongLibrary> {
+  return readJson(await fetch(`${mlServiceUrl}/team-songs`, { credentials: 'include', cache: 'no-store' }))
+}
+
+export function teamSongItemAddress(itemId: string): string {
+  return `${mlServiceUrl}/team-songs/items/${encodeURIComponent(itemId)}`
+}

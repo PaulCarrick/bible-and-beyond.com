@@ -498,6 +498,9 @@ export interface AccountUser {
   share_lists: boolean
   // A member of at least one group (Drupal Groups): only then does the menu offer My schedule.
   in_a_group?: boolean
+  // In a team whose Can View Songs is ticked (Drupal Teams; 2026-12-20), with Planning Center set up: the menu offers
+  // Team songs (TeamSongsPage.tsx), the Planning Center songs to view, never download.
+  can_view_songs?: boolean
   // Two-step login (My account; 2026-12-01): a link by email or text after the password. Off to start.
   two_step?: boolean
   // Connected to a person in Planning Center, so Log in with Planning Center works for this account.

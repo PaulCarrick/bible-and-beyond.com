@@ -127,6 +127,16 @@ class GroupForm extends FormBase {
     }
     // The editor (GroupEditor; the owner's request, 2026-11-17).
     $form['description'] = GroupEditor::field((string) $this->t('Notes (only the leader and those who administer all groups see them)'), (string) ($group['description'] ?? ''), 3, FALSE);
+    // Can View Songs (2026-12-20, the owner's request): a team's members may view the Planning Center songs on the
+    // site (Team songs in their account menu), never download them. Not synced with Planning Center.
+    if ($isTeam && PlanningCenterAccess::isSetUp()) {
+      $form['can_view_songs'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Can View Songs'),
+        '#default_value' => !empty($group['can_view_songs']),
+        '#description' => $this->t('Members of this team with a site account may view the Planning Center songs (lyrics, chord charts and attachments) on Team songs in their account menu. They cannot download them. This is never sent to Planning Center.'),
+      ];
+    }
     // Generate tasks (2026-12-19, the owner's request: on each team's own edit page, for that team only): for a team
     // tied to a Planning Center team, and those who keep tasks.
     if ($group !== NULL && $isTeam && PlanningCenterAccess::isSetUp() && (!empty($group['planning_center_team_id']) || !empty($group['linked_planning_center_team_id']))) {
@@ -171,7 +181,8 @@ class GroupForm extends FormBase {
         // NULL (no drop-down shown) keeps the link as it is.
         $form_state->hasValue('linked_planning_center_group_id') ? (string) $form_state->getValue('linked_planning_center_group_id') : NULL,
         $kind,
-        $form_state->hasValue('linked_planning_center_team_id') ? (string) $form_state->getValue('linked_planning_center_team_id') : NULL);
+        $form_state->hasValue('linked_planning_center_team_id') ? (string) $form_state->getValue('linked_planning_center_team_id') : NULL,
+        $form_state->hasValue('can_view_songs') ? (bool) $form_state->getValue('can_view_songs') : NULL);
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());

@@ -5956,3 +5956,97 @@ div.welcome-lead > p {
   border-top: none;
   padding-top: 0;
 }
+
+/* Team songs (TeamSongsPage.tsx; 2026-12-20): the Planning Center songs for a team allowed to view them. */
+.team-songs-find input {
+  width: min(24rem, 100%);
+}
+
+.team-songs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.team-song {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+}
+
+.team-song > summary {
+  cursor: pointer;
+}
+
+.team-song-title {
+  font-weight: 600;
+}
+
+.team-song-author {
+  color: #555;
+}
+
+.team-song-arrangement h3 {
+  font-size: 1rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.team-song-arrangement ul,
+.team-songs-plan-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.team-song-arrangement li,
+.team-songs-plan-list li {
+  margin: 0.2rem 0;
+}
+
+.team-song-item-button:disabled {
+  color: inherit;
+  text-decoration: none;
+  cursor: default;
+}
+
+.team-song-view {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.team-song-text {
+  white-space: pre-wrap;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.95rem;
+  background: #f6f6f6;
+  border-radius: 6px;
+  padding: 0.75rem;
+  max-height: 75vh;
+  overflow: auto;
+}
+
+.team-song-image,
+.team-song-video {
+  max-width: 100%;
+  max-height: 80vh;
+}
+
+.team-song-audio {
+  width: min(32rem, 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .team-song {
+    border-color: #555;
+  }
+
+  .team-song-author {
+    color: #bbb;
+  }
+
+  .team-song-text {
+    background: #2b2b2b;
+  }
+}
+
+.team-songs-more {
+  margin-top: 0.75rem;
+}
