@@ -272,7 +272,7 @@ function TeamSongsPage() {
                 {song.arrangements.map((arrangement) => (
                   <div key={arrangement.id} className="team-song-arrangement">
                     <h3>{arrangement.name}</h3>
-                    {arrangement.items.length === 0 ? (
+                    {arrangement.items.length === 0 && arrangement.links.length === 0 ? (
                       <p className="field-hint">Nothing for this arrangement yet.</p>
                     ) : (
                       <ul>
@@ -282,6 +282,12 @@ function TeamSongsPage() {
                               { id: item.id, view: item.view, name: item.name },
                               item.name === item.kind_name ? item.kind_name : `${item.kind_name}: ${item.name}`,
                             )}
+                          </li>
+                        ))}
+                        {arrangement.links.map((link, index) => (
+                          <li key={`link-${index}`}>
+                            <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
+                            {' '}<span className="field-hint">(opens in a new tab)</span>
                           </li>
                         ))}
                       </ul>

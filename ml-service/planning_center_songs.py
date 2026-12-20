@@ -98,9 +98,30 @@ def kind_of(attachment: dict) -> str:
   return "other"
 
 
+def is_generated_chart(attachment_id: str) -> bool:
+  """A chart Planning Center makes itself from the arrangement (an id such as "lyric_chart-36838110", where an
+  uploaded file's id is a number). Planning Center lists them but answers 404 when asked to open one (found
+  2026-12-20 on all 335 listed), so they are never listed or offered; the arrangement's own lyrics and chord chart
+  text are shown instead."""
+  return "-" in str(attachment_id or "")
+
+
+def link_of(attachment: dict) -> dict | None:
+  """An arrangement's or plan item's link (a Spotify track, a YouTube video, a web page): its name and http(s)
+  address, or None for a file or an address that is not a web address."""
+  if _is_file(attachment):
+    return None
+  address = (attachment.get("linked_url") or attachment.get("remote_link") or attachment.get("url") or "").strip()
+  if not re.match(r"https?://[^\s]+$", address, re.IGNORECASE) or len(address) > LINK_LIMIT:
+    return None
+  name = (attachment.get("display_name") or attachment.get("filename") or address)[:NAME_LIMIT]
+  return {"attachment_id": str(attachment["id"]), "name": name, "link_url": address}
+
+
 def _is_file(attachment: dict) -> bool:
   """A file that can be downloaded (not a link to a web page or a video site)."""
-  if attachment.get("linked_url") or "link" in (attachment.get("pco_type") or "").lower():
+  kind = (attachment.get("pco_type") or "").lower()
+  if attachment.get("linked_url") or attachment.get("remote_link") or "link" in kind or "youtube" in kind:
     return False
   return attachment.get("downloadable") is not False
 
@@ -111,7 +132,7 @@ def _items_of(arrangement: dict, attachments: list[dict]) -> list[dict]:
     if (arrangement.get(kind) or "").strip():
       items.append({"kind": kind, "source": "text", "attachment_id": "", "file_name": "", "content_type": "text/plain", "file_size": None})
   for attachment in attachments:
-    if not _is_file(attachment):
+    if not _is_file(attachment) or is_generated_chart(attachment["id"]):
       continue
     items.append({
       "kind": kind_of(attachment), "source": "attachment", "attachment_id": attachment["id"],
@@ -125,7 +146,7 @@ def _items_of(arrangement: dict, attachments: list[dict]) -> list[dict]:
 def _add_arrangement(connection, song_ref: int, song_id: str, arrangement: dict, counts: dict) -> None:
   attachments = planning_center.arrangement_attachments(song_id, arrangement["id"])
   arrangement_ref = connection.execute(
-    """INSERT INTO planning_center_arrangements (song_ref, arrangement_id, name) VALUES (%s, %s, %s)
+    """INSERT INTO planning_center_arrangements (song_ref, arrangement_id, name, links_read_at) VALUES (%s, %s, %s, now())
     ON CONFLICT (arrangement_id) DO NOTHING RETURNING id""",
     (song_ref, arrangement["id"], (arrangement.get("name") or "Arrangement")[:NAME_LIMIT]),
   ).fetchone()
@@ -141,6 +162,42 @@ def _add_arrangement(connection, song_ref: int, song_id: str, arrangement: dict,
     ).fetchone()
     if added:
       counts["items_added"] += 1
+  _add_links(connection, arrangement_ref[0], attachments, counts)
+
+
+def _add_links(connection, arrangement_ref: int, attachments: list[dict], counts: dict) -> None:
+  for attachment in attachments:
+    link = link_of(attachment)
+    if link and connection.execute(
+      """INSERT INTO planning_center_arrangement_links (arrangement_ref, attachment_id, name, link_url)
+      VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id""",
+      (arrangement_ref, link["attachment_id"], link["name"], link["link_url"]),
+    ).fetchone():
+      counts["links_added"] += 1
+
+
+def sync_arrangement_links(counts: dict, problems: list) -> bool:
+  """The links of the arrangements whose links have not been read yet (those here before links were kept,
+  2026-12-20): read once each, adding only. Answers False when Planning Center refused or limited the reading
+  (401, 403, 429), so the sync stops there. Run by sync_songs, under its lock."""
+  with connect() as connection:
+    waiting = connection.execute(
+      """SELECT a.id, a.arrangement_id, s.song_id, s.title FROM planning_center_arrangements a
+      JOIN planning_center_songs s ON s.id = a.song_ref WHERE a.links_read_at IS NULL ORDER BY a.id"""
+    ).fetchall()
+  for arrangement_ref, arrangement_id, song_id, title in waiting:
+    try:
+      attachments = planning_center.arrangement_attachments(song_id, arrangement_id)
+    except planning_center.PlanningCenterProblem as problem:
+      if problem.status in (401, 403, 429):
+        problems.append({"song": title, "reason": f"stopped: {problem}"})
+        return False
+      problems.append({"song": title, "reason": str(problem)})
+      continue
+    with connect() as connection:
+      _add_links(connection, arrangement_ref, attachments, counts)
+      connection.execute("UPDATE planning_center_arrangements SET links_read_at = now() WHERE id = %s", (arrangement_ref,))
+  return True
 
 
 def sync_songs() -> dict:
@@ -150,7 +207,7 @@ def sync_songs() -> dict:
   is listed and the rest go on."""
   if not planning_center.is_configured():
     raise SongsProblem("Planning Center is not set up (Site settings, Planning Center).")
-  counts = {"songs": 0, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "plan_files_added": 0, "plan_links_added": 0}
+  counts = {"songs": 0, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "links_added": 0, "plan_files_added": 0, "plan_links_added": 0}
   problems = []
   stopped = False
   with connect() as lock_connection:
@@ -194,7 +251,7 @@ def sync_songs() -> dict:
             stopped = True
             break
           problems.append({"song": song["title"], "reason": str(problem)})
-      if not stopped:
+      if not stopped and sync_arrangement_links(counts, problems):
         sync_plan_files(counts, problems)
     finally:
       lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
@@ -283,10 +340,10 @@ def _plan_file_of(attachment: dict, song_files: set) -> dict | None:
   a file already listed with its arrangement."""
   name = (attachment.get("display_name") or attachment.get("filename") or f"file-{attachment['id']}")[:NAME_LIMIT]
   if not _is_file(attachment):
-    address = (attachment.get("linked_url") or attachment.get("remote_link") or "").strip()
-    if not re.match(r"https?://[^\s]+$", address, re.IGNORECASE) or len(address) > LINK_LIMIT:
+    link = link_of(attachment)
+    if not link:
       return None
-    return {"source": "link", "file_name": name, "content_type": "", "file_size": None, "link_url": address}
+    return {"source": "link", "file_name": name, "content_type": "", "file_size": None, "link_url": link["link_url"]}
   if attachment["id"] in song_files:
     return None
   return {
@@ -302,7 +359,8 @@ def summary(result: dict) -> str:
   counts = result.get("counts") or {}
   words = (
     f"{counts.get('songs', 0)} songs in Planning Center: {counts.get('songs_added', 0)} new songs, "
-    f"{counts.get('arrangements_added', 0)} new arrangements and {counts.get('items_added', 0)} new items added; "
+    f"{counts.get('arrangements_added', 0)} new arrangements, {counts.get('items_added', 0)} new items and "
+    f"{counts.get('links_added', 0)} new links added; "
     f"{counts.get('plan_files_added', 0)} new files and {counts.get('plan_links_added', 0)} new links from plans."
   )
   if result.get("problems"):
@@ -319,7 +377,14 @@ def choices() -> dict:
       FROM planning_center_song_items i
       JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
       JOIN planning_center_songs s ON s.id = a.song_ref
+      WHERE i.attachment_id NOT LIKE '%-%'
       ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, lower(i.file_name), i.id"""
+    ).fetchall()
+    link_rows = connection.execute(
+      """SELECT s.title, a.name, l.name, l.link_url FROM planning_center_arrangement_links l
+      JOIN planning_center_arrangements a ON a.id = l.arrangement_ref
+      JOIN planning_center_songs s ON s.id = a.song_ref
+      ORDER BY lower(s.title), s.id, lower(a.name), a.id, lower(l.name), l.id"""
     ).fetchall()
     plan_rows = connection.execute(
       """SELECT id, source, plan_date, service_type, item_title, file_name, link_url, cached_file IS NOT NULL
@@ -340,8 +405,12 @@ def choices() -> dict:
       plan_files.append({"id": f"p{plan_file_id}", "label": label, "cached": bool(cached)})
     else:
       plan_links.append({"label": label, "url": link_url})
+  song_links = [
+    {"label": f"{title} – {arrangement}: {name}", "url": link_url} for title, arrangement, name, link_url in link_rows
+  ]
   return {
     "lists": lists, "songs": songs, "arrangements": arrangements, "plan_files": plan_files, "plan_links": plan_links,
+    "song_links": song_links,
   }
 
 
@@ -426,7 +495,7 @@ def _items_for(item_ids: list) -> list[dict]:
         FROM planning_center_song_items i
         JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
         JOIN planning_center_songs s ON s.id = a.song_ref
-        WHERE i.id = ANY(%s) ORDER BY lower(s.title), lower(a.name), i.id""",
+        WHERE i.id = ANY(%s) AND i.attachment_id NOT LIKE '%%-%%' ORDER BY lower(s.title), lower(a.name), i.id""",
         (wanted,),
       ).fetchall():
         item = dict(zip(names, row))

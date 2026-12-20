@@ -90,15 +90,18 @@ def _check(user_id: int) -> None:
 
 def library(user_id: int) -> dict:
   """The songs for Team songs: {songs: [{id, title, author, arrangements: [{id, name, items: [{id, kind, kind_name,
-  name, view}]}]}], plan_files: [{id, label, view}], plan_links: [{label, url}]}."""
+  name, view}], links: [{label, url}]}]}], plan_files: [{id, label, view}], plan_links: [{label, url}]}."""
   _check(user_id)
   with connect() as connection:
     rows = connection.execute(
       """SELECT s.id, s.title, s.author, a.id, a.name, i.id, i.kind, i.source, i.file_name, i.content_type
       FROM planning_center_songs s
       JOIN planning_center_arrangements a ON a.song_ref = s.id
-      LEFT JOIN planning_center_song_items i ON i.arrangement_ref = a.id
+      LEFT JOIN planning_center_song_items i ON i.arrangement_ref = a.id AND i.attachment_id NOT LIKE '%-%'
       ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, lower(i.file_name), i.id"""
+    ).fetchall()
+    link_rows = connection.execute(
+      """SELECT arrangement_ref, name, link_url FROM planning_center_arrangement_links ORDER BY lower(name), id"""
     ).fetchall()
     plan_rows = connection.execute(
       """SELECT id, source, plan_date, service_type, item_title, file_name, content_type, link_url
@@ -116,7 +119,7 @@ def library(user_id: int) -> dict:
       songs.append(song)
     shown = by_arrangement.get(arrangement_ref)
     if shown is None:
-      shown = by_arrangement[arrangement_ref] = {"id": arrangement_ref, "name": arrangement, "items": []}
+      shown = by_arrangement[arrangement_ref] = {"id": arrangement_ref, "name": arrangement, "items": [], "links": []}
       song["arrangements"].append(shown)
     if item_id is not None:
       shown["items"].append({
@@ -124,6 +127,9 @@ def library(user_id: int) -> dict:
         "name": planning_center_songs.KIND_NAMES[kind] if source == "text" else file_name,
         "view": view_of(source, content_type, file_name),
       })
+  for arrangement_ref, name, link_url in link_rows:
+    if arrangement_ref in by_arrangement:
+      by_arrangement[arrangement_ref]["links"].append({"label": name, "url": link_url})
   for arrangement in by_arrangement.values():
     arrangement["items"].sort(key=lambda item: kinds.index(item["kind"]))
   plan_files, plan_links = [], []

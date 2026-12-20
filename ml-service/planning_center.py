@@ -585,6 +585,7 @@ def arrangement_attachments(song_id: str, arrangement_id: str) -> list[dict]:
       "id": str(each["id"]), "filename": each.get("filename") or "", "display_name": each.get("display_name") or "",
       "content_type": each.get("content_type") or "", "filetype": each.get("filetype") or "",
       "file_size": each.get("file_size"), "pco_type": each.get("pco_type") or "", "linked_url": each.get("linked_url") or "",
+      "remote_link": each.get("remote_link") or "", "url": each.get("url") or "",
       "downloadable": each.get("downloadable"), "types": [name for name in types if name],
     })
   return attachments
