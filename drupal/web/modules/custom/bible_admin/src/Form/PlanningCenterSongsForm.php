@@ -186,7 +186,15 @@ class PlanningCenterSongsForm extends FormBase {
           '#type' => 'details',
           '#title' => $this->t('@title (@count)', ['@title' => $sectionTitle, '@count' => count($items)]),
           '#open' => TRUE,
-          'list' => ['#theme' => 'item_list', '#items' => $items, '#attributes' => ['data-song-links' => '']],
+          // A box about as tall as the lists above, scrolling like them.
+          'list' => [
+            '#theme' => 'item_list',
+            '#items' => $items,
+            '#attributes' => [
+              'data-song-links' => '',
+              'style' => 'max-height: 18rem; overflow-y: auto; max-width: 60rem; margin: 0; padding: 0.4rem 0.6rem 0.4rem 1.8rem; border: 1px solid #919297; border-radius: 4px;',
+            ],
+          ],
         ];
       }
     }
