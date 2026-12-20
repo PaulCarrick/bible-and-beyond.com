@@ -118,6 +118,17 @@ function readEmailLink(): { kind: 'verify' | 'reset' | 'unsubscribe' | 'messageR
   return request ? { kind: 'messageRequest', token: request } : null
 }
 
+// The reader an address such as /books?book=apostles-creed or /devotionals?devotional=grace-for-every-day asks
+// for, at the start of that book or at today's reading of a daily devotional; null for any other address.
+function libraryLink(address: URL): Destination | null {
+  const view = viewForAddress(address.pathname)
+  const id = address.searchParams.get(view === 'books' ? 'book' : 'devotional') ?? ''
+  if ((view !== 'books' && view !== 'devotionals') || !/^[a-z0-9-]{3,50}$/.test(id)) {
+    return null
+  }
+  return { id: Date.now(), kind: 'devotional', devotional: id, section: -1, unit: -1, onlyIfFound: true }
+}
+
 function App() {
   // Never leave the site locked behind an invisible full-screen layer (fullScreen.ts).
   useFullScreenGuard()
@@ -133,15 +144,10 @@ function App() {
     const question = viewForAddress(window.location.pathname) === 'faq' ? new URLSearchParams(window.location.search).get('question') : null
     return question ? { question, id: 0 } : null
   })
-  // An address such as /books?book=apostles-creed: the Other books reader at the start of that book (a link from
-  // an FAQ note, another site or a bookmark). Read here, before the address is tidied to /books.
-  const [bookLink] = useState((): Destination | null => {
-    const book = new URLSearchParams(window.location.search).get('book') ?? ''
-    if (viewForAddress(window.location.pathname) !== 'books' || !/^[a-z0-9-]{3,50}$/.test(book)) {
-      return null
-    }
-    return { id: Date.now(), kind: 'devotional', devotional: book, section: -1, unit: -1, onlyIfFound: true }
-  })
+  // An address such as /books?book=apostles-creed: the Other books reader at the start of that book, or
+  // /devotionals?devotional=grace-for-every-day: the devotionals reader at today's reading of a daily one (a link
+  // from an FAQ note, another site or a bookmark). Read here, before the address is tidied.
+  const [bookLink] = useState((): Destination | null => libraryLink(new URL(window.location.href)))
   // The song a /music?song=amazing-grace address names, shown when the music page opens (read here, before the
   // address is tidied to /music). The search page's "Play this song" sets it too, with a new key each time.
   const [musicFocus, setMusicFocus] = useState<{ id: string; key: number } | null>(() => {
@@ -454,10 +460,10 @@ function App() {
       navigate('read')
       return true
     }
-    const book = address.searchParams.get('book') ?? ''
-    if (viewForAddress(address.pathname) === 'books' && /^[a-z0-9-]{3,50}$/.test(book)) {
-      setDestination({ id: Date.now(), kind: 'devotional', devotional: book, section: -1, unit: -1, onlyIfFound: true })
-      navigate('books')
+    const link = libraryLink(address)
+    if (link) {
+      setDestination(link)
+      navigate(viewForAddress(address.pathname))
       return true
     }
     return false
