@@ -247,6 +247,46 @@ def test_the_files_and_links_on_an_arrangements_keys_are_listed_with_the_key(fak
   assert faked["opened"] == [f"{PREFIX}053"]
 
 
+def test_uploaded_files_are_files_even_with_planning_centers_page_and_links_get_their_own_address(faked):
+  # As Planning Center sends them (2026-12-20): every attachment has linked_url set to the arrangement's page, an
+  # uploaded file has a hash in remote_link, and a link's own address is in remote_link.
+  page = "https://services.planningcenteronline.com/songs/31372970/arrangements/36838110"
+  faked["songs"] = [song(6, "Amazing God")]
+  faked["arrangements"] = {f"{PREFIX}006": [arrangement(36, "Default Arrangement")]}
+  faked["attachments"] = {f"{PREFIX}036": [
+    attachment(61, "Amazing God on Spotify", content_type="", pco_type="AttachmentLink", linked_url=page,
+               remote_link="https://open.spotify.com/track/0FG2tANGkJgKNcmy7wfkW4"),
+    attachment(62, "Amazing God - YouTube", content_type="", pco_type="AttachmentYoutube", linked_url=page,
+               remote_link="https://youtu.be/oC5WQ44yqho", downloadable=False),
+  ]}
+  faked["keys"] = {f"{PREFIX}036": [{"id": "59151101", "name": "Bb"}]}
+  faked["key_attachments"] = {"59151101": [
+    attachment(63, "Amazing God.mp4", content_type="application/mp4", filetype="video", linked_url=page,
+               remote_link="72255ba5f553bffb0ab679acdf8a354a"),
+    attachment(64, "Amazing God - Score.pdf", linked_url=page, remote_link="0123456789abcdef0123456789abcdef"),
+  ]}
+
+  result = _sync(faked)
+
+  assert (result["counts"]["items_added"], result["counts"]["links_added"]) == (2, 2)
+  choices = planning_center_songs.choices()
+  assert [each["label"] for each in choices["lists"]["video"]["items"] if "Amazing God" in each["label"]] == [
+    "Amazing God – Default Arrangement: Amazing God.mp4 (key of Bb)",
+  ]
+  links = {each["url"] for each in choices["song_links"] if "Amazing God" in each["label"]}
+  assert links == {"https://open.spotify.com/track/0FG2tANGkJgKNcmy7wfkW4", "https://youtu.be/oC5WQ44yqho"}
+
+  # An arrangement read again (as migration 145 does) also gets the files on the arrangement itself.
+  faked["attachments"][f"{PREFIX}036"].append(attachment(65, "Amazing God.pdf", linked_url=page))
+  with connect() as connection:
+    connection.execute(
+      "UPDATE planning_center_arrangements SET links_read_at = NULL, keys_read_at = NULL WHERE arrangement_id = %s",
+      (f"{PREFIX}036",),
+    )
+  again = _sync(faked)
+  assert (again["counts"]["items_added"], again["counts"]["links_added"]) == (1, 0)
+
+
 def test_a_download_is_kept_in_the_cache_and_taken_from_it_next_time(faked):
   faked["songs"] = [song(1, "Amazing Grace")]
   faked["arrangements"] = {f"{PREFIX}001": [arrangement(11, "Default", lyrics="Amazing grace, how sweet the sound")]}
