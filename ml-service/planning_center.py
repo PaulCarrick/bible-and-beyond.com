@@ -568,12 +568,32 @@ def arrangement(song_id: str, arrangement_id: str) -> dict:
 
 
 def arrangement_attachments(song_id: str, arrangement_id: str) -> list[dict]:
-  """The files attached to an arrangement, with the names of their attachment types (such as "Chord Chart" or
-  "Lead Sheet"): id, filename, display_name, content_type, filetype, file_size, pco_type, linked_url, downloadable,
-  types."""
-  found, included = get_all(
-    f"services/v2/songs/{int(song_id)}/arrangements/{int(arrangement_id)}/attachments", {"include": "attachment_types"}, 500,
+  """The files and links attached to an arrangement itself, with the names of their attachment types (such as
+  "Chord Chart" or "Lead Sheet"): id, filename, display_name, content_type, filetype, file_size, pco_type,
+  linked_url, remote_link, url, downloadable, types."""
+  return _attachments_at(f"services/v2/songs/{int(song_id)}/arrangements/{int(arrangement_id)}/attachments")
+
+
+def arrangement_keys(song_id: str, arrangement_id: str) -> list[dict]:
+  """An arrangement's keys (such as Bb): id and name (its name, else its starting key). Each key has attachments of
+  its own (key_attachments); found 2026-12-20, when Amazing God's MP3, video, score and charts were all on its key."""
+  found, _ = get_all(f"services/v2/songs/{int(song_id)}/arrangements/{int(arrangement_id)}/keys", None, 100)
+  keys = []
+  for each in found:
+    name = (each.get("name") or "").strip() or (each.get("starting_key") or "").strip()
+    keys.append({"id": str(each["id"]), "name": name})
+  return keys
+
+
+def key_attachments(song_id: str, arrangement_id: str, key_id: str) -> list[dict]:
+  """The files and links attached to one key of an arrangement, as arrangement_attachments gives them."""
+  return _attachments_at(
+    f"services/v2/songs/{int(song_id)}/arrangements/{int(arrangement_id)}/keys/{int(key_id)}/attachments"
   )
+
+
+def _attachments_at(path: str) -> list[dict]:
+  found, included = get_all(path, {"include": "attachment_types"}, 500)
   attachments = []
   for each in found:
     type_ids = (each.get("relationships") or {}).get("attachment_types") or []

@@ -145,49 +145,74 @@ def _items_of(arrangement: dict, attachments: list[dict]) -> list[dict]:
 
 def _add_arrangement(connection, song_ref: int, song_id: str, arrangement: dict, counts: dict) -> None:
   attachments = planning_center.arrangement_attachments(song_id, arrangement["id"])
+  keys = _key_attachments(song_id, arrangement["id"])
   arrangement_ref = connection.execute(
-    """INSERT INTO planning_center_arrangements (song_ref, arrangement_id, name, links_read_at) VALUES (%s, %s, %s, now())
-    ON CONFLICT (arrangement_id) DO NOTHING RETURNING id""",
+    """INSERT INTO planning_center_arrangements (song_ref, arrangement_id, name, links_read_at, keys_read_at)
+    VALUES (%s, %s, %s, now(), now()) ON CONFLICT (arrangement_id) DO NOTHING RETURNING id""",
     (song_ref, arrangement["id"], (arrangement.get("name") or "Arrangement")[:NAME_LIMIT]),
   ).fetchone()
   if not arrangement_ref:
     return
   counts["arrangements_added"] += 1
-  for item in _items_of(arrangement, attachments):
+  _add_items(connection, arrangement_ref[0], _items_of(arrangement, attachments), "", counts)
+  _add_links(connection, arrangement_ref[0], attachments, "", counts)
+  _add_keys(connection, arrangement_ref[0], keys, counts)
+
+
+def _key_attachments(song_id: str, arrangement_id: str) -> list[tuple[str, list[dict]]]:
+  """Each key of an arrangement (its name) with its own attachments. In Planning Center the files of a song are
+  often on its key (Bb) rather than on the arrangement (found 2026-12-20 with Amazing God)."""
+  return [
+    (key["name"], planning_center.key_attachments(song_id, arrangement_id, key["id"]))
+    for key in planning_center.arrangement_keys(song_id, arrangement_id)
+  ]
+
+
+def _add_keys(connection, arrangement_ref: int, keys: list[tuple[str, list[dict]]], counts: dict) -> None:
+  for key_name, attachments in keys:
+    _add_items(connection, arrangement_ref, _items_of({}, attachments), key_name[:NAME_LIMIT], counts)
+    _add_links(connection, arrangement_ref, attachments, key_name[:NAME_LIMIT], counts)
+
+
+def _add_items(connection, arrangement_ref: int, items: list[dict], key_name: str, counts: dict) -> None:
+  for item in items:
     added = connection.execute(
       """INSERT INTO planning_center_song_items
-      (arrangement_ref, kind, source, attachment_id, file_name, content_type, file_size)
-      VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id""",
-      (arrangement_ref[0], item["kind"], item["source"], item["attachment_id"], item["file_name"], item["content_type"], item["file_size"]),
+      (arrangement_ref, kind, source, attachment_id, file_name, content_type, file_size, key_name)
+      VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id""",
+      (arrangement_ref, item["kind"], item["source"], item["attachment_id"], item["file_name"], item["content_type"],
+       item["file_size"], key_name),
     ).fetchone()
     if added:
       counts["items_added"] += 1
-  _add_links(connection, arrangement_ref[0], attachments, counts)
 
 
-def _add_links(connection, arrangement_ref: int, attachments: list[dict], counts: dict) -> None:
+def _add_links(connection, arrangement_ref: int, attachments: list[dict], key_name: str, counts: dict) -> None:
   for attachment in attachments:
     link = link_of(attachment)
     if link and connection.execute(
-      """INSERT INTO planning_center_arrangement_links (arrangement_ref, attachment_id, name, link_url)
-      VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id""",
-      (arrangement_ref, link["attachment_id"], link["name"], link["link_url"]),
+      """INSERT INTO planning_center_arrangement_links (arrangement_ref, attachment_id, name, link_url, key_name)
+      VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id""",
+      (arrangement_ref, link["attachment_id"], link["name"], link["link_url"], key_name),
     ).fetchone():
       counts["links_added"] += 1
 
 
-def sync_arrangement_links(counts: dict, problems: list) -> bool:
-  """The links of the arrangements whose links have not been read yet (those here before links were kept,
-  2026-12-20): read once each, adding only. Answers False when Planning Center refused or limited the reading
-  (401, 403, 429), so the sync stops there. Run by sync_songs, under its lock."""
+def sync_older_arrangements(counts: dict, problems: list) -> bool:
+  """What was not read when the arrangements already here were added: their links (kept since 2026-12-20) and
+  their keys' files and links (kept since the same day). Each is read once, adding only. Answers False when
+  Planning Center refused or limited the reading (401, 403, 429), so the sync stops there. Run by sync_songs, under
+  its lock."""
   with connect() as connection:
     waiting = connection.execute(
-      """SELECT a.id, a.arrangement_id, s.song_id, s.title FROM planning_center_arrangements a
-      JOIN planning_center_songs s ON s.id = a.song_ref WHERE a.links_read_at IS NULL ORDER BY a.id"""
+      """SELECT a.id, a.arrangement_id, s.song_id, s.title, a.links_read_at IS NULL, a.keys_read_at IS NULL
+      FROM planning_center_arrangements a JOIN planning_center_songs s ON s.id = a.song_ref
+      WHERE a.links_read_at IS NULL OR a.keys_read_at IS NULL ORDER BY a.id"""
     ).fetchall()
-  for arrangement_ref, arrangement_id, song_id, title in waiting:
+  for arrangement_ref, arrangement_id, song_id, title, links_unread, keys_unread in waiting:
     try:
-      attachments = planning_center.arrangement_attachments(song_id, arrangement_id)
+      attachments = planning_center.arrangement_attachments(song_id, arrangement_id) if links_unread else []
+      keys = _key_attachments(song_id, arrangement_id) if keys_unread else []
     except planning_center.PlanningCenterProblem as problem:
       if problem.status in (401, 403, 429):
         problems.append({"song": title, "reason": f"stopped: {problem}"})
@@ -195,8 +220,13 @@ def sync_arrangement_links(counts: dict, problems: list) -> bool:
       problems.append({"song": title, "reason": str(problem)})
       continue
     with connect() as connection:
-      _add_links(connection, arrangement_ref, attachments, counts)
-      connection.execute("UPDATE planning_center_arrangements SET links_read_at = now() WHERE id = %s", (arrangement_ref,))
+      _add_links(connection, arrangement_ref, attachments, "", counts)
+      _add_keys(connection, arrangement_ref, keys, counts)
+      connection.execute(
+        """UPDATE planning_center_arrangements SET links_read_at = COALESCE(links_read_at, now()),
+        keys_read_at = COALESCE(keys_read_at, now()) WHERE id = %s""",
+        (arrangement_ref,),
+      )
   return True
 
 
@@ -251,7 +281,7 @@ def sync_songs() -> dict:
             stopped = True
             break
           problems.append({"song": song["title"], "reason": str(problem)})
-      if not stopped and sync_arrangement_links(counts, problems):
+      if not stopped and sync_older_arrangements(counts, problems):
         sync_plan_files(counts, problems)
     finally:
       lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
@@ -373,18 +403,18 @@ def choices() -> dict:
   items of that kind, by song, arrangement and file name."""
   with connect() as connection:
     rows = connection.execute(
-      """SELECT i.id, i.kind, i.source, i.file_name, i.cached_file IS NOT NULL, s.title, a.name
+      """SELECT i.id, i.kind, i.source, i.file_name, i.cached_file IS NOT NULL, s.title, a.name, i.key_name
       FROM planning_center_song_items i
       JOIN planning_center_arrangements a ON a.id = i.arrangement_ref
       JOIN planning_center_songs s ON s.id = a.song_ref
       WHERE i.attachment_id NOT LIKE '%-%'
-      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, lower(i.file_name), i.id"""
+      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, i.key_name, lower(i.file_name), i.id"""
     ).fetchall()
     link_rows = connection.execute(
-      """SELECT s.title, a.name, l.name, l.link_url FROM planning_center_arrangement_links l
+      """SELECT s.title, a.name, l.name, l.link_url, l.key_name FROM planning_center_arrangement_links l
       JOIN planning_center_arrangements a ON a.id = l.arrangement_ref
       JOIN planning_center_songs s ON s.id = a.song_ref
-      ORDER BY lower(s.title), s.id, lower(a.name), a.id, lower(l.name), l.id"""
+      ORDER BY lower(s.title), s.id, lower(a.name), a.id, l.key_name, lower(l.name), l.id"""
     ).fetchall()
     plan_rows = connection.execute(
       """SELECT id, source, plan_date, service_type, item_title, file_name, link_url, cached_file IS NOT NULL
@@ -394,9 +424,9 @@ def choices() -> dict:
     songs = connection.execute("SELECT count(*) FROM planning_center_songs").fetchone()[0]
     arrangements = connection.execute("SELECT count(*) FROM planning_center_arrangements").fetchone()[0]
   lists = {kind: {"name": KIND_NAMES[kind], "items": []} for kind in KINDS}
-  for item_id, kind, source, file_name, cached, title, arrangement in rows:
+  for item_id, kind, source, file_name, cached, title, arrangement, key_name in rows:
     label = f"{title} – {arrangement}"
-    label += " (Planning Center's text)" if source == "text" else f": {file_name}"
+    label += " (Planning Center's text)" if source == "text" else f": {with_key(file_name, key_name)}"
     lists[kind]["items"].append({"id": item_id, "label": label, "cached": bool(cached)})
   plan_files, plan_links = [], []
   for plan_file_id, source, plan_date, service_type, item_title, file_name, link_url, cached in plan_rows:
@@ -406,12 +436,19 @@ def choices() -> dict:
     else:
       plan_links.append({"label": label, "url": link_url})
   song_links = [
-    {"label": f"{title} – {arrangement}: {name}", "url": link_url} for title, arrangement, name, link_url in link_rows
+    {"label": f"{title} – {arrangement}: {with_key(name, key_name)}", "url": link_url}
+    for title, arrangement, name, link_url, key_name in link_rows
   ]
   return {
     "lists": lists, "songs": songs, "arrangements": arrangements, "plan_files": plan_files, "plan_links": plan_links,
     "song_links": song_links,
   }
+
+
+def with_key(name: str, key_name: str) -> str:
+  """A file's or link's name with the key it is attached to, "Amazing God.mp3 (key of Bb)", so the files of one
+  arrangement's keys can be told apart; the arrangement's own keep their name."""
+  return f"{name} (key of {key_name})" if key_name else name
 
 
 def _plan_label(plan_date, service_type: str) -> str:
