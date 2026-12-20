@@ -28,7 +28,7 @@ const STEPS = ['page-width', '0.75', '1', '1.25', '1.5', '2']
 const SUBMIT_WORDS = /submit|send/i
 
 // PDF.js (Mozilla's PDF viewer, the one Firefox uses) is loaded only when a form is opened: it is large.
-async function loadViewer() {
+export async function loadViewer() {
   const pdfjs = await import('pdfjs-dist')
   // Built as a worker of its own with a .js name: web servers often send .mjs files with a type
   // browsers refuse for a module (Debian's nginx does), which stopped the PDF showing.

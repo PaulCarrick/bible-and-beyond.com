@@ -135,7 +135,9 @@ _USER_COLUMNS = """
   EXISTS (SELECT 1 FROM group_members gm WHERE gm.user_id = users.id), users.two_step, COALESCE(users.username, ''),
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
   COALESCE(users.default_bible, ''), users.share_faq_questions, users.form_encryption_password IS NOT NULL,
-  EXISTS (SELECT 1 FROM api_form_templates aft WHERE users.id = ANY(aft.notify_user_ids))
+  EXISTS (SELECT 1 FROM api_form_templates aft WHERE users.id = ANY(aft.notify_user_ids)),
+  EXISTS (SELECT 1 FROM group_members tm JOIN member_groups tg ON tg.id = tm.group_id
+    WHERE tm.user_id = users.id AND tg.kind = 'team' AND tg.can_view_songs)
 """
 
 
@@ -194,6 +196,9 @@ def _describe_user(row) -> dict:
     # whether an administrator chose this account to be emailed about a form (then My account offers it).
     "encryption_password_set": row[28],
     "receives_forms": row[29],
+    # In a team whose Can View Songs box is ticked (team_songs.py; 2026-12-20): the menu offers Team songs. Only while
+    # Planning Center is set up.
+    "can_view_songs": bool(row[30]) and planning_center.is_configured(),
   }
 
 

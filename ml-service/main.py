@@ -37,6 +37,7 @@ from accounts import (
 import custom_cards
 import saved_cards
 import my_forms
+import team_songs
 import planning_center_forms
 import api_forms
 import member_task_requests
@@ -1693,6 +1694,30 @@ def my_forms_submission_pdf(submission_id: int, request: Request):
   return Response(content, media_type="application/pdf", headers={
     "Content-Disposition": f'inline; filename="{file_name}"', "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
+  })
+
+
+@app.get("/team-songs")
+def team_songs_library(request: Request):
+  """Team songs (2026-12-20): the Planning Center songs, for a member of a team that may view them."""
+  user = require_user(request, "Please log in to see the songs.")
+  try:
+    return team_songs.library(user["id"])
+  except team_songs.TeamSongsProblem as problem:
+    raise HTTPException(status_code=problem.status, detail=str(problem))
+
+
+@app.get("/team-songs/items/{key}")
+def team_songs_item(key: str, request: Request):
+  """One song item or plan file, to view or play in the page (never offered as a download)."""
+  user = require_user(request, "Please log in to see the songs.")
+  try:
+    path, media_type = team_songs.open_item(user["id"], key)
+  except team_songs.TeamSongsProblem as problem:
+    raise HTTPException(status_code=problem.status, detail=str(problem))
+  return FileResponse(path, media_type=media_type, headers={
+    "Content-Disposition": "inline", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox", "Referrer-Policy": "no-referrer",
   })
 
 

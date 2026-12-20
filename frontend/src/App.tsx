@@ -30,6 +30,7 @@ import MyListsPage from './MyListsPage'
 import MyCardsPage from './MyCardsPage'
 import MyTasksPage from './MyTasksPage'
 import MyFormsPage from './MyFormsPage'
+import TeamSongsPage from './TeamSongsPage'
 import SiteHelpChat from './SiteHelpChat'
 import AppointmentsPage, { INVITATION_FOCUS_KEY } from './AppointmentsPage'
 import PublicListsPage from './PublicListsPage'
@@ -676,6 +677,7 @@ function App() {
           onShowCards={() => navigate('cards')}
           onShowForms={() => navigate('forms')}
           hasForms={hasMyForms}
+          onShowTeamSongs={() => navigate('teamSongs')}
           onShowTasks={() => navigate('tasks')}
           onShowAppointments={() => navigate('appointments')}
           onShowMessages={() => navigate('messages')}
@@ -842,6 +844,7 @@ function App() {
               {activeView === 'appointments' && <AppointmentsPage key={`appointments-${user?.id ?? 'logged-out'}`} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
               {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
               {activeView === 'forms' && <MyFormsPage key={`forms-${user?.id ?? 'logged-out'}`} onNavigate={navigate} />}
+              {activeView === 'teamSongs' && <TeamSongsPage key={`team-songs-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'cards' && <MyCardsPage key={`cards-${user?.id ?? 'logged-out'}`} translations={translations} onNavigate={navigate} />}
               {activeView === 'lists' && <MyListsPage key={`lists-${user?.id ?? 'logged-out'}`} onOpenEntry={openListEntry} onNavigate={navigate} />}
             {activeView === 'unsubscribe' && emailLink && <UnsubscribePage token={emailLink.token} />}

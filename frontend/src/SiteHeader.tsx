@@ -21,6 +21,7 @@ interface SiteHeaderProps {
   onShowCards: () => void
   onShowForms: () => void
   hasForms: boolean
+  onShowTeamSongs: () => void
   onShowTasks: () => void
   onShowAppointments: () => void
   onShowMessages: () => void
@@ -32,7 +33,7 @@ interface SiteHeaderProps {
 
 // The top of every page: the emblem and the name of the site, on a phone the button for the menu, and at the far
 // right the account icon with its menu (AccountMenu.tsx; it replaced the row of account links on 2026-11-23).
-function SiteHeader({ title, iconAddress, isMenuOpen, onToggleMenu, onGoHome, user, onSetUpAccount, canSetUpAccount = true, onShowNotes, onShowLists, onShowCards, onShowForms, hasForms, onShowTasks, onShowAppointments, onShowMessages, onShowAccount, onLogIn, onLogOut }: SiteHeaderProps) {
+function SiteHeader({ title, iconAddress, isMenuOpen, onToggleMenu, onGoHome, user, onSetUpAccount, canSetUpAccount = true, onShowNotes, onShowLists, onShowCards, onShowForms, hasForms, onShowTeamSongs, onShowTasks, onShowAppointments, onShowMessages, onShowAccount, onLogIn, onLogOut }: SiteHeaderProps) {
   return (
     <header className="site-header">
       <button
@@ -69,6 +70,7 @@ function SiteHeader({ title, iconAddress, isMenuOpen, onToggleMenu, onGoHome, us
         onShowCards={onShowCards}
         onShowForms={onShowForms}
         hasForms={hasForms}
+        onShowTeamSongs={onShowTeamSongs}
         onShowTasks={onShowTasks}
         onShowAppointments={onShowAppointments}
         onShowMessages={onShowMessages}

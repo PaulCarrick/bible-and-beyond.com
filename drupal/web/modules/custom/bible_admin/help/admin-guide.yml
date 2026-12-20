@@ -421,7 +421,14 @@ sections:
       notices turned off, since Planning Center sends its own reminders. Only that team is changed. Sign-ups for these
       tasks go to the Planning Center plan. Positions that already have a task, and positions made on this site, are
       left alone, so it can be pressed again after new positions come in. The new tasks are yours; change their days or
-      notices on the Tasks page.</p><!--/pc-->
+      notices on the Tasks page.</p>
+      <p><strong>Can View Songs</strong> (a checkbox on <em>Change the team</em>, unticked to start): tick it and the
+      team's members with a site account get <em>Team songs</em> in their account menu, where they can view the
+      Planning Center songs (every song's arrangements with their lyrics, chord charts and attachments, and the files
+      and links on the songs of recent and coming plans): PDFs, pictures, recordings and videos are shown in the page,
+      with no download button, and files a browser cannot show are listed as such. It is never sent to Planning
+      Center. The first time a file is viewed it is fetched from Planning Center and kept here (Planning Center records
+      that it was opened), as on Planning Center Songs.</p><!--/pc-->
       <p>Teams are offered wherever groups are: members choose them under <em>Your teams</em> when sending a post,
       a prayer request or an appointment; forms can be kept to a team; and a task's <em>Group</em> list includes your
       teams, marked <em>(team)</em>.</p>

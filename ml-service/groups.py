@@ -130,6 +130,9 @@ def _describe_group(row) -> dict:
     # service type alone ('' for none).
     "shown_name": row[17],
     "planning_center_service_type": row[18],
+    # A team whose members may view the Planning Center songs on the site (team_songs.py; migration 142). Set on
+    # Change the team, never synced with Planning Center.
+    "can_view_songs": row[19],
   }
 
 
@@ -141,7 +144,7 @@ GROUP_COLUMNS = """
   (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id),
   g.kind, g.planning_center_team_id, g.linked_planning_center_team_id,
   (SELECT {linked} FROM member_groups p WHERE p.planning_center_team_id = g.linked_planning_center_team_id),
-  {shown}, g.planning_center_service_type
+  {shown}, g.planning_center_service_type, g.can_view_songs
 """
 
 GROUP_COLUMNS = GROUP_COLUMNS.format(linked=shown_name("p"), shown=shown_name("g"))
@@ -201,6 +204,10 @@ def save_group(
   kind = str(details.get("kind") or "group")
   if kind not in GROUP_KINDS:
     raise GroupProblem("A group or a team?")
+  # Can View Songs (teams only; 2026-12-20). None (left out) keeps it.
+  can_view_songs = details.get("can_view_songs")
+  if can_view_songs is not None:
+    can_view_songs = can_view_songs is True or str(can_view_songs).lower() in ("1", "true", "yes")
   with connect() as connection:
     if group_id is not None:
       found = connection.execute("SELECT kind FROM member_groups WHERE id = %s", (group_id,)).fetchone()
@@ -257,6 +264,10 @@ def save_group(
           "UPDATE member_groups SET owner_uid = %s, owner_name = %s, owner_email = %s, owner_email_lookup = %s WHERE id = %s",
           (owner_uid, owner_name, pii.encrypt(owner_email), pii.email_lookup(owner_email), group_id),
         )
+    if can_view_songs is not None:
+      if can_view_songs and kind != "team":
+        raise GroupProblem("Only a team can let its members view the songs.")
+      connection.execute("UPDATE member_groups SET can_view_songs = %s WHERE id = %s", (can_view_songs, group_id))
   return get_group(group_id)
 
 
