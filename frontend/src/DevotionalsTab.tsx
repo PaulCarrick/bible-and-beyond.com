@@ -167,7 +167,10 @@ function DevotionalsTab({ collection = 'devotionals', devotionals, translations,
     const id = found?.id ?? devotionals[0].id
     // Following a link is the reason to open the reader, so this is the place to do it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    go(id, { section: destination.section, unit: destination.unit })
+    // A link to a devotional with no reading named (an address such as /devotionals?devotional=…) opens a daily
+    // one at today's reading, as the reader does, and one by chapters at its start.
+    const isWholeDevotional = destination.section < 0 && destination.unit < 0
+    go(id, isWholeDevotional && found?.kind === 'daily' ? today() : { section: destination.section, unit: destination.unit })
     // Only a new destination (or the devotionals arriving) matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination, devotionals])
