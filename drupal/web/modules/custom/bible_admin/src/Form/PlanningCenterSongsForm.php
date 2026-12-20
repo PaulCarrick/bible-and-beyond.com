@@ -33,7 +33,7 @@ class PlanningCenterSongsForm extends FormBase {
   /**
    * Seconds between reloads while Sync songs runs.
    */
-  private const RELOAD_SECONDS = 15;
+  private const RELOAD_SECONDS = 5;
 
   public function __construct(protected BibleManager $manager) {}
 
@@ -60,11 +60,27 @@ class PlanningCenterSongsForm extends FormBase {
     }
     $sync = is_array($songs['sync'] ?? NULL) ? $songs['sync'] : [];
     $running = ($sync['state'] ?? '') === 'running';
+    $request = $this->getRequest();
     if ($running) {
+      // Reloads with ?sync=watching, so the page that sees it finish can say so.
       $form['#attached']['html_head'][] = [
-        ['#tag' => 'meta', '#attributes' => ['http-equiv' => 'refresh', 'content' => (string) self::RELOAD_SECONDS]],
+        ['#tag' => 'meta', '#attributes' => [
+          'http-equiv' => 'refresh',
+          'content' => self::RELOAD_SECONDS . ';url=' . $request->getPathInfo() . '?sync=watching',
+        ]],
         'bible_admin_planning_center_songs_reload',
       ];
+    }
+    elseif ($request->query->get('sync') === 'watching' && in_array($sync['state'] ?? '', ['finished', 'failed'], TRUE)) {
+      $finishedAt = strtotime((string) ($sync['finished_at'] ?? '')) ?: 0;
+      if (time() - $finishedAt < 300) {
+        if (($sync['state'] ?? '') === 'finished') {
+          $this->messenger()->addStatus($this->t('Sync songs is done: @summary', ['@summary' => (string) ($sync['summary'] ?? '')]));
+        }
+        else {
+          $this->messenger()->addError($this->t('Sync songs did not finish: @error', ['@error' => (string) ($sync['error'] ?? '')]));
+        }
+      }
     }
 
     $form['state'] = [
@@ -236,7 +252,7 @@ class PlanningCenterSongsForm extends FormBase {
   public function startSync(array &$form, FormStateInterface $form_state): void {
     try {
       $this->manager->startPlanningCenterSongSync();
-      $this->messenger()->addStatus($this->t('Sync songs has started. This page reloads by itself until it finishes.'));
+      $this->messenger()->addStatus($this->t('Sync songs has started. This page shows how far it has got and says when it is done.'));
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
@@ -312,10 +328,26 @@ class PlanningCenterSongsForm extends FormBase {
     $started = $this->when((string) ($sync['started_at'] ?? ''));
     $finished = $this->when((string) ($sync['finished_at'] ?? ''));
     return match ($state) {
-      'running' => (string) $this->t('Running (begun @started). This page reloads by itself.', ['@started' => $started]),
+      'running' => (string) $this->t('Running (begun @started). @progress This page reloads by itself.', [
+        '@started' => $started,
+        '@progress' => $this->progressText(is_array($sync['progress'] ?? NULL) ? $sync['progress'] : []),
+      ]),
       'finished' => (string) $this->t('The last one finished @finished: @summary', ['@finished' => $finished, '@summary' => (string) ($sync['summary'] ?? '')]),
       'failed' => (string) $this->t('The last one, begun @started, did not finish: @error', ['@started' => $started, '@error' => (string) ($sync['error'] ?? '')]),
       default => (string) $this->t('Not run yet from this page (the Planning Center sync also brings in new songs).'),
+    };
+  }
+
+  /**
+   * How far a running sync has got: "Syncing song 120 of 734." and so on.
+   */
+  private function progressText(array $progress): string {
+    $values = ['@done' => (int) ($progress['done'] ?? 0), '@total' => (int) ($progress['total'] ?? 0)];
+    return match ((string) ($progress['step'] ?? '')) {
+      'songs' => (string) $this->t('Syncing song @done of @total.', $values),
+      'arrangements' => (string) $this->t('Reading the files and links of arrangement @done of @total.', $values),
+      'plans' => (string) $this->t('Reading the files on plans: service type @done of @total.', $values),
+      default => (string) $this->t('Starting.'),
     };
   }
 
