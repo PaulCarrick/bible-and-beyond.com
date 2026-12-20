@@ -90,15 +90,19 @@ def _check(user_id: int) -> None:
 
 def library(user_id: int) -> dict:
   """The songs for Team songs: {songs: [{id, title, author, arrangements: [{id, name, items: [{id, kind, kind_name,
-  name, view}]}]}], plan_files: [{id, label, view}], plan_links: [{label, url}]}."""
+  name, view}], links: [{label, url}]}]}], plan_files: [{id, label, view}], plan_links: [{label, url}]}."""
   _check(user_id)
   with connect() as connection:
     rows = connection.execute(
-      """SELECT s.id, s.title, s.author, a.id, a.name, i.id, i.kind, i.source, i.file_name, i.content_type
+      """SELECT s.id, s.title, s.author, a.id, a.name, i.id, i.kind, i.source, i.file_name, i.content_type, i.key_name
       FROM planning_center_songs s
       JOIN planning_center_arrangements a ON a.song_ref = s.id
-      LEFT JOIN planning_center_song_items i ON i.arrangement_ref = a.id
-      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, lower(i.file_name), i.id"""
+      LEFT JOIN planning_center_song_items i ON i.arrangement_ref = a.id AND i.attachment_id NOT LIKE '%-%'
+      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, i.key_name, lower(i.file_name), i.id"""
+    ).fetchall()
+    link_rows = connection.execute(
+      """SELECT arrangement_ref, name, link_url, key_name FROM planning_center_arrangement_links
+      ORDER BY key_name, lower(name), id"""
     ).fetchall()
     plan_rows = connection.execute(
       """SELECT id, source, plan_date, service_type, item_title, file_name, content_type, link_url
@@ -109,21 +113,24 @@ def library(user_id: int) -> dict:
   by_song: dict[int, dict] = {}
   by_arrangement: dict[int, dict] = {}
   kinds = planning_center_songs.KINDS
-  for song_ref, title, author, arrangement_ref, arrangement, item_id, kind, source, file_name, content_type in rows:
+  for song_ref, title, author, arrangement_ref, arrangement, item_id, kind, source, file_name, content_type, key_name in rows:
     song = by_song.get(song_ref)
     if song is None:
       song = by_song[song_ref] = {"id": song_ref, "title": title, "author": author or "", "arrangements": []}
       songs.append(song)
     shown = by_arrangement.get(arrangement_ref)
     if shown is None:
-      shown = by_arrangement[arrangement_ref] = {"id": arrangement_ref, "name": arrangement, "items": []}
+      shown = by_arrangement[arrangement_ref] = {"id": arrangement_ref, "name": arrangement, "items": [], "links": []}
       song["arrangements"].append(shown)
     if item_id is not None:
       shown["items"].append({
         "id": str(item_id), "kind": kind, "kind_name": planning_center_songs.KIND_NAMES[kind],
-        "name": planning_center_songs.KIND_NAMES[kind] if source == "text" else file_name,
+        "name": planning_center_songs.KIND_NAMES[kind] if source == "text" else planning_center_songs.with_key(file_name, key_name),
         "view": view_of(source, content_type, file_name),
       })
+  for arrangement_ref, name, link_url, key_name in link_rows:
+    if arrangement_ref in by_arrangement:
+      by_arrangement[arrangement_ref]["links"].append({"label": planning_center_songs.with_key(name, key_name), "url": link_url})
   for arrangement in by_arrangement.values():
     arrangement["items"].sort(key=lambda item: kinds.index(item["kind"]))
   plan_files, plan_links = [], []

@@ -2351,7 +2351,7 @@ export interface TeamSong {
   id: number
   title: string
   author: string
-  arrangements: { id: number, name: string, items: TeamSongItem[] }[]
+  arrangements: { id: number, name: string, items: TeamSongItem[], links: { label: string, url: string }[] }[]
 }
 
 export interface TeamSongLibrary {

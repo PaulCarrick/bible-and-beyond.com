@@ -156,11 +156,19 @@ class PlanningCenterSongsForm extends FormBase {
       ];
     }
 
-    // Links on the songs of plans (a video or a song on another site): shown as links only.
-    $planLinks = is_array($songs['plan_links'] ?? NULL) ? $songs['plan_links'] : [];
-    if ($planLinks) {
+    // Links on the songs' arrangements and on the songs of plans (a Spotify track, a YouTube video, a web page):
+    // shown as links only.
+    $linkSections = [
+      'song_links' => $this->t('Links on songs'),
+      'plan_links' => $this->t('Links from plans'),
+    ];
+    foreach ($linkSections as $section => $sectionTitle) {
+      $links = is_array($songs[$section] ?? NULL) ? $songs[$section] : [];
+      if (!$links) {
+        continue;
+      }
       $items = [];
-      foreach ($planLinks as $link) {
+      foreach ($links as $link) {
         $url = (string) ($link['url'] ?? '');
         if (!preg_match('#^https?://#i', $url)) {
           continue;
@@ -174,9 +182,9 @@ class PlanningCenterSongsForm extends FormBase {
         ];
       }
       if ($items) {
-        $form['plan_links'] = [
+        $form[$section] = [
           '#type' => 'details',
-          '#title' => $this->t('Links from plans (@count)', ['@count' => count($items)]),
+          '#title' => $this->t('@title (@count)', ['@title' => $sectionTitle, '@count' => count($items)]),
           '#open' => TRUE,
           'list' => ['#theme' => 'item_list', '#items' => $items, '#attributes' => ['data-song-links' => '']],
         ];

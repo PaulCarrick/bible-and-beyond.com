@@ -44,7 +44,7 @@ def faked(monkeypatch, tmp_path):
   monkeypatch.setenv("PLANNING_CENTER_SECRET", "test-secret")
   monkeypatch.setattr(planning_center_songs, "CACHE_FOLDER", tmp_path / "songs")
   fake = {
-    "songs": [], "arrangements": {}, "attachments": {}, "opened": [], "fetched": [],
+    "songs": [], "arrangements": {}, "attachments": {}, "keys": {}, "key_attachments": {}, "opened": [], "fetched": [],
     "service_types": [], "plans": {}, "plan_items": {}, "item_attachments": {}, "plans_read": [],
   }
   monkeypatch.setattr(planning_center, "service_types", lambda: fake["service_types"])
@@ -64,6 +64,11 @@ def faked(monkeypatch, tmp_path):
   monkeypatch.setattr(planning_center, "song_arrangements", lambda song_id: fake["arrangements"].get(song_id, []))
   monkeypatch.setattr(
     planning_center, "arrangement_attachments", lambda song_id, arrangement_id: fake["attachments"].get(arrangement_id, []),
+  )
+  monkeypatch.setattr(planning_center, "arrangement_keys", lambda song_id, arrangement_id: fake["keys"].get(arrangement_id, []))
+  monkeypatch.setattr(
+    planning_center, "key_attachments",
+    lambda song_id, arrangement_id, key_id: fake["key_attachments"].get(key_id, []),
   )
   monkeypatch.setattr(
     planning_center, "arrangement",
@@ -129,7 +134,7 @@ def test_the_sync_adds_new_songs_and_arrangements_only_and_never_deletes(faked):
   faked["songs"] = [song(1, "Amazing Grace (renamed)")]
   faked["attachments"][f"{PREFIX}011"].append(attachment(24, "Grace Vocal.pdf"))
   again = _sync(faked)
-  assert again["counts"] == {"songs": 1, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "plan_files_added": 0, "plan_links_added": 0}
+  assert again["counts"] == {"songs": 1, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "links_added": 0, "plan_files_added": 0, "plan_links_added": 0}
 
   # A new arrangement of the song is added; a song gone from Planning Center stays.
   faked["arrangements"][f"{PREFIX}001"].append(arrangement(12, "Key of D"))
@@ -146,6 +151,90 @@ def test_the_sync_adds_new_songs_and_arrangements_only_and_never_deletes(faked):
       "SELECT title FROM planning_center_songs WHERE song_id LIKE %s ORDER BY title", (f"{PREFIX}%",),
     ).fetchall()]
   assert titles == ["Amazing Grace", "Be Thou My Vision"]
+
+
+def test_links_are_kept_and_charts_planning_center_makes_are_never_listed(faked):
+  faked["songs"] = [song(3, "Amazing God")]
+  faked["arrangements"] = {f"{PREFIX}003": [arrangement(31, "Default Arrangement", lyrics="Amazing God")]}
+  faked["attachments"] = {f"{PREFIX}031": [
+    {**attachment(41, "Amazing God - lyrics.pdf"), "id": "lyric_chart-36838110"},
+    attachment(42, "Amazing God on Spotify", linked_url="https://open.spotify.com/track/0FG2", pco_type="AttachmentLink"),
+    attachment(43, "Amazing God - YouTube", remote_link="https://youtu.be/oC5W", pco_type="AttachmentYoutube", downloadable=None),
+  ]}
+
+  result = _sync(faked)
+
+  assert result["counts"]["items_added"] == 1  # the lyrics text only, not the generated chart
+  assert result["counts"]["links_added"] == 2
+  links = [each for each in planning_center_songs.choices()["song_links"] if each["label"].startswith("Amazing God")]
+  assert links == [
+    {"label": "Amazing God – Default Arrangement: Amazing God on Spotify", "url": "https://open.spotify.com/track/0FG2"},
+    {"label": "Amazing God – Default Arrangement: Amazing God - YouTube", "url": "https://youtu.be/oC5W"},
+  ]
+
+  # An arrangement kept before links were kept (its links never read, and a generated chart listed then) gets its
+  # links at the next sync, once; the old chart is no longer listed or offered.
+  with connect() as connection:
+    arrangement_ref = connection.execute(
+      "SELECT id FROM planning_center_arrangements WHERE arrangement_id = %s", (f"{PREFIX}031",),
+    ).fetchone()[0]
+    connection.execute("DELETE FROM planning_center_arrangement_links WHERE arrangement_ref = %s", (arrangement_ref,))
+    connection.execute("UPDATE planning_center_arrangements SET links_read_at = NULL WHERE id = %s", (arrangement_ref,))
+    chart = connection.execute(
+      """INSERT INTO planning_center_song_items (arrangement_ref, kind, source, attachment_id, file_name)
+      VALUES (%s, 'lyrics', 'attachment', 'lyric_chart-36838110', 'Amazing God - lyrics.pdf') RETURNING id""",
+      (arrangement_ref,),
+    ).fetchone()[0]
+  again = _sync(faked)
+  assert again["counts"]["links_added"] == 2
+  assert _sync(faked)["counts"]["links_added"] == 0
+  labels = [each["label"] for each in planning_center_songs.choices()["lists"]["lyrics"]["items"]]
+  assert not any("lyrics.pdf" in label for label in labels)
+  assert planning_center_songs._items_for([chart]) == []
+
+
+def test_the_files_and_links_on_an_arrangements_keys_are_listed_with_the_key(faked):
+  # Amazing God, as Planning Center has it (2026-12-20): its MP3, video and PDFs are on the arrangement's key, Bb.
+  faked["songs"] = [song(4, "Amazing God")]
+  faked["arrangements"] = {f"{PREFIX}004": [arrangement(32, "Default Arrangement")]}
+  faked["keys"] = {f"{PREFIX}032": [{"id": "59151100", "name": "Bb"}]}
+  faked["key_attachments"] = {"59151100": [
+    {**attachment(51, "Amazing God - Bb.pdf", types=["Chord Chart"]), "id": "chord_chart-59151100--"},
+    attachment(52, "Amazing God - Score.pdf"),
+    attachment(53, "Amazing God.mp3", content_type="audio/mpeg"),
+    attachment(54, "Amazing God.mp4", content_type="application/mp4"),
+    attachment(55, "Amazing God on Spotify", linked_url="https://open.spotify.com/track/0FG2", pco_type="AttachmentLink"),
+  ]}
+
+  result = _sync(faked)
+
+  assert result["counts"]["items_added"] == 3  # not the chart Planning Center makes
+  assert result["counts"]["links_added"] == 1
+  choices = planning_center_songs.choices()
+  assert [each["label"] for each in choices["lists"]["audio"]["items"] if "Amazing God" in each["label"]] == [
+    "Amazing God – Default Arrangement: Amazing God.mp3 (key of Bb)",
+  ]
+  assert [each["label"] for each in choices["lists"]["video"]["items"] if "Amazing God" in each["label"]] == [
+    "Amazing God – Default Arrangement: Amazing God.mp4 (key of Bb)",
+  ]
+  assert {"label": "Amazing God – Default Arrangement: Amazing God on Spotify (key of Bb)",
+          "url": "https://open.spotify.com/track/0FG2"} in choices["song_links"]
+
+  # An arrangement kept before keys were read has them read at the next sync, once.
+  with connect() as connection:
+    arrangement_ref = connection.execute(
+      "SELECT id FROM planning_center_arrangements WHERE arrangement_id = %s", (f"{PREFIX}032",),
+    ).fetchone()[0]
+    connection.execute("DELETE FROM planning_center_song_items WHERE arrangement_ref = %s", (arrangement_ref,))
+    connection.execute("DELETE FROM planning_center_arrangement_links WHERE arrangement_ref = %s", (arrangement_ref,))
+    connection.execute("UPDATE planning_center_arrangements SET keys_read_at = NULL WHERE id = %s", (arrangement_ref,))
+  again = _sync(faked)
+  assert (again["counts"]["items_added"], again["counts"]["links_added"]) == (3, 1)
+  assert _sync(faked)["counts"]["items_added"] == 0
+
+  audio = next(each for each in planning_center_songs.choices()["lists"]["audio"]["items"] if "Amazing God" in each["label"])
+  planning_center_songs.download([audio["id"]])
+  assert faked["opened"] == [f"{PREFIX}053"]
 
 
 def test_a_download_is_kept_in_the_cache_and_taken_from_it_next_time(faked):
@@ -179,7 +268,7 @@ def test_a_download_needs_items():
 def test_one_item_is_downloaded_as_its_own_file_and_kept_in_the_cache(faked):
   faked["songs"] = [song(2, "Be Thou My Vision")]
   faked["arrangements"] = {f"{PREFIX}002": [arrangement(12, "Hymn", lyrics="Be Thou my vision")]}
-  faked["attachments"] = {f"{PREFIX}012": [attachment(22, "Vision - lyrics.pdf", content_type="", id="lyric_chart-22")]}
+  faked["attachments"] = {f"{PREFIX}012": [attachment(22, "Vision - lyrics.pdf", content_type="application/pdf")]}
   _sync(faked)
   lists = planning_center_songs.choices()["lists"]
   text = next(each["id"] for each in lists["lyrics"]["items"] if "Planning Center's text" in each["label"])
@@ -192,7 +281,7 @@ def test_one_item_is_downloaded_as_its_own_file_and_kept_in_the_cache(faked):
 
   file = planning_center_songs.download([chart])
   assert (file["name"], file["content_type"], file["keep"]) == ("Be Thou My Vision - Hymn - Vision - lyrics.pdf", "application/pdf", True)
-  assert faked["opened"] == ["lyric_chart-22"]
+  assert faked["opened"] == [f"{PREFIX}022"]
 
 
 def test_an_item_that_fails_unexpectedly_is_reported_and_the_others_still_come(faked, monkeypatch):
