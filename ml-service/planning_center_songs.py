@@ -114,17 +114,27 @@ def link_of(attachment: dict) -> dict | None:
   address, or None for a file or an address that is not a web address."""
   if _is_file(attachment):
     return None
-  address = (attachment.get("linked_url") or attachment.get("remote_link") or attachment.get("url") or "").strip()
-  if not re.match(r"https?://[^\s]+$", address, re.IGNORECASE) or len(address) > LINK_LIMIT:
+  address = next((value for value in (
+    (attachment.get(field) or "").strip() for field in ("remote_link", "linked_url", "url")
+  ) if re.match(r"https?://[^\s]+$", value, re.IGNORECASE)), "")
+  if not address or len(address) > LINK_LIMIT:
     return None
   name = (attachment.get("display_name") or attachment.get("filename") or address)[:NAME_LIMIT]
   return {"attachment_id": str(attachment["id"]), "name": name, "link_url": address}
 
 
+LINK_TYPES = ("link", "youtube", "vimeo", "spotify")
+
+
 def _is_file(attachment: dict) -> bool:
-  """A file that can be downloaded (not a link to a web page or a video site)."""
+  """A file that can be downloaded (not a link to a web page or a video site). Decided by Planning Center's type:
+  AttachmentLink and AttachmentYoutube are links, AttachmentS3 an uploaded file. Planning Center also sets
+  linked_url (the arrangement's own page) and remote_link (a hash) on uploaded files, so those say nothing (found
+  2026-12-20: every MP3, video and PDF had been kept as a link to Planning Center)."""
   kind = (attachment.get("pco_type") or "").lower()
-  if attachment.get("linked_url") or attachment.get("remote_link") or "link" in kind or "youtube" in kind:
+  if any(word in kind for word in LINK_TYPES):
+    return False
+  if not kind and not attachment.get("filename") and (attachment.get("linked_url") or attachment.get("remote_link")):
     return False
   return attachment.get("downloadable") is not False
 
@@ -202,8 +212,8 @@ def _add_links(connection, arrangement_ref: int, attachments: list[dict], key_na
 
 
 def sync_older_arrangements(counts: dict, problems: list, progress=None) -> bool:
-  """What was not read when the arrangements already here were added: their links (kept since 2026-12-20) and
-  their keys' files and links (kept since the same day). Each is read once, adding only. Answers False when
+  """What was not read when the arrangements already here were added: their own files and links (read again since
+  migration 145, as uploaded files had been taken for links) and their keys' files and links (kept since the same day). Each is read once, adding only. Answers False when
   Planning Center refused or limited the reading (401, 403, 429), so the sync stops there. Run by sync_songs, under
   its lock."""
   with connect() as connection:
@@ -225,6 +235,7 @@ def sync_older_arrangements(counts: dict, problems: list, progress=None) -> bool
       problems.append({"song": title, "reason": str(problem)})
       continue
     with connect() as connection:
+      _add_items(connection, arrangement_ref, _items_of({}, attachments), "", counts)
       _add_links(connection, arrangement_ref, attachments, "", counts)
       _add_keys(connection, arrangement_ref, keys, counts)
       connection.execute(
