@@ -21,6 +21,10 @@ function blockMenu(event: MouseEvent) {
 }
 
 // Does the song have every word typed (any case, any part of a word), in its title, author or an arrangement's name?
+// With nothing typed in Find songs, the songs are shown this many at a time (2026-12-20, the owner's choice: the
+// library has 700+ songs).
+const PAGE_SIZE = 50
+
 function matches(song: TeamSong, words: string[]): boolean {
   const text = [song.title, song.author, ...song.arrangements.map((arrangement) => arrangement.name)].join(' ').toLowerCase()
   return words.every((word) => text.includes(word))
@@ -175,6 +179,7 @@ function TeamSongsPage() {
   const [library, setLibrary] = useState<TeamSongLibrary | null>(null)
   const [problem, setProblem] = useState('')
   const [query, setQuery] = useState('')
+  const [shownCount, setShownCount] = useState(PAGE_SIZE)
   const [shown, setShown] = useState<Shown | null>(null)
 
   useEffect(() => {
@@ -251,14 +256,9 @@ function TeamSongsPage() {
           </label>
           <h2>Songs</h2>
           {library.songs.length === 0 && <p>There are no songs yet.</p>}
-          {library.songs.length > 0 && words.length === 0 && (
-            <p className="field-hint">
-              Type a title, author or arrangement above to find a song ({library.songs.length} in all).
-            </p>
-          )}
           {words.length > 0 && songs.length === 0 && library.songs.length > 0 && <p>No song has those words.</p>}
           <div className="team-songs-list">
-            {words.length > 0 && songs.map((song) => (
+            {(words.length > 0 ? songs : songs.slice(0, shownCount)).map((song) => (
               <details key={song.id} className="team-song">
                 <summary>
                   <span className="team-song-title">{song.title}</span>
@@ -286,6 +286,14 @@ function TeamSongsPage() {
               </details>
             ))}
           </div>
+          {words.length === 0 && songs.length > shownCount && (
+            <p className="team-songs-more">
+              Showing {shownCount} of {songs.length} songs.{' '}
+              <button type="button" className="secondary-button small-button" onClick={() => setShownCount((count) => count + PAGE_SIZE)}>
+                Show {Math.min(PAGE_SIZE, songs.length - shownCount)} more
+              </button>
+            </p>
+          )}
           {library.plan_files.length > 0 && (
             <>
               <h2>Files from plans</h2>
