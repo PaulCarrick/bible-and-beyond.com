@@ -250,9 +250,15 @@ function TeamSongsPage() {
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Title, author or arrangement" />
           </label>
           <h2>Songs</h2>
-          {songs.length === 0 && <p>{library.songs.length === 0 ? 'There are no songs yet.' : 'No song has those words.'}</p>}
+          {library.songs.length === 0 && <p>There are no songs yet.</p>}
+          {library.songs.length > 0 && words.length === 0 && (
+            <p className="field-hint">
+              Type a title, author or arrangement above to find a song ({library.songs.length} in all).
+            </p>
+          )}
+          {words.length > 0 && songs.length === 0 && library.songs.length > 0 && <p>No song has those words.</p>}
           <div className="team-songs-list">
-            {songs.map((song) => (
+            {words.length > 0 && songs.map((song) => (
               <details key={song.id} className="team-song">
                 <summary>
                   <span className="team-song-title">{song.title}</span>
