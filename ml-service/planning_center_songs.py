@@ -26,6 +26,7 @@ import re
 import secrets
 import subprocess
 import sys
+import time
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +48,8 @@ VIDEO_ENDINGS = (".mp4", ".m4v", ".mov", ".webm")
 ML_DIRECTORY = Path(__file__).resolve().parent
 CACHE_FOLDER = Path(os.environ.get("PLANNING_CENTER_SONGS_FOLDER") or ML_DIRECTORY / "data" / "planning-center-songs")
 STATUS_FILE = ML_DIRECTORY / "data" / "planning-center-songs-sync.json"
+# How often a running Sync songs writes how far it has got (the page shows "song 120 of 734").
+PROGRESS_SECONDS = 2
 LOG_FILE = ML_DIRECTORY / "data" / "planning-center-songs-sync.log"
 # Only one song sync at a time (a Postgres advisory lock number; the other Planning Center jobs use 7281007 to 7281010).
 LOCK_NUMBER = 7281011
@@ -198,7 +201,7 @@ def _add_links(connection, arrangement_ref: int, attachments: list[dict], key_na
       counts["links_added"] += 1
 
 
-def sync_older_arrangements(counts: dict, problems: list) -> bool:
+def sync_older_arrangements(counts: dict, problems: list, progress=None) -> bool:
   """What was not read when the arrangements already here were added: their links (kept since 2026-12-20) and
   their keys' files and links (kept since the same day). Each is read once, adding only. Answers False when
   Planning Center refused or limited the reading (401, 403, 429), so the sync stops there. Run by sync_songs, under
@@ -209,7 +212,9 @@ def sync_older_arrangements(counts: dict, problems: list) -> bool:
       FROM planning_center_arrangements a JOIN planning_center_songs s ON s.id = a.song_ref
       WHERE a.links_read_at IS NULL OR a.keys_read_at IS NULL ORDER BY a.id"""
     ).fetchall()
-  for arrangement_ref, arrangement_id, song_id, title, links_unread, keys_unread in waiting:
+  for number, (arrangement_ref, arrangement_id, song_id, title, links_unread, keys_unread) in enumerate(waiting, 1):
+    if progress:
+      progress("arrangements", number, len(waiting))
     try:
       attachments = planning_center.arrangement_attachments(song_id, arrangement_id) if links_unread else []
       keys = _key_attachments(song_id, arrangement_id) if keys_unread else []
@@ -230,11 +235,13 @@ def sync_older_arrangements(counts: dict, problems: list) -> bool:
   return True
 
 
-def sync_songs() -> dict:
+def sync_songs(progress=None) -> dict:
   """Adds the songs and arrangements Planning Center has that the site has not. Answers {counts: {songs,
   songs_added, arrangements_added, items_added}, problems: [{song, reason}]}. Each song is saved as it is done, so
   a run stopped part way keeps what it added. Refused (401/403) or limited (429) stops it; another song's failure
-  is listed and the rest go on."""
+  is listed and the rest go on. progress, when given, is called with (step, done, total) as it goes: "songs"
+  (each song looked at), "arrangements" (each older arrangement read again) and "plans" (each service type's
+  plans), for the Sync songs page."""
   if not planning_center.is_configured():
     raise SongsProblem("Planning Center is not set up (Site settings, Planning Center).")
   counts = {"songs": 0, "songs_added": 0, "arrangements_added": 0, "items_added": 0, "links_added": 0, "plan_files_added": 0, "plan_links_added": 0}
@@ -256,7 +263,9 @@ def sync_songs() -> dict:
         known_arrangements = {
           row[0] for row in connection.execute("SELECT arrangement_id FROM planning_center_arrangements").fetchall()
         }
-      for song in songs:
+      for number, song in enumerate(songs, 1):
+        if progress:
+          progress("songs", number, len(songs))
         try:
           arrangements = planning_center.song_arrangements(song["id"])
           new = [each for each in arrangements if each["id"] not in known_arrangements]
@@ -281,15 +290,15 @@ def sync_songs() -> dict:
             stopped = True
             break
           problems.append({"song": song["title"], "reason": str(problem)})
-      if not stopped and sync_older_arrangements(counts, problems):
-        sync_plan_files(counts, problems)
+      if not stopped and sync_older_arrangements(counts, problems, progress):
+        sync_plan_files(counts, problems, progress)
     finally:
       lock_connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_NUMBER,))
   log.info("Planning Center songs: %s", json.dumps(counts))
   return {"counts": counts, "problems": problems}
 
 
-def sync_plan_files(counts: dict, problems: list) -> None:
+def sync_plan_files(counts: dict, problems: list, progress=None) -> None:
   """The files (an MP3, a PDF) and links (a video, a song on another site) attached to the song items of recent and
   coming plans (the owner's request, 2026-12-19: "just list them don't download them unless the admin requests
   it"). Only their names and addresses are kept; nothing is downloaded and nothing is changed or deleted on either
@@ -307,7 +316,9 @@ def sync_plan_files(counts: dict, problems: list) -> None:
       ).fetchall()
     }
     read_already = {row[0] for row in connection.execute("SELECT plan_id FROM planning_center_plans_read").fetchall()}
-  for service_type in service_types:
+  for number, service_type in enumerate(service_types, 1):
+    if progress:
+      progress("plans", number, len(service_types))
     try:
       plans = planning_center.recent_plans(service_type["id"], PLANS_BEFORE, PLANS_AHEAD)
     except planning_center.PlanningCenterProblem as problem:
@@ -671,7 +682,8 @@ def is_running() -> bool:
 
 
 def status() -> dict:
-  """{state: none|running|finished|failed, started_at, finished_at, started_by, summary, problems, error}."""
+  """{state: none|running|finished|failed, started_at, finished_at, started_by, summary, problems, error}, and while
+  running progress: {step: songs|arrangements|plans, done, total}."""
   found = _read_status()
   if not found:
     return {"state": "none"}
@@ -707,8 +719,18 @@ def run_in_background(started_by: str) -> None:
   base = {"started_at": started.get("started_at") or datetime.now(timezone.utc).isoformat(), "started_by": started_by}
   # Within Planning Center's request limit (shared with the site's pages), as the sync does.
   planning_center.set_pace(40, 20)
+  written = {"at": 0.0}
+
+  def progress(step: str, done: int, total: int) -> None:
+    # Kept in the status for the page, at most every 2 seconds (and at each step's first and last).
+    now = time.monotonic()
+    if done not in (1, total) and now - written["at"] < PROGRESS_SECONDS:
+      return
+    written["at"] = now
+    _write_status({**base, "state": "running", "progress": {"step": step, "done": done, "total": total}})
+
   try:
-    result = sync_songs()
+    result = sync_songs(progress)
   except SongsProblem as problem:
     _write_status({**base, "state": "failed", "finished_at": datetime.now(timezone.utc).isoformat(), "error": str(problem)})
     return

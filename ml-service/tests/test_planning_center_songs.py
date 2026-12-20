@@ -153,6 +153,16 @@ def test_the_sync_adds_new_songs_and_arrangements_only_and_never_deletes(faked):
   assert titles == ["Amazing Grace", "Be Thou My Vision"]
 
 
+def test_the_sync_says_how_far_it_has_got(faked):
+  faked["songs"] = [song(1, "Amazing Grace"), song(2, "Be Thou My Vision")]
+  faked["arrangements"] = {f"{PREFIX}001": [arrangement(11, "Default")], f"{PREFIX}002": [arrangement(12, "Default")]}
+  steps = []
+
+  planning_center_songs.sync_songs(lambda step, done, total: steps.append((step, done, total)))
+
+  assert [each for each in steps if each[0] == "songs"] == [("songs", 1, 2), ("songs", 2, 2)]
+
+
 def test_links_are_kept_and_charts_planning_center_makes_are_never_listed(faked):
   faked["songs"] = [song(3, "Amazing God")]
   faked["arrangements"] = {f"{PREFIX}003": [arrangement(31, "Default Arrangement", lyrics="Amazing God")]}
