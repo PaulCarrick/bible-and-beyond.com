@@ -496,6 +496,15 @@ sections:
       in</em>): newest first, for one form or all of them, each with <strong>View</strong> (the fields and values),
       <strong>View PDF</strong> (opens it in the browser), <strong>Download the filled-in PDF</strong> and <strong>Delete</strong>. What is sent in is kept encrypted, as it
       usually holds people's names, addresses and phone numbers.</p>
+      <!--pc--><p><strong>Sending a form's answers to Planning Center.</strong> <em>Send the answers to a Planning Center
+      form</em> on a form's Edit page (none to start) lists the Planning Center forms this site knows how to fill in, now
+      the Benevolence Assistance Request; the PDF must have the fields made for it. Each new form sent in is then also
+      sent there, once, for the person in Planning Center with the name and email address on the form (or the member's
+      own person, when they are connected and the form is in their name). It is <strong>not</strong> sent when Planning
+      Center has no such person, or more than one, when the form is closed there, or when an answer Planning Center
+      requires is missing; no one is ever added. Either way it is kept here and emailed, and the email and
+      <strong>View</strong> say whether it was sent, or why not. A form sent in again to replace an earlier one is not
+      sent again.</p><!--/pc-->
       <!--pc--><p><strong>Planning Center forms sent in</strong> (<em>See the Planning Center forms sent in</em> under the
       Planning Center forms): newest first, for one form or all of them, with who sent each and when. The site keeps
       only that record; <strong>View</strong> reads the answers from Planning Center each time. <strong>Delete</strong>

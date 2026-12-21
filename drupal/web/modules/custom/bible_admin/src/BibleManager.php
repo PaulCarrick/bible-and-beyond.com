@@ -2528,16 +2528,27 @@ class BibleManager {
   }
 
   /**
-   * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
-   * PDF, and earlier submissions keep the one they were made with).
+   * The Planning Center forms a form's answers can go to: [{id, name}].
    */
-  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $groupIds, array $notifyUserIds, ?UploadedFile $file, ?string $linkName = NULL): array {
+  public function apiFormPlanningCenterChoices(): array {
+    return $this->run(['planning-center-forms'], 'manage_api.py')['forms'];
+  }
+
+  /**
+   * Adds a form template, or changes one. $file: a new PDF (needed for a new template; otherwise it replaces the
+   * PDF, and earlier submissions keep the one they were made with). $planningCenterFormId: the Planning Center form
+   * its answers go to, '' for none, NULL to leave it as it is.
+   */
+  public function saveApiForm(string $formId, bool $isNew, string $title, string $description, bool $isAccepting, bool $isPublic, int $downloadDays, array $groupIds, array $notifyUserIds, ?UploadedFile $file, ?string $linkName = NULL, ?string $planningCenterFormId = NULL): array {
     // The people emailed are site accounts (notify_user_ids); an older choice of Drupal users (notify_uids) was put
     // into that list on the Edit page, so it is cleared here.
     $details = ['title' => $title, 'description' => $description, 'is_accepting' => $isAccepting, 'is_public' => $isPublic, 'download_days' => $downloadDays, 'group_ids' => array_values(array_map('intval', $groupIds)), 'notify_user_ids' => array_values(array_map('intval', $notifyUserIds)), 'notify_uids' => [], 'created_by' => $this->currentUser->getAccountName()];
     if ($linkName !== NULL && $linkName !== '') {
       // A new name keeps the old addresses working (api_forms._set_link_name).
       $details['link_name'] = $linkName;
+    }
+    if ($planningCenterFormId !== NULL) {
+      $details['planning_center_form_id'] = $planningCenterFormId;
     }
     if ($file === NULL) {
       if ($isNew) {

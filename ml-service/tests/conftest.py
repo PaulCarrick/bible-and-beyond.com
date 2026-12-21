@@ -21,6 +21,7 @@ def no_saved_service_settings(tmp_path, monkeypatch):
   monkeypatch.setenv("EMBED_AUTOMATICALLY", "off")
   # No team sign-ups sent to Planning Center in the background (test_planning_center_signups calls process itself).
   monkeypatch.setenv("PLANNING_CENTER_SIGNUPS", "off")
+  monkeypatch.setenv("PLANNING_CENTER_FORM_FORWARDING", "off")
 
 
 @pytest.fixture(autouse=True)

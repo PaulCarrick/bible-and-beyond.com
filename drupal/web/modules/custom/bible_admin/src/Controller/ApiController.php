@@ -456,6 +456,13 @@ class ApiController extends ControllerBase {
         ]),
         '#access' => !empty($submission['updated_at']),
       ],
+      // How its answers went on to the Planning Center form chosen on the form's Edit page.
+      'planning_center' => [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->planningCenterLine($submission),
+        '#access' => PlanningCenterAccess::isSetUp() && ($submission['planning_center_state'] ?? '') !== '',
+      ],
       'data' => [
         '#type' => 'table',
         '#header' => [$this->t('Field'), $this->t('Value')],
@@ -486,6 +493,22 @@ class ApiController extends ControllerBase {
       'Cache-Control' => 'private, no-store',
       'X-Content-Type-Options' => 'nosniff',
     ]);
+  }
+
+  /**
+   * Whether a form sent in reached Planning Center, when, or why not.
+   */
+  private function planningCenterLine(array $submission): string {
+    $when = !empty($submission['planning_center_at']) ? $this->date($submission['planning_center_at']) : '';
+    $line = match ($submission['planning_center_state'] ?? '') {
+      'sent' => $this->t('Planning Center: sent @when.', ['@when' => $when]),
+      'not_sent' => $this->t('Planning Center: not sent. @why', ['@why' => $submission['planning_center_note'] ?? '']),
+      default => $this->t('Planning Center: not finished yet.'),
+    };
+    if (($submission['planning_center_state'] ?? '') === 'sent' && !empty($submission['updated_at'])) {
+      return $line . ' ' . $this->t('It has the first answers; the update was not sent.');
+    }
+    return (string) $line;
   }
 
   private function date(?string $iso): string {

@@ -47,11 +47,11 @@ TEMPLATE_COLUMNS = (
   "t.is_public, t.download_days, t.group_ids, t.notify_uids, "
   "ARRAY(SELECT g.name FROM member_groups g WHERE g.id = ANY(t.group_ids) ORDER BY lower(g.name), g.id), "
   "t.link_name, ARRAY(SELECT o.link_name FROM api_form_old_link_names o WHERE o.template_id = t.id ORDER BY o.link_name), "
-  "t.notify_user_ids"
+  "t.notify_user_ids, t.planning_center_form_id"
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id, "
-  "s.updated_at, s.updated_by"
+  "s.updated_at, s.updated_by, s.planning_center_state, s.planning_center_note, s.planning_center_at"
 )
 
 
@@ -147,7 +147,7 @@ def _describe_template(row) -> dict:
     "public_submit_url": public_submit_url(row[18]), "public_download_url": public_download_url(row[18]),
     "download_days": row[14],
     "group_ids": list(row[15] or []), "groups": list(row[17] or []), "notify_uids": list(row[16] or []),
-    "notify_user_ids": list(row[20] or []),
+    "notify_user_ids": list(row[20] or []), "planning_center_form_id": row[21],
   }
 
 
@@ -277,6 +277,26 @@ def _notify_uids(details: dict, name: str = "notify_uids") -> list[int] | None:
     if int(each) not in chosen:
       chosen.append(int(each))
   return sorted(chosen)
+
+
+def _planning_center_form_id(details: dict, fields: list[dict]) -> str | None:
+  """The Planning Center form the answers go on to: "" for none, None when left out (kept as it is). Refused when the
+  PDF lacks a field that form's answers are read from."""
+  form_id = details.get("planning_center_form_id")
+  if form_id is None:
+    return None
+  form_id = str(form_id).strip()
+  if not form_id:
+    return ""
+  import planning_center_form_forward
+
+  if form_id not in planning_center_form_forward.FORMS:
+    raise FormProblem("That Planning Center form cannot take this form's answers.")
+  missing = sorted(planning_center_form_forward.pdf_fields(form_id) - {field["name"] for field in fields})
+  if missing:
+    raise FormProblem("The answers cannot go to that Planning Center form: this PDF has no field "
+                      + ", ".join(f"“{name}”" for name in missing[:10]) + ". Upload its latest version first.")
+  return form_id
 
 
 def notify_choices() -> list[dict]:
@@ -425,6 +445,7 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
   link_name = _link_name(details)
   data = _read_upload(upload)
   page_count, fields = read_fields(data)
+  planning_center_form_id = _planning_center_form_id(details, fields)
   original_name = " ".join(Path(original_name or "").name.split())[:200]
   file_name = _store(template_id, data)
   try:
@@ -437,8 +458,9 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
       _check_notify_user_ids(connection, notify_user_ids)
       connection.execute(
         """INSERT INTO api_form_templates (id, title, description, file_name, original_name, file_size, page_count, fields,
-        is_accepting, is_public, download_days, group_ids, notify_uids, notify_user_ids, created_by, link_name)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        is_accepting, is_public, download_days, group_ids, notify_uids, notify_user_ids, created_by, link_name,
+        planning_center_form_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
         file_name = EXCLUDED.file_name, original_name = EXCLUDED.original_name, file_size = EXCLUDED.file_size,
         page_count = EXCLUDED.page_count, fields = EXCLUDED.fields,
@@ -447,11 +469,13 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
         download_days = coalesce(%s, api_form_templates.download_days),
         group_ids = coalesce(%s, api_form_templates.group_ids),
         notify_uids = coalesce(%s, api_form_templates.notify_uids),
-        notify_user_ids = coalesce(%s, api_form_templates.notify_user_ids), updated_at = now()""",
+        notify_user_ids = coalesce(%s, api_form_templates.notify_user_ids),
+        planning_center_form_id = coalesce(%s, api_form_templates.planning_center_form_id), updated_at = now()""",
         (template_id, title, description, file_name, original_name, len(data), page_count, json.dumps(fields),
          True if accepting is None else accepting, bool(public), days or DEFAULT_DOWNLOAD_DAYS, group_ids or [],
          notify_uids or [], notify_user_ids or [], " ".join((created_by or "").split())[:200], template_id,
-         accepting, public, days, group_ids, notify_uids, notify_user_ids),
+         planning_center_form_id or "", accepting, public, days, group_ids, notify_uids, notify_user_ids,
+         planning_center_form_id),
       )
       if link_name is not None:
         _set_link_name(connection, template_id, link_name)
@@ -466,21 +490,27 @@ def upload_template(template_id, upload: Path, original_name: str, details: dict
 def update_template(template_id: str, details: dict) -> dict:
   """Changes a template's title, description, whether it takes submissions, whether the public may send it in
   from its PDF's Submit button, for how many days a downloaded copy may be sent, which groups may download
-  it, who is emailed when one is sent in and the name in its public addresses; never its file."""
+  it, who is emailed when one is sent in, the name in its public addresses and the Planning Center form its
+  answers go on to; never its file."""
   title, description, accepting, public, days = _check_details(details)
   group_ids = _group_ids(details)
   notify_uids = _notify_uids(details)
   notify_user_ids = _notify_uids(details, "notify_user_ids")
   link_name = _link_name(details)
+  planning_center_form_id = None
+  if details.get("planning_center_form_id") is not None:
+    planning_center_form_id = _planning_center_form_id(details, _current_fields(get_template(template_id)))
   with connect() as connection:
     _check_notify_user_ids(connection, notify_user_ids)
     row = connection.execute(
       """UPDATE api_form_templates SET title = %s, description = %s, is_accepting = coalesce(%s, is_accepting),
       is_public = coalesce(%s, is_public), download_days = coalesce(%s, download_days),
       group_ids = coalesce(%s, group_ids), notify_uids = coalesce(%s, notify_uids),
-      notify_user_ids = coalesce(%s, notify_user_ids), updated_at = now()
+      notify_user_ids = coalesce(%s, notify_user_ids),
+      planning_center_form_id = coalesce(%s, planning_center_form_id), updated_at = now()
       WHERE id = %s RETURNING id""",
-      (title, description, accepting, public, days, group_ids, notify_uids, notify_user_ids, template_id),
+      (title, description, accepting, public, days, group_ids, notify_uids, notify_user_ids,
+       planning_center_form_id, template_id),
     ).fetchone()
     if row is None:
       raise FormProblem("That form was not found.", not_found=True)
@@ -570,6 +600,9 @@ def _describe_submission(row) -> dict:
     "data": json.loads(pii.decrypt(row[4])), "submitted_by": row[5], "submitted_at": row[6].isoformat(),
     "token_id": row[7], "source": row[8], "user_id": row[9],
     "updated_at": row[10].isoformat() if row[10] else None, "updated_by": row[11],
+    # Whether it was passed on to a Planning Center form (planning_center_form_forward.py): "" when never meant to be.
+    "planning_center_state": row[12], "planning_center_note": row[13],
+    "planning_center_at": row[14].isoformat() if row[14] else None,
   }
 
 
@@ -597,16 +630,37 @@ def submit(template_id: str, data, submitted_by: str, token_id: int | None = Non
        " ".join((submitted_by or "").split())[:200], source, data_fingerprint(template_id, checked), user_id),
     ).fetchone()
   submission = get_submission(row[0])
-  if template.get("notify_uids") or template.get("notify_user_ids"):
-    import form_submission_emails
+  if template.get("planning_center_form_id"):
+    import planning_center_form_forward
 
-    form_submission_emails.notify_later(submission, template.get("notify_uids") or [], template.get("notify_user_ids") or [])
+    if planning_center_form_forward.will_forward(template):
+      # The emails go once Planning Center has answered, since they say whether it took the form.
+      planning_center_form_forward.start(
+        submission, template["planning_center_form_id"],
+        lambda: _email_about(get_submission(submission["id"]), template, wait=True),
+      )
+      return get_submission(submission["id"])
+  _email_about(submission, template)
   return submission
+
+
+def _email_about(submission: dict, template: dict, wait: bool = False) -> None:
+  """Emails the people chosen on the form's Edit page about a submission, in the background unless wait."""
+  uids, user_ids = template.get("notify_uids") or [], template.get("notify_user_ids") or []
+  if not (uids or user_ids):
+    return
+  import form_submission_emails
+
+  if wait:
+    form_submission_emails.notify({key: value for key, value in submission.items() if key != "data"}, uids, user_ids)
+  else:
+    form_submission_emails.notify_later(submission, uids, user_ids)
 
 
 def replace(submission_id: int, data: dict, updated_by: str, template: dict | None = None) -> dict:
   """Puts checked data in place of a submission's (a form sent in again from its filled-in PDF, public_forms.py) and
-  emails the people chosen on the form's Edit page that it was updated."""
+  emails the people chosen on the form's Edit page that it was updated. It is not passed on to Planning Center again,
+  which would then have it twice."""
   submission = get_submission(submission_id)
   template = template or get_template(submission["form_id"])
   checked = check_data(template, data)
@@ -618,10 +672,7 @@ def replace(submission_id: int, data: dict, updated_by: str, template: dict | No
        " ".join((updated_by or "").split())[:200], submission_id),
     )
   submission = get_submission(submission_id)
-  if template.get("notify_uids") or template.get("notify_user_ids"):
-    import form_submission_emails
-
-    form_submission_emails.notify_later(submission, template.get("notify_uids") or [], template.get("notify_user_ids") or [])
+  _email_about(submission, template)
   return submission
 
 
@@ -696,6 +747,42 @@ def _data_page(title: str, data: dict) -> bytes:
   return output.getvalue()
 
 
+def fill_fields(writer, values: dict[str, str]) -> None:
+  """Fills in the PDF's fields named in values, each only by its whole name. pypdf's update_page_form_field_values also
+  takes a name for any field that ends in it, so "phone" filled in "payee.phone" too (2026-12-21: a member's own number
+  stood as the payee's on the Benevolence form). It is therefore shown one field's boxes at a time."""
+  from pypdf.generic import ArrayObject, NameObject
+
+  for page in writer.pages:
+    annotations = page.get("/Annots")
+    if annotations is None:
+      continue
+    widgets = {}
+    for reference in annotations.get_object():
+      widget = reference.get_object()
+      if widget.get("/Subtype") == "/Widget":
+        widgets.setdefault(_full_name(widget), []).append(reference)
+    kept = page.raw_get("/Annots")
+    try:
+      for name, value in values.items():
+        if name in widgets:
+          page[NameObject("/Annots")] = ArrayObject(widgets[name])
+          writer.update_page_form_field_values(page, {name: value}, auto_regenerate=False)
+    finally:
+      page[NameObject("/Annots")] = kept
+
+
+def _full_name(widget) -> str:
+  """A box's field name with those of its parents, as pypdf's get_fields gives it: payee.phone."""
+  names = []
+  while widget is not None:
+    if widget.get("/T"):
+      names.append(str(widget["/T"]))
+    parent = widget.get("/Parent")
+    widget = parent.get_object() if parent is not None else None
+  return ".".join(reversed(names))
+
+
 def button_values_as_names(writer) -> None:
   """Every checkbox and radio group's value written as a PDF name (/yes), as the PDF standard asks. pypdf's
   update_page_form_field_values with auto_regenerate=False stores a radio group's "/yes" as text; Acrobat then finds
@@ -741,9 +828,7 @@ def filled_pdf(submission_id: int) -> tuple[bytes, str]:
         values[name] = "/" + str(value) if value else "/Off"
       else:
         values[name] = str(value)
-    for page in writer.pages:
-      if page.get("/Annots"):
-        writer.update_page_form_field_values(page, values, auto_regenerate=False)
+    fill_fields(writer, values)
     button_values_as_names(writer)
     # The fields' own pictures are used, not redrawn by the viewer: pypdf draws each text box it fills, and the
     # buttons have their ticked pictures. With NeedAppearances on (the Benevolence form had it), some viewers drew no
