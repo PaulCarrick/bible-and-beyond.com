@@ -7,13 +7,15 @@ site_backup.py. --database and --files choose the parts of a backup (at least on
     manage_backup.py status                                 (the last job and the zips waiting to be saved)
     manage_backup.py backup --database --files [--note=...] (deletes any zips still waiting, then starts a
                                                              backup in the background)
+    manage_backup.py continue                               (makes the next music zip of a backup, in the
+                                                             background, once the zips before it were saved)
     manage_backup.py discard [--name=ZIP]                   (deletes one zip waiting to be saved, or all)
     manage_backup.py restore                                (starts restoring the uploaded zips, in the background)
     manage_backup.py discard-upload                         (deletes the uploaded zips)
     manage_backup.py clear-status                           (forgets the last finished job)
 
 The page uploads the zips to restore into data/backup/incoming/upload-0.zip, upload-1.zip ... itself (Drupal
-writes each a part at a time). From a shell, run-backup and run-restore do the work in the foreground (what
+writes each a part at a time). From a shell, run-backup, run-music and run-restore do the work in the foreground (what
 the background process runs); to restore from a shell, copy the zips (of one backup) to those paths first.
 """
 
@@ -40,7 +42,7 @@ import site_backup  # noqa: E402
 def parse_arguments():
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   commands = parser.add_subparsers(dest="command", required=True)
-  for name in ("status", "discard-upload", "clear-status", "restore", "run-restore"):
+  for name in ("status", "discard-upload", "clear-status", "restore", "run-restore", "continue", "run-music"):
     commands.add_parser(name)
   commands.add_parser("discard").add_argument("--name", default="")
   for name in ("backup", "run-backup"):
@@ -66,8 +68,12 @@ def run(arguments) -> dict:
     return site_backup.start_backup(arguments.database, arguments.files, arguments.note)
   if command == "restore":
     return site_backup.start_restore()
+  if command == "continue":
+    return site_backup.continue_backup()
   if command == "run-backup":
     site_backup.run_backup_job(arguments.database, arguments.files, arguments.note)
+  elif command == "run-music":
+    site_backup.run_music_job()
   else:
     site_backup.run_restore_job()
   return site_backup.describe()

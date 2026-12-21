@@ -6,9 +6,9 @@ the browser saves them into a folder the administrator picks and has each one de
 started); to restore, the browser uploads one or more zips of one backup from that folder (in parts), and the
 restore runs here. So a new server or container can carry on from a backup of the old one.
 
-A backup is up to three zips with the same name stem, bible-and-beyond-YYYY-MM-DD-HHMMSS-<part>.zip (since
+A backup is a few zips with the same name stem, bible-and-beyond-YYYY-MM-DD-HHMMSS-<part>.zip (since
 2026-11-21; before, one zip held everything, and such a zip can still be restored). The page's two checkboxes
-choose Database (the first two) and Files (the third):
+choose Database (the first two) and Files (the third and the music zips):
 
   bible-database   database/bible-database.dump     the whole Bible database (pg_dump's custom format): the
                                                     Bibles, commentaries, devotionals and books, the songs'
@@ -19,8 +19,7 @@ choose Database (the first two) and Files (the third):
   drupal-database  database/drupal-database.sql.gz  Drupal's database (drush sql:dump; the cache and log tables
                                                     as structure only): the administrators, their roles and
                                                     Drupal's configuration, the email server included
-  files            files/music/...                  the song files and words files of the music folder
-            files/drupal/...                 Drupal's public files (sites/default/files), without the
+  files            files/drupal/...                 Drupal's public files (sites/default/files), without the
                                              generated css, js and php
             files/icons/...                  the header emblem and browser-tab icon uploaded on the Site
                                              settings screen (site_icons.py), if any
@@ -34,6 +33,18 @@ choose Database (the first two) and Files (the third):
             files/maps/...                   the maps as uploaded and the copies the site shows (maps.py)
             files/verse-images/...           the verse a day pictures and their thumbnails (verse_images.py)
             files/api-forms/...              the external API's form templates (api_forms.py), if any
+  music-1, -2 ...  files/music/...                  the song files and words files of the music folder, in zips
+                                                    of about MUSIC_ZIP_BYTES (4 GB) each (since 2026-12-21;
+                                                    before, they were in the files zip, which can still be
+                                                    restored)
+
+The music zips are made one at a time, each only once the zips before it have been saved by the browser and
+deleted here (continue_backup), so the server never holds more than one of them: cr.orcas.church's backup
+failed on 2026-12-21 with "No space left on device", as its 25 GB of lesson videos went into one zip with only
+25 GB free. Which music files go in which zip is decided when the backup starts and kept in
+data/backup/plan.json with how far it has got, so a backup that stopped part way (the page closed, the
+network gone) is carried on from the next music zip when the page is opened again; the last one also takes any
+music file added since the backup started.
 
 and in each zip a manifest.json (the backup's name stem, the part, the names of all the zips of the backup,
 when it was taken, the note, a few counts). Restoring takes any of the zips of one backup and restores what
@@ -85,9 +96,10 @@ import site_icons
 from search import connect
 from service_settings import get_setting, settings_path
 
-FORMAT = 3
-# Format 2: the one zip of everything made before 2026-11-21, still restorable.
-FORMATS = {2, 3}
+FORMAT = 4
+# Format 2: the one zip of everything made before 2026-11-21, still restorable. Format 3: the files zip held the
+# music too (before 2026-12-21).
+FORMATS = {2, 3, 4}
 ML_DIRECTORY = Path(__file__).resolve().parent
 DRUPAL_DIRECTORY = ML_DIRECTORY.parent / "drupal"
 DATA_DIRECTORY = ML_DIRECTORY / "data"
@@ -97,9 +109,12 @@ WORK_DIRECTORY = DATA_DIRECTORY / "backup"
 # in its own order (_restore_parts): Drupal's database last, because restoring it logs the administrator out.
 PART_NAMES = ("bible-database", "drupal-database", "files")
 PART_WORDS = {"bible-database": "the Bible database", "drupal-database": "Drupal's database", "files": "the files"}
-NAME_PATTERN = re.compile(r"^(bible-and-beyond-\d{4}-\d{2}-\d{2}-\d{6})(?:-(bible-database|drupal-database|files))?\.zip$")
-# The most zips one restore takes: the three of a backup.
-MOST_UPLOADS = 3
+MUSIC_PART = re.compile(r"^music-([1-9]\d{0,2})$")
+NAME_PATTERN = re.compile(r"^(bible-and-beyond-\d{4}-\d{2}-\d{2}-\d{6})(?:-(bible-database|drupal-database|files|music-[1-9]\d{0,2}))?\.zip$")
+# The most zips one restore takes: those of a backup, the music zips included (site_backup's BackupController::MOST_FILES).
+MOST_UPLOADS = 50
+# About how big a music zip gets (a file larger than this has a zip of its own); BACKUP_MUSIC_ZIP_BYTES changes it.
+MUSIC_ZIP_BYTES = 4 * 1024 ** 3
 BIBLE_DUMP = "database/bible-database.dump"
 DRUPAL_DUMP = "database/drupal-database.sql.gz"
 SETTINGS = "database/settings/"
@@ -159,7 +174,21 @@ def incoming_paths() -> list[Path]:
   folder = incoming_directory()
   if not folder.is_dir():
     return []
-  return sorted(path for path in folder.glob("upload-*.zip") if re.fullmatch(r"upload-\d\.zip", path.name))
+  found = [path for path in folder.glob("upload-*.zip") if re.fullmatch(r"upload-\d{1,2}\.zip", path.name)]
+  return sorted(found, key=lambda path: int(path.stem.split("-")[1]))
+
+
+def _part_order(part: str) -> tuple:
+  """Where a part comes in a backup: the three of PART_NAMES, then the music zips by number."""
+  if part in PART_NAMES:
+    return (PART_NAMES.index(part), 0)
+  found = MUSIC_PART.match(part)
+  return (len(PART_NAMES), int(found.group(1))) if found else (-1, 0)
+
+
+def _part_words(part: str) -> str:
+  found = MUSIC_PART.match(part)
+  return f"music zip {found.group(1)}" if found else PART_WORDS[part]
 
 
 def _parts(database: bool, files: bool) -> dict:
@@ -219,14 +248,81 @@ def waiting_files() -> list[dict]:
       matched = NAME_PATTERN.match(path.name)
       if matched:
         part = matched.group(2) or "everything"
-        order = PART_NAMES.index(part) if part in PART_NAMES else -1
-        found.append((matched.group(1), order, {"name": path.name, "size": path.stat().st_size, "part": part}))
+        found.append((matched.group(1), _part_order(part), {"name": path.name, "size": path.stat().st_size, "part": part}))
   return [entry for _, _, entry in sorted(found, key=lambda item: (item[0], item[1]))]
 
 
 def describe() -> dict:
-  """The last job, and the zips waiting to be saved by the browser (a list, empty when none)."""
-  return {"status": status(), "waiting": waiting_files()}
+  """The last job, the zips waiting to be saved by the browser (a list, empty when none), and the music zips
+  still to be made (plan: backup, made, total; None when there are none)."""
+  return {"status": status(), "waiting": waiting_files(), "plan": plan_left()}
+
+
+# ------------------------------------------------------------------------------------- the music zips to come
+
+def _plan_path() -> Path:
+  return WORK_DIRECTORY / "plan.json"
+
+
+def _read_plan():
+  try:
+    plan = json.loads(_plan_path().read_text())
+  except (OSError, ValueError):
+    return None
+  return plan if isinstance(plan, dict) and isinstance(plan.get("music"), list) else None
+
+
+def _write_plan(plan: dict):
+  WORK_DIRECTORY.mkdir(parents=True, exist_ok=True)
+  temporary = _plan_path().with_name("plan.json.new")
+  temporary.write_text(json.dumps(plan))
+  temporary.replace(_plan_path())
+
+
+def forget_plan():
+  _plan_path().unlink(missing_ok=True)
+
+
+def plan_left():
+  """The music zips of the backup still to be made, or None."""
+  plan = _read_plan()
+  if not plan or plan["made"] >= len(plan["music"]):
+    return None
+  return {"backup": plan["backup"], "made": plan["made"], "total": len(plan["music"])}
+
+
+def _music_zip_bytes() -> int:
+  configured = os.environ.get("BACKUP_MUSIC_ZIP_BYTES", "").strip()
+  return int(configured) if configured.isdigit() and int(configured) > 0 else MUSIC_ZIP_BYTES
+
+
+def _music_files() -> list[tuple[str, int]]:
+  """The files of the music folder (their names in it, and sizes), as _add_folder would add them."""
+  folder = _music_directory()
+  found = []
+  if folder.is_dir():
+    for top in sorted(folder.iterdir()):
+      if top.name.startswith("."):
+        continue
+      for path in sorted([top, *top.rglob("*")] if top.is_dir() else [top]):
+        if path.is_file() and not path.is_symlink():
+          found.append((path.relative_to(folder).as_posix(), path.stat().st_size))
+  return found
+
+
+def _music_groups() -> list[list[str]]:
+  """The music files split into groups of about _music_zip_bytes() each, in order."""
+  limit = _music_zip_bytes()
+  groups, current, total = [], [], 0
+  for name, size in _music_files():
+    if current and total + size > limit:
+      groups.append(current)
+      current, total = [], 0
+    current.append(name)
+    total += size
+  if current:
+    groups.append(current)
+  return groups
 
 
 def clear_status():
@@ -238,15 +334,17 @@ def clear_status():
 
 
 def discard_backup(name: str = "") -> dict:
-  """Deletes one zip waiting to be saved (once the browser has saved it), or, with no name, all of them (to
-  give up on them, and before a new backup). Returns the zips still waiting."""
+  """Deletes one zip waiting to be saved (once the browser has saved it), or, with no name, all of them and
+  the music zips still to be made (to give up on the backup, and before a new one). Returns the zips still
+  waiting and the plan."""
   if name:
     if not NAME_PATTERN.match(name):
       raise BackupProblem("That is not the name of a backup zip.")
     (outgoing_directory() / name).unlink(missing_ok=True)
   else:
     shutil.rmtree(outgoing_directory(), ignore_errors=True)
-  return {"discarded": True, "waiting": waiting_files()}
+    forget_plan()
+  return {"discarded": True, "waiting": waiting_files(), "plan": plan_left()}
 
 
 def discard_upload():
@@ -279,6 +377,17 @@ def start_backup(database: bool, files: bool, note: str = "") -> dict:
   return {"state": "starting"}
 
 
+def continue_backup() -> dict:
+  """Starts making the next music zip of the backup, once every zip before it has been saved and deleted."""
+  _refuse_while_running()
+  if not plan_left():
+    raise BackupProblem("There is no backup to carry on with; start a new one.")
+  if waiting_files():
+    raise BackupProblem("Save the zips waiting on the server first (or delete them), then carry on.")
+  _start(["run-music"], "backup")
+  return {"state": "starting"}
+
+
 def start_restore() -> dict:
   _refuse_while_running()
   if not incoming_paths():
@@ -292,9 +401,24 @@ def run_backup_job(database: bool, files: bool, note: str):
   try:
     paths = take_backup(_parts(database, files), note, report=lambda message: _write_status("backup", "running", message))
     words = "The backup is ready" if len(paths) == 1 else f"The backup is ready, in {len(paths)} zips"
+    left = plan_left()
+    if left:
+      words += f", and {left['total']} music zips are made after these are saved"
     _write_status("backup", "done", f"{words} ({_took(started)}).", files=[{"name": path.name, "size": path.stat().st_size} for path in paths])
   except Exception as error:  # Anything that went wrong is shown on the page; the details go to the log.
     discard_backup()
+    _write_status("backup", "failed", _describe_error(error))
+    raise
+
+
+def run_music_job():
+  started = time.monotonic()
+  try:
+    path = take_music_zip(report=lambda message: _write_status("backup", "running", message))
+    left = plan_left()
+    words = f"Music zip {left['made'] if left else ''} is ready" if left else "The last music zip is ready"
+    _write_status("backup", "done", f"{words} ({_took(started)}).", files=[{"name": path.name, "size": path.stat().st_size}])
+  except Exception as error:  # The plan is kept, so the page can carry on from this zip.
     _write_status("backup", "failed", _describe_error(error))
     raise
 
@@ -398,6 +522,8 @@ def take_backup(parts: dict, note: str = "", report=lambda message: None) -> lis
   stem = "bible-and-beyond-" + now.strftime("%Y-%m-%d-%H%M%S")
   wanted = [part for part in PART_NAMES if parts["files" if part == "files" else "database"]]
   names = {part: f"{stem}-{part}.zip" for part in wanted}
+  music = _music_groups() if parts["files"] else []
+  music_names = [f"{stem}-music-{number}.zip" for number in range(1, len(music) + 1)]
   builders = {"bible-database": _build_bible_part, "drupal-database": _build_drupal_part, "files": _build_files_part}
   # Each is written under a hidden name, and they are all renamed at the end, so a backup that failed half-way
   # is never offered.
@@ -410,7 +536,7 @@ def take_backup(parts: dict, note: str = "", report=lambda message: None) -> lis
           "backup": stem,
           "part": part,
           "name": names[part],
-          "set": [names[other] for other in wanted],
+          "set": [names[other] for other in wanted] + music_names,
           "created_at": now.isoformat(timespec="seconds"),
           "note": note,
           "counts": {},
@@ -421,12 +547,62 @@ def take_backup(parts: dict, note: str = "", report=lambda message: None) -> lis
           archive.writestr("manifest.json", json.dumps(manifest, indent=2))
     for part in wanted:
       partials[part].rename(folder / names[part])
+    forget_plan()
+    if music:
+      _write_plan({"backup": stem, "created_at": now.isoformat(timespec="seconds"), "note": note, "made": 0,
+                   "set": [names[other] for other in wanted] + music_names, "music": music})
   except BaseException:
     for part in wanted:
       partials[part].unlink(missing_ok=True)
       (folder / names[part]).unlink(missing_ok=True)
     raise
   return [folder / names[part] for part in wanted]
+
+
+def take_music_zip(report=lambda message: None) -> Path:
+  """Makes the next music zip of the backup in the outgoing folder and returns its path. The files are those
+  chosen when the backup started (one deleted since is left out); the last zip also takes any added since."""
+  plan = _read_plan()
+  if not plan or plan["made"] >= len(plan["music"]):
+    raise BackupProblem("There is no backup to carry on with; start a new one.")
+  number = plan["made"] + 1
+  total = len(plan["music"])
+  folder = outgoing_directory()
+  folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+  name = f"{plan['backup']}-music-{number}.zip"
+  partial = folder / f".{name}.partial"
+  music = _music_directory()
+  wanted = list(plan["music"][number - 1])
+  if number == total:
+    planned = {file for group in plan["music"] for file in group}
+    wanted += [file for file, _ in _music_files() if file not in planned]
+  manifest = {
+    "format": FORMAT, "backup": plan["backup"], "part": f"music-{number}", "name": name, "set": plan["set"],
+    "created_at": plan["created_at"], "note": plan.get("note", ""), "counts": {},
+  }
+  report(f"Making music zip {number} of {total} ...")
+  try:
+    with zipfile.ZipFile(partial, "w", allowZip64=True) as archive:
+      os.chmod(partial, 0o600)
+      count = 0
+      for file in wanted:
+        source = music / file
+        if ".." in PurePosixPath(file).parts or not source.is_file() or source.is_symlink():
+          continue
+        _add(archive, source, MUSIC + file)
+        count += 1
+      manifest["counts"] = {"Music files": count}
+      archive.writestr("manifest.json", json.dumps(manifest, indent=2))
+    partial.rename(folder / name)
+  except BaseException:
+    partial.unlink(missing_ok=True)
+    raise
+  plan["made"] = number
+  if number == total:
+    forget_plan()
+  else:
+    _write_plan(plan)
+  return folder / name
 
 
 def _build_bible_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, report):
@@ -451,8 +627,7 @@ def _build_drupal_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, re
 
 
 def _build_files_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, report):
-  report("Adding the music files ...")
-  counts["Music files"] = _add_folder(archive, _music_directory(), MUSIC)
+  # The music goes in zips of its own (take_music_zip).
   report("Adding Drupal's files ...")
   counts["Drupal files"] = _add_folder(archive, _drupal_files_directory(), DRUPAL_FILES, DRUPAL_GENERATED)
   counts["Site icons"] = _add_folder(archive, site_icons.icons_folder(), ICONS)
@@ -574,13 +749,14 @@ def read_backup(path: Path) -> tuple[zipfile.ZipFile, dict]:
 
 
 def _parts_held(archive: zipfile.ZipFile, manifest: dict, path: Path) -> list[str]:
-  """The parts (PART_NAMES) a backup zip holds."""
+  """The parts (PART_NAMES, or music-N) a backup zip holds."""
   names = set(archive.namelist())
   if manifest["format"] == 2:
     has = manifest.get("parts", {})
     held = (["bible-database", "drupal-database"] if has.get("database") else []) + (["files"] if has.get("files") else [])
   else:
-    held = [manifest.get("part")] if manifest.get("part") in PART_NAMES else []
+    part = manifest.get("part") or ""
+    held = [part] if part in PART_NAMES or (manifest["format"] >= 4 and MUSIC_PART.match(part)) else []
   if ("bible-database" in held and BIBLE_DUMP not in names) or ("drupal-database" in held and DRUPAL_DUMP not in names) or not held:
     raise BackupProblem(f"{manifest.get('name', path.name)} is missing its database files; nothing was restored.")
   return held
@@ -605,7 +781,7 @@ def restore_backup(paths: list[Path], report=lambda message: None) -> str:
       stems.add(manifest.get("backup") or manifest.get("name", ""))
       for part in _parts_held(archive, manifest, Path(archive.filename or "")):
         if part in sources:
-          raise BackupProblem(f"Two of the zips hold {PART_WORDS[part]}; choose each part once.")
+          raise BackupProblem(f"Two of the zips hold {_part_words(part)}; choose each part once.")
         sources[part] = archive
     if len(stems) > 1:
       raise BackupProblem("Those zips come from different backups (" + ", ".join(sorted(stems)) + "); choose zips of one backup.")
@@ -618,6 +794,9 @@ def restore_backup(paths: list[Path], report=lambda message: None) -> str:
     for archive, _ in opened:
       archive.close()
   restored = [PART_WORDS[part] for part in PART_NAMES if part in sources]
+  music = sum(1 for part in sources if MUSIC_PART.match(part))
+  if music:
+    restored.append("the music" if music == 1 else f"the music ({music} zips)")
   words = ", ".join(restored[:-1]) + " and " + restored[-1] if len(restored) > 1 else restored[0]
   return f"{words} from {stem}" + (f" (not restored, as not chosen: {', '.join(missing)})" if missing else "")
 
@@ -665,6 +844,16 @@ def _restore_parts(sources: dict, scratch: Path, report):
     _extract_folder(archive, VERSE_IMAGES, verse_images.images_folder())
     # The external API's form templates, named as their rows in the database part say (older backups have none).
     _extract_folder(archive, API_FORMS, api_forms.folder())
+
+  music = sorted((part for part in sources if MUSIC_PART.match(part)), key=_part_order)
+  for number, part in enumerate(music, 1):
+    archive = sources[part]
+    report(f"Restoring the music ({number} of {len(music)}) ...")
+    _extract_folder(archive, MUSIC, _music_directory())
+    # Each uploaded zip goes once restored, so a restore needs less room as it goes.
+    archive.close()
+    if archive.filename:
+      Path(archive.filename).unlink(missing_ok=True)
 
   if "drupal-database" in sources:
     archive = sources["drupal-database"]

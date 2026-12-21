@@ -32,9 +32,9 @@ class BackupController extends ControllerBase {
   public const CHUNK_BYTES = 8 * 1024 * 1024;
 
   /**
-   * The most zips one restore takes (the three of a backup; site_backup.MOST_UPLOADS).
+   * The most zips one restore takes (the three of a backup and its music zips; site_backup.MOST_UPLOADS).
    */
-  public const MOST_FILES = 3;
+  public const MOST_FILES = 50;
 
   public function __construct(protected BibleManager $manager) {}
 
@@ -50,7 +50,7 @@ class BackupController extends ControllerBase {
       ],
       'files' => [
         $this->t('Files'),
-        $this->t('One zip: the music files (songs and their words files), the maps, pictures and icons, and Drupal\'s uploaded files.'),
+        $this->t('One zip of the maps, pictures and icons and Drupal\'s uploaded files, then the music files (songs and their words files) in zips of about 4 GB each. The music zips are made one at a time, each after the one before was saved and deleted from the server, so the server never needs room for all of them at once. If the backup stops part way, this page offers to carry on with the next music zip.'),
       ],
     ];
     $checkboxes = '';
@@ -61,7 +61,7 @@ class BackupController extends ControllerBase {
     }
 
     $markup = '<div class="bible-backup">'
-      . '<p>' . $this->t('A backup is up to three zip files (the Bible database, Drupal\'s database and the files), saved in a folder on your computer that you choose. Each is deleted from the server once it is saved; one that could not be saved (a network error, say) stays on the server so you can save it again, until the next backup is started. Restore them here, or on a new server or container, to carry on where the site was. The zips hold the site users\' details and the service keys: keep them private.') . '</p>'
+      . '<p>' . $this->t('A backup is a few zip files (the Bible database, Drupal\'s database, the files and the music), saved in a folder on your computer that you choose. Each is deleted from the server once it is saved; one that could not be saved (a network error, say) stays on the server so you can save it again, until the next backup is started. Restore them here, or on a new server or container, to carry on where the site was. The zips hold the site users\' details and the service keys: keep them private.') . '</p>'
       . '<div class="bible-backup__status" role="status" aria-live="polite"></div>'
       . '<h2>' . $this->t('Back up') . '</h2>'
       . '<fieldset class="bible-backup__parts"><legend>' . $this->t('What to back up') . '</legend>' . $checkboxes . '</fieldset>'
@@ -71,7 +71,7 @@ class BackupController extends ControllerBase {
       . '<p><button type="button" class="button button--primary" data-backup="start">' . $this->t('Back up to a folder…') . '</button></p>'
       . '<p class="bible-backup__hint" data-backup="no-folder-hint" hidden>' . $this->t('This browser cannot save into a folder you choose (Chrome and Edge can), so the zips will be downloaded like any file, to your Downloads folder; move them where you keep your backups.') . '</p>'
       . '<h2>' . $this->t('Restore') . '</h2>'
-      . '<p>' . $this->t('Choose one or more zips of one backup from your folder (hold Shift or Cmd to choose several); what they hold is restored, the rest is left as it is. Restoring the Bible database or Drupal\'s database replaces it: anything added since the backup was taken is lost, and restoring Drupal\'s database means logging in again with an account and password from the backup. Restoring the files copies the backup\'s files over the ones here. A zip made before backups were split in three holds everything and is restored whole. Back up first if you may want the site as it is now.') . '</p>'
+      . '<p>' . $this->t('Choose one or more zips of one backup from your folder (hold Shift or Cmd to choose several); what they hold is restored, the rest is left as it is. Restoring the Bible database or Drupal\'s database replaces it: anything added since the backup was taken is lost, and restoring Drupal\'s database means logging in again with an account and password from the backup. Restoring the files or the music copies the backup\'s files over the ones here; choose every music zip of the backup to restore all the music. A zip made before backups were split in three holds everything and is restored whole. Back up first if you may want the site as it is now.') . '</p>'
       . '<p><button type="button" class="button" data-backup="choose">' . $this->t('Choose backup zips…') . '</button>'
       . ' <input type="file" accept=".zip,application/zip" multiple data-backup="file" hidden></p>'
       . '<div data-backup="restore-panel" hidden>'
@@ -133,6 +133,7 @@ class BackupController extends ControllerBase {
       $database = !empty($values['database']);
       $files = !empty($values['files']);
       return match ($action) {
+        'continue' => $this->answer($this->manager->continueBackup()),
         'start' => $this->answer($this->manager->startBackup($database, $files, mb_substr(trim((string) ($values['note'] ?? '')), 0, 200))),
         'discard' => $this->answer($this->manager->discardBackup((string) ($values['name'] ?? ''))),
         'upload' => $this->receivePart($request),

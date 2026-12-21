@@ -2,7 +2,9 @@
  * The Backup and restore page (BackupController). Backing up: pick a folder on this computer (Chrome and
  * Edge; other browsers download the zips instead), have the server build the backup (up to three zips: the
  * Bible database, Drupal's database, the files), save each zip into the folder and have the server delete
- * that zip once it is saved. A zip that could not be saved (a network error, say) stays on the server and is
+ * that zip once it is saved. The music then comes in zips of about 4 GB, made one at a time once the zips
+ * before it are saved (so the server never needs room for all of it: cr.orcas.church ran out of disk on
+ * 2026-12-21 with 25 GB of music and 25 GB free); a backup that stopped part way is offered to carry on. A zip that could not be saved (a network error, say) stays on the server and is
  * offered again, here and whenever the page is opened, until it is saved, deleted or a new backup is started.
  * Restoring: pick one or more zips of one backup, upload each a part at a time, then have the server restore
  * them, showing its progress until it is done (or until restoring Drupal's database logs the administrator
@@ -13,7 +15,7 @@
   const POLL_MILLISECONDS = 2000;
   const PICKER_ID = 'bible-and-beyond-backups';
   // A zip's name: the backup's stem, then its part (none for a zip made before backups were split, 2026-11-21).
-  const NAME_PATTERN = /^(bible-and-beyond-\d{4}-\d{2}-\d{2}-\d{6})(?:-(bible-database|drupal-database|files))?\.zip$/;
+  const NAME_PATTERN = /^(bible-and-beyond-\d{4}-\d{2}-\d{2}-\d{6})(?:-(bible-database|drupal-database|files|music-[1-9]\d{0,2}))?\.zip$/;
 
   Drupal.behaviors.bibleAdminBackup = {
     attach(context) {
@@ -159,7 +161,7 @@
     async function saveAll(waiting, folder) {
       if (!folder) {
         await downloadAll(waiting, '');
-        return;
+        return false;
       }
       const saved = [];
       const failed = [];
@@ -198,9 +200,91 @@
       });
       if (!failed.length && !downloaded.length) {
         show(lines);
-        return;
+        return true;
       }
       offerWaiting(await waitingNow(), lines, failed.length ? 'error' : 'warning', quota);
+      return false;
+    }
+
+    // Makes and saves the music zips still to come, one at a time, each once the zips before it were saved
+    // and deleted from the server. Stops when one cannot be saved (it is then offered, and so is carrying on).
+    // With no folder each zip is downloaded and the page waits for the administrator to say it has arrived.
+    async function carryOn(folder) {
+      let made = 0;
+      for (;;) {
+        const now = await call(settings.statusUrl);
+        if (!now.plan || (now.waiting && now.waiting.length)) {
+          if (!now.plan && made && folder) {
+            show(Drupal.t('The backup is complete: every zip, the @count music zips included, is saved in the folder "@folder".', { '@count': made, '@folder': folder.name }));
+          }
+          return;
+        }
+        await post('continue');
+        show(Drupal.t('Making music zip @number of @total ...', { '@number': now.plan.made + 1, '@total': now.plan.total }), 'warning');
+        const answer = await follow('backup');
+        if (answer.status && answer.status.state === 'failed') {
+          offerContinue(answer.plan, [Drupal.t('Music zip @number could not be made: @message', { '@number': now.plan.made + 1, '@message': answer.status.message })], 'error');
+          return;
+        }
+        if (!answer.waiting || !answer.waiting.length) {
+          throw new Error(Drupal.t('The music zip did not arrive on the server.'));
+        }
+        made += 1;
+        if (!folder) {
+          await downloadAll(answer.waiting, '');
+          return;
+        }
+        if (!(await saveAll(answer.waiting, folder))) {
+          return;
+        }
+      }
+    }
+
+    // Asks for a folder (null when the browser cannot save into one; undefined when the picker was cancelled),
+    // then carries on with the music zips.
+    async function pickAndCarryOn() {
+      let folder = null;
+      try {
+        folder = await pickFolder();
+      }
+      catch {
+        return; // The folder picker was cancelled.
+      }
+      setBusy(true);
+      try {
+        await carryOn(folder);
+      }
+      catch (error) {
+        showProgress(null);
+        show(error.message, 'error');
+      }
+      finally {
+        setBusy(false);
+      }
+    }
+
+    // A backup that stopped before all its music zips were made: carry on, or give it up.
+    function offerContinue(plan, lines = [], kind = 'warning') {
+      if (!plan) {
+        show(lines, kind);
+        return;
+      }
+      show(
+        [...lines, Drupal.t('The backup @backup is not finished: @made of its @total music zips were made and saved. Carry on with music zip @next in the same folder.', { '@backup': plan.backup, '@made': plan.made, '@total': plan.total, '@next': plan.made + 1 })],
+        kind,
+        [
+          [Drupal.t('Continue the backup'), pickAndCarryOn],
+          [Drupal.t('Start over'), async () => {
+            try {
+              await post('discard');
+              show(Drupal.t('That backup was given up. Press "Back up to a folder…" to start a new one.'));
+            }
+            catch (error) {
+              show(error.message, 'error');
+            }
+          }],
+        ],
+      );
     }
 
     // The zips the server still holds.
@@ -214,6 +298,30 @@
       for (const file of waiting) {
         startDownload(file, `${settings.pageUrl}/download/${encodeURIComponent(file.name)}`);
         await wait(1000); // Some browsers drop downloads started at the same moment.
+      }
+      const plan = (await call(settings.statusUrl)).plan;
+      if (plan) {
+        show(
+          [reason + Drupal.t('Being downloaded: @files.', { '@files': describe(waiting) }),
+            Drupal.t('Once they have finished, press the button: the copies are deleted from the server and music zip @next of @total is made and downloaded. If one did not arrive, download it again from the message shown when this page is opened.', { '@next': plan.made + 1, '@total': plan.total })],
+          'status',
+          [[Drupal.t('They arrived: delete them from the server and carry on'), async () => {
+            setBusy(true);
+            try {
+              for (const file of waiting) {
+                await post('discard', { name: file.name });
+              }
+              await carryOn(null);
+            }
+            catch (error) {
+              show(error.message, 'error');
+            }
+            finally {
+              setBusy(false);
+            }
+          }]],
+        );
+        return;
       }
       show(
         [reason + Drupal.t('Being downloaded: @files.', { '@files': describe(waiting) }),
@@ -289,7 +397,9 @@
         }
         setBusy(true);
         try {
-          await saveAll(await waitingNow(), folder);
+          if (await saveAll(await waitingNow(), folder)) {
+            await carryOn(folder);
+          }
         }
         catch (error) {
           showProgress(null);
@@ -333,7 +443,9 @@
         if (!answer.waiting || !answer.waiting.length) {
           throw new Error(Drupal.t('The backup did not arrive on the server.'));
         }
-        await saveAll(answer.waiting, folder);
+        if (await saveAll(answer.waiting, folder)) {
+          await carryOn(folder);
+        }
       }
       catch (error) {
         showProgress(null);
@@ -475,7 +587,11 @@
           setBusy(false);
         }
         if (answer.waiting && answer.waiting.length) {
-          offerWaiting(answer.waiting, [Drupal.t('A backup is waiting on the server (one or more of its zips were not saved).')]);
+          const more = answer.plan ? [Drupal.t('@count more music zips are made once these are saved.', { '@count': answer.plan.total - answer.plan.made })] : [];
+          offerWaiting(answer.waiting, [Drupal.t('A backup is waiting on the server (one or more of its zips were not saved).'), ...more]);
+        }
+        else if (answer.plan) {
+          offerContinue(answer.plan, answer.status && answer.status.state === 'failed' ? [Drupal.t('The last backup stopped: @message', { '@message': answer.status.message })] : []);
         }
         else {
           finished(answer.status);

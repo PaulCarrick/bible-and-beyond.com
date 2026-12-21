@@ -486,6 +486,13 @@ class BibleManager {
   }
 
   /**
+   * Makes the next music zip of a backup in the background, once the zips before it were saved and deleted.
+   */
+  public function continueBackup(): array {
+    return $this->run(['continue'], 'manage_backup.py');
+  }
+
+  /**
    * Deletes one backup zip waiting on the server (once the browser has saved it), or all of them.
    */
   public function discardBackup(string $name = ''): array {
