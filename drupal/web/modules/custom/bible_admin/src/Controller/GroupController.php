@@ -468,7 +468,12 @@ class GroupController extends ControllerBase {
       // it (administer site users; a Group leader may not, and sees the name only). Contacts have no entry.
       $name = $member['name'] !== '' ? $member['name'] : '—';
       $nameCell = ['#plain_text' => $name];
-      if ($member['is_account'] && !empty($member['user_id'])) {
+      // A contact (no site account) has Edit among its Operations, so its name opens that Edit page (2026-12-21,
+      // the owner's rule: the first column of a line with Edit links to it).
+      if (!$member['is_account']) {
+        $nameCell = EditLink::title($name, Url::fromRoute('bible_admin.group_member_edit', $id + ['member_id' => $member['id']]));
+      }
+      elseif (!empty($member['user_id'])) {
         $siteUser = Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $member['user_id']]);
         if ($siteUser->access()) {
           $nameCell = ['#type' => 'link', '#title' => $name, '#url' => $siteUser];
