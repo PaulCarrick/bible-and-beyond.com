@@ -5958,6 +5958,17 @@ div.welcome-lead > p {
 }
 
 /* Team songs (TeamSongsPage.tsx; 2026-12-20): the Planning Center songs for a team allowed to view them. */
+/* A plan's heading ("Songs for Sunday, December 20, 2026 · Sunday Worship Service") often takes two lines:
+   smaller than the site's 56px h1 and with room between the lines (2026-12-21, the lines overlapped). */
+.team-songs-page h1 {
+  font-size: 40px;
+  line-height: 1.25;
+  letter-spacing: -1px;
+  @media (max-width: 1024px) {
+    font-size: 30px;
+  }
+}
+
 .team-songs-find input {
   width: min(24rem, 100%);
 }
