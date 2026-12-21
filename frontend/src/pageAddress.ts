@@ -1,4 +1,5 @@
 import type { View } from './views'
+import { withSiteBrand } from './siteBrand'
 
 // Each page's address, so a page can be reloaded, bookmarked or shared, and the browser's Back and Forward
 // buttons move between pages. The server sends the site for any address (nginx try_files).
@@ -56,8 +57,9 @@ const addresses: Record<View, string> = {
   twoStep: '/',
 }
 
-export function addressFor(view: View): string {
-  return addresses[view]
+// With the site address marker kept (?site=, see siteBrand.ts) and any query given ("?gclid=...").
+export function addressFor(view: View, query = ''): string {
+  return withSiteBrand(addresses[view] + query)
 }
 
 // The page an address names; the welcome page for "/" or an address the site does not have.

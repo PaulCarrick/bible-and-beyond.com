@@ -569,6 +569,25 @@ sections:
       none.</p>
       <figure><img data-guide="external-sites" alt="External sites: Add a site, and a table of two sites, one with Open and Sign in buttons and the Kindle reader with Open, each with its site and notes"><figcaption>External sites: Open opens each in its own window.</figcaption></figure>
 
+  - id: site-addresses
+    title: Site addresses
+    permissions: ['administer site settings']
+    body: |
+      <p>Other web addresses that lead to this site, such as bible.orcas.church, can show their own name and pictures.
+      They are the same site: the same pages, the same accounts and logins. Only the look changes.</p>
+      <p><strong>Add a site address</strong> takes a <strong>Marker</strong> (a short word such as
+      <code>community</code>: lowercase letters, digits and hyphens; it cannot be changed later), the addresses it
+      is for (a note for you), and what visitors see: the <strong>Name shown</strong> in the banner, the tab and the
+      welcome page, the <strong>Tagline</strong> under the name, the <strong>Welcome paragraph</strong>, the
+      <strong>Copyright line</strong> at the foot, and its own <strong>Header emblem</strong> and
+      <strong>Browser-tab icon</strong>. Anything left empty is taken from Site settings (a welcome paragraph left
+      empty is the site's own, with the name shown in place of the site's title).</p>
+      <p><strong>How a visitor gets it</strong>: the web server sends each such address to this site with
+      <code>?site=</code> and the marker added (for example <code>?site=community</code>), and the site keeps the
+      marker on every page they open. The address bar shows this site's own address. Someone who comes without a
+      marker sees the site as always. The web server's part is set up on the server, not here; ask whoever runs it to
+      add a new address.</p>
+
   - id: connecting
     title: Connecting
     permissions: ['administer connecting']

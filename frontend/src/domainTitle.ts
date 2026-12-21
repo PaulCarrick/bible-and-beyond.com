@@ -16,7 +16,11 @@ export function domainTitle(hostname: string = window.location.hostname): string
 
 // The settings as this domain shows them: its own name for the title, and in the welcome paragraph wherever the
 // Site settings title appears (the paragraph is written by an administrator and usually names the site).
+// Settings for another address with its own name (`site` set, see siteBrand.ts) are left as the server gave them.
 export function settingsForThisDomain(settings: SiteSettings, hostname?: string): SiteSettings {
+  if (settings.site) {
+    return settings
+  }
   const title = domainTitle(hostname)
   if (title === null || title === settings.title) {
     return settings

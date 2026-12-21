@@ -27,8 +27,9 @@ owner_tables=(original_words lexicon_entries devotionals devotional_sections dev
 # ml-service/scripts/embed_passages.py). And the maps: their files are in the maps folder, which is not shipped,
 # and a map may not be ours to pass on. Likewise the verse a day pictures (verse_images.py), and the kept chapters
 # of YouVersion Bibles (youversion_reader.py: licensed text, encrypted with this site's key).
-# And the places on the Connecting page (connecting.py): each site lists its own.
-site_tables=(faq_answers music_tracks passage_embeddings ai_search_cache maps map_verses verse_images youversion_chapters connecting_items)
+# And the places on the Connecting page (connecting.py): each site lists its own. And the site addresses with their
+# own branding (site_brands.py): they name this site's own aliases.
+site_tables=(faq_answers music_tracks passage_embeddings ai_search_cache maps map_verses verse_images youversion_chapters connecting_items site_brands)
 # Commentaries whose owner (CCEL) asks not to be redistributed: their rows are taken out of the commentary
 # tables below, and each site fetches them itself.
 owner_commentaries=(wesley-notes)
