@@ -487,4 +487,8 @@ def delete_user(user_id: int) -> dict:
     connection.execute("DELETE FROM users WHERE id = %s", (user_id,))
   # Their head shot (head_shots.py) goes too.
   head_shots.path_for(user_id).unlink(missing_ok=True)
+  # And the pictures kept for the admin's lists (people_pictures.py).
+  import people_pictures
+
+  people_pictures.remove(user_id)
   return user

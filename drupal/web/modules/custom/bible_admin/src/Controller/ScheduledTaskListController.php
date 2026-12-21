@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Controller;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -18,6 +19,11 @@ use Symfony\Component\HttpFoundation\Request;
  * folded away below, each with Edit and Remove. Also the Scheduled task report (report()), to print.
  */
 class ScheduledTaskListController extends ControllerBase {
+
+  /**
+   * The small pictures of the people on the page (PersonPicture), by account id.
+   */
+  private array $pictures = [];
 
   public function __construct(private readonly BibleManager $manager) {}
 
@@ -49,6 +55,9 @@ class ScheduledTaskListController extends ControllerBase {
 
     $build['#attached']['library'][] = 'bible_admin/sortable_table';
     $build['#attached']['library'][] = 'core/drupal.dialog.ajax';
+    // Each person's picture at the start of their row (2026-12-21).
+    $this->pictures = PersonPicture::load($this->manager, array_column($schedules, 'user_id'));
+    PersonPicture::attach($build);
     // A box that filters both lists as you type (ListFilter; 2026-12-02, the owner's request); a match in Past
     // opens it.
     $build['filter'] = ListFilter::element((string) $this->t('Task, person or date contains'));
@@ -159,13 +168,16 @@ class ScheduledTaskListController extends ControllerBase {
       ];
       return $build;
     }
+    // Each person's picture before their name (2026-12-21; not printed).
+    $pictures = PersonPicture::load($this->manager, array_merge(...array_map(fn ($daySchedules) => array_column($daySchedules, 'user_id'), array_values($days))));
+    PersonPicture::attach($build);
     foreach ($days as $day => $daySchedules) {
       usort($daySchedules, fn ($first, $second) => [mb_strtolower($first['task_name']), mb_strtolower($first['user_name'])] <=> [mb_strtolower($second['task_name']), mb_strtolower($second['user_name'])]);
       $rows = [];
       foreach ($daySchedules as $schedule) {
         $rows[] = [
           ['data' => ['#plain_text' => $schedule['task_name']]],
-          ['data' => ['#plain_text' => $schedule['user_name'] !== '' ? $schedule['user_name'] : $schedule['user_label']]],
+          ['data' => $this->reportName($pictures, $schedule)],
           ['data' => ['#plain_text' => $schedule['note_text']], 'class' => ['scheduled-task-report-notes']],
           ['data' => ['#plain_text' => $schedule['email']]],
           ['data' => ['#plain_text' => $schedule['phone']]],
@@ -190,6 +202,14 @@ class ScheduledTaskListController extends ControllerBase {
   /**
    * A date typed in the report's From or To box (Y-m-d), or NULL when there is none or it is not a date.
    */
+  /**
+   * A name on the report: the person's picture, then their name linked to their Site users entry when allowed.
+   */
+  private function reportName(array $pictures, array $schedule): array {
+    $name = $schedule['user_name'] !== '' ? $schedule['user_name'] : (string) $schedule['user_label'];
+    return PersonPicture::nameWithPicture($pictures, (int) $schedule['user_id'], $name);
+  }
+
   private function dateFrom(string $value): ?\DateTimeImmutable {
     $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
     return $date !== FALSE && $date->format('Y-m-d') === $value ? $date : NULL;
@@ -239,9 +259,10 @@ class ScheduledTaskListController extends ControllerBase {
         array_splice($links, 1, 0, [$call]);
       }
       $row = [
+        PersonPicture::cell($this->pictures, (int) $schedule['user_id'], (string) $schedule['user_label']),
         ['data' => ['#plain_text' => $this->formatDay($schedule['on_date'])], 'data-sort-value' => $schedule['on_date']],
         ['data' => ['#plain_text' => $schedule['task_name']]],
-        ['data' => ['#plain_text' => $schedule['user_label']]],
+        ['data' => PersonPicture::nameLink((int) $schedule['user_id'], (string) $schedule['user_label']), 'data-sort-value' => (string) $schedule['user_label']],
         ['data' => ['#plain_text' => !empty($schedule['confirmed']) ? (string) $this->t('Yes') : (string) $this->t('No')]],
       ];
       if ($showPlanningCenter) {
@@ -256,6 +277,7 @@ class ScheduledTaskListController extends ControllerBase {
       $rows[] = $row;
     }
     $header = [
+      PersonPicture::header(),
       ['data' => $this->t('Date'), 'data-sort-default' => $dateOrder],
       $this->t('Task'),
       $this->t('Site user'),

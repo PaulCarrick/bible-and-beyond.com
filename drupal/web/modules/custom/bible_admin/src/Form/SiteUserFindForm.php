@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -60,6 +61,10 @@ class SiteUserFindForm extends FormBase {
       $people = $found['people'] ?? [];
       $last = $people[0]['last_name'] ?? '';
       $rows = [];
+      // The picture of the site account each one has, at the start of its row, and the name linked to it
+      // (2026-12-21); the outline when there is no account.
+      $pictures = PersonPicture::load($this->manager, array_column($people, 'existing_user_id'));
+      PersonPicture::attach($form);
       foreach ($people as $each) {
         $personId = (string) ($each['id'] ?? '');
         $connectedTo = (string) ($each['existing_connected_to'] ?? '');
@@ -88,8 +93,11 @@ class SiteUserFindForm extends FormBase {
             }
           }
         }
+        $personName = trim(($each['first_name'] ?? '') . ' ' . ($each['last_name'] ?? '')) ?: (string) ($each['name'] ?? '');
+        $existing = !empty($each['existing_user_id']) ? (int) $each['existing_user_id'] : NULL;
         $rows[] = [
-          ['data' => ['#plain_text' => trim(($each['first_name'] ?? '') . ' ' . ($each['last_name'] ?? '')) ?: ($each['name'] ?? '')]],
+          PersonPicture::cell($pictures, $existing, $personName),
+          ['data' => $existing && $personName !== '' ? PersonPicture::nameLink($existing, $personName) : ['#plain_text' => $personName]],
           ['data' => ['#plain_text' => ($each['email'] ?? '') ?: '—']],
           ['data' => ['#plain_text' => ($each['phone'] ?? '') ?: '—']],
           (string) (int) ($each['matches'] ?? 1),
@@ -107,7 +115,7 @@ class SiteUserFindForm extends FormBase {
           : (!empty($found['exact'])
           ? $this->formatPlural(count($people), 'One person in Planning Center People is named “@name”.', '@count people in Planning Center People are named “@name”.', ['@name' => $label])
           : $this->formatPlural(count($people), 'No one is named “@name”; one person has the last name @last.', 'No one is named “@name”; @count people have the last name @last.', ['@name' => $label, '@last' => $last])),
-        '#header' => [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Planning Center ID'), $this->t('Account on this site'), $this->t('Operations')],
+        '#header' => [PersonPicture::header(), $this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Records'), $this->t('Planning Center ID'), $this->t('Account on this site'), $this->t('Operations')],
         '#rows' => $rows,
         '#weight' => 50,
       ];

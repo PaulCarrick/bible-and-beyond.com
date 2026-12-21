@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\Core\Controller\ControllerBase;
@@ -431,6 +432,8 @@ class GroupController extends ControllerBase {
     }
 
     $rows = [];
+    // Each member's picture at the start of their row (2026-12-21); contacts have the outline.
+    $pictures = PersonPicture::load($this->manager, array_column($group['members'], 'user_id'));
     foreach ($group['members'] as $member) {
       $links = [];
       // A team member's positions on the team (the multi-select, 2026-12-18), in a box over the page.
@@ -491,6 +494,7 @@ class GroupController extends ControllerBase {
         $nameCell = ['name' => $nameCell, 'leader' => ['#markup' => ' <em>' . $this->t('(Planning Center leader)') . '</em>']];
       }
       $row = [
+        PersonPicture::cell($pictures, $member['is_account'] ? (int) ($member['user_id'] ?? 0) : NULL, $member['name'] ?: $member['email']),
         ['data' => $nameCell],
         ['data' => $emailCell],
         ['data' => ['#plain_text' => $member['phone']]],
@@ -503,7 +507,7 @@ class GroupController extends ControllerBase {
       $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
       $rows[] = $row;
     }
-    $header = [$this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Kind')];
+    $header = [PersonPicture::header(), $this->t('Name'), $this->t('Email'), $this->t('Phone'), $this->t('Kind')];
     if ($isTeam) {
       $header[] = $this->t('Positions');
     }
@@ -514,7 +518,7 @@ class GroupController extends ControllerBase {
       '#header' => $header,
       '#rows' => $rows,
       '#empty' => $this->t('No members yet. Use "Add a member".'),
-      '#attached' => ['library' => ['core/drupal.dialog.ajax']],
+      '#attached' => ['library' => ['core/drupal.dialog.ajax', 'bible_admin/person_pictures']],
     ];
 
     $sent = [];

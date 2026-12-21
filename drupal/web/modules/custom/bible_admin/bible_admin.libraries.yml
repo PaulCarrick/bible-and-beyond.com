@@ -223,3 +223,14 @@ planning_center_songs:
   dependencies:
     - core/drupal
     - core/once
+
+# The pictures at the start of the rows of admin lists of site users, and the window a click opens (PersonPicture).
+person_pictures:
+  js:
+    js/person-pictures.js: {}
+  css:
+    component:
+      css/person-pictures.css: {}
+  dependencies:
+    - core/drupal
+    - core/once

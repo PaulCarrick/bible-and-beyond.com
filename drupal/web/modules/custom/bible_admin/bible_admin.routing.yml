@@ -1531,3 +1531,13 @@ bible_admin.planning_center_songs:
   requirements:
     _custom_access: '\Drupal\bible_admin\PlanningCenterAccess::access'
     _permission: 'administer bibles'
+
+# The larger picture of a site account, opened from the pictures at the start of the admin lists' rows (PersonPicture).
+bible_admin.person_photo:
+  path: '/admin/people-pictures/{user_id}'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\PersonPictureController::photo'
+  methods: [GET]
+  requirements:
+    _permission: 'administer site users+lead groups+administer groups+keep signatures and tasks+administer signatures and tasks'
+    user_id: '\d+'
