@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -79,13 +80,19 @@ class AppointmentForm extends FormBase {
     $form['people'] = [
       '#type' => 'table',
       '#caption' => $this->t('Who is invited'),
-      '#header' => [$this->t('Name'), $this->t('Required'), $this->t('How the invitation reached them'), $this->t('Answer'), $this->t('Take off')],
+      '#header' => [PersonPicture::header(), $this->t('Name'), $this->t('Required'), $this->t('How the invitation reached them'), $this->t('Answer'), $this->t('Take off')],
       '#empty' => $this->t('No one is invited.'),
     ];
+    // Each person's picture at the start of their row, and their name linked to Site users (2026-12-21).
+    $pictures = PersonPicture::load($this->manager, array_column($appointment['invitations'], 'user_id'));
+    PersonPicture::attach($form);
     foreach ($appointment['invitations'] as $invitation) {
       $id = (int) $invitation['id'];
       $name = $invitation['name'] . (!empty($invitation['group']) ? ' (' . $invitation['group'] . ')' : '') . (!empty($invitation['closed']) ? ' ' . $this->t('(account closed)') : '');
-      $form['people'][$id]['name'] = ['#plain_text' => $name];
+      $form['people'][$id]['picture'] = PersonPicture::icon($pictures, (int) ($invitation['user_id'] ?? 0) ?: NULL, (string) $invitation['name']);
+      $form['people'][$id]['name'] = !empty($invitation['user_id'])
+        ? ['link' => PersonPicture::nameLink((int) $invitation['user_id'], (string) $invitation['name']), 'more' => ['#plain_text' => substr($name, strlen((string) $invitation['name']))]]
+        : ['#plain_text' => $name];
       $form['people'][$id]['required'] = ['#plain_text' => !empty($invitation['required']) ? (string) $this->t('Required') : (string) $this->t('Optional')];
       $form['people'][$id]['notice'] = ['#plain_text' => (string) ($invitation['notice'] ?? '') ?: '—'];
       $form['people'][$id]['answer'] = [

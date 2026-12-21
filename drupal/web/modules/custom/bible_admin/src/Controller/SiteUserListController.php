@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\Form\SiteUserSearchForm;
 use Drupal\Core\Controller\ControllerBase;
@@ -82,6 +83,8 @@ class SiteUserListController extends ControllerBase {
 
     $rows = [];
     $hasPlanningCenter = PlanningCenterAccess::isSetUp();
+    // Each account's picture at the start of its row (2026-12-21).
+    $pictures = PersonPicture::load($this->manager, array_column($listing['users'], 'id'));
     foreach ($listing['users'] as $user) {
       $links = [
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.site_user_edit', ['user_id' => $user['id']])],
@@ -110,8 +113,10 @@ class SiteUserListController extends ControllerBase {
         array_splice($links, 1, 0, [$call]);
       }
       $rows[] = [
-        // The username, when the member has one, after the name (2026-12-01).
-        ['data' => ['#plain_text' => $name . (($user['username'] ?? '') !== '' ? ($name !== '' ? ' ' : '') . '(' . $user['username'] . ')' : '')]],
+        PersonPicture::cell($pictures, (int) $user['id'], $name ?: (string) $user['email']),
+        // The username, when the member has one, after the name (2026-12-01); a link to the account's Edit page, as
+        // on a group's members (2026-12-21).
+        ['data' => $this->nameCell((int) $user['id'], $name . (($user['username'] ?? '') !== '' ? ($name !== '' ? ' ' : '') . '(' . $user['username'] . ')' : ''))],
         // A closed account (its owner closed it on My account) says so after its address.
         // An account with no address logs in with its phone (2026-11-17); a closed one says so after it.
         ['data' => ['#plain_text' => ($user['email'] !== '' ? $user['email'] : (string) $this->t('(none: logs in with phone)')) . (!empty($user['closed']) ? ' ' . $this->t('(closed)') : '') . (isset($user['login']) && !$user['login'] ? ' ' . $this->t('(cannot log in)') : '')]],
@@ -148,6 +153,7 @@ class SiteUserListController extends ControllerBase {
     $build['table'] = [
       '#type' => 'table',
       '#header' => [
+        PersonPicture::header(),
         $sortable['name'],
         $sortable['email'],
         $this->t('Phone'),
@@ -170,7 +176,15 @@ class SiteUserListController extends ControllerBase {
     ];
     $build['pager'] = ['#type' => 'pager'];
     $build['#attached']['library'][] = 'core/drupal.dialog.ajax';
+    PersonPicture::attach($build);
     return $build;
+  }
+
+  /**
+   * The name (and username) as a link to the account's Edit page; nothing to link when both are empty.
+   */
+  private function nameCell(int $userId, string $label): array {
+    return $label === '' ? ['#plain_text' => ''] : PersonPicture::nameLink($userId, $label);
   }
 
   /**

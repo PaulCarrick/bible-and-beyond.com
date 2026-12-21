@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\MemberNotes;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
@@ -82,6 +83,9 @@ class GroupMemberNotesController extends ControllerBase {
       $build['none'] = ['#type' => 'html_tag', '#tag' => 'p', '#value' => $this->t('No notes yet.')];
     }
     $formatter = \Drupal::service('date.formatter');
+    // Each person's picture at the start of their heading (2026-12-21); contacts have the outline.
+    $pictures = PersonPicture::load($this->manager, array_column(array_filter($people, fn ($person) => !empty($person['is_account'])), 'user_id'));
+    PersonPicture::attach($build);
     foreach ($people as $index => $person) {
       $name = $person['name'] !== '' ? $person['name'] : $person['email'];
       $title = ['#plain_text' => $name];
@@ -105,6 +109,8 @@ class GroupMemberNotesController extends ControllerBase {
         'heading' => [
           '#type' => 'html_tag',
           '#tag' => 'h2',
+          '#attributes' => ['class' => ['bible-admin-person-name']],
+          'picture' => PersonPicture::icon($pictures, $person['is_account'] ? (int) ($person['user_id'] ?? 0) ?: NULL : NULL, $name),
           'name' => $title,
           'details' => ['#plain_text' => ' (' . ($person['email'] !== '' && $person['email'] !== $name ? $person['email'] . ', ' : '') . ($person['is_account'] ? $this->t('site account') : $this->t('contact')) . ')'],
         ],

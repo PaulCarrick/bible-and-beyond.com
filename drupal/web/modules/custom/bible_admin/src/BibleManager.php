@@ -2105,6 +2105,27 @@ class BibleManager {
    * The voicemail messages, newest first: {messages: [{id, number, name, seconds, received_at, heard_at,
    * heard_by, file, file_exists}], new}.
    */
+  /**
+   * The small pictures (64 px, as data: addresses) of these site accounts for the icons at the start of the admin
+   * lists (people_pictures.py), keyed by account id: ['picture' => data address or NULL, 'photo' => whether a click
+   * has a larger picture to show]. An empty list asks nothing.
+   */
+  public function personPictures(array $userIds): array {
+    $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), fn(int $id): bool => $id > 0)));
+    if (!$userIds) {
+      return [];
+    }
+    return $this->run(['small', '--ids=' . implode(',', $userIds)], 'manage_pictures.py')['pictures'];
+  }
+
+  /**
+   * The larger picture of a site account: its Planning Center photo (fetched once and kept), else its head shot.
+   * Answers ['path' => file on the server, 'media_type' => ...].
+   */
+  public function personPhoto(int $userId): array {
+    return $this->run(['photo', '--id=' . $userId], 'manage_pictures.py')['photo'];
+  }
+
   public function listVoicemail(): array {
     return $this->run(['list'], 'manage_voicemail.py');
   }

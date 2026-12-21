@@ -27,6 +27,12 @@ sections:
       Content and Help belong to Drupal itself and are rarely needed. You see a heading only when you may open
       something under it.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
+      <p><strong>People's pictures.</strong> In the lists whose lines are site users (Site users, a group's or team's
+      members, Scheduled tasks and its report, the people invited to an appointment, Find in Planning Center and
+      Member notes), each line starts with the person's picture: their head shot, or an outline when they have none.
+      Click it to see a larger picture over the page<!--pc-->: their Planning Center photo when their account is
+      connected and Planning Center has one, fetched the first time and kept on the server<!--/pc-->, else their head
+      shot. Escape, &times; or a click outside closes it. Their name links to their Site users entry when you may open it.</p>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
       Kindle books), Scheduled tasks and Verse a day pictures have a box above them: type part of a name, title,
       author or person and the list keeps only the rows with all your words as you type (<em>Show all</em> clears it).
