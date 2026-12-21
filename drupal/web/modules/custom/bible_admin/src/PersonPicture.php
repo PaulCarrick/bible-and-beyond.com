@@ -109,6 +109,43 @@ final class PersonPicture {
   }
 
   /**
+   * The account's picture shown large at the top of its Site users Edit page (added 2026-12-21 at the owner's
+   * request; not editable there). It is the same picture a click on a list's icon opens, through the same route, so
+   * the same rules apply: the Planning Center photo for a connected account while Planning Center is set up, fetched
+   * the first time and kept on the server, else the head shot; an outline when there is neither. A click shows it at
+   * full size over the page.
+   */
+  public static function portrait(BibleManager $manager, int $userId, string $name): array {
+    $pictures = self::load($manager, [$userId]);
+    $name = trim($name) !== '' ? trim($name) : (string) new TranslatableMarkup('This person');
+    $build = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['bible-admin-person-portrait']],
+      '#weight' => -100,
+    ];
+    if (!empty($pictures[(string) $userId]['photo'])) {
+      $build['picture'] = [
+        '#type' => 'inline_template',
+        '#template' => '<button type="button" class="bible-admin-person-picture is-large" data-photo-url="{{ address }}" data-name="{{ name }}" title="{{ label }}" aria-label="{{ label }}"><img src="{{ address }}" alt="{{ name }}" width="160" height="160"></button>',
+        '#context' => [
+          'address' => Url::fromRoute('bible_admin.person_photo', ['user_id' => $userId])->toString(),
+          'name' => $name,
+          'label' => (string) new TranslatableMarkup('Show the picture of @name at full size', ['@name' => $name]),
+        ],
+      ];
+    }
+    else {
+      $build['picture'] = [
+        '#type' => 'inline_template',
+        '#template' => '<span class="bible-admin-person-picture is-large is-still">{{ outline|raw }}</span><span class="bible-admin-person-portrait-none">{{ words }}</span>',
+        '#context' => ['outline' => self::OUTLINE, 'words' => (string) new TranslatableMarkup('No picture')],
+      ];
+    }
+    self::attach($build);
+    return $build;
+  }
+
+  /**
    * Adds the overlay's script and the pictures' style to a page.
    */
   public static function attach(array &$build): void {

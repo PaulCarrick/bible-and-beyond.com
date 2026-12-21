@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
+use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -63,6 +64,8 @@ class SiteUserForm extends FormBase {
         return $form;
       }
       $form_state->set('user_id', (int) $user['id']);
+      // The account's picture at the top (PersonPicture::portrait; not editable here).
+      $form['picture'] = PersonPicture::portrait($this->manager, (int) $user['id'], trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')));
 
       $facts = [
         $this->t('Set up: @date', ['@date' => $this->formatDate($user['created_at'])]),

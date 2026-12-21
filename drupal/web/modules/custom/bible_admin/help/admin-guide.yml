@@ -32,7 +32,8 @@ sections:
       Member notes), each line starts with the person's picture: their head shot, or an outline when they have none.
       Click it to see a larger picture over the page<!--pc-->: their Planning Center photo when their account is
       connected and Planning Center has one, fetched the first time and kept on the server<!--/pc-->, else their head
-      shot. Escape, &times; or a click outside closes it. Their name links to their Site users entry when you may open it.</p>
+      shot. Escape, &times; or a click outside closes it. Their name links to their Site users entry when you may open it. A site user's Edit page shows the same
+      larger picture at the top (it cannot be changed there); click it to see it at full size.</p>
       <p><strong>Opening an item to change it.</strong> In the other lists with <em>Edit</em> among a line's Operations,
       the first column (a name, title or question) is a link to that Edit page too.</p>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
