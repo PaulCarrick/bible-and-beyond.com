@@ -256,12 +256,11 @@ final class TwoStepLogin {
   }
 
   /**
-   * The page an admin opens on after logging in (the owner's request, 2026-12-21, for everyone): Tasks for
-   * whoever may see it, else the admin pages.
+   * The page an admin opens on after logging in (the owner's request, 2026-12-21, for everyone): Drupal's
+   * Administration page, whose first tab is Tasks (beside Index).
    */
   public static function landingPage(\Drupal\Core\Session\AccountInterface $account): string {
-    $tasks = Url::fromRoute('bible_admin.tasks');
-    return $tasks->access($account) ? $tasks->toString() : Url::fromRoute('system.admin')->toString();
+    return Url::fromRoute('system.admin')->toString();
   }
 
   /**
