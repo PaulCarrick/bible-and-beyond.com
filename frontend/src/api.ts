@@ -869,11 +869,11 @@ export interface MemberScheduledTask {
 
 // For a group or team leader (led_schedule.led_days): each coming date on which something is scheduled in a group
 // they lead, with every task of the group falling on that date and who is on it. "open" is how many more people
-// the task expects that day; names only.
+// the task expects that day; names (and account ids) only: a click on a name fetches their details.
 export interface LedTask {
   id: number
   name: string
-  people: { name: string; confirmed: boolean }[]
+  people: { id: number; name: string; confirmed: boolean }[]
   expected: number
   open: number
 }
@@ -881,6 +881,34 @@ export interface LedTask {
 export interface LedDay {
   on_date: string
   groups: { id: number; name: string; tasks: LedTask[] }[]
+}
+
+// What a leader sees on clicking a name in their groups' section of My schedule (led_schedule.person_details): only
+// for someone on a task of a group they lead, on that date.
+export interface LedPerson {
+  id: number
+  name: string
+  email: string
+  phone: string
+  note_html: string
+  has_picture: boolean
+}
+
+function ledPersonQuery(taskId: number, onDate: string): string {
+  return new URLSearchParams({ task_id: String(taskId), on_date: onDate }).toString()
+}
+
+export async function fetchLedPerson(personId: number, taskId: number, onDate: string): Promise<LedPerson> {
+  const response = await fetch(
+    `${mlServiceUrl}/scheduled-tasks/led-people/${personId}?${ledPersonQuery(taskId, onDate)}`,
+    { credentials: 'include', cache: 'no-store' },
+  )
+  return readJson<LedPerson>(response)
+}
+
+// The person's picture (the Planning Center photo, else their head shot), for an <img>; sent with the login cookie.
+export function ledPersonPictureAddress(personId: number, taskId: number, onDate: string): string {
+  return `${mlServiceUrl}/scheduled-tasks/led-people/${personId}/picture?${ledPersonQuery(taskId, onDate)}`
 }
 
 // An open Planning Center People workflow card assigned to the member (planning_center_workflows.member_cards),

@@ -5957,6 +5957,81 @@ div.welcome-lead > p {
   padding-top: 0;
 }
 
+/* A person in a leader's section of My schedule (the owner's request, 2026-12-21): a click on their name opens this
+   window with their name, picture, email, phone and note on the task. */
+.led-person-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.led-person-window {
+  width: min(26rem, 100%);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1rem 1.25rem 1.25rem;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-h);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  text-align: left;
+}
+
+.led-person-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.led-person-title h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.led-person-close {
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.led-person-task {
+  margin: 0.2rem 0 0.8rem;
+  color: var(--text);
+}
+
+.led-person-picture {
+  display: block;
+  width: 100%;
+  max-height: 22rem;
+  object-fit: contain;
+  margin: 0 auto 0.8rem;
+  border-radius: 8px;
+}
+
+.led-person-details {
+  margin: 0;
+}
+
+.led-person-details dt {
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+.led-person-details dd {
+  margin: 0.1rem 0 0;
+  overflow-wrap: anywhere;
+}
+
 /* Team songs (TeamSongsPage.tsx; 2026-12-20): the Planning Center songs for a team allowed to view them. */
 /* A plan's heading ("Songs for Sunday, December 20, 2026 · Sunday Worship Service") often takes two lines:
    smaller than the site's 56px h1 and with room between the lines (2026-12-21, the lines overlapped). */
