@@ -57,6 +57,10 @@ DOWNLOAD_SECONDS = 60 * 60
 # How long a submission's filled-in PDF may be sent in again to replace it (replacing_copy).
 REPLACING_DAYS = 90
 NOT_A_COPY = "This copy of the form was not downloaded from our site, or it has expired. Please download the form again, fill it in and send it."
+OUTDATED_COPY = ("Not saved: this form was changed since your copy of it was made, and your copy would overwrite the "
+                 "changes. Please open the newest copy and make your changes in it.")
+OFFICE_HAS_IT = ("Not saved: the church office is already working on this form, so it can't be changed by sending it "
+                 "again. Please ask the office to change it.")
 SUBMITTED_BY = "The public (the PDF's Submit button)"
 LINK_PATTERN = re.compile(r"https?://|www\.", re.IGNORECASE)
 OFF_VALUES = {"", "off", "no", "false", "0"}
@@ -404,10 +408,10 @@ def download(form_id: str, address: str, now: float | None = None, session_token
   return content, f"{template['link_name']}.pdf"
 
 
-def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int | None, int | None]:
+def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int | None, dict | None]:
   """(the key's row id, False, the member who downloaded the copy or None, None) once claimed for this form; (None,
-  True, None, None) when it was used already for the same data; (the key's row id, False, its member, the submission
-  to replace) when a copy that was sent in already, or a submission's filled-in PDF, is sent with other answers and
+  True, None, None) when it was used already for the same data; (the key's row id, False, its member, {id: the
+  submission to replace, fingerprint: the answers this copy was made from or last sent, is_sender}) when a copy that was sent in already, or a submission's filled-in PDF, is sent with other answers and
   has not expired (the owner's rule, 2026-12-17: a form sent in again replaces the earlier one); else a
   PublicFormProblem."""
   if not isinstance(key, str) or not key.strip():
@@ -421,24 +425,25 @@ def _claim(form_id: str, key, fingerprint: str) -> tuple[int | None, bool, int |
     if row:
       return row[0], False, row[1], None
     used = connection.execute(
-      """SELECT id, data_fingerprint, submission_id, user_id, expires_at > now() FROM api_form_download_keys
+      """SELECT id, data_fingerprint, submission_id, user_id, expires_at > now(), is_sender FROM api_form_download_keys
       WHERE key_hash = %s AND template_id = %s AND used_at IS NOT NULL""",
       (_key_hash(key.strip()), form_id),
     ).fetchone()
   if used and used[1] == fingerprint:
     return None, True, None, None
   if used and used[2] is not None and used[4]:
-    return used[0], False, used[3], used[2]
+    return used[0], False, used[3], {"id": used[2], "fingerprint": used[1], "is_sender": used[5]}
   if used:
     raise PublicFormProblem("This copy of the form was sent in already. Please download the form again to send another.", status=403)
   raise PublicFormProblem(NOT_A_COPY, status=403)
 
 
-def replacing_copy(submission: dict, content: bytes) -> bytes:
+def replacing_copy(submission: dict, content: bytes, is_sender: bool = False) -> bytes:
   """A submission's filled-in PDF (content) with a hidden id that lets its Submit button send it in again in place of
   that submission, for REPLACING_DAYS (staff fill in the ministry part and press Submit; 2026-12-17). Only for a
   form whose Submit button the site takes (marked public); else the PDF as it is. Whoever has the copy may replace
-  the submission: it comes encrypted to the people chosen to get it, or from the admin site."""
+  the submission: it comes encrypted to the people chosen to get it, or from the admin site. Only a copy with the submission's
+  latest answers may (_replace). is_sender: the copy is for the person who sent the form in."""
   try:
     template = api_forms.get_template(submission["form_id"])
   except FormProblem:
@@ -450,9 +455,10 @@ def replacing_copy(submission: dict, content: bytes) -> bytes:
   with api_forms.connect() as connection:
     connection.execute(
       """INSERT INTO api_form_download_keys (template_id, key_hash, expires_at, user_id, used_at, submission_id,
-      data_fingerprint) VALUES (%s, %s, now() + make_interval(days => %s), %s, now(), %s, %s)""",
-      (submission["form_id"], _key_hash(key), REPLACING_DAYS, submission.get("user_id"), submission["id"],
-       api_forms.data_fingerprint(submission["form_id"], submission["data"])),
+      data_fingerprint, is_sender) VALUES (%s, %s, now() + make_interval(days => %s), %s, now(), %s, %s, %s)""",
+      (submission["form_id"], _key_hash(key), REPLACING_DAYS, submission.get("user_id") if is_sender else None,
+       submission["id"],
+       api_forms.data_fingerprint(submission["form_id"], submission["data"]), is_sender),
     )
   return stamped
 
@@ -484,12 +490,12 @@ def public_template(form_id: str) -> dict:
 
 
 def _key_owner(form_id: str, key) -> int | None:
-  """The member who downloaded the copy with this hidden id, if any."""
+  """The member who downloaded the copy with this hidden id, if any; none for a copy made for the office."""
   if not isinstance(key, str) or not key.strip():
     return None
   with api_forms.connect() as connection:
     row = connection.execute(
-      "SELECT user_id FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s",
+      "SELECT user_id FROM api_form_download_keys WHERE key_hash = %s AND template_id = %s AND is_sender",
       (_key_hash(key.strip()), form_id),
     ).fetchone()
   return row[0] if row else None
@@ -526,6 +532,22 @@ def take(form_id: str, body: bytes, content_type: str, address: str, now: float 
   return kind, result
 
 
+def _replace(replacing: dict, checked: dict, submitted_by: str, template: dict) -> dict:
+  """Puts the answers of a copy sent in again in place of its submission's, unless the submission was changed since
+  the copy was made or last sent (the owner's rule, 2026-12-21: an older copy never overwrites newer answers)."""
+  try:
+    submission = api_forms.get_submission(replacing["id"])
+    if api_forms.data_fingerprint(submission["form_id"], submission["data"]) != replacing["fingerprint"]:
+      by_office = replacing["is_sender"] and submission["office_updated_at"] is not None
+      raise PublicFormProblem(OFFICE_HAS_IT if by_office else OUTDATED_COPY, status=409)
+    return api_forms.replace(replacing["id"], checked, submitted_by, template,
+                             seen_version=api_forms.version_of(submission), from_sender=replacing["is_sender"])
+  except FormProblem as problem:
+    if str(problem) == api_forms.CHANGED_MEANWHILE:
+      raise PublicFormProblem(OUTDATED_COPY, status=409) from problem
+    raise PublicFormProblem(str(problem), log_reason="The form could not be saved.") from problem
+
+
 def _take(template: dict, values: dict, address: str, now: float | None, source: str, submitted_by: str) -> dict:
   form_id = template["id"]
   data = to_data(template, values)
@@ -544,10 +566,7 @@ def _take(template: dict, values: dict, address: str, now: float | None, source:
   if used_already:
     return {"submission_id": None, "duplicate": True, "title": template["title"], "user_id": user_id}
   if replacing is not None:
-    try:
-      submission = api_forms.replace(replacing, checked, submitted_by, template)
-    except FormProblem as problem:
-      raise PublicFormProblem(str(problem), log_reason="The form could not be saved.") from problem
+    submission = _replace(replacing, checked, submitted_by, template)
     with api_forms.connect() as connection:
       connection.execute("UPDATE api_form_download_keys SET data_fingerprint = %s WHERE id = %s", (fingerprint, key_id))
     return {"submission_id": submission["id"], "duplicate": False, "replaced": True, "title": template["title"],
@@ -627,8 +646,9 @@ def admin_upload(form_id: str, body: bytes, uploaded_by: str) -> dict:
     with api_forms.connect() as connection:
       connection.execute(
         """UPDATE api_form_download_keys SET used_at = COALESCE(used_at, now()),
+        data_fingerprint = CASE WHEN submission_id IS NULL THEN %s ELSE data_fingerprint END,
         submission_id = COALESCE(submission_id, %s) WHERE key_hash = %s AND template_id = %s""",
-        (submission["id"], _key_hash(key.strip()), form_id),
+        (api_forms.data_fingerprint(form_id, submission["data"]), submission["id"], _key_hash(key.strip()), form_id),
       )
   if user_id:
     import form_receipts

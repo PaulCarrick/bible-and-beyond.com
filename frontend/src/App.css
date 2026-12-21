@@ -5675,6 +5675,10 @@ div.welcome-lead > p {
   gap: 1.25rem;
 }
 
+.my-forms-finished {
+  margin-top: 1rem;
+}
+
 .my-forms-answers {
   border-collapse: collapse;
   margin-top: 0.75rem;

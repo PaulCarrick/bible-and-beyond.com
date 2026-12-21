@@ -204,7 +204,7 @@ function App() {
   // Whether the first "who is logged in" answer has come (so My account does not say "log in" while it loads).
   const [isAccountKnown, setIsAccountKnown] = useState(false)
   // My forms in the account menu (MyFormsPage.tsx): only for a logged-in member who has a form to fill in (open to
-  // All or kept to a group they are in) or has sent one in.
+  // All or kept to a group they are in), has sent one in or is sent the forms that come in.
   // (The account it was found for, so another account logging in never sees the last one's answer.)
   const [myFormsAccount, setMyFormsAccount] = useState(0)
   const hasMyForms = Boolean(user) && myFormsAccount === user?.id
@@ -219,6 +219,7 @@ function App() {
         if (isCurrent) {
           setMyFormsAccount(found.forms.length > 0 || found.submissions.length > 0
             || (found.planning_center_forms?.length ?? 0) > 0 || (found.planning_center_sent?.length ?? 0) > 0
+            || found.receives_forms
             ? accountId : 0)
         }
       })

@@ -553,6 +553,13 @@ sections:
       <em>Encryption password</em>, which they set under Account settings on the main site (it appears there once
       they are chosen for a form). Someone who has not set one gets the email without the PDF, with a line asking
       them to set one. Nobody sends or learns anyone's password. Choose no one to send no emails.</p>
+      <p><strong>Working on a form.</strong> The people chosen above can work on a form in two ways, and both save it on
+      the site only<!--pc--> (nothing is sent to Planning Center again)<!--/pc-->. They can change the emailed PDF and
+      press its Submit button, as often as they like. Or, on the main site, <em>My forms</em> lists every form sent to
+      them under <strong>Forms I am Working On</strong>, with <strong>View</strong>, <strong>Edit</strong> and
+      <strong>Done</strong>; Done moves it to <em>Finished forms</em> for everyone it is sent to, and any later change
+      brings it back. A PDF made before someone else changed the form is refused, so it never overwrites newer answers:
+      open the newest copy instead. The person who sent the form sees only what they sent, never what the office wrote.</p>
 
   - id: external-sites
     title: External sites

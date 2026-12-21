@@ -203,7 +203,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           (if that button does not seem to work, use <em>Fill it out here</em> instead). The
           page says whether your form was received, and a note is emailed or texted to you the way you chose on Account
           settings. The forms you sent in are listed there with your answers and the filled-in PDF (they cannot be
-          changed there).{' '}
+          changed there); what the church office writes in a form afterwards is not shown. If the church sends a form to
+          you to work on, it is under <em>Forms I am Working On</em>: <em>View</em> it, <em>Edit</em> it in the page and
+          save it, and press <em>Done</em> when nothing is left to do.{' '}
           If you are on a team the church lets view its songs, <em>Team songs</em> is in the menu too: find a song,
           open it, and choose its lyrics, a chord chart or a file to see or play it in the page (some files, such as
           Word documents, cannot be shown there). The first time a file is opened it can take a moment. On{' '}

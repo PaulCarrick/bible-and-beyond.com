@@ -2253,12 +2253,61 @@ export async function fetchMyForms(): Promise<{
   submissions: MyFormSubmission[]
   planning_center_forms?: PlanningCenterForm[]
   planning_center_sent?: MyFormSubmission[]
+  // Whether forms are sent to this member, and those that came in (Forms I am Working On).
+  receives_forms?: boolean
+  working_on?: WorkingOnForm[]
 }> {
   return readJson(await fetch(`${mlServiceUrl}/my-forms`, { credentials: 'include', cache: 'no-store' }))
 }
 
 export async function fetchMyFormSubmission(id: number): Promise<MyFormSubmissionDetails> {
   return readJson(await fetch(`${mlServiceUrl}/my-forms/submissions/${id}`, { credentials: 'include', cache: 'no-store' }))
+}
+
+// Forms I am Working On (MyFormsPage.tsx, my_forms.py): the forms sent in that are sent to this member, seen and
+// changed on the site.
+export interface WorkingOnForm extends MyFormSubmission {
+  // Who it is from, by the name on the form.
+  sender: string
+  updated_at: string | null
+  // Set once someone it is sent to pressed Done.
+  done_at: string | null
+  done_by: string
+}
+
+export async function fetchWorkingOnForm(id: number): Promise<MyFormSubmissionDetails> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/working-on/${id}`, { credentials: 'include', cache: 'no-store' }))
+}
+
+// The filled-in PDF; isEditing gives the copy MyFormFill shows, with every box open.
+export function workingOnPdfAddress(id: number, isEditing = false): string {
+  return `${mlServiceUrl}/my-forms/working-on/${id}/pdf${isEditing ? '?edit=true' : ''}`
+}
+
+export async function fetchWorkingOnFields(id: number): Promise<MyFormToFill> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/working-on/${id}/form`, { credentials: 'include', cache: 'no-store' }))
+}
+
+// Moves a form to the finished ones, or back, for everyone it is sent to.
+export async function setWorkingOnDone(id: number, isDone: boolean): Promise<void> {
+  await readJson(await fetch(`${mlServiceUrl}/my-forms/working-on/${id}/done`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ done: isDone }),
+  }))
+}
+
+// Kept on the site only, in place of what was there; version is the one fetchWorkingOnFields gave.
+export async function saveWorkingOnForm(
+  id: number, data: Record<string, string | boolean>, version: string,
+): Promise<{ title: string, changed: boolean }> {
+  return readJson(await fetch(`${mlServiceUrl}/my-forms/working-on/${id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data, version }),
+  }))
 }
 
 // A copy of the form stamped with its own hidden id (public_forms.download); the login cookie goes with it, so the
@@ -2297,6 +2346,8 @@ export interface MyFormToFill {
   // The member's own details for the fields named after them (first_name, email, city ...), put in the PDF before
   // it is shown (form_prefill.py).
   prefill?: Record<string, string>
+  // For a form already sent in: the version being changed (saveWorkingOnForm).
+  version?: string
 }
 
 export async function fetchMyFormFields(formId: string): Promise<MyFormToFill> {

@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import type { EventBus, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import { fetchMyFormFields, fillMyForm, myFormPdfAddress } from './api'
+import {
+  fetchMyFormFields, fetchWorkingOnFields, fillMyForm, myFormPdfAddress, saveWorkingOnForm, workingOnPdfAddress,
+} from './api'
 import type { MyFormSent, MyFormToFill } from './api'
 
 interface MyFormFillProps {
   formId: string
+  // A form already sent in, to change (Forms I am Working On): it is shown with its answers and saved in place.
+  submissionId?: number
   onSent: (sent: MyFormSent) => void
   onCancel: () => void
 }
@@ -94,7 +98,7 @@ function prefill(pdfDocument: PDFDocumentProxy, fields: Map<string, PdfFieldBox[
 // A form filled in on the site (shown with a key of its form, so another form starts afresh) (My forms, the owner's request, 2026-12-16): the form's own PDF shown in the page with
 // PDF.js, its fields filled in where they stand on it. Send the form sends what was typed to the site, which checks it
 // as it checks every form and fills in the PDF itself; the page then says it was received, or what is missing.
-function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
+function MyFormFill({ formId, submissionId, onSent, onCancel }: MyFormFillProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<HTMLDivElement>(null)
   const documentRef = useRef<PDFDocumentProxy | null>(null)
@@ -108,6 +112,8 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
   const problemRef = useRef<HTMLDivElement | null>(null)
   const [isSending, setIsSending] = useState(false)
   const sendRef = useRef<() => void>(() => {})
+  const done = submissionId === undefined ? 'sent' : 'saved'
+  const sendWords = submissionId === undefined ? 'Send the form' : 'Save the form'
 
   useEffect(() => {
     let isCurrent = true
@@ -116,12 +122,17 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
     let loadingTask: PDFDocumentLoadingTask | null = null
 
     async function show() {
-      const [found, { pdfjs, viewer }] = await Promise.all([fetchMyFormFields(formId), loadViewer()])
+      const [found, { pdfjs, viewer }] = await Promise.all([
+        submissionId === undefined ? fetchMyFormFields(formId) : fetchWorkingOnFields(submissionId), loadViewer(),
+      ])
       if (!isCurrent || !containerRef.current || !viewerRef.current) {
         return
       }
       setForm(found)
-      const response = await fetch(myFormPdfAddress(formId), { credentials: 'include', cache: 'no-store' })
+      const response = await fetch(
+        submissionId === undefined ? myFormPdfAddress(formId) : workingOnPdfAddress(submissionId, true),
+        { credentials: 'include', cache: 'no-store' },
+      )
       if (!response.ok) {
         throw new Error('The form could not be opened. Please try again.')
       }
@@ -201,7 +212,7 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       documentRef.current = null
       fieldsRef.current = new Map()
     }
-  }, [formId])
+  }, [formId, submissionId])
 
   // Brings a message into view when it appears: it sits above the form, which may be scrolled out of sight.
   useEffect(() => {
@@ -253,8 +264,8 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
     if (missing.length > 0) {
       setProblem(
         missing.length === 1
-          ? 'The form was not sent: 1 required box is empty. It is outlined in red on the form.'
-          : `The form was not sent: ${missing.length} required boxes are empty. They are outlined in red on the form.`,
+          ? `The form was not ${done}: 1 required box is empty. It is outlined in red on the form.`
+          : `The form was not ${done}: ${missing.length} required boxes are empty. They are outlined in red on the form.`,
       )
       setMissingLabels(missing.map((field) => shortLabel(field.label)))
       markMissing(missing.map((field) => field.name))
@@ -264,9 +275,13 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
     setMissingLabels([])
     setIsSending(true)
     setProblem('')
-    fillMyForm(form.id, values)
+    const sending = submissionId === undefined
+      ? fillMyForm(form.id, values)
+      : saveWorkingOnForm(submissionId, values, form.version ?? '')
+        .then((saved) => ({ submission_id: submissionId, duplicate: !saved.changed, title: saved.title }))
+    sending
       .then(onSent)
-      .catch((error: Error) => setProblem(`The form was not sent: ${error.message}`))
+      .catch((error: Error) => setProblem(`The form was not ${done}: ${error.message}`))
       .finally(() => setIsSending(false))
   }
 
@@ -280,7 +295,7 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
       {form?.description && <p className="field-hint">{form.description}</p>}
       <p className="field-hint">
         Click in a box on the form to type in it. {form?.fields.some((field) => field.required) && 'The boxes the form marks as required must be filled in. '}
-        When you are done, press the form's own Submit button or Send the form under it.
+        When you are done, press the form's own Submit button or {sendWords} under it.
       </p>
       <div className="my-form-zoom" role="group" aria-label="Size of the form">
         <label>
@@ -304,10 +319,10 @@ function MyFormFill({ formId, onSent, onCancel }: MyFormFillProps) {
         </div>
         {!isShown && !problem && <p className="my-form-pdf-loading">Loading the form…</p>}
       </div>
-      {problem && <p className="error">Not sent: see the message above the form.</p>}
+      {problem && <p className="error">{submissionId === undefined ? 'Not sent' : 'Not saved'}: see the message above the form.</p>}
       <div className="note-actions">
         <button type="button" className="primary-button" disabled={isSending || !isShown} onClick={send}>
-          {isSending ? 'Sending…' : 'Send the form'}
+          {isSending ? (submissionId === undefined ? 'Sending…' : 'Saving…') : sendWords}
         </button>
         <button type="button" className="secondary-button" disabled={isSending} onClick={onCancel}>
           Cancel
