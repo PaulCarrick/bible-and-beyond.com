@@ -39,6 +39,7 @@ import planning_center_schedule
 import planning_center_signups
 import planning_center_workflows
 import sms
+import team_songs
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
 from formatted_text import FormattedTextProblem, clean
@@ -261,9 +262,15 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   imported_confirmed = {(item["on_date"], str(item.get("planning_center_team_id") or ""),
                          str(item.get("planning_center_position_id") or "")): bool(item["confirmed"])
                         for item in imported if "confirmed" in item}
+  # The plans whose songs the member may open from My schedule (team_songs.py; the owner's request, 2026-12-21):
+  # only items of a team with Can View Songs, for a member who may view songs.
+  song_plans = team_songs.song_plans(user_id) if has_planning_center else {"planning_center": {}, "site": {}}
+  for item in imported:
+    item["songs_plan_id"] = song_plans["planning_center"].get(item.get("id"))
   tasks = [
     {
       "id": row[0],
+      "songs_plan_id": song_plans["site"].get(row[0]),
       "task_name": fill_names(row[1], row[7], row[8]),
       "on_date": row[2].isoformat(),
       "confirmed": _shown_confirmed(row, has_planning_center, imported_confirmed),

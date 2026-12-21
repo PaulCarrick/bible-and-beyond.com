@@ -10,6 +10,8 @@ interface MyTasksPageProps {
   onNavigate: (view: View) => void
   // The site has its Planning Center token (Site settings), so Import from Planning Center can run.
   offersPlanningCenter: boolean
+  // Opens the songs of a Planning Center plan (the Songs button on an item of a team that may view songs).
+  onShowPlanSongs?: (planId: string) => void
 }
 
 type TaskLists = { upcoming: MemberScheduledTask[]; past: MemberScheduledTask[]; workflow_cards?: MemberWorkflowCard[]; led_days?: LedDay[] }
@@ -34,9 +36,10 @@ interface TaskItemProps {
   // Under its date's heading a coming task is one line: its name, whether it is confirmed and its buttons at the end,
   // with its note under it when it has one (the owner's request, 2026-12-19: no boxes, no other details).
   isBrief?: boolean
+  onShowPlanSongs?: (planId: string) => void
 }
 
-function TaskItem({ task, onRemove, onSaveNote, isBrief = false }: TaskItemProps) {
+function TaskItem({ task, onRemove, onSaveNote, isBrief = false, onShowPlanSongs }: TaskItemProps) {
   const [isConfirming, setIsConfirming] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
@@ -127,6 +130,20 @@ function TaskItem({ task, onRemove, onSaveNote, isBrief = false }: TaskItemProps
     </span>
   )
 
+  // Songs (2026-12-21, the owner's request): only on a place in a team whose Can View Songs box is ticked, for a member
+  // who may view songs; the server gives songs_plan_id only then, and checks again when the songs are asked for.
+  const planId = task.songs_plan_id
+  const songsButton = planId && onShowPlanSongs ? (
+    <button
+      type="button"
+      className="secondary-button small-button my-task-songs"
+      title="The songs of this date's plan"
+      onClick={() => onShowPlanSongs(planId)}
+    >
+      Songs
+    </button>
+  ) : null
+
   return (
     <li className={`my-task${isBrief ? ' is-brief' : ''}`}>
       {isBrief ? (
@@ -134,6 +151,7 @@ function TaskItem({ task, onRemove, onSaveNote, isBrief = false }: TaskItemProps
           <h3>{task.task_name}</h3>
           <span className="my-task-heading-end">
             {status}
+            {songsButton}
             {actions}
           </span>
         </div>
@@ -141,7 +159,10 @@ function TaskItem({ task, onRemove, onSaveNote, isBrief = false }: TaskItemProps
         <>
           <div className="my-task-heading">
             <h3>{task.task_name}</h3>
-            {status}
+            <span className="my-task-heading-end">
+              {status}
+              {songsButton}
+            </span>
           </div>
           <p className="my-task-date">
             {dayLabel(task.on_date)}
@@ -493,7 +514,7 @@ function WorkflowCards({ cards }: { cards: MemberWorkflowCard[] }) {
 // coming ones soonest first with whether each is confirmed, and those of the last 60 days under Earlier. A member of a
 // group can also ask for a task (Add a task) and take themselves off a coming one (Remove); their group leader is
 // emailed either way, and the member is emailed when the leader confirms (member_task_requests.py).
-function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
+function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTasksPageProps) {
   const { user } = useContext(AccountContext)
   const [tasks, setTasks] = useState<TaskLists | null>(null)
   const [problem, setProblem] = useState('')
@@ -601,9 +622,9 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
       <ul className="my-tasks-list is-brief is-boxed">
         {shown.map((task) =>
           task.source === 'planning_center' ? (
-            <TaskItem key={`planning-center-${task.id}`} task={task} onRemove={removePlanningCenterItem} isBrief />
+            <TaskItem key={`planning-center-${task.id}`} task={task} onRemove={removePlanningCenterItem} isBrief onShowPlanSongs={onShowPlanSongs} />
           ) : (
-            <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} isBrief />
+            <TaskItem key={task.id} task={task} onRemove={remove} onSaveNote={saveNote} isBrief onShowPlanSongs={onShowPlanSongs} />
           ),
         )}
         {led.map((group) => (
@@ -703,7 +724,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter }: MyTasksPageProps) {
             <details className="my-tasks-past">
               <summary>Earlier ({tasks.past.length})</summary>
               <ul className="my-tasks-list">
-                {tasks.past.map((task) => <TaskItem key={`${task.source ?? 'task'}-${task.id}`} task={task} />)}
+                {tasks.past.map((task) => <TaskItem key={`${task.source ?? 'task'}-${task.id}`} task={task} onShowPlanSongs={onShowPlanSongs} />)}
               </ul>
             </details>
           )}

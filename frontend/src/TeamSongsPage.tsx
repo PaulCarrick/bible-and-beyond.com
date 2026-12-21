@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import { fetchTeamSongs, teamSongItemAddress } from './api'
+import { fetchPlanSongs, fetchTeamSongs, teamSongItemAddress } from './api'
 import type { TeamSong, TeamSongLibrary, TeamSongView } from './api'
 import { loadViewer } from './MyFormFill'
 
@@ -175,7 +175,32 @@ function ItemView({ shown }: { shown: Shown }) {
 // box is ticked, from the account menu. Each song's arrangements with their lyrics, chord charts and attachments, then
 // the files and links on the songs of the last few and next few plans. Everything is viewed in the page: nothing
 // offers a download.
-function TeamSongsPage() {
+//
+// With a plan (2026-12-21, the owner's request: a Songs button on a My schedule item of a team that may view songs),
+// only that plan's songs, in its order, every one listed, with a way back to My schedule.
+interface TeamSongsPageProps {
+  planId?: string
+  onBack?: () => void
+}
+
+function planHeading(library: TeamSongLibrary): string {
+  const plan = library.plan
+  if (!plan) {
+    return 'Songs for the plan'
+  }
+  const parts: string[] = []
+  if (plan.date) {
+    const [year, month, day] = plan.date.split('-').map(Number)
+    parts.push(new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }))
+  }
+  if (plan.service_type) {
+    parts.push(plan.service_type)
+  }
+  return parts.length ? `Songs for ${parts.join(' · ')}` : 'Songs for the plan'
+}
+
+function TeamSongsPage({ planId, onBack }: TeamSongsPageProps = {}) {
+  const isPlan = Boolean(planId)
   const [library, setLibrary] = useState<TeamSongLibrary | null>(null)
   const [problem, setProblem] = useState('')
   const [query, setQuery] = useState('')
@@ -184,7 +209,8 @@ function TeamSongsPage() {
 
   useEffect(() => {
     let isCurrent = true
-    fetchTeamSongs()
+    const request = planId ? fetchPlanSongs(planId) : fetchTeamSongs()
+    request
       .then((found) => {
         if (isCurrent) {
           setLibrary(found)
@@ -198,7 +224,7 @@ function TeamSongsPage() {
     return () => {
       isCurrent = false
     }
-  }, [])
+  }, [planId])
 
   const words = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query])
   const songs = useMemo(() => (library?.songs ?? []).filter((song) => matches(song, words)), [library, words])
@@ -240,11 +266,17 @@ function TeamSongsPage() {
 
   return (
     <section className="team-songs-page">
-      <h1>Team songs</h1>
+      {onBack && (
+        <p>
+          <button type="button" className="secondary-button small-button" onClick={onBack}>← Back to My schedule</button>
+        </p>
+      )}
+      <h1>{isPlan && library ? planHeading(library) : isPlan ? 'Songs for the plan' : 'Team songs'}</h1>
       <p>
-        The songs from Planning Center, for your team. Open a song to see its arrangements, then choose the lyrics, a chord
-        chart or a file to view it here. The first time a file is opened it is fetched from Planning Center, which can
-        take a moment; if it does not open, try again.
+        {isPlan ? 'The songs of this plan in Planning Center, in its order.' : 'The songs from Planning Center, for your team.'}
+        {' '}Open a song to see its arrangements, then choose the lyrics, a chord chart or a file to view it here. The
+        first time a file is opened it is fetched from Planning Center, which can take a moment; if it does not open, try
+        again.
       </p>
       {problem && <p className="error" role="alert">{problem}</p>}
       {!library && !problem && <p>Loading the songs…</p>}
@@ -255,15 +287,20 @@ function TeamSongsPage() {
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Title, author or arrangement" />
           </label>
           <h2>Songs</h2>
-          {library.songs.length === 0 && <p>There are no songs yet.</p>}
+          {library.songs.length === 0 && <p>{isPlan ? 'This plan has no songs here yet.' : 'There are no songs yet.'}</p>}
+          {isPlan && (library.missing ?? []).length > 0 && (
+            <p className="field-hint">
+              Also on the plan, but not yet in the songs here (a Sync songs brings them in): {(library.missing ?? []).join(', ')}.
+            </p>
+          )}
           {words.length > 0 && songs.length === 0 && library.songs.length > 0 && <p>No song has those words.</p>}
-          {words.length === 0 && songs.length > PAGE_SIZE && (
+          {!isPlan && words.length === 0 && songs.length > PAGE_SIZE && (
             <p className="field-hint">
               The first {PAGE_SIZE} of {songs.length} songs are listed. If yours is not here, type its name in Find songs.
             </p>
           )}
           <div className="team-songs-list">
-            {(words.length > 0 ? songs : songs.slice(0, shownCount)).map((song) => (
+            {(words.length > 0 || isPlan ? songs : songs.slice(0, shownCount)).map((song) => (
               <details key={song.id} className="team-song">
                 <summary>
                   <span className="team-song-title">{song.title}</span>
@@ -297,7 +334,7 @@ function TeamSongsPage() {
               </details>
             ))}
           </div>
-          {words.length === 0 && songs.length > shownCount && (
+          {!isPlan && words.length === 0 && songs.length > shownCount && (
             <p className="team-songs-more">
               Showing {shownCount} of {songs.length} songs. If the one you want is not listed, type its name in Find songs
               above.{' '}

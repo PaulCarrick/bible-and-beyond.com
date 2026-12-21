@@ -39,6 +39,7 @@ const addresses: Record<View, string> = {
   cards: '/cards',
   forms: '/my-forms',
   teamSongs: '/team-songs',
+  planSongs: '/plan-songs',
   tasks: '/my-tasks',
   appointments: '/appointments',
   messages: '/messages',

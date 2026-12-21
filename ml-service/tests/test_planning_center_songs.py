@@ -20,6 +20,7 @@ def _clean():
     connection.execute("DELETE FROM planning_center_songs WHERE song_id LIKE %s", (f"{PREFIX}%",))
     connection.execute("DELETE FROM planning_center_plan_files WHERE plan_id LIKE %s", (f"{PREFIX}%",))
     connection.execute("DELETE FROM planning_center_plans_read WHERE plan_id LIKE %s", (f"{PREFIX}%",))
+    connection.execute("DELETE FROM planning_center_plan_songs WHERE plan_id LIKE %s", (f"{PREFIX}%",))
 
 
 def song(number, title):

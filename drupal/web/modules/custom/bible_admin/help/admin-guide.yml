@@ -428,7 +428,9 @@ sections:
       and links on the songs of recent and coming plans): PDFs, pictures, recordings and videos are shown in the page,
       with no download button, and files a browser cannot show are listed as such. It is never sent to Planning
       Center. The first time a file is viewed it is fetched from Planning Center and kept here (Planning Center records
-      that it was opened), as on Planning Center Songs.</p><!--/pc-->
+      that it was opened), as on Planning Center Songs. On <em>My schedule</em>, each of their places in such a team
+      (tied to its Planning Center team by id) has a <em>Songs</em> button that shows only the songs of that date's
+      plan; places in other teams have none. A plan's songs are kept at each songs sync.</p><!--/pc-->
       <p>Teams are offered wherever groups are: members choose them under <em>Your teams</em> when sending a post,
       a prayer request or an appointment; forms can be kept to a team; and a task's <em>Group</em> list includes your
       teams, marked <em>(team)</em>.</p>
