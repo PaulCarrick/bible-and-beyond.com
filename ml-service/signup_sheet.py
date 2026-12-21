@@ -30,6 +30,7 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Paragraph
 
 import admin_tasks
+import planning_center_places
 from formatted_text import FormattedTextProblem, clean, one_line
 import pii
 from search import connect
@@ -120,6 +121,14 @@ def _people(connection, task_ids: list[int], start: date, end: date) -> dict:
     note = " ".join((note or "").split())
     people.setdefault((task_id, day), []).append(
       {"name": name, "notes": note, "email": email, "phone": phone, "confirmed": confirmed}
+    )
+  # The places imported from Planning Center on these tasks (planning_center_places.py; 2026-12-21), after the
+  # site's own of the same task and day.
+  for place in planning_center_places.places(connection, task_ids=task_ids, start=start, end=end):
+    email, phone = pii.decrypt(place["email"]) or "", pii.decrypt(place["phone"]) or ""
+    people.setdefault((place["task_id"], place["on_date"]), []).append(
+      {"name": place["name"] or email or phone, "notes": "", "email": email, "phone": phone,
+       "confirmed": place["confirmed"]}
     )
   return people
 

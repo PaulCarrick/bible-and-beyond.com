@@ -35,6 +35,7 @@ import admin_tasks
 import groups
 import led_schedule
 import planning_center
+import planning_center_places
 import planning_center_schedule
 import planning_center_signups
 import planning_center_workflows
@@ -98,7 +99,7 @@ def _describe(row, today: date) -> dict:
   # The site user's address and phone are kept encrypted (pii.py).
   row = (*row[:7], pii.decrypt(row[7]) or "", *row[8:20], pii.decrypt(row[20]) or "", pii.decrypt(row[21]) or "", *row[22:])
   return {
-    "id": row[0], "task_id": row[1], "task_name": row[2], "owner_uid": row[3], "owner_name": row[4],
+    "id": row[0], "source": "site", "task_id": row[1], "task_name": row[2], "owner_uid": row[3], "owner_name": row[4],
     "user_id": row[5], "user_name": row[6], "user_email": row[7], "user_label": _user_label(row[6], row[7]),
     "on_date": row[8].isoformat(), "past": row[8] < today, "created_by_name": row[9],
     "created_at": row[10].isoformat(), "updated_at": row[11].isoformat(),
@@ -175,7 +176,33 @@ def list_scheduled(owner_uid: int | None = None, today: date | None = None) -> l
       ORDER BY s.on_date, lower(t.name), s.id""",
       {"owner": owner_uid},
     ).fetchall()
-  return [_describe(row, today or date.today()) for row in rows]
+    imported = planning_center_places.places(connection, owner_uid=owner_uid)
+  today = today or date.today()
+  shown = [_describe(row, today) for row in rows] + [_describe_place(place, today) for place in imported]
+  # By date, then task, the site's own scheduled tasks before the places from Planning Center.
+  shown.sort(key=lambda item: (item["on_date"], item["task_name"].lower(), item["source"] == "planning_center"))
+  return shown
+
+
+def _describe_place(place: dict, today: date) -> dict:
+  """A place imported from Planning Center (planning_center_places.py) with the fields of a scheduled task, read only:
+  "source" is "planning_center", its id is "pc-<item id>" (no Edit, Remove or reminders), confirmed is what Planning
+  Center says, and its Planning Center line says where it came from."""
+  email, phone = pii.decrypt(place["email"]) or "", pii.decrypt(place["phone"]) or ""
+  return {
+    "id": f"pc-{place['item_id']}", "source": "planning_center", "task_id": place["task_id"],
+    "task_name": place["task_name"], "owner_uid": place["owner_uid"], "owner_name": place["owner_name"],
+    "user_id": place["user_id"], "user_name": place["name"], "user_email": email,
+    "user_label": _user_label(place["name"], email or phone),
+    "on_date": place["on_date"].isoformat(), "past": place["on_date"] < today, "created_by_name": "Planning Center",
+    "created_at": None, "updated_at": None,
+    "first_notice_at": None, "first_notice_result": "", "second_notice_at": None, "second_notice_result": "",
+    "first_notice_date": None, "second_notice_date": None,
+    "note_html": "", "note_text": "", "email": email, "phone": phone,
+    "confirmed": place["confirmed"], "group_id": place["group_id"],
+    "planning_center_state": "imported",
+    "planning_center": "From Planning Center (read only; Planning Center sends its reminders)",
+  }
 
 
 def get_scheduled(scheduled_id: int, today: date | None = None) -> dict:

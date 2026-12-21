@@ -16,6 +16,7 @@ from email.message import EmailMessage
 from html import escape
 
 import message_files
+import planning_center_places
 import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
@@ -33,19 +34,25 @@ MAX_PEOPLE = 300
 
 
 def dates(owner_uid: int | None = None, today: date | None = None) -> list[dict]:
-  """The dates from today on that have something scheduled, soonest first: {value, label, people}."""
+  """The dates from today on that have something scheduled, soonest first: {value, label, people}. The places imported
+  from Planning Center on the site's tasks count too (planning_center_places.py; 2026-12-21)."""
   today = today or date.today()
   with connect() as connection:
     rows = connection.execute(
       """
-      SELECT s.on_date, count(DISTINCT s.user_id) FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id
+      SELECT DISTINCT s.on_date, s.user_id FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id
       JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
       WHERE s.on_date >= %(today)s AND (%(owner)s::int IS NULL OR t.owner_uid = %(owner)s)
-      GROUP BY s.on_date ORDER BY s.on_date
       """,
       {"today": today, "owner": owner_uid},
     ).fetchall()
-  return [{"value": row[0].isoformat(), "label": date_label(row[0]), "people": row[1]} for row in rows]
+    imported = planning_center_places.places(connection, owner_uid=owner_uid, start=today)
+  people_of: dict[date, set[int]] = {}
+  for day, user_id in rows:
+    people_of.setdefault(day, set()).add(user_id)
+  for place in imported:
+    people_of.setdefault(place["on_date"], set()).add(place["user_id"])
+  return [{"value": day.isoformat(), "label": date_label(day), "people": len(people_of[day])} for day in sorted(people_of)]
 
 
 def people(on_date: date, owner_uid: int | None = None) -> list[dict]:
@@ -61,8 +68,16 @@ def people(on_date: date, owner_uid: int | None = None) -> list[dict]:
       """,
       {"day": on_date, "owner": owner_uid},
     ).fetchall()
+    imported = planning_center_places.places(connection, owner_uid=owner_uid, start=on_date, end=on_date)
+  # The places imported from Planning Center on the site's tasks (planning_center_places.py; 2026-12-21): their
+  # people are added, or their tasks to a person already listed.
+  found = {row[0]: [row[0], row[1], row[2], list(row[3]), row[4]] for row in rows}
+  for place in imported:
+    person = found.setdefault(place["user_id"], [place["user_id"], place["name"], place["email"] or place["phone"], [], True])
+    if place["task_name"] not in person[3]:
+      person[3] = sorted(person[3] + [place["task_name"]], key=str.lower)
   # The address or phone is kept encrypted (pii.py): decrypted here, then by name, else address or phone.
-  rows = sorted(((row[0], row[1], pii.decrypt(row[2]) or "", row[3], row[4]) for row in rows), key=lambda row: (row[1] or row[2]).lower())
+  rows = sorted(((row[0], row[1], pii.decrypt(row[2]) or "", row[3], row[4]) for row in found.values()), key=lambda row: (row[1] or row[2]).lower())
   return [{"id": row[0], "label": _user_label(row[1], row[2]), "tasks": list(row[3]), "open": row[4]} for row in rows]
 
 
@@ -128,9 +143,15 @@ def _groups_of_people(on_date: date, user_ids: set[int], owner_uid: int | None) 
       ORDER BY 2""",
       {"day": on_date, "users": sorted(user_ids), "owner": owner_uid},
     ).fetchall()
+    imported = planning_center_places.places(connection, owner_uid=owner_uid, start=on_date, end=on_date)
   groups: dict[int, list[int]] = {}
   for user_id, group_id in rows:
     groups.setdefault(user_id, []).append(group_id)
+  # Their places imported from Planning Center (planning_center_places.py) bring their tasks' groups' sheets too.
+  for place in imported:
+    if place["user_id"] in user_ids and place["group_id"] is not None:
+      if place["group_id"] not in groups.setdefault(place["user_id"], []):
+        groups[place["user_id"]] = sorted(groups[place["user_id"]] + [place["group_id"]])
   return groups
 
 
