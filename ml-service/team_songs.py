@@ -158,8 +158,14 @@ def _library(plan_id: str | None = None, plan_songs: list[tuple] | None = None) 
   if plan_id is not None:
     songs = _in_plan_order(by_song_id, by_arrangement_id, plan_songs or [], missing)
   plan_files, plan_links = [], []
+  seen: set[tuple] = set()
   for plan_file_id, source, plan_date, service_type, item_title, file_name, content_type, link_url in plan_rows:
     label = planning_center_songs._plan_label(plan_date, service_type) + f" · {item_title}: {file_name}"
+    # Planning Center can hold the same file twice on one item (two uploads with the same name): list it once.
+    shown_as = (source, label, link_url if source != "file" else None)
+    if shown_as in seen:
+      continue
+    seen.add(shown_as)
     if source == "file":
       plan_files.append({"id": f"p{plan_file_id}", "label": label, "view": view_of("attachment", content_type, file_name)})
     elif link_url:
