@@ -10,7 +10,10 @@
 --   back on, if they had consented before.
 --
 -- US and Canadian phone numbers are written +1 (555) 123-4567 from now on (the owner's request; sms.format_phone);
--- the ones already stored are rewritten that way below. Others are left as typed.
+-- the ones already stored are rewritten that way below. Others are left as typed. Encrypted numbers (pii1:...,
+-- migration 083) must be left alone: every migration runs again at each deploy that has a new one, and until
+-- 2026-12-21 the digits in the encrypted text of about 8% of them were taken for a phone number, which replaced the
+-- member's own.
 --
 -- Like the other account columns they are not in schema.sql. Safe to run more than once.
 --
@@ -38,9 +41,9 @@ CREATE INDEX IF NOT EXISTS users_sms_number_index ON users (sms_number) WHERE sm
 UPDATE users SET phone = '+1 (' || substr(found.digits, 1, 3) || ') ' || substr(found.digits, 4, 3) || '-' || substr(found.digits, 7, 4)
 FROM (
   SELECT id, right(regexp_replace(phone, '\D', '', 'g'), 10) AS digits, regexp_replace(phone, '\D', '', 'g') AS all_digits
-  FROM users WHERE phone IS NOT NULL
+  FROM users WHERE phone IS NOT NULL AND phone NOT LIKE 'pii1:%'
 ) AS found
-WHERE users.id = found.id
+WHERE users.id = found.id AND users.phone NOT LIKE 'pii1:%'
   AND (length(found.all_digits) = 10 OR (length(found.all_digits) = 11 AND left(found.all_digits, 1) = '1'))
   AND (users.phone !~ '^\s*\+' OR users.phone ~ '^\s*\+1')
   AND substr(found.digits, 1, 1) ~ '[2-9]' AND substr(found.digits, 4, 1) ~ '[2-9]'
