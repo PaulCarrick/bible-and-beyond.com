@@ -6,7 +6,9 @@ and kept only as a scrypt hash; they are never returned or logged.
 """
 
 import logging
+import re
 import secrets
+import unicodedata
 
 import psycopg
 
@@ -36,7 +38,8 @@ _COLUMNS = """
   (SELECT count(*) FROM saved_lists WHERE saved_lists.user_id = users.id AND saved_lists.shared_at IS NOT NULL),
   users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login,
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
-  users.planning_center_sync_created_at, users.share_faq_questions, users.planning_center_membership
+  users.planning_center_sync_created_at, users.share_faq_questions, users.planning_center_membership,
+  users.shares_login
 """
 
 
@@ -101,6 +104,9 @@ def _describe(row) -> dict:
     # Membership in Planning Center ("Member", "Regular Attender" ...; planning_center_details.py, 2026-12-16):
     # administrators only, never on My account. "" for none.
     "membership": planning_center_details.membership(row[33]),
+    # Shares its email address or login phone with another account, which is the one that logs in with it
+    # (2026-12-21): this one logs in with its username.
+    "shares_login": row[34],
   }
 
 
@@ -178,6 +184,39 @@ def get_user(user_id: int) -> dict:
   return _describe(row)
 
 
+def login_holders(connection, email: str | None, login_phone: str | None, except_id: int = 0) -> list[dict]:
+  """The accounts with this email address, or logging in with this phone: {id, name, shares_login}, name being the
+  first and last name in lower case. At most one of them logs in with it; the others only share it."""
+  rows = connection.execute(
+    """SELECT id, COALESCE(first_name, ''), COALESCE(last_name, ''), shares_login FROM users
+    WHERE (email_lookup = %s OR login_phone_lookup = %s) AND id <> %s ORDER BY shares_login, id""",
+    (pii.email_lookup(email), pii.phone_lookup(login_phone), except_id),
+  ).fetchall()
+  return [{"id": row[0], "name": full_name(row[1], row[2]), "shares_login": row[3]} for row in rows]
+
+
+def full_name(first_name: str | None, last_name: str | None) -> str:
+  """A name to compare with another: any case and spacing."""
+  return " ".join(f"{first_name or ''} {last_name or ''}".split()).casefold()
+
+
+def username_for(connection, first_name: str | None, last_name: str | None) -> str:
+  """A username nobody has, made of the name with initial capitals: "TomTredwell", then "TomTredwell2" (2026-12-21,
+  the owner's request, for someone who shares everything they could log in with)."""
+  plain = unicodedata.normalize("NFKD", f"{first_name or ''} {last_name or ''}").encode("ascii", "ignore").decode()
+  words = re.findall(r"[A-Za-z0-9]+", plain.replace("'", ""))
+  base = "".join(word.capitalize() if word.isupper() else word[0].upper() + word[1:] for word in words)
+  if len(base) < 3 or not re.search(r"[A-Za-z]", base):
+    base = f"Member{base}"
+  number = 1
+  while True:
+    ending = "" if number == 1 else str(number)
+    username = base[:30 - len(ending)] + ending
+    if not connection.execute("SELECT 1 FROM users WHERE lower(username) = %s", (username.lower(),)).fetchone():
+      return username
+    number += 1
+
+
 def create_user(
   email: str,
   password: str,
@@ -199,29 +238,46 @@ def create_user(
 ) -> dict:
   """Adds an account with an email address, or with a cell phone number only (no email: it logs in with the number;
   phone_verified says whether it is confirmed, as email_verified does for an address). texts: the person agreed to
-  texts (as Send via SMS on My account): the phone must be a US or Canadian cell number; a welcome text is sent."""
+  texts (as Send via SMS on My account): the phone must be a US or Canadian cell number; a welcome text is sent.
+  Someone else may already have the address or phone (2026-12-21, the owner's request: a husband and wife with one
+  address). An account with the same name is refused as the same person; with another name this one is made with
+  shares_login: it logs in with its username, one made of the name when none is given (username_for).
+  With a username, neither an address nor a cell phone is needed: the account logs in with the username only, and an
+  administrator sets its password (Forgot password has nowhere to send a link)."""
   email = _checked_email(email) if (email or "").strip() else None
   first_name, last_name, phone = _checked_profile(first_name, last_name, phone)
-  login_phone = None if email else _login_number(phone)
-  text_number = _texting_number(phone) if texts else None
   try:
     username = check_username(username)
   except AccountProblem as problem:
     raise UserProblem(str(problem)) from problem
+  login_phone = None if email else _login_number(phone, username)
+  text_number = _texting_number(phone) if texts else None
   _checked_password(password)
   password_hash = hash_password(password)
+  what = "email address" if email else "phone number"
   try:
     with connect() as connection:
+      holders = login_holders(connection, email, login_phone)
+      name = full_name(first_name, last_name)
+      if holders and not name:
+        raise UserProblem(f"An account with that {what} already exists. To add another person who shares it, give their name.")
+      if any(each["name"] == name for each in holders):
+        raise UserProblem(f"An account with that {what} already exists, with the same name.")
+      # Not when the others only share it too: then this account logs in with it.
+      shares = any(not each["shares_login"] for each in holders)
+      if shares and not username:
+        username = username_for(connection, first_name, last_name)
       user_id = connection.execute(
         """
         INSERT INTO users
           (email, email_lookup, password_hash, email_verified_at, open_ai_queries, first_name, last_name, phone,
            phone_lookup, use_conversations, see_private_prayers, use_maps, login_phone, login_phone_lookup,
-           phone_is_cell, phone_verified_at, send_via_email)
+           phone_is_cell, phone_verified_at, send_via_email, shares_login, username)
         VALUES (%(email)s, %(email_lookup)s, %(password)s, CASE WHEN %(verified)s THEN now() END, %(ai)s,
                 NULLIF(%(first)s, ''), NULLIF(%(last)s, ''), %(phone)s, %(phone_lookup)s, %(conversations)s,
                 %(private)s, %(maps)s, %(login_phone)s, %(login_phone_lookup)s, %(cell)s,
-                CASE WHEN %(phone_verified)s THEN now() END, %(by_email)s)
+                CASE WHEN %(phone_verified)s THEN now() END, %(by_email)s, %(shares)s,
+                NULLIF(%(username)s, ''))
         RETURNING id
         """,
         {
@@ -229,7 +285,7 @@ def create_user(
           "password": password_hash, "verified": bool(email and email_verified), "ai": open_ai_queries,
           "first": first_name, "last": last_name, "conversations": use_conversations, "private": see_private_prayers,
           "maps": use_maps, "cell": login_phone is not None, "phone_verified": bool(login_phone and phone_verified),
-          "by_email": email is not None,
+          "by_email": email is not None, "shares": shares, "username": username or "",
         },
       ).fetchone()[0]
       if share_lists:
@@ -238,8 +294,6 @@ def create_user(
         connection.execute("UPDATE users SET login = false WHERE id = %s", (user_id,))
       if not share_faq_questions:
         connection.execute("UPDATE users SET share_faq_questions = false WHERE id = %s", (user_id,))
-      if username:
-        connection.execute("UPDATE users SET username = %s WHERE id = %s", (username, user_id))
       # Added with a confirmed address: a group's contact with it becomes this account (2026-12-03).
       import groups
 
@@ -255,7 +309,6 @@ def create_user(
   except psycopg.errors.UniqueViolation as error:
     if error.diag.constraint_name == "users_username_unique":
       raise UserProblem("That username is taken. Please choose another.") from error
-    what = "email address" if email else "phone number"
     raise UserProblem(f"An account with that {what} already exists.") from error
   if text_number:
     _welcome(text_number)
@@ -277,10 +330,13 @@ def _welcome(number: str) -> None:
     logger.error("The welcome text was not sent: %s", type(problem).__name__)
 
 
-def _login_number(phone: str) -> str:
+def _login_number(phone: str, username: str | None = None) -> str | None:
+  """The number an account with no email address logs in with; None for one that has a username to log in with."""
   number = texting_number(phone)
-  if number is None:
-    raise UserProblem("Please give an email address, or a US or Canadian cell phone number (the account then logs in with it).")
+  if number is None and not username:
+    raise UserProblem(
+      "Please give an email address, a US or Canadian cell phone number, or a username (the account then logs in with it)."
+    )
   return number
 
 
@@ -314,11 +370,15 @@ def update_user(
   belongs to (0 unlinks it; another site account linked to that Drupal account is unlinked). A new password logs the account out everywhere. An empty
   name or phone ("") clears it. closed: False reopens an account its owner closed (it can log in again and get
   emails); True closes it, as the owner's Close my account does but with no email. An empty email ("") leaves the
-  account with only its phone: it then logs in with that number (which must be a US or Canadian cell number), and
-  is never emailed. phone_verified: whether that number is confirmed (a new login number is not, unless ticked).
+  account with only its phone: it then logs in with that number (a US or Canadian cell number; not needed when it has
+  a username), and is never emailed. phone_verified: whether that number is confirmed (a new login number is not, unless ticked).
   texts: True turns texts on (the person agreed; the phone must be a US or Canadian cell number; a welcome text goes
   when they were off or the number is new), False turns them off; the same as now changes nothing, so a member who
-  replied STOP keeps their choice for START. A new number turns texts off unless texts is True."""
+  replied STOP keeps their choice for START. A new number turns texts off unless texts is True.
+  An account that shares its address or phone with another (shares_login) logs in with its username, which it must
+  keep, until neither is another account's login: given one of its own here, or the other account changed or deleted.
+  An account with only a username must keep it too; given an address or phone someone of another name logs in with, it
+  becomes one that shares it."""
   current = get_user(user_id)
   changes = []
   values: list = []
@@ -336,10 +396,34 @@ def update_user(
   new_phone = checked[2] if phone is not None else current["phone"]
   # The number it logs in with: needed when it has no email address; kept (moved to the new number) when it had one.
   login_phone = current["login_phone"]
+  try:
+    new_username = current["username"] if username is None else check_username(username) or ""
+  except AccountProblem as problem:
+    raise UserProblem(str(problem)) from problem
   if new_email is None:
-    login_phone = _login_number(new_phone)
+    login_phone = _login_number(new_phone, new_username)
   elif login_phone is not None and phone is not None:
     login_phone = texting_number(new_phone)
+  still_shares = current["shares_login"]
+  if still_shares:
+    with connect() as connection:
+      if new_email and login_phone and login_holders(connection, None, login_phone, user_id):
+        login_phone = None  # It has an address now, so it no longer needs the phone someone else logs in with.
+      if not any(not each["shares_login"] for each in login_holders(connection, new_email, login_phone, user_id)):
+        still_shares = False
+        changes.append("shares_login = false")
+  elif not current["email"] and not current["login_phone"] and new_username and (new_email or login_phone):
+    # It had only its username until now.
+    with connect() as connection:
+      holders = login_holders(connection, new_email, login_phone, user_id)
+    name = full_name(
+      current["first_name"] if first_name is None else first_name, current["last_name"] if last_name is None else last_name
+    )
+    if any(not each["shares_login"] for each in holders):
+      if not name or any(each["name"] == name for each in holders):
+        raise UserProblem("Another account already uses that email address or phone number.")
+      still_shares = True
+      changes.append("shares_login = true")
   if login_phone != current["login_phone"]:
     changes.append("login_phone = %s, login_phone_lookup = %s")
     values.extend([pii.encrypt(login_phone), pii.phone_lookup(login_phone)])
@@ -419,13 +503,11 @@ def update_user(
     changes.append("login = %s")
     values.append(login)
   if username is not None:
-    try:
-      new_username = check_username(username)
-    except AccountProblem as problem:
-      raise UserProblem(str(problem)) from problem
-    if (new_username or "") != current["username"]:
+    if still_shares and not new_username:
+      raise UserProblem("This account shares its email address or phone with another, so it needs a username to log in with.")
+    if new_username != current["username"]:
       changes.append("username = %s")
-      values.append(new_username)
+      values.append(new_username or None)
   if two_step is not None and two_step != current["two_step"]:
     changes.append("two_step = %s")
     values.append(two_step)

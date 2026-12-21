@@ -41,7 +41,7 @@ def led_group_ids(connection, user_id: int) -> list[int]:
     SELECT g.id FROM member_groups g JOIN users u ON u.id = %(user)s
     WHERE u.disabled_at IS NULL AND (
       (g.owner_uid > 0 AND u.drupal_uid = g.owner_uid)
-      OR (u.drupal_uid IS NULL AND u.email_lookup IS NOT NULL AND g.owner_email_lookup = u.email_lookup)
+      OR (u.drupal_uid IS NULL AND NOT u.shares_login AND u.email_lookup IS NOT NULL AND g.owner_email_lookup = u.email_lookup)
       OR EXISTS (SELECT 1 FROM group_members m
                  WHERE m.group_id = g.id AND m.user_id = u.id AND m.planning_center_leader)
     )

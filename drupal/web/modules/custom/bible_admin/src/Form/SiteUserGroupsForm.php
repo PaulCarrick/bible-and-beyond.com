@@ -55,7 +55,7 @@ class SiteUserGroupsForm extends FormBase {
       '#value' => $this->t('<strong>@name@username</strong>, @login. They get each group\'s messages the way they chose on My account, once their email address or phone is confirmed.', [
         '@name' => $name,
         '@username' => $username,
-        '@login' => $user['email'] !== '' ? $user['email'] : ($user['phone'] ?? ''),
+        '@login' => BibleManager::accountLabel($user),
       ]),
     ];
     $already = [];

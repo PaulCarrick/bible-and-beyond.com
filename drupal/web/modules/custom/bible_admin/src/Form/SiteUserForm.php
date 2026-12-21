@@ -73,6 +73,12 @@ class SiteUserForm extends FormBase {
         $this->formatPlural((int) $user['note_count'], 'One note', '@count notes'),
         $this->formatPlural((int) $user['subscription_count'], 'One daily devotional email', '@count daily devotional emails'),
       ];
+      if (!empty($user['shares_login'])) {
+        $facts[] = $this->t('Shares its email address or phone with another account, so it logs in with its username, @username.', ['@username' => $user['username']]);
+      }
+      elseif ($user['email'] === '' && empty($user['login_phone'])) {
+        $facts[] = $this->t('Logs in with its username only, @username. Forgot password cannot reach it: set its password here, or add an email address or cell phone.', ['@username' => $user['username']]);
+      }
       $form['facts'] = ['#theme' => 'item_list', '#items' => $facts];
     }
 
@@ -81,7 +87,7 @@ class SiteUserForm extends FormBase {
       '#title' => $this->t('Email address'),
       '#default_value' => $user['email'] ?? '',
       '#maxlength' => 254,
-      '#description' => $this->t('The visitor logs in with it. It is kept in lower case. It may be left empty when a cell phone number is given below: the account then logs in with that number and is never emailed (no devotional or prayer list emails, no reply emails).'),
+      '#description' => $this->t('The visitor logs in with it. It is kept in lower case. It may be left empty when a cell phone number is given below: the account then logs in with that number and is never emailed (no devotional or prayer list emails, no reply emails). It may also be left empty when there is a username. Two people may share an address or phone: the second logs in with a username.'),
     ];
     $form['first_name'] = [
       '#type' => 'textfield',
@@ -103,14 +109,14 @@ class SiteUserForm extends FormBase {
       '#title' => $this->t('Username'),
       '#default_value' => $user['username'] ?? '',
       '#maxlength' => 30,
-      '#description' => $this->t('Optional: the member may log in with it instead of their email address or phone number (members can choose their own when signing up or on My account). 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter. Empty for none.'),
+      '#description' => $this->t('Optional: the member may log in with it instead of their email address or phone number (members can choose their own when signing up or on My account). 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter. Empty for none, unless the account has no email address or phone, or shares them with another account: it then logs in with its username (when adding someone who shares them, one such as TomTredwell is made from the name if this is empty).'),
     ];
     $form['phone'] = [
       '#type' => 'tel',
       '#title' => $this->t('Phone'),
       '#default_value' => $user['phone'] ?? '',
       '#maxlength' => self::PHONE_MAXIMUM,
-      '#description' => $this->t('Optional when there is an email address; needed without one (a US or Canadian cell number, which the account then logs in with). A US number is kept as +1 (555) 123-4567. Changing it turns off this member\'s text messages unless Texts on is ticked below.'),
+      '#description' => $this->t('Optional when there is an email address or a username; needed without them (a US or Canadian cell number, which the account then logs in with). A US number is kept as +1 (555) 123-4567. Changing it turns off this member\'s text messages unless Texts on is ticked below.'),
     ];
     // Texts (sms_opt_in, with Send via SMS; added 2026-11-22 at the owner's request). The member's own consent is
     // needed: the box says so, and turning it on sends the welcome text that tells them how to stop.
@@ -384,8 +390,8 @@ class SiteUserForm extends FormBase {
   }
 
   public function validateForm(array &$form, FormStateInterface $form_state): void {
-    if (trim((string) $form_state->getValue('email')) === '' && trim((string) $form_state->getValue('phone')) === '') {
-      $form_state->setErrorByName('email', $this->t('Give an email address or a cell phone number (or both).'));
+    if (trim((string) $form_state->getValue('email')) === '' && trim((string) $form_state->getValue('phone')) === '' && trim((string) $form_state->getValue('username')) === '') {
+      $form_state->setErrorByName('email', $this->t('Give an email address, a cell phone number or a username.'));
     }
     foreach (['first_name', 'last_name', 'phone'] as $field) {
       if (preg_match('/[\x00-\x1f\x7f]/', (string) $form_state->getValue($field))) {
@@ -431,7 +437,10 @@ class SiteUserForm extends FormBase {
     try {
       if ($userId === NULL) {
         $user = $this->manager->createSiteUser($email, $password, $emailVerified, $openAiQueries, $useConversations, $seePrivatePrayers, $profile, $useMaps, (bool) $form_state->getValue('phone_verified'), $shareLists, $getConversationPosts, $texts, (bool) $form_state->getValue('login'), (bool) $form_state->getValue('share_faq_questions'));
-        $this->messenger()->addStatus($this->t('Added the account @email.', ['@email' => $user['email'] ?: $user['phone']]));
+        $this->messenger()->addStatus($this->t('Added the account @email.', ['@email' => BibleManager::accountLabel($user)]));
+        if (!empty($user['shares_login'])) {
+          $this->messenger()->addStatus($this->t('Another account has that email address or phone, so this one logs in with the username @username.', ['@username' => $user['username']]));
+        }
         if (!empty($profile['planning_center_person_id'])) {
           $this->tempStore->get(SiteUserImportForm::STORE)->delete('person');
           $this->messenger()->addStatus(!empty($user['planning_center_connected'])
@@ -464,8 +473,8 @@ class SiteUserForm extends FormBase {
           ]);
         }
         $this->messenger()->addStatus($password === ''
-          ? $this->t('Saved @email.', ['@email' => $user['email'] ?: $user['phone']])
-          : $this->t('Saved @email with the new password; it has been logged out everywhere.', ['@email' => $user['email'] ?: $user['phone']]));
+          ? $this->t('Saved @email.', ['@email' => BibleManager::accountLabel($user)])
+          : $this->t('Saved @email with the new password; it has been logged out everywhere.', ['@email' => BibleManager::accountLabel($user)]));
       }
     }
     catch (BibleManagerException $exception) {

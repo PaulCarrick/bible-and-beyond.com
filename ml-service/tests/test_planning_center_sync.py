@@ -14,6 +14,7 @@ import planning_center_login
 import planning_center_schedule
 import planning_center_sync
 from search import connect
+from site_users import get_user
 
 # The sweep itself, kept before the fixture below fakes it for the other tests.
 REAL_ACTIVITY = planning_center_sync.activity
@@ -165,6 +166,14 @@ def test_an_account_already_connected_is_only_brought_up_to_date(faked):
   assert faked["imported"] == [("schedule", user_id), ("events", user_id)]
 
 
+def member(number, first, membership="Member", **options):
+  return {**person(number, first, **options), "details": {"membership": membership}}
+
+
+def site_user(person_id):
+  return get_user(account_of(person_id)["id"])
+
+
 def test_a_family_sharing_an_address(faked):
   shared = f"family@{DOMAIN}"
   faked["people"] = [
@@ -174,11 +183,127 @@ def test_a_family_sharing_an_address(faked):
   ]
   result = planning_center_sync.run(now=NOW)
   assert account_of("990000001")["email"] == shared
-  ruth = account_of("990000002")
-  assert ruth["email"] is None and ruth["login_phone"] == "+12065550102"
+  # One item is shared and the other her own: she logs in with that.
+  ruth = site_user("990000002")
+  assert ruth["email"] == "" and ruth["login_phone"] == "+12065550102" and not ruth["shares_login"]
+  # Everything is shared but the name: a username.
+  obed = site_user("990000003")
+  assert obed["email"] == shared and obed["shares_login"] and obed["username"] == "ObedMoab"
+  assert result["counts"]["created"] == 3 and result["counts"]["shared"] == 1 and result["problems"] == []
+
+
+def test_the_same_address_and_phone_with_another_name_logs_in_with_a_username(faked):
+  shared = {"emails": [f"family@{DOMAIN}"], "phones": ["206-555-0104"]}
+  faked["people"] = [person(1, "Boaz", **shared), person(2, "Ruth", **shared), person(3, "Ruth", **shared)]
+  result = planning_center_sync.run(now=NOW)
+  assert not site_user("990000001")["shares_login"]
+  ruth = site_user("990000002")
+  assert ruth["shares_login"] and ruth["username"] == "RuthMoab"
+  # The same name too: an exact match, the only kind left out.
   assert account_of("990000003") is None
-  assert result["counts"]["created"] == 2 and result["counts"]["no-address"] == 1
-  assert [each["person_id"] for each in result["problems"]] == ["990000003"]
+  assert [(each["person_id"], each["reason"]) for each in result["problems"]] == [("990000003", "same-name")]
+  # A second full sync makes nothing more and moves nothing.
+  again = planning_center_sync.run(now=NOW + timedelta(days=8), full=True)
+  assert again["counts"]["created"] == 0 and again["counts"]["had"] == 2 and again["counts"]["logins_moved"] == 0
+  assert again["counts"]["email_changed"] == 0 and again["counts"]["phone_changed"] == 0
+
+
+def test_the_same_phone_with_another_address_gives_both_a_login_of_their_own(faked):
+  faked["people"] = [
+    person(1, "Boaz", emails=[f"boaz@{DOMAIN}"], phones=["206-555-0104"]),
+    person(2, "Ruth", emails=[f"ruth@{DOMAIN}"], phones=["206-555-0104"]),
+  ]
+  result = planning_center_sync.run(now=NOW)
+  assert account_of("990000002")["email"] == f"ruth@{DOMAIN}"
+  assert result["counts"]["created"] == 2 and result["counts"]["shared"] == 0
+
+
+def test_someone_with_no_address_or_cell_phone_gets_a_username(faked):
+  faked["people"] = [person(1, "Ruth"), person(2, "Boaz"), person(3, "Ruth")]
+  dry = planning_center_sync.run(dry_run=True, now=NOW)
+  assert dry["counts"]["username_only"] == 2 and dry["counts"]["same-name"] == 1
+  result = planning_center_sync.run(now=NOW)
+  ruth = site_user("990000001")
+  assert ruth["username"] == "RuthMoab" and ruth["email"] == "" and ruth["login_phone"] is None and not ruth["shares_login"]
+  assert site_user("990000002")["username"] == "BoazMoab"
+  # The same name with nothing to tell them apart is an exact match.
+  assert account_of("990000003") is None
+  assert [each["reason"] for each in result["problems"]] == ["same-name"]
+  assert result["counts"]["username_only"] == 2
+  again = planning_center_sync.run(now=NOW, full=True)
+  assert again["counts"]["created"] == 0 and again["counts"]["had"] == 2
+
+
+def test_someone_with_only_a_username_gets_the_address_planning_center_has_later(faked):
+  shared = f"family@{DOMAIN}"
+  faked["people"] = [person(1, "Ruth"), person(2, "Boaz"), person(3, "Obed", emails=[shared])]
+  planning_center_sync.run(now=NOW)
+  faked["people"] = [person(1, "Ruth", emails=[f"ruth@{DOMAIN}"]), person(2, "Boaz", emails=[shared]), person(3, "Obed", emails=[shared])]
+  result = planning_center_sync.run(now=NOW, full=True)
+  ruth, boaz = site_user("990000001"), site_user("990000002")
+  assert ruth["email"] == f"ruth@{DOMAIN}" and not ruth["shares_login"]
+  assert boaz["email"] == shared and boaz["shares_login"] and boaz["username"] == "BoazMoab"
+  assert result["counts"]["logins_given"] == 1 and result["counts"]["email_changed"] == 1
+
+
+def test_someone_with_no_address_cell_phone_or_name_is_left_out(faked):
+  faked["people"] = [{**person(1, ""), "last_name": ""}]
+  result = planning_center_sync.run(now=NOW)
+  assert account_of("990000001") is None
+  assert [each["reason"] for each in result["problems"]] == ["no-address"]
+
+
+def test_a_member_gets_the_login_of_an_account_the_sync_made_that_nobody_used(faked):
+  shared = f"family@{DOMAIN}"
+  boaz, ruth = member(1, "Boaz", "Regular Attender", emails=[shared]), member(2, "Ruth", emails=[shared])
+  faked["people"] = [boaz, ruth]
+  result = planning_center_sync.run(now=NOW)
+  assert result["counts"]["logins_moved"] == 1
+  assert not site_user("990000002")["shares_login"]
+  first = site_user("990000001")
+  assert first["shares_login"] and first["username"] == "BoazMoab" and first["email"] == shared
+  again = planning_center_sync.run(now=NOW + timedelta(days=8), full=True)
+  assert again["counts"]["logins_moved"] == 0 and site_user("990000001")["shares_login"]
+
+
+def test_a_login_someone_has_used_is_never_taken_for_a_member(faked):
+  shared = f"family@{DOMAIN}"
+  faked["people"] = [member(1, "Boaz", "Regular Attender", emails=[shared])]
+  planning_center_sync.run(now=NOW)
+  with connect() as connection:
+    connection.execute("UPDATE users SET last_login_at = now() WHERE planning_center_person_id = '990000001'")
+  faked["people"].append(member(2, "Ruth", emails=[shared]))
+  planning_center_sync.run(now=NOW + timedelta(days=1))
+  assert not site_user("990000001")["shares_login"]
+  assert site_user("990000002")["username"] == "RuthMoab" and site_user("990000002")["shares_login"]
+
+
+def test_someone_who_shared_gets_an_address_of_their_own_later(faked):
+  shared = f"family@{DOMAIN}"
+  faked["people"] = [person(1, "Boaz", emails=[shared]), person(2, "Ruth", emails=[shared])]
+  planning_center_sync.run(now=NOW)
+  assert site_user("990000002")["shares_login"]
+  faked["people"][1] = person(2, "Ruth", emails=[f"ruth@{DOMAIN}", shared])
+  result = planning_center_sync.run(now=NOW + timedelta(days=8), full=True)
+  ruth = site_user("990000002")
+  assert ruth["email"] == f"ruth@{DOMAIN}" and not ruth["shares_login"] and ruth["username"] == "RuthMoab"
+  assert result["counts"]["logins_given"] == 1
+
+
+def test_a_dry_run_counts_the_people_who_share(faked):
+  shared = {"emails": [f"family@{DOMAIN}"], "phones": ["206-555-0104"]}
+  faked["people"] = [person(1, "Boaz", **shared), person(2, "Ruth", **shared), person(3, "Ruth", **shared)]
+  counts = planning_center_sync.run(now=NOW, dry_run=True)["counts"]
+  assert (counts["created"], counts["shared"], counts["same-name"]) == (2, 1, 1)
+  assert account_of("990000001") is None
+
+
+@pytest.mark.parametrize(
+  "membership, expected",
+  [("Member", True), ("Active Member", True), ("Former Member", False), ("Non-Member", False), ("Visitor", False), ("", False)],
+)
+def test_who_counts_as_a_member(membership, expected):
+  assert planning_center_sync.is_member(member(1, "Ruth", membership)) is expected
 
 
 def test_a_shared_address_account_goes_to_the_one_whose_first_name_it_has(faked):
@@ -268,7 +393,7 @@ def test_only_one_sync_runs_at_a_time(faked):
 
 
 def test_names_are_left_out_of_the_summary_unless_asked(faked):
-  faked["people"] = [person(1, "Obed", emails=[])]
+  faked["people"] = [person(1, "Obed", emails=[]), person(2, "Obed", emails=[])]
   result = planning_center_sync.run(now=NOW)
   assert "Obed" not in planning_center_sync.summary(result)
   assert "Obed Moab" in planning_center_sync.summary(result, show_names=True)

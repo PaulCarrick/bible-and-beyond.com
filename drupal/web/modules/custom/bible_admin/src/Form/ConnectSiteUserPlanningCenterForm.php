@@ -51,7 +51,7 @@ class ConnectSiteUserPlanningCenterForm extends ConfirmFormBase {
 
   public function getQuestion() {
     return $this->t('Connect the account @account to Planning Center person @person?', [
-      '@account' => ($this->user['email'] ?? '') ?: ($this->user['phone'] ?? ''),
+      '@account' => BibleManager::accountLabel($this->user),
       '@person' => $this->personId,
     ]);
   }

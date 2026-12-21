@@ -157,7 +157,8 @@ def _recipients(connection, user_id: int, addresses) -> list[int] | None:
   found = {
     by_lookup[lookup]: user
     for lookup, user in connection.execute(
-      "SELECT email_lookup, id FROM users WHERE email_lookup = ANY(%s) AND use_maps AND id <> %s", (list(by_lookup), user_id)
+      "SELECT email_lookup, id FROM users WHERE email_lookup = ANY(%s) AND use_maps AND NOT shares_login AND id <> %s",
+      (list(by_lookup), user_id),
     ).fetchall()
   }
   missing = [address for address in wanted if address not in found]

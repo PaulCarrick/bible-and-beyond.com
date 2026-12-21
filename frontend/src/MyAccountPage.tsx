@@ -197,13 +197,25 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
     <div className="account-page">
       <h1>My account</h1>
       <p>
-        Logged in as <strong>{user.email ?? user.phone}</strong>
+        Logged in as <strong>{user.email || user.phone || user.username}</strong>
         {user.first_name || user.last_name ? ` (${[user.first_name, user.last_name].filter(Boolean).join(' ')})` : ''}.
       </p>
-      {!user.email && (
+      {user.shares_login && (
+        <p className="account-note">
+          Someone else logs in with the same {user.email ? 'email address' : 'phone number'}, so you log in with your
+          username, <strong>{user.username}</strong>.
+        </p>
+      )}
+      {!user.email && !user.logs_in_with_phone && !user.shares_login && (
+        <p className="account-note">
+          Your account has no email address: you log in with your username, and nothing is sent to you by email. Add your
+          cell phone number below so you can get a new password if you forget yours.
+        </p>
+      )}
+      {!user.email && user.logs_in_with_phone && !user.shares_login && (
         <p className="account-note">
           Your account has no email address: you log in with your phone number, and nothing is sent to you by email.
-          {user.logs_in_with_phone && !user.phone_verified && ' Type the code we texted you (at the top of the page) to confirm your number.'}
+          {!user.phone_verified && ' Type the code we texted you (at the top of the page) to confirm your number.'}
         </p>
       )}
       {user.sms_stopped && !user.sms_opt_in && (
@@ -251,19 +263,21 @@ function MyAccountPage({ user, isAccountKnown, wasAccountClosed, onUserChanged, 
             onChange={(event) => setUsernameText(event.target.value)}
           />
           <small>
-            If you choose one, you can log in with it instead of your email address or phone number (they still work
-            too). 3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter.
+            {user.shares_login || (!user.email && !user.logs_in_with_phone)
+              ? 'You log in with it.'
+              : 'If you choose one, you can log in with it instead of your email address or phone number (they still work too).'}{' '}
+            3 to 30 letters, digits, dots, hyphens or underscores, with at least one letter.
           </small>
         </label>
         <label className="contact-field">
-          {user.email ? 'Phone (optional)' : 'Cell phone number (you log in with it)'}
+          {user.email || !user.logs_in_with_phone ? 'Phone (optional)' : user.shares_login ? 'Cell phone number' : 'Cell phone number (you log in with it)'}
           <input
             type="tel"
             value={phone}
             maxLength={40}
             autoComplete="tel"
             placeholder="+1 (555) 123-4567"
-            required={!user.email}
+            required={!user.email && user.logs_in_with_phone}
             onChange={(event) => setPhone(nextPhoneValue(phone, event.target.value))}
             onBlur={() => setPhone(formatUsPhone(phone))}
           />

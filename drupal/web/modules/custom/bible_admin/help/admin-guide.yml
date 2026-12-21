@@ -254,7 +254,7 @@ sections:
       Planning Center group, both ways, and <strong>only ever adds</strong>. No other group, here or in Planning
       Center, is changed. From Planning Center to here: each member of the Planning Center group is added to this
       group; someone with no account on the site gets one, connected to Planning Center, as the Planning Center sync
-      makes them (nobody is emailed; inactive people, children and people with no free email address or cell phone are
+      makes them (nobody is emailed; inactive people, children and records that match another account exactly are
       left out and listed). From here to Planning Center: each member of this group whose account is connected to
       Planning Center, and who is not in the group there, is added to it in Planning Center as a member. That is the
       only change it makes in Planning Center: no person, group or other membership there is changed or removed.
@@ -938,10 +938,16 @@ sections:
         on their My account page does. Tick it only when the member has told you they want texts (carriers require
         their agreement); the phone must be a US or Canadian cell number, and turning it on texts them a welcome
         message saying how to stop. If they replied STOP, the form says so: turn it on again only if they asked.</li>
-        <li><strong>An email address or a phone number</strong> (or both) is needed. With no email address the
+        <li><strong>An email address, a phone number or a username</strong> is needed. With no email address the
         account logs in with its phone, which must be a US or Canadian cell number, and it is never emailed (the list
         shows "(none: logs in with phone)"). Members can set up such an account themselves on the site; a texted
         code confirms the number.</li>
+        <li><strong>People who share an email address or phone</strong> can each have an account when their names
+        differ: the second logs in with a username, one such as TomTredwell when you leave the box empty (the list
+        shows "(shared: logs in with username)"). <em>Forgot your password?</em> with that username sends the link to
+        the shared address or phone. An account with <strong>only a username</strong> shows "(none: logs in with
+        username)"; <em>Forgot your password?</em> cannot reach it, so set its password here or add an email address
+        or cell phone.</li>
         <li><em>Email address confirmed</em>: the daily emails and texts go only to a confirmed address. Tick it only
         if you know the address is theirs.</li>
         <li><em>Phone number confirmed</em> (shown when there is no email address): the same for an account that
@@ -1010,9 +1016,12 @@ sections:
       <p><strong>Sync with Planning Center</strong> makes an account for everyone in Planning Center People who has
       none. Press <em>Sync</em>: it runs in the background (the first time for about half an hour, as Planning Center
       limits how fast the site may ask), and the page shows how far it has got and reloads itself until it is done. Each active adult
-      without an account gets one with their name, their email address (or, when another account already has that
-      address, their cell phone to log in with) and a random password, which they replace with <em>Forgot your
-      password?</em>. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
+      without an account gets one with their name, their email address (or, without one or when another account
+      already has it, their cell phone) and a random password, which they replace with <em>Forgot your
+      password?</em>. When someone else already logs in with their only email address or phone, or they have neither,
+      they log in with a username made of their name, such as TomTredwell. Of two people who share one, a church
+      member gets the email or phone login and the other the username. Someone with neither cannot use <em>Forgot your
+      password?</em>: set their password on Site users, or add an email address or cell phone there. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
       Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
       email address or phone is connected instead of a second one being made. Every account is connected to Planning
       Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
@@ -1020,8 +1029,8 @@ sections:
       there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
       well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
       accounts keep the email and phone they chose. Inactive people and children
-      are left out, and <em>Not synced</em> lists who else was left out and why (often a business, or a family member
-      sharing an address). If it stops part way, <em>Sync</em> carries on from there.</p>
+      are left out, and <em>Not synced</em> lists who else was left out and why (mostly a record that matches another
+      account exactly: the same name with the same email address or phone, or with neither). If it stops part way, <em>Sync</em> carries on from there.</p>
       <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
       record, schedule and groups are the same are skipped (<em>Unchanged</em>), new people get an account, and an
       account whose person is no longer in Planning Center is disconnected and loses its coming imported schedule

@@ -219,7 +219,7 @@ def account_for_admin(drupal_uid: int, email: str | None) -> dict | None:
       """
       SELECT id, NULLIF(concat_ws(' ', first_name, last_name), ''), email FROM users
       WHERE disabled_at IS NULL AND (drupal_uid = %(uid)s
-        OR (drupal_uid IS NULL AND %(lookup)s::text IS NOT NULL AND email_lookup = %(lookup)s))
+        OR (drupal_uid IS NULL AND %(lookup)s::text IS NOT NULL AND NOT shares_login AND email_lookup = %(lookup)s))
       ORDER BY drupal_uid IS NULL, id LIMIT 1
       """,
       {"uid": int(drupal_uid), "lookup": pii.email_lookup(email)},
