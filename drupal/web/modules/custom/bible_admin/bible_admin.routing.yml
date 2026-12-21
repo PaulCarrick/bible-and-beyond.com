@@ -817,7 +817,7 @@ bible_admin.backup_download:
   methods: [GET]
   requirements:
     _permission: 'administer backups'
-    name: 'bible-and-beyond-\d{4}-\d{2}-\d{2}-\d{6}(-bible-database|-drupal-database|-files)?\.zip'
+    name: 'bible-and-beyond-\d{4}-\d{2}-\d{2}-\d{6}(-bible-database|-drupal-database|-files|-music-[1-9]\d{0,2})?\.zip'
 
 bible_admin.backup_action:
   path: '/admin/backup-restore/{action}'
@@ -827,7 +827,7 @@ bible_admin.backup_action:
   requirements:
     _permission: 'administer backups'
     _csrf_request_header_token: 'TRUE'
-    action: 'start|discard|upload|restore|dismiss'
+    action: 'start|continue|discard|upload|restore|dismiss'
 
 # Signatures and tasks (signatures.py, admin_tasks.py): each belongs to the Drupal user who made it. "keep signatures
 # and tasks" (one's own) or "administer signatures and tasks" (everyone's); each signature's and task's pages also
