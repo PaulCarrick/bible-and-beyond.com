@@ -33,6 +33,8 @@ sections:
       Click it to see a larger picture over the page<!--pc-->: their Planning Center photo when their account is
       connected and Planning Center has one, fetched the first time and kept on the server<!--/pc-->, else their head
       shot. Escape, &times; or a click outside closes it. Their name links to their Site users entry when you may open it.</p>
+      <p><strong>Opening an item to change it.</strong> In the other lists with <em>Edit</em> among a line's Operations,
+      the first column (a name, title or question) is a link to that Edit page too.</p>
       <p><strong>Finding something in a long list.</strong> The lists of Christian music, Maps, Other resources (with its
       Kindle books), Scheduled tasks and Verse a day pictures have a box above them: type part of a name, title,
       author or person and the list keeps only the rows with all your words as you type (<em>Show all</em> clears it).

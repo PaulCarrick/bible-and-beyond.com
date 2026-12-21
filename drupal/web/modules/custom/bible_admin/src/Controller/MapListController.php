@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -60,7 +61,7 @@ class MapListController extends ControllerBase {
         ? $this->t('PDF, page @page', ['@page' => $map['pdf_page']])
         : $map['file_type'];
       $rows[] = [
-        ['data' => ['#markup' => $this->t('@title<br><small>Link: /maps?map=@id</small>', ['@title' => $map['title'], '@id' => $map['id']])]],
+        ['data' => EditLink::title((string) $map['title'], Url::fromRoute('bible_admin.map_edit', ['map_id' => $map['id']]), 'Link: /maps?map=' . $map['id'])],
         ['data' => ['#plain_text' => $map['verses_text']]],
         ['data' => ['#plain_text' => $map['keywords']]],
         ['data' => ['#plain_text' => (string) $kind]],

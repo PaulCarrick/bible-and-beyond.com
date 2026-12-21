@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
@@ -67,7 +68,7 @@ class MusicListController extends ControllerBase {
         $status = $this->t('@status. The words file is missing from the music folder.', ['@status' => $status]);
       }
       $rows[] = [
-        ['data' => ['#markup' => $this->t('@title<br><small>Link: /music?song=@id</small>', ['@title' => $song['title'], '@id' => $song['id']])]],
+        ['data' => EditLink::title((string) $song['title'], Url::fromRoute($song['kind'] === 'spotify' ? 'bible_admin.music_spotify_edit' : 'bible_admin.music_edit', ['song_id' => $song['id']]), 'Link: /music?song=' . $song['id'])],
         ['data' => ['#plain_text' => $song['author']]],
         ['data' => ['#plain_text' => match ($song['kind']) {
           'video' => $this->t('Video (MP4)'),

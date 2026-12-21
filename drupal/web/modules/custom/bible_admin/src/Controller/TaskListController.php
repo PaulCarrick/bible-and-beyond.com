@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -66,7 +67,7 @@ class TaskListController extends ControllerBase {
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.task_edit', ['task_id' => $task['id']])],
         ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.task_delete', ['task_id' => $task['id']])],
       ];
-      $row = [['data' => ['#plain_text' => $task['name']]]];
+      $row = [['data' => EditLink::title((string) $task['name'], Url::fromRoute('bible_admin.task_edit', ['task_id' => $task['id']])), 'data-sort-value' => (string) $task['name']]];
       if ($showOwner) {
         $row[] = ['data' => ['#plain_text' => $task['owner_name']]];
       }

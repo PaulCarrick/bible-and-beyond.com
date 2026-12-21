@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -54,7 +55,7 @@ class FaqAskedListController extends ControllerBase {
         ? ['#plain_text' => $question['preview']]
         : ['#markup' => $this->t('@preview <em>(changed by an administrator)</em>', ['@preview' => $question['preview']])];
       $rows[] = [
-        ['data' => ['#plain_text' => $question['question']]],
+        ['data' => EditLink::title((string) $question['question'], Url::fromRoute('bible_admin.faq_asked_edit', ['question_id' => $question['id']])), 'data-sort-value' => (string) $question['question']],
         ['data' => $answer],
         ['data' => $question['is_shown'] ? $this->t('Shown') : $this->t('Hidden')],
         ['data' => $question['times_asked']],

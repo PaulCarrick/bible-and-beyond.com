@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Form;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\Component\Utility\Unicode;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -59,7 +60,7 @@ class ConnectingOrderForm extends FormBase {
       $form['items'][$id] = [
         '#attributes' => ['class' => ['draggable']],
         '#weight' => $index,
-        'name' => ['#plain_text' => $item['name']],
+        'name' => EditLink::title((string) $item['name'], Url::fromRoute('bible_admin.connecting_edit', ['item_id' => $item['id']])),
         'description' => ['#plain_text' => Unicode::truncate($item['description_text'], 160, TRUE, TRUE)],
         'link' => [
           '#type' => 'link',

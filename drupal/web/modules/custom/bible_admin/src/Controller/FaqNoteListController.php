@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Url;
@@ -49,11 +50,10 @@ class FaqNoteListController extends ControllerBase {
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.faq_note_edit', ['note_id' => $note['id']])],
         ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.faq_note_delete', ['note_id' => $note['id']])],
       ];
-      $question = $note['is_listed']
-        ? ['#plain_text' => $note['question']]
-        : [
-          '#markup' => $this->t('@question <strong>(no longer on the FAQ, so not shown; edit the note to move it to another question)</strong>', ['@question' => $note['question']]),
-        ];
+      $question = EditLink::title((string) $note['question'], Url::fromRoute('bible_admin.faq_note_edit', ['note_id' => $note['id']]));
+      if (!$note['is_listed']) {
+        $question['note'] = ['#markup' => ' <strong>' . $this->t('(no longer on the FAQ, so not shown; edit the note to move it to another question)') . '</strong>'];
+      }
       $rows[] = [
         ['data' => $question],
         ['data' => ['#plain_text' => $note['preview']]],

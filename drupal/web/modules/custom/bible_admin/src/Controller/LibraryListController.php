@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\Form\LibraryOrderForm;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
@@ -104,16 +105,14 @@ class LibraryListController extends ControllerBase {
       }
       // An Other book has its own address on the site, which opens its reader (for a link from an FAQ note,
       // another site or a bookmark).
-      $name = $collection === 'books'
-        ? ['data' => ['#markup' => $this->t('@name<br><small>Link: /books?book=@id</small>', ['@name' => $item['name'], '@id' => $item['id']])]]
-        : ['data' => ['#plain_text' => $item['name']]];
-      // An audio book (2026-12-03): marked under the name.
-      if (!empty($item['has_audio'])) {
-        $name = ['data' => ['#markup' => $this->t('@name<br><small>@link🎧 Has an audio book</small>', [
-          '@name' => $item['name'],
-          '@link' => $collection === 'books' ? 'Link: /books?book=' . $item['id'] . ' · ' : '',
-        ])]];
-      }
+      // An audio book (2026-12-03): marked under the name. The name opens Edit for a loaded item (2026-12-21).
+      $small = implode(' · ', array_filter([
+        $collection === 'books' ? 'Link: /books?book=' . $item['id'] : '',
+        !empty($item['has_audio']) ? '🎧 Has an audio book' : '',
+      ]));
+      $name = $item['loaded']
+        ? ['data' => EditLink::title((string) $item['name'], Url::fromRoute('bible_admin.library_edit', ['collection' => $collection, 'item_id' => $item['id']]), $small)]
+        : ['data' => ['name' => ['#plain_text' => $item['name']], 'small' => $small === '' ? [] : ['#type' => 'html_tag', '#tag' => 'small', '#value' => $small, '#prefix' => '<br>']]];
       $rows[$item['id']] = [
         $name,
         ['data' => ['#plain_text' => $item['detail']]],
@@ -245,7 +244,7 @@ class LibraryListController extends ControllerBase {
     $rows = [];
     foreach ($books as $book) {
       $rows[] = [
-        $book['title'],
+        ['data' => EditLink::title((string) $book['title'], Url::fromRoute('bible_admin.kindle_book_edit', ['collection' => $collection, 'book_id' => $book['id']]))],
         $book['author'] ?: '—',
         ['data' => ['#type' => 'link', '#title' => $this->t('Open'), '#url' => Url::fromUri($book['address']), '#attributes' => ['target' => '_blank', 'rel' => 'noopener noreferrer']]],
         $book['cover'] ? $this->t('Yes') : $this->t('No'),
