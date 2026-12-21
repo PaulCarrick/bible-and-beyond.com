@@ -334,9 +334,7 @@ def _stamp(path, key: str, values: dict[str, str] | None = None, need_appearance
     found = reader.get_fields() or {}
     values = {name: form_prefill.fitted(name, value, found[name].get("/MaxLen")) for name, value in values.items()
               if name in found and not int(found[name].get("/Ff") or 0) & 1}
-    for each_page in writer.pages:
-      if values and each_page.get("/Annots"):
-        writer.update_page_form_field_values(each_page, values, auto_regenerate=False)
+    api_forms.fill_fields(writer, values)
   api_forms.button_values_as_names(writer)
   page = writer.pages[0]
   field = DictionaryObject({

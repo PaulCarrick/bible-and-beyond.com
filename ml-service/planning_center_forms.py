@@ -120,7 +120,8 @@ def _form(form_id: str) -> dict:
 
 def form_fields(form_id: str) -> list[dict]:
   """A form's fields in order: {id, type, kind (None when the site cannot fill it in), label, description, required,
-  conditional, options [{id, label}]}. A field shown only on a condition is never required here."""
+  conditional, options [{id, label}], other (whether it takes {"other": words} beside its options)}. A field shown
+  only on a condition is never required here."""
   items, included = _ask(
     planning_center.get_all, f"people/v2/forms/{form_id}/fields", {"include": "options,form_field_conditions"},
   )
@@ -136,6 +137,8 @@ def form_fields(form_id: str) -> list[dict]:
       "label": str(item.get("label") or "").strip(), "description": _description(item.get("description"))["html"],
       "required": bool(item.get("required")) and not conditional, "conditional": conditional,
       "options": [{"id": str(option["id"]), "label": str(option.get("label") or "").strip()} for option in options],
+      # Planning Center's "Include other option": any words, sent as {"other": "the words"}.
+      "other": bool((item.get("settings") or {}).get("other")) if isinstance(item.get("settings"), dict) else False,
     })
   return fields
 
@@ -292,6 +295,14 @@ def _text(value, label: str, limit: int) -> str:
   return text
 
 
+def _other_words(field: dict, value, label: str) -> dict | None:
+  """{"other": words} for a question with Planning Center's "Include other option", else None."""
+  if not (field.get("other") and isinstance(value, dict) and set(value) == {"other"}):
+    return None
+  words = _text(value["other"], label, LINE_LIMIT).replace("\n", " ")
+  return {"other": words} if words else None
+
+
 def _answer(field: dict, value) -> object | None:
   """A field's answer as Planning Center takes it, or None for no answer. Refuses one that is not right."""
   label, kind = field["label"] or "A field", field["kind"]
@@ -304,9 +315,13 @@ def _answer(field: dict, value) -> object | None:
     return "true" if value else "false"
   if kind == "checkboxes":
     chosen = value or []
-    if not isinstance(chosen, list) or any(str(each) not in options for each in chosen):
+    if not isinstance(chosen, list):
       raise FormsProblem(f"“{label}” has a choice that is not on the form.")
-    return sorted({str(each) for each in chosen}) or None
+    others = [other for other in (_other_words(field, each, label) for each in chosen) if other]
+    listed = [each for each in chosen if not _other_words(field, each, label)]
+    if len(others) > 1 or any(str(each) not in options for each in listed):
+      raise FormsProblem(f"“{label}” has a choice that is not on the form.")
+    return (sorted({str(each) for each in listed}) + others) or None
   if kind == "address":
     if value in (None, ""):
       return None
@@ -325,6 +340,8 @@ def _answer(field: dict, value) -> object | None:
     street = parts["street_line_1"] + (f"\n{parts['street_line_2']}" if parts["street_line_2"] else "")
     return {"location": "Home", "street": street, "city": parts["city"], "state": parts["state"],
             "zip": parts["zip"], "country_code": country}
+  if kind == "select" and _other_words(field, value, label):
+    return _other_words(field, value, label)
   text = _text(value, label, TEXT_LIMIT if kind == "textarea" else LINE_LIMIT)
   if not text:
     return None

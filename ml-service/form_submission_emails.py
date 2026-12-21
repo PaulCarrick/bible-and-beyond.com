@@ -166,6 +166,12 @@ def notice(submission: dict, url: str, timezone: str, attached: bool | None = No
     f"Form: {title}", f"How: {submission['updated_by'] if updated else how_it_came(submission)}", f"When: {when}", "",
     "The answers are not in the words of this email, to keep them private.",
   ]
+  # Whether it went on to Planning Center too (planning_center_form_forward.py; the reason never has an answer in it).
+  if submission.get("planning_center_state") and not updated:
+    import planning_center_form_forward
+
+    lines.insert(-2, "Planning Center: " + planning_center_form_forward.describe(
+      submission["planning_center_state"], submission.get("planning_center_note") or ""))
   if attachment_words(attached):
     lines += ["", *attachment_words(attached), ""]
   # No link to the admin site (Paul, 2026-12-17): most who get this are office staff, not administrators, and the

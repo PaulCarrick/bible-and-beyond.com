@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Form;
 use Drupal\Component\Utility\Html;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -170,6 +171,25 @@ class ApiFormForm extends FormBase {
       '#size' => max(3, min(12, count($people))),
       '#default_value' => $this->peopleChosenBefore($existing, $people),
     ];
+    // Only while Planning Center is set up; without it the choice is left as it is.
+    if (PlanningCenterAccess::isSetUp()) {
+      try {
+        $planningCenterForms = array_column($this->manager->apiFormPlanningCenterChoices(), 'name', 'id');
+      }
+      catch (BibleManagerException $exception) {
+        $this->messenger()->addError($exception->getMessage());
+        $planningCenterForms = NULL;
+      }
+      if ($planningCenterForms !== NULL) {
+        $form['planning_center_form_id'] = [
+          '#type' => 'select',
+          '#title' => $this->t('Send the answers to a Planning Center form'),
+          '#description' => $this->t('Each new form sent in is also sent to this form in Planning Center, for the person there who has the name and email address on it. When Planning Center has no such person, or more than one, or the form is closed there, nothing is sent and the email and <em>Forms sent in</em> say why; the form is always kept here and emailed as usual. No one is ever added to Planning Center.'),
+          '#options' => ['' => $this->t('- None -')] + $planningCenterForms,
+          '#default_value' => $existing['planning_center_form_id'] ?? '',
+        ];
+      }
+    }
     if ($existing !== NULL) {
       $form['public_address'] = [
         '#type' => 'item',
@@ -254,6 +274,7 @@ class ApiFormForm extends FormBase {
         $this->chosenPeople($form_state),
         $this->uploadedFile(),
         $existingId === NULL ? NULL : (string) $form_state->getValue('link_name'),
+        isset($form['planning_center_form_id']) ? (string) $form_state->getValue('planning_center_form_id') : NULL,
       );
     }
     catch (BibleManagerException $exception) {
