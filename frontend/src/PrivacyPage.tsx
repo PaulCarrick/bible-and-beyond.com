@@ -148,7 +148,8 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
         <li>
           <strong>Forms you send in.</strong> A form you fill in on My forms, or download there while
           logged in and send in with its Submit button, is kept with your account (its answers encrypted), so you can
-          see it on My forms; the church&rsquo;s administrators see it too. The church may also have a form&rsquo;s
+          see it on My forms; the church&rsquo;s administrators see it too, and so do the people the church chose to
+          receive that form, who may fill in the office&rsquo;s part of it. The church may also have a form&rsquo;s
           answers sent on to its own Planning Center, on the record it already has of you there. A note
           that it came in (never your answers) is emailed or texted to you the way you chose.
         </li>

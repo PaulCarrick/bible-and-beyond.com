@@ -40,6 +40,8 @@ DEFAULT_DOWNLOAD_DAYS = 7
 MOST_DOWNLOAD_DAYS = 365
 MOST_GROUPS = 100
 MOST_NOTIFY_PEOPLE = 50
+CHANGED_MEANWHILE = ("Someone else changed this form while you had it open. "
+                     "Please open it again to see their changes.")
 
 TEMPLATE_COLUMNS = (
   "t.id, t.title, t.description, t.file_name, t.original_name, t.file_size, t.page_count, t.fields, t.is_accepting, "
@@ -51,7 +53,8 @@ TEMPLATE_COLUMNS = (
 )
 SUBMISSION_COLUMNS = (
   "s.id, s.template_id, t.title, s.template_file, s.data, s.submitted_by, s.submitted_at, s.token_id, s.source, s.user_id, "
-  "s.updated_at, s.updated_by, s.planning_center_state, s.planning_center_note, s.planning_center_at"
+  "s.updated_at, s.updated_by, s.planning_center_state, s.planning_center_note, s.planning_center_at, "
+  "s.office_updated_at, s.done_at, s.done_by"
 )
 
 
@@ -603,6 +606,9 @@ def _describe_submission(row) -> dict:
     # Whether it was passed on to a Planning Center form (planning_center_form_forward.py): "" when never meant to be.
     "planning_center_state": row[12], "planning_center_note": row[13],
     "planning_center_at": row[14].isoformat() if row[14] else None,
+    # When someone it is sent to last changed it, and whether they are done with it (my_forms.py).
+    "office_updated_at": row[15].isoformat() if row[15] else None,
+    "done_at": row[16].isoformat() if row[16] else None, "done_by": row[17] or "",
   }
 
 
@@ -657,23 +663,48 @@ def _email_about(submission: dict, template: dict, wait: bool = False) -> None:
     form_submission_emails.notify_later(submission, uids, user_ids)
 
 
-def replace(submission_id: int, data: dict, updated_by: str, template: dict | None = None) -> dict:
-  """Puts checked data in place of a submission's (a form sent in again from its filled-in PDF, public_forms.py) and
-  emails the people chosen on the form's Edit page that it was updated. It is not passed on to Planning Center again,
-  which would then have it twice."""
+def version_of(submission: dict) -> str:
+  """When a submission was last changed, to notice that someone else changed it meanwhile (replace)."""
+  return submission["updated_at"] or submission["submitted_at"]
+
+
+def replace(submission_id: int, data: dict, updated_by: str, template: dict | None = None, checks: bool = True,
+            seen_version: str | None = None, from_sender: bool = False) -> dict:
+  """Puts checked data in place of a submission's (a form sent in again from its filled-in PDF, public_forms.py, or
+  edited on My forms by someone it is sent to, my_forms.py) and emails the people chosen on the form's Edit page that
+  it was updated. It is not passed on to Planning Center again, which would then have it twice. checks False takes the
+  data as given (checked already). seen_version (version_of) refuses the change when the submission was changed since.
+  from_sender: its sender sends it again; any other change is the office's, and the answers as sent are kept beside it
+  for the sender to see. A form that was done is to be worked on again."""
   submission = get_submission(submission_id)
   template = template or get_template(submission["form_id"])
-  checked = check_data(template, data)
+  checked = check_data(template, data) if checks else data
   with connect() as connection:
-    connection.execute(
-      """UPDATE api_form_submissions SET data = %s, data_fingerprint = %s, updated_at = now(), updated_by = %s
-      WHERE id = %s""",
+    changed = connection.execute(
+      """UPDATE api_form_submissions SET data = %s, data_fingerprint = %s, updated_at = now(), updated_by = %s,
+      sent_data = CASE WHEN %s OR office_updated_at IS NOT NULL THEN sent_data ELSE data END,
+      office_updated_at = CASE WHEN %s THEN office_updated_at ELSE now() END, done_at = NULL, done_by = NULL
+      WHERE id = %s AND (%s::timestamptz IS NULL OR COALESCE(updated_at, submitted_at) = %s::timestamptz)""",
       (pii.encrypt(json.dumps(checked)), data_fingerprint(submission["form_id"], checked),
-       " ".join((updated_by or "").split())[:200], submission_id),
-    )
+       " ".join((updated_by or "").split())[:200], from_sender, from_sender, submission_id, seen_version, seen_version),
+    ).rowcount
+  if not changed:
+    raise FormProblem(CHANGED_MEANWHILE)
   submission = get_submission(submission_id)
   _email_about(submission, template)
   return submission
+
+
+def as_sent(submission: dict) -> dict:
+  """A submission as its sender sees it: with the answers they sent, not what the office wrote in it since."""
+  if submission["office_updated_at"] is None:
+    return submission
+  with connect() as connection:
+    row = connection.execute("SELECT sent_data FROM api_form_submissions WHERE id = %s", (submission["id"],)).fetchone()
+  if row is None or row[0] is None:
+    raise FormProblem("The church office has worked on this form since you sent it, so it can't be shown here. "
+                      "Please ask the office about it.")
+  return submission | {"data": json.loads(pii.decrypt(row[0]))}
 
 
 def sent_lately(template_id: str, fingerprint: str, hours: int = 24) -> bool:
@@ -800,12 +831,35 @@ def button_values_as_names(writer) -> None:
         field[NameObject("/V")] = NameObject("/" + str(value).lstrip("/"))
 
 
-def filled_pdf(submission_id: int) -> tuple[bytes, str]:
-  """(PDF bytes, file name) of a submission: the template it was made with, its fields filled in."""
+def _unlock_fields(writer) -> None:
+  """Takes the read-only mark off the PDF's boxes: a form may keep its office part locked for the person sending it in,
+  opened by the PDF's own script, which the site does not run."""
+  from pypdf.generic import NameObject, NumberObject
+
+  for page in writer.pages:
+    annotations = page.get("/Annots")
+    for reference in annotations.get_object() if annotations is not None else []:
+      box = reference.get_object()
+      if box.get("/Subtype") != "/Widget":
+        continue
+      box[NameObject("/F")] = NumberObject(int(box.get("/F") or 0) & ~64)
+      while box is not None:
+        if "/Ff" in box:
+          box[NameObject("/Ff")] = NumberObject(int(box["/Ff"]) & ~1)
+        parent = box.get("/Parent")
+        box = parent.get_object() if parent is not None else None
+
+
+def filled_pdf(submission_id: int, for_editing: bool = False, for_sender: bool = False) -> tuple[bytes, str]:
+  """(PDF bytes, file name) of a submission: the template it was made with, its fields filled in. for_editing: to be
+  changed on My forms (my_forms.py), so every box is open and it has no hidden id to be sent in by its own button.
+  for_sender: the sender's copy, with only what they sent (as_sent)."""
   from pypdf import PdfReader, PdfWriter
   from pypdf.generic import NameObject, BooleanObject
 
   submission = get_submission(submission_id)
+  if for_sender:
+    submission = as_sent(submission)
   path = template_path(submission["template_file"])
   if not path.is_file():
     raise FormProblem("The form's file is missing on the server.", not_found=True)
@@ -834,15 +888,17 @@ def filled_pdf(submission_id: int) -> tuple[bytes, str]:
     # buttons have their ticked pictures. With NeedAppearances on (the Benevolence form had it), some viewers drew no
     # radio answer at all (2026-12-17: "No, thank you" did not show), so it is turned off even when the form sets it.
     writer._root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(False)
+    if for_editing:
+      _unlock_fields(writer)
   else:
     for page in PdfReader(io.BytesIO(_data_page(submission["form_title"], data))).pages:
       writer.add_page(page)
   output = io.BytesIO()
   writer.write(output)
   content = output.getvalue()
-  if fields:
+  if fields and not for_editing:
     # Its Submit button sends it in again in place of this submission (public_forms.replacing_copy; 2026-12-17).
     import public_forms
 
-    content = public_forms.replacing_copy(submission, content)
+    content = public_forms.replacing_copy(submission, content, is_sender=for_sender)
   return content, f"{submission['form_id']}-{submission['id']}.pdf"

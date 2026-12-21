@@ -1624,6 +1624,15 @@ class FilledForm(BaseModel):
   data: dict
 
 
+class DoneForm(BaseModel):
+  done: bool
+
+
+class ChangedForm(FilledForm):
+  # The version of the form that was opened (my_forms.working_on_form), so two people never overwrite each other.
+  version: str
+
+
 @app.get("/my-forms")
 def my_forms_list(request: Request):
   """My forms (my_forms.py): the API forms the logged-in member may download (those open to All or kept to a group
@@ -1730,6 +1739,62 @@ def my_forms_submission_pdf(submission_id: int, request: Request):
     "Content-Disposition": f'inline; filename="{file_name}"', "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
   })
+
+
+@app.get("/my-forms/working-on/{submission_id}")
+def my_forms_working_on(submission_id: int, request: Request):
+  """A form sent in that is sent to this member (Forms I am working on), with its answers."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    return my_forms.working_on_submission(user["id"], submission_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+
+
+@app.get("/my-forms/working-on/{submission_id}/form")
+def my_forms_working_on_form(submission_id: int, request: Request):
+  """A form sent to this member, with its fields, to change on the site."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    return my_forms.working_on_form(user["id"], submission_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+
+
+@app.get("/my-forms/working-on/{submission_id}/pdf")
+def my_forms_working_on_pdf(submission_id: int, request: Request, edit: bool = False):
+  """A form sent to this member as its filled-in PDF: to view, or (edit) with every box open, to change on the page."""
+  user = require_user(request, "Please log in to see your forms.")
+  try:
+    read = my_forms.working_on_edit_pdf if edit else my_forms.working_on_pdf
+    content, file_name = read(user["id"], submission_id)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+  return Response(content, media_type="application/pdf", headers={
+    "Content-Disposition": f'inline; filename="{file_name}"', "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  })
+
+
+@app.put("/my-forms/working-on/{submission_id}")
+def my_forms_working_on_save(submission_id: int, filled: ChangedForm, request: Request):
+  """Keeps this member's changes to a form sent to them, on this site only (never sent to Planning Center)."""
+  user = require_user(request, "Please log in to change a form.")
+  try:
+    return my_forms.save_working_on(user["id"], submission_id, filled.data, filled.version)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+
+
+@app.put("/my-forms/working-on/{submission_id}/done")
+def my_forms_working_on_done(submission_id: int, done: DoneForm, request: Request):
+  """Moves a form sent to this member to the finished ones, or back."""
+  user = require_user(request, "Please log in to change a form.")
+  try:
+    my_forms.set_done(user["id"], submission_id, done.done)
+  except api_forms.FormProblem as problem:
+    raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
+  return {"done": done.done}
 
 
 @app.get("/team-songs")

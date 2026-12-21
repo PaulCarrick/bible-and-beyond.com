@@ -1,8 +1,9 @@
 import { useContext, useEffect, useState } from 'react'
 import {
-  fetchMyFormSubmission, fetchMyForms, fetchPlanningCenterSent, myFormDownloadAddress, myFormSubmissionPdfAddress,
+  fetchMyFormSubmission, fetchMyForms, fetchPlanningCenterSent, fetchWorkingOnForm, myFormDownloadAddress,
+  myFormSubmissionPdfAddress, setWorkingOnDone, workingOnPdfAddress,
 } from './api'
-import type { MyForm, MyFormSent, MyFormSubmission, MyFormSubmissionDetails } from './api'
+import type { MyForm, MyFormSent, MyFormSubmission, MyFormSubmissionDetails, WorkingOnForm } from './api'
 import { AccountContext } from './AccountContext'
 import MyFormFill from './MyFormFill'
 import PlanningCenterFormFill from './PlanningCenterFormFill'
@@ -21,6 +22,8 @@ interface MyFormsPageProps {
 // Forms made in Planning Center (2026-12-17, the owner's request; planning_center_forms.py) are in the same list,
 // filled in on the site as a web form (PlanningCenterFormFill) and sent straight to Planning Center; they have no
 // download or PDF, and their answers are read back from Planning Center.
+// Forms I am Working On (2026-12-21, the owner's request): the people a form is sent to see the forms that came in,
+// with the same View as the sender's and an Edit in MyFormFill, saved on the site only (never to Planning Center).
 
 // A form on the page: a PDF form of the site, or a Planning Center form (its key starts with PLANNING_CENTER).
 interface ListedForm {
@@ -39,10 +42,40 @@ interface ListedSubmission extends MyFormSubmission {
 }
 
 const PLANNING_CENTER = 'planning-center:'
+
+function workingOnKey(form: WorkingOnForm): string {
+  return `working-on-${form.id}`
+}
+
+function whenWords(moment: string): string {
+  return new Date(moment).toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  })
+}
+
+function FormAnswers({ details }: { details: MyFormSubmissionDetails }) {
+  return (
+    <table className="my-forms-answers">
+      <tbody>
+        {details.values.map((value, index) => (
+          <tr key={`${index}-${value.name}`}>
+            <th scope="row">{value.name}</th>
+            <td>{value.value || '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   const { user } = useContext(AccountContext)
   const [forms, setForms] = useState<ListedForm[] | null>(null)
   const [submissions, setSubmissions] = useState<ListedSubmission[]>([])
+  // Forms I am Working On: null for a member no form is sent to. The one being changed, and what the last save said.
+  const [workingOn, setWorkingOn] = useState<WorkingOnForm[] | null>(null)
+  const [editingId, setEditingId] = useState(0)
+  const [savedWords, setSavedWords] = useState('')
   const [chosenId, setChosenId] = useState('')
   const [problem, setProblem] = useState('')
   // The submission whose answers are open, and what was fetched for each.
@@ -72,6 +105,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
         ].sort((first, second) => second.submitted_at.localeCompare(first.submitted_at))
         setForms(listed)
         setSubmissions(sent)
+        setWorkingOn(found.receives_forms ? found.working_on ?? [] : null)
         setChosenId((current) => (listed.some((form) => form.key === current) ? current : listed[0]?.key ?? ''))
         setProblem('')
         return sent
@@ -106,18 +140,94 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
     }
   }, [user])
 
-  function toggle(submission: ListedSubmission) {
-    if (openKey === submission.key) {
+  function toggle(key: string, fetchDetails: () => Promise<MyFormSubmissionDetails>) {
+    if (openKey === key) {
       setOpenKey('')
       return
     }
-    setOpenKey(submission.key)
-    if (!details[submission.key]) {
-      const fetchDetails = submission.isPlanningCenter ? fetchPlanningCenterSent : fetchMyFormSubmission
-      fetchDetails(submission.id)
-        .then((found) => setDetails((current) => ({ ...current, [submission.key]: found })))
+    setOpenKey(key)
+    if (!details[key]) {
+      fetchDetails()
+        .then((found) => setDetails((current) => ({ ...current, [key]: found })))
         .catch((error: Error) => setProblem(error.message))
     }
+  }
+
+  function edit(form: WorkingOnForm) {
+    setOpenKey('')
+    setSavedWords('')
+    setFillingId('')
+    setEditingId(form.id)
+  }
+
+  function saved(form: WorkingOnForm, isChanged: boolean) {
+    setEditingId(0)
+    setSavedWords(isChanged
+      ? `Your changes to “${form.form_title}”${form.sender && ` from ${form.sender}`} were saved.`
+      : 'Nothing was changed.')
+    // The answers shown before are out of date.
+    setDetails((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== workingOnKey(form))))
+    load()
+  }
+
+  function markDone(form: WorkingOnForm, isDone: boolean) {
+    setEditingId(0)
+    setSavedWords('')
+    setWorkingOnDone(form.id, isDone)
+      .then(() => {
+        const name = `“${form.form_title}”${form.sender && ` from ${form.sender}`}`
+        setSavedWords(isDone ? `${name} was moved to Finished forms.` : `${name} is back in the forms to work on.`)
+        load()
+      })
+      .catch((error: Error) => setProblem(error.message))
+  }
+
+  function workingOnItem(form: WorkingOnForm) {
+    const key = workingOnKey(form)
+    const shown = details[key]
+    const isOpen = openKey === key
+    return (
+      <li key={key} className="my-forms-item">
+        <p>
+          <strong>{form.form_title}</strong>{' '}
+          <span className="field-hint">
+            {form.sender && `from ${form.sender}, `}sent {whenWords(form.submitted_at)}
+            {form.updated_at && `, changed ${whenWords(form.updated_at)}`}
+            {form.done_at && `, done ${whenWords(form.done_at)}${form.done_by && ` by ${form.done_by}`}`}
+          </span>
+        </p>
+        <div className="note-actions">
+          <button
+            type="button" className="secondary-button small-button" aria-expanded={isOpen}
+            onClick={() => toggle(key, () => fetchWorkingOnForm(form.id))}
+          >
+            {isOpen ? 'Hide' : 'View'}
+          </button>
+          {!form.done_at && (
+            <button type="button" className="secondary-button small-button" disabled={editingId === form.id} onClick={() => edit(form)}>
+              Edit
+            </button>
+          )}
+          <a className="secondary-button small-button" href={workingOnPdfAddress(form.id)} target="_blank" rel="noopener noreferrer">
+            Open the filled-in PDF
+          </a>
+          <button type="button" className="secondary-button small-button" onClick={() => markDone(form, !form.done_at)}>
+            {form.done_at ? 'Work on it again' : 'Done'}
+          </button>
+        </div>
+        {isOpen && !shown && <p>Loading…</p>}
+        {isOpen && shown && <FormAnswers details={shown} />}
+        {editingId === form.id && (
+          <MyFormFill
+            key={key}
+            formId={form.form_id}
+            submissionId={form.id}
+            onSent={(sent) => saved(form, !sent.duplicate)}
+            onCancel={() => setEditingId(0)}
+          />
+        )}
+      </li>
+    )
   }
 
   function sentToPlanningCenter(title: string, isNew: boolean) {
@@ -157,6 +267,9 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
   }
 
   const chosen = forms?.find((form) => form.key === chosenId)
+
+  const beingWorkedOn = (workingOn ?? []).filter((form) => !form.done_at)
+  const finished = (workingOn ?? []).filter((form) => form.done_at)
 
   return (
     <div className="welcome my-forms">
@@ -201,6 +314,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                 {chosen && (
                   <button type="button" className="primary-button" onClick={() => {
                     setAnswer(null)
+                    setEditingId(0)
                     setFillingId(chosen.key)
                   }}>
                     Fill it out here
@@ -264,13 +378,13 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                       <strong>{submission.form_title}</strong>{' '}
                       <span className="field-hint">
                         sent{' '}
-                        {new Date(submission.submitted_at).toLocaleString(undefined, {
-                          year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-                        })}
+                        {whenWords(submission.submitted_at)}
                       </span>
                     </p>
                     <div className="note-actions">
-                      <button type="button" className="secondary-button small-button" aria-expanded={isOpen} onClick={() => toggle(submission)}>
+                      <button type="button" className="secondary-button small-button" aria-expanded={isOpen} onClick={() => toggle(submission.key, () => (
+                        submission.isPlanningCenter ? fetchPlanningCenterSent(submission.id) : fetchMyFormSubmission(submission.id)
+                      ))}>
                         {isOpen ? 'Hide the answers' : 'See the answers'}
                       </button>
                       {!submission.isPlanningCenter && (
@@ -281,16 +395,7 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                     </div>
                     {isOpen && !shown && <p>Loading…</p>}
                     {isOpen && shown && (
-                      <table className="my-forms-answers">
-                        <tbody>
-                          {shown.values.map((value, index) => (
-                            <tr key={`${index}-${value.name}`}>
-                              <th scope="row">{value.name}</th>
-                              <td>{value.value || '—'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      <FormAnswers details={shown} />
                     )}
                     {/* View PDF at the foot of the answers: the filled-in form in the browser's own viewer (the owner's request, 2026-12-18). */}
                     {isOpen && shown && !submission.isPlanningCenter && (
@@ -304,6 +409,33 @@ function MyFormsPage({ onNavigate }: MyFormsPageProps) {
                 )
               })}
             </ul>
+          )}
+        </section>
+      )}
+
+      {workingOn !== null && (
+        <section className="my-forms-working-on">
+          <h2>Forms I am Working On</h2>
+          <p className="field-hint">
+            Forms that were sent in and are sent to you. View shows the answers. Edit opens the form on the page, and what
+            you save is kept in place of what was there. Press Done when nothing is left to do; the form then moves to
+            Finished forms for everyone it is sent to.
+          </p>
+          {savedWords && (
+            <p className="my-forms-answer is-received" role="status">
+              {savedWords}
+            </p>
+          )}
+          {beingWorkedOn.length === 0 ? (
+            <p>None now. A form that comes in shows here.</p>
+          ) : (
+            <ul className="my-forms-list">{beingWorkedOn.map(workingOnItem)}</ul>
+          )}
+          {finished.length > 0 && (
+            <details className="my-forms-finished">
+              <summary>Finished forms ({finished.length})</summary>
+              <ul className="my-forms-list">{finished.map(workingOnItem)}</ul>
+            </details>
           )}
         </section>
       )}
