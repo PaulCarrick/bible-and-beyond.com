@@ -179,7 +179,7 @@ def run(arguments) -> dict:
   if command == "send-notice":
     details = read_input()
     message = {"html": details["html"]} if details.get("html") is not None else {"text": str(details.get("text", ""))}
-    return {"ok": True, **groups.send_notice(arguments.group, message, str(details.get("level", "notification")), str(details.get("sent_by", "")))}
+    return {"ok": True, **groups.send_notice(arguments.group, message, str(details.get("level", "notification")), str(details.get("sent_by", "")), details)}
   # Notes on one member of this group (per person per group), newest first.
   if command == "notes":
     return {"ok": True, "notes": groups.list_member_notes(arguments.group, arguments.member)}

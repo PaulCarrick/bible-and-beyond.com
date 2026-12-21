@@ -1192,6 +1192,16 @@ bible_admin.group_notice:
     _custom_access: '\Drupal\bible_admin\GroupAccess::access'
     group_id: '\d+'
 
+# A notice to every open account (2026-12-21; the All users line of the Groups page, a dialog). Not for group leaders:
+# it reaches people outside their groups, as Message user does.
+bible_admin.all_users_notice:
+  path: '/admin/groups/all-users/notice'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\AllUsersNoticeForm'
+    _title: 'Send a notice to all users'
+  requirements:
+    _permission: 'administer groups,administer site users'
+
 # Notes on one member of a group (2026-12-03): the Notes box, and adding or deleting a note from it or the Call box
 # (js/member-notes.js; POST with the CSRF header, JSON answers).
 bible_admin.group_member_notes:

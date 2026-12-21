@@ -1295,11 +1295,12 @@ class BibleManager {
 
   /**
    * Keeps a message for one member of the main site (Message user on Site users; member_messages.py): shown in a
-   * banner the next time they open the site logged in. $message is GroupEditor::value(). Returns the account.
+   * banner the next time they open the site logged in. $message is GroupEditor::value(), $dates NoticeFields::dates().
+   * Returns the account.
    */
-  public function messageSiteUser(int $userId, array $message, string $level = 'notification'): array {
+  public function messageSiteUser(int $userId, array $message, string $level = 'notification', array $dates = []): array {
     $user = $this->getSiteUser($userId);
-    $this->run(['send', '--user=' . $userId, '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message));
+    $this->run(['send', '--user=' . $userId, '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message + $dates));
     $this->logger->notice('@user sent a message to the site account @email.', [
       '@user' => $this->currentUser->getAccountName(),
       '@email' => self::accountLabel($user),
@@ -1308,12 +1309,33 @@ class BibleManager {
   }
 
   /**
-   * A notice to every member of a group with a site account (2026-12-03): left as a member message (the banner on the
-   * Welcome page, like Message user), at a level. Returns {sent, contacts, skipped}.
+   * How many accounts a notice to all users goes to (every account that is not closed).
    */
-  public function sendGroupNotice(int $groupId, array $message, string $level = 'notification'): array {
+  public function countAllUsers(): int {
+    return (int) $this->run(['count-all'], 'manage_member_messages.py')['count'];
+  }
+
+  /**
+   * A notice to all users (2026-12-21, All users on the Groups page): left as a member message for every account that
+   * is not closed. Returns how many it was left for.
+   */
+  public function messageAllUsers(array $message, string $level = 'notification', array $dates = []): int {
+    $sent = (int) $this->run(['send-all', '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message + $dates))['sent'];
+    $this->logger->notice('@user sent a notice to all users: left for @sent accounts.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@sent' => $sent,
+    ]);
+    return $sent;
+  }
+
+  /**
+   * A notice to every member of a group with a site account (2026-12-03): left as a member message (the banner on the
+   * Welcome page, like Message user), at a level, between the dates of NoticeFields::dates(). Returns {sent, contacts,
+   * skipped}.
+   */
+  public function sendGroupNotice(int $groupId, array $message, string $level = 'notification', array $dates = []): array {
     $group = $this->getGroup($groupId);
-    $details = array_intersect_key($message, ['html' => TRUE, 'text' => TRUE]) + ['level' => $level, 'sent_by' => $this->currentUser->getDisplayName()];
+    $details = array_intersect_key($message, ['html' => TRUE, 'text' => TRUE]) + ['level' => $level, 'sent_by' => $this->currentUser->getDisplayName()] + $dates;
     $answer = $this->run(['send-notice', '--group=' . $groupId], 'manage_groups.py', json_encode($details));
     $this->logger->notice('@user sent a notice to the group “@name” (@id): left for @sent accounts.', [
       '@user' => $this->currentUser->getAccountName(),

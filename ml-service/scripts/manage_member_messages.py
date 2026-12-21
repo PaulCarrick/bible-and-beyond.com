@@ -1,5 +1,9 @@
-"""Messages to one member, for Drupal's Site users page (Message user; member_messages.py). JSON answers.
-  manage_member_messages.py send --user=ID --by=NAME [--level=notification|warning|important]   (the message as {"html": ...} or {"text": ...} on stdin)
+"""Messages to one member, for Drupal's Site users page (Message user; member_messages.py), and to every open account
+(All users on the Groups page). JSON answers.
+  manage_member_messages.py send --user=ID --by=NAME [--level=notification|warning|important]   (the message as {"html": ...} or {"text": ...} on stdin,
+      with effective_on and expires_on, YYYY-MM-DD or empty, and timezone when it has dates)
+  manage_member_messages.py send-all --by=NAME [--level=...]   (the same on stdin)
+  manage_member_messages.py count-all   (how many accounts send-all goes to)
   manage_member_messages.py list --user=ID"""
 
 import argparse
@@ -23,16 +27,26 @@ def main() -> int:
   send.add_argument("--user", type=int, required=True)
   send.add_argument("--by", default="")
   send.add_argument("--level", default="notification")
+  send_all = commands.add_parser("send-all")
+  send_all.add_argument("--by", default="")
+  send_all.add_argument("--level", default="notification")
+  commands.add_parser("count-all")
   listing = commands.add_parser("list")
   listing.add_argument("--user", type=int, required=True)
   arguments = parser.parse_args()
   try:
-    if arguments.command == "send":
+    if arguments.command in ("send", "send-all"):
       try:
         details = json.loads(sys.stdin.read() or "{}")
       except ValueError:
         raise member_messages.MessageProblem("The message could not be read.")
-      result = {"ok": True, "message": member_messages.send(arguments.user, details, arguments.by, arguments.level)}
+      when = member_messages.dates(details)
+      if arguments.command == "send-all":
+        result = {"ok": True, "sent": member_messages.send_to_all(details, arguments.by, arguments.level, when)}
+      else:
+        result = {"ok": True, "message": member_messages.send(arguments.user, details, arguments.by, arguments.level, when)}
+    elif arguments.command == "count-all":
+      result = {"ok": True, "count": member_messages.count_all_users()}
     else:
       result = {"ok": True, "messages": member_messages.all_messages(arguments.user)}
   except member_messages.MessageProblem as problem:

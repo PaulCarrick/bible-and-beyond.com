@@ -1522,16 +1522,21 @@ NOTE_LIMIT = 5_000
 MAX_NOTES_PER_MEMBER = 2_000
 
 
-def send_notice(group_id: int, message, level: str, sent_by: str) -> dict:
+def send_notice(group_id: int, message, level: str, sent_by: str, dates: dict | None = None) -> dict:
   """A notice to the group: a member message (member_messages, the banner at the top of the Welcome page) for each
   member with an open site account who has not stopped the group's messages. Contacts have no account, so they get
   nothing (counted). Nothing is emailed or texted. Recorded in the Sent table as kind 'notice', its subject the
-  start of the words and emailed the number of accounts it was left for. Returns {sent, contacts, skipped}."""
+  start of the words and emailed the number of accounts it was left for. dates may hold effective_on, expires_on and
+  timezone (member_messages.dates). Returns {sent, contacts, skipped}."""
   import member_messages
 
   group = get_group(group_id)
   if level not in member_messages.LEVELS:
     raise GroupProblem("Please choose Notification, Warning or Important.")
+  try:
+    when = member_messages.dates(dates or {})
+  except member_messages.MessageProblem as problem:
+    raise GroupProblem(str(problem)) from problem
   try:
     import formatted_text
 
@@ -1553,7 +1558,7 @@ def send_notice(group_id: int, message, level: str, sent_by: str) -> dict:
   sent = 0
   for user_id in user_ids:
     try:
-      member_messages.send(user_id, {"html": cleaned["html"]}, sender, level)
+      member_messages.send(user_id, {"html": cleaned["html"]}, sender, level, when)
       sent += 1
     except member_messages.MessageProblem as problem:
       logger.warning("Group %s notice not left for account %s: %s", group_id, user_id, problem)

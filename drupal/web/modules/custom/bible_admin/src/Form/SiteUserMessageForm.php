@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Form;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
+use Drupal\bible_admin\NoticeFields;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -48,18 +49,7 @@ class SiteUserMessageForm extends FormBase {
         '@name' => $name !== '' ? $name : (BibleManager::accountLabel($user)),
       ]),
     ];
-    // How it is shown on the site (2026-12-03): green, yellow or red.
-    $form['level'] = [
-      '#type' => 'radios',
-      '#title' => $this->t('Level'),
-      '#options' => [
-        'notification' => $this->t('Notification (green)'),
-        'warning' => $this->t('Warning (yellow)'),
-        'important' => $this->t('Important (red)'),
-      ],
-      '#default_value' => 'notification',
-      '#required' => TRUE,
-    ];
+    $form += NoticeFields::fields();
     $form['message'] = GroupEditor::field((string) $this->t('Message'), '', 8, TRUE);
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'];
@@ -72,10 +62,15 @@ class SiteUserMessageForm extends FormBase {
     return $form;
   }
 
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    NoticeFields::validate($form_state);
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     try {
-      $user = $this->manager->messageSiteUser((int) $form_state->get('user_id'), GroupEditor::value($form_state->getValue('message')), (string) $form_state->getValue('level'));
-      $this->messenger()->addStatus($this->t('Saved. @who will see it the next time they open the site while logged in.', [
+      $user = $this->manager->messageSiteUser((int) $form_state->get('user_id'), GroupEditor::value($form_state->getValue('message')), (string) $form_state->getValue('level'), NoticeFields::dates($form_state));
+      $this->messenger()->addStatus($this->t('Saved. @who will see it when they open the site while logged in@dates.', [
+        '@dates' => NoticeFields::describe($form_state),
         '@who' => trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')) ?: $this->t('The member'),
       ]));
       $form_state->setRedirect('bible_admin.site_users');
