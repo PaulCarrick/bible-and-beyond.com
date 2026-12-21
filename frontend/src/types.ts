@@ -477,6 +477,8 @@ export interface AccountUser {
   email_verified: boolean
   // The account logs in with its phone number, and whether the code texted to it was typed in.
   logs_in_with_phone: boolean
+  // Its email address or phone is another account's login too, so it logs in with its username.
+  shares_login?: boolean
   phone_verified: boolean
   // An administrator allowed this account to ask the AI its own questions (the FAQ page); off unless set in Drupal.
   open_ai_queries: boolean

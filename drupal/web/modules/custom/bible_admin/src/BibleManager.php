@@ -777,7 +777,7 @@ class BibleManager {
     $user = $this->run($arguments, 'manage_users.py', $password . "\n")['user'];
     $this->logger->notice('@user added the site account @email.', [
       '@user' => $this->currentUser->getAccountName(),
-      '@email' => $user['email'] ?: $user['phone'],
+      '@email' => self::accountLabel($user),
     ]);
     return $user;
   }
@@ -844,35 +844,35 @@ class BibleManager {
     $user = $this->run($arguments, 'manage_users.py', $input)['user'];
     $this->logger->notice('@user changed the site account @email@password.', [
       '@user' => $this->currentUser->getAccountName(),
-      '@email' => $user['email'] ?: $user['phone'],
+      '@email' => self::accountLabel($user),
       '@password' => $password !== '' ? ' (new password)' : '',
     ]);
     if ($before !== NULL && !empty($before['sms_opt_in']) !== !empty($user['sms_opt_in'])) {
       $this->logger->notice('@user turned texts @change for the site account @email.', [
         '@user' => $this->currentUser->getAccountName(),
         '@change' => !empty($user['sms_opt_in']) ? 'on' : 'off',
-        '@email' => $user['email'] ?: $user['phone'],
+        '@email' => self::accountLabel($user),
       ]);
     }
     if ($before !== NULL && $closed !== NULL && !empty($before['closed']) !== !empty($user['closed'])) {
       $this->logger->notice('@user @change the site account @email.', [
         '@user' => $this->currentUser->getAccountName(),
         '@change' => !empty($user['closed']) ? 'closed' : 'reopened',
-        '@email' => $user['email'] ?: $user['phone'],
+        '@email' => self::accountLabel($user),
       ]);
     }
     if ($before !== NULL && $login !== NULL && !empty($before['login']) !== !empty($user['login'])) {
       $this->logger->notice('@user @change for the site account @email.', [
         '@user' => $this->currentUser->getAccountName(),
         '@change' => !empty($user['login']) ? 'allowed login' : 'stopped login',
-        '@email' => $user['email'] ?: $user['phone'],
+        '@email' => self::accountLabel($user),
       ]);
     }
     if ($before !== NULL && $twoStep !== NULL && !empty($before['two_step']) !== !empty($user['two_step'])) {
       $this->logger->notice('@user turned two-step login @change for the site account @email.', [
         '@user' => $this->currentUser->getAccountName(),
         '@change' => !empty($user['two_step']) ? 'on' : 'off',
-        '@email' => $user['email'] ?: $user['phone'],
+        '@email' => self::accountLabel($user),
       ]);
     }
     return $user;
@@ -896,7 +896,7 @@ class BibleManager {
     $user = $this->run(['delete', '--id=' . $userId], 'manage_users.py')['user'];
     $this->logger->notice('@user deleted the site account @email (@notes notes).', [
       '@user' => $this->currentUser->getAccountName(),
-      '@email' => $user['email'] ?: $user['phone'],
+      '@email' => self::accountLabel($user),
       '@notes' => $user['note_count'],
     ]);
     return $user;
@@ -1302,7 +1302,7 @@ class BibleManager {
     $this->run(['send', '--user=' . $userId, '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message));
     $this->logger->notice('@user sent a message to the site account @email.', [
       '@user' => $this->currentUser->getAccountName(),
-      '@email' => $user['email'] ?: $user['phone'],
+      '@email' => self::accountLabel($user),
     ]);
     return $user;
   }
@@ -3236,6 +3236,19 @@ class BibleManager {
   private function writeJson(string $path, array $data): void {
     file_put_contents($path, json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), LOCK_EX);
     chmod($path, 0600);
+  }
+
+  /**
+   * What names a site account in a message or the log: its email address, else its phone, else its username (an
+   * account may have only that since 2026-12-21).
+   */
+  public static function accountLabel(array $user): string {
+    foreach (['email', 'phone', 'username'] as $field) {
+      if (($user[$field] ?? '') !== '') {
+        return (string) $user[$field];
+      }
+    }
+    return '';
   }
 
 }

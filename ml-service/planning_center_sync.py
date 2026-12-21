@@ -14,8 +14,13 @@ run() takes the next batch of people in Planning Center People, in the order of 
    decides), which is then connected to them.
 2. Else makes one: their first and last name, their first email address no account has (main one first), or, with
    none free, their first cell phone no account logs in with (mobile ones first), which the account then logs in
-   with. A random password (they set their own with Forgot password, which works for an account that has never
-   logged in). Email and phone are not marked verified; texts are off (no welcome text); OpenAI questions,
+   with. With neither free (a husband and wife with one address and phone), the account is made with the shared one
+   and users.shares_login: it logs in with a username made of the name, "TomTredwell" (site_users.username_for),
+   until it has an address or cell phone of its own, from Site users or a later sync (_own_login). The owner's rules,
+   2026-12-21: only a record that matches exactly, the name too, is left out, and of two people who share one the
+   church member logs in with it (_login_for), also when it is the login of an account the sync made earlier that
+   nobody has logged in with. A random password (they set their own with Forgot password, which works for an account
+   that has never logged in). Email and phone are not marked verified; texts are off (no welcome text); OpenAI questions,
    Conversations, maps, sharing lists and Login are on. Connected in the church's organization, and
    users.planning_center_sync_created_at says the sync made it. Nobody is emailed about it (not the person, not
    the administrators: a thousand New account emails would bury them).
@@ -30,8 +35,9 @@ run() takes the next batch of people in Planning Center People, in the order of 
    removed here), and, for an account the sync made, its email address and phone (_update_contact). Each change is
    counted.
 
-Left out, and counted: inactive people, children (Planning Center's child), people with no email address or cell
-phone free, and a closed account (never reopened or given a second account).
+Left out, and counted: inactive people, children (Planning Center's child), people with no email address, no cell
+phone and no name, people who match another account exactly (the same name with the same address or phone, or with
+neither), and a closed account (never reopened or given a second account).
 
 Started by the Sync button on the admin page Sync with Planning Center (under Planning Center in the menu), which runs
 scripts/sync_planning_center.py start, or (since 2026-12-18, the owner's request) at the times of the schedule set
@@ -67,9 +73,11 @@ left out of the public data), never logged: the log gets counts only. scripts/sy
 import hashlib
 import json
 import logging
+import re
 import secrets
 import subprocess
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -85,7 +93,7 @@ import planning_center_schedule
 import planning_center_signups
 import planning_center_songs
 import planning_center_workflows
-from site_users import UserProblem, create_user, get_user, update_user
+from site_users import UserProblem, create_user, full_name, get_user, update_user, username_for
 from sms import texting_number
 from search import connect
 
@@ -108,6 +116,8 @@ FULL_EVERY = timedelta(days=7)
 # Accounts whose person is no longer in People are disconnected only when they are few: more than this many, and more
 # than a tenth of the connected accounts, looks like a fault (a short answer from Planning Center), and nothing is done.
 GONE_MOST = 10
+# A membership with "member" in it that does not mean a member now ("Former Member", "Non-Member").
+NOT_MEMBER_WORDS = {"non", "not", "former", "past", "inactive", "ex", "prospective", "potential"}
 
 
 ML_DIRECTORY = Path(__file__).resolve().parent
@@ -267,7 +277,7 @@ def _accounts_with(connection, person: dict) -> list[dict]:
     return []
   rows = connection.execute(
     """SELECT id, first_name, planning_center_person_id, disabled_at IS NOT NULL, email_lookup, login_phone_lookup,
-      phone_lookup, sms_number_lookup
+      phone_lookup, sms_number_lookup, last_name
     FROM users
     WHERE email_lookup = ANY(%s) OR login_phone_lookup = ANY(%s) OR phone_lookup = ANY(%s)
       OR sms_number_lookup = ANY(%s)
@@ -277,37 +287,126 @@ def _accounts_with(connection, person: dict) -> list[dict]:
   return [
     {
       "id": row[0], "first_name": row[1] or "", "person_id": row[2], "closed": row[3], "email_lookup": row[4],
+      "name": full_name(row[1], row[8]),
       "phone_lookups": [each for each in (row[5], row[6], row[7]) if each],
     }
     for row in rows
   ]
 
 
-def _free_login(connection, person: dict, used: set) -> tuple[str, str]:
-  """(email, "") for the person's first address no account has, else ("", number) for their first US or Canadian
-  number no account logs in with, else ("", "")."""
-  for address in person["emails"]:
-    fingerprint = pii.email_lookup(address)
-    if fingerprint in used:
-      continue
-    if not connection.execute("SELECT 1 FROM users WHERE email_lookup = %s", (fingerprint,)).fetchone():
-      return address, ""
-  for number in person["phones"]:
-    login = texting_number(number)
-    if not login or pii.phone_lookup(login) in used:
-      continue
-    if not connection.execute("SELECT 1 FROM users WHERE login_phone_lookup = %s", (pii.phone_lookup(login),)).fetchone():
-      return "", login
-  return "", ""
+def _name(person: dict) -> str:
+  return full_name(person["first_name"], person["last_name"])
+
+
+def is_member(person: dict | None) -> bool:
+  """Whether Planning Center's membership says they are a member of the church ("Member", "Active Member"; not
+  "Former Member", "Non-Member" or "Regular Attender")."""
+  words = set(re.findall(r"[a-z]+", ((person or {}).get("details") or {}).get("membership", "").casefold()))
+  return bool(words & {"member", "members"}) and not words & NOT_MEMBER_WORDS
+
+
+def _login_holder(connection, column: str, fingerprint: str, except_id: int = 0) -> dict | None:
+  """The account that logs in with this address (column email_lookup) or phone (login_phone_lookup), if any:
+  accounts that only share it (users.shares_login) do not count. may_give_it_up: the sync made it, it is open and
+  nobody has ever logged in with it."""
+  row = connection.execute(
+    f"""SELECT id, planning_center_person_id,
+      planning_center_sync_created_at IS NOT NULL AND last_login_at IS NULL AND disabled_at IS NULL
+    FROM users WHERE {column} = %s AND NOT shares_login AND id <> %s LIMIT 1""",
+    (fingerprint, except_id),
+  ).fetchone()
+  return {"id": row[0], "person_id": row[1], "may_give_it_up": row[2]} if row else None
+
+
+def _login_for(connection, person: dict, people_by_id: dict, used: list, except_id: int = 0) -> tuple[str, str, int | None]:
+  """What the person can log in with: (email, phone, the account that gives it up). Their first address, else their
+  first US or Canadian number, that no other account logs in with; ("", "", None) when there is none. A number that is
+  also on an account with their address, or with their name, is not their own (everything is the same then).
+
+  Of two people who share one, the church member is preferred (the owner's request, 2026-12-21): a member also gets
+  one whose account belongs to someone who is not a member, as long as that account was made by the sync and nobody
+  has ever logged in with it. used: the accounts a dry run would have made already."""
+  emails = {pii.email_lookup(each) for each in person["emails"]}
+  not_their_own = {
+    phone for each in [*_accounts_with(connection, person), *used]
+    if each["id"] != except_id and (each["email_lookup"] in emails or each["name"] == _name(person))
+    for phone in each["phone_lookups"]
+  }
+  taken = {each["login"] for each in used}
+
+  def available(column: str, fingerprint: str) -> tuple[bool, int | None]:
+    if fingerprint in taken or (column == "login_phone_lookup" and fingerprint in not_their_own):
+      return False, None
+    holder = _login_holder(connection, column, fingerprint, except_id)
+    if not holder:
+      return True, None
+    other = people_by_id.get(holder["person_id"] or "")
+    # With the same name they are likely one person who is in Planning Center twice.
+    same_name = other and _name(other) == _name(person)
+    if holder["may_give_it_up"] and other and not same_name and is_member(person) and not is_member(other):
+      return True, holder["id"]
+    return False, None
+
+  for lookup, column, choices in (
+    (pii.email_lookup, "email_lookup", person["emails"]),
+    (pii.phone_lookup, "login_phone_lookup", _cell_phones(person)),
+  ):
+    found = [(choice, *available(column, lookup(choice))) for choice in choices]
+    # One nobody uses before one another account has to give up.
+    for choice, is_available, giver in sorted(found, key=lambda each: each[2] is not None):
+      if is_available:
+        return (choice, "", giver) if column == "email_lookup" else ("", choice, giver)
+  return "", "", None
+
+
+def _cell_phones(person: dict) -> list[str]:
+  """Their US and Canadian numbers, as an account logs in with them."""
+  return [login for login in (texting_number(each) for each in person["phones"]) if login]
+
+
+def _set_shares_login(user_id: int, shares: bool) -> None:
+  """Its address or phone becomes another account's login, so this one logs in with its username (one is made when it
+  has none), is logged out and its emailed links stop; or it gets it back."""
+  with connect() as connection:
+    connection.execute("UPDATE users SET shares_login = %s WHERE id = %s", (shares, user_id))
+    if shares:
+      username, first_name, last_name = connection.execute(
+        "SELECT username, first_name, last_name FROM users WHERE id = %s", (user_id,)
+      ).fetchone()
+      if not username:
+        connection.execute(
+          "UPDATE users SET username = %s WHERE id = %s", (username_for(connection, first_name, last_name), user_id)
+        )
+      connection.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
+      connection.execute("DELETE FROM account_tokens WHERE user_id = %s", (user_id,))
+
+
+@contextmanager
+def _given_up(giver: int | None):
+  """While the login of the account giver goes to another one. When that fails, giver keeps it."""
+  if giver is None:
+    yield
+    return
+  _set_shares_login(giver, True)
+  try:
+    yield
+  except Exception:
+    _set_shares_login(giver, False)
+    raise
 
 
 def _create(person: dict, email: str, login_phone: str, church: str, now: datetime) -> int:
   """The new account, connected (raises UserProblem when the site refuses it)."""
   password = secrets.token_urlsafe(24)
+  username = ""
+  if not email and not login_phone:
+    with connect() as connection:
+      username = username_for(connection, person["first_name"], person["last_name"])
   contact_phone = login_phone or next((each for each in person["phones"] if texting_number(each)), "")
   common = dict(
     first_name=person["first_name"][:100], last_name=person["last_name"][:100], use_conversations=True,
     use_maps=True, share_lists=True, texts=False, login=True, phone_verified=False,
+    username=username,
   )
   try:
     user = create_user(email, password, False, True, phone=contact_phone, **common)
@@ -322,10 +421,15 @@ def _create(person: dict, email: str, login_phone: str, church: str, now: dateti
   return user["id"]
 
 
-def _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run, used) -> tuple[str, int | None]:
+def _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run, used, counts=None) -> tuple[str, int | None]:
   """What became of the person's account: (outcome, account id). Outcomes: had (connected already), connected
-  (an existing account), created, closed, several (more than one account seems theirs), no-address (no email
-  address or cell phone free)."""
+  (an existing account), created, closed, several (more than one account seems theirs), same-name (another account
+  has their address or phone and their name: likely the same person twice in Planning Center; or their name, and neither has any
+  address or phone), no-address (no email address, cell phone or name at all). Someone with a name but no address or
+  cell phone gets an account that logs in with a username (counted "username_only"). Someone who shares an address or phone with a person of another name is created too,
+  but only one of them can log in with it (the owner's rule, 2026-12-21): the first, or the church member
+  (_login_for); the other logs in with a username (users.shares_login). counts: "shared", "username_only"
+  and "logins_moved" are added to."""
   with connect() as connection:
     row = connection.execute(
       "SELECT id, disabled_at IS NOT NULL FROM users WHERE planning_center_person_id = %s ORDER BY id LIMIT 1",
@@ -339,6 +443,9 @@ def _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run,
       if not each["person_id"] and _whose(each, people_by_id, by_email, by_phone) == person["id"]
     ]
     if len(theirs) > 1:
+      # Accounts that share an address (users.shares_login): the one with their whole name, when only one has it.
+      theirs = [each for each in theirs if each["name"] == _name(person)] or theirs
+    if len(theirs) > 1:
       return "several", None
     if theirs:
       account = theirs[0]
@@ -347,19 +454,96 @@ def _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run,
       if not dry_run:
         planning_center_login.connect_account(account["id"], person["id"], church)
       return "connected", account["id"]
-    email, login_phone = _free_login(connection, person, used)
-  if not email and not login_phone:
-    return "no-address", None
-  used.add(pii.email_lookup(email) if email else pii.phone_lookup(login_phone))
+    email, login_phone, giver = _login_for(connection, person, people_by_id, used)
+  shares = not email and not login_phone
+  if shares:
+    cell_phones = _cell_phones(person)
+    if not person["emails"] and not cell_phones:
+      return _account_with_a_username(person, church, now, dry_run, used, counts)
+    fingerprints = {*map(pii.email_lookup, person["emails"]), *map(pii.phone_lookup, cell_phones)}
+    found += [each for each in used if {each["email_lookup"], *each["phone_lookups"]} & fingerprints]
+    if _name(person) in {each["name"] for each in found}:
+      return "same-name", None
+    email, login_phone = (person["emails"][0], "") if person["emails"] else ("", cell_phones[0])
+  user_id = None
   if dry_run:
-    return "created", None
-  return "created", _create(person, email, login_phone, church, now)
+    # As the account _create would make: its address, or the phone it logs in with, and its contact phone.
+    phone = login_phone or next(iter(_cell_phones(person)), "")
+    used.append({
+      "id": None, "name": _name(person), "email_lookup": pii.email_lookup(email),
+      "phone_lookups": [pii.phone_lookup(phone)] if phone else [],
+      "login": pii.email_lookup(email) or pii.phone_lookup(login_phone),
+    })
+  else:
+    with _given_up(giver):
+      user_id = _create(person, email, login_phone, church, now)
+  if counts is not None:
+    counts["shared"] += shares
+    counts["logins_moved"] += giver is not None
+  return "created", user_id
+
+
+def _account_with_a_username(person, church, now, dry_run, used, counts) -> tuple[str, int | None]:
+  """For someone with no email address or cell phone in Planning Center (the owner's request, 2026-12-21): an account
+  that logs in with a username made of their name, unless another account with their name has neither too."""
+  name = _name(person)
+  if not name:
+    return "no-address", None
+  with connect() as connection:
+    rows = connection.execute(
+      "SELECT first_name, last_name FROM users WHERE email_lookup IS NULL AND login_phone_lookup IS NULL"
+    ).fetchall()
+  same = {full_name(*row) for row in rows} | {each["name"] for each in used if not each["login"]}
+  if name in same:
+    return "same-name", None
+  user_id = None
+  if dry_run:
+    used.append({"id": None, "name": name, "email_lookup": None, "phone_lookups": [], "login": None})
+  else:
+    user_id = _create(person, "", "", church, now)
+  if counts is not None:
+    counts["username_only"] += 1
+  return "created", user_id
 
 
 def _made_by_sync(user_id: int) -> bool:
   with connect() as connection:
     row = connection.execute("SELECT planning_center_sync_created_at FROM users WHERE id = %s", (user_id,)).fetchone()
   return bool(row and row[0])
+
+
+def _own_login(user_id: int, person: dict, people_by_id: dict, counts: dict) -> None:
+  """An account that shares its address or phone (users.shares_login) and has one to log in with now: one of its own
+  added in Planning Center, one the other account no longer has, or one a member gets (_login_for). A confirmed
+  address is not given up for a phone, so the emails that reach it go on. An account with only a username gets the
+  address or phone Planning Center has now in the same way, or shares it when someone else logs in with it."""
+  account = get_user(user_id)
+  username_only = not account["email"] and not account["login_phone"]
+  if not account["shares_login"] and not username_only:
+    return
+  with connect() as connection:
+    email, login_phone, giver = _login_for(connection, person, people_by_id, [], user_id)
+  if not email and not login_phone and username_only:
+    shared = {"email": person["emails"][0]} if person["emails"] else {"phone": next(iter(_cell_phones(person)), "")}
+    try:
+      if any(shared.values()):
+        update_user(user_id, **shared)
+        counts["email_changed" if "email" in shared else "phone_changed"] += 1
+    except UserProblem:
+      pass
+    return
+  if not email and (not login_phone or account["email_verified"]):
+    return
+  try:
+    with _given_up(giver):
+      if email:
+        moved = email.strip().lower() != account["email"]
+        update_user(user_id, email=email, email_verified=False if moved else None)
+      else:
+        update_user(user_id, email="", phone=login_phone)
+  except UserProblem:
+    return
+  counts["logins_moved" if giver else "logins_given"] += 1
 
 
 def _update_contact(user_id: int, person: dict, counts: dict) -> None:
@@ -377,9 +561,7 @@ def _update_contact(user_id: int, person: dict, counts: dict) -> None:
       free = next(
         (
           address for address in person["emails"]
-          if not connection.execute(
-            "SELECT 1 FROM users WHERE email_lookup = %s AND id <> %s", (pii.email_lookup(address), user_id)
-          ).fetchone()
+          if account["shares_login"] or not _login_holder(connection, "email_lookup", pii.email_lookup(address), user_id)
         ),
         None,
       )
@@ -492,7 +674,11 @@ def _gone(present: set, church: str, now: datetime, dry_run: bool, result: dict)
 
 
 COUNTS = (
-  "looked_at", "had", "connected", "created", "closed", "several", "no-address", "inactive", "child",
+  "looked_at", "had", "connected", "created", "closed", "several", "same-name", "no-address", "inactive", "child",
+  # Accounts made that share their address or phone, so log in with a username; logins that went to the church member
+  # of two who share one; and accounts that got one of their own.
+  # username_only: made for people with no address or cell phone.
+  "shared", "username_only", "logins_moved", "logins_given",
   "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
   "membership_changed", "unchanged", "deleted",
@@ -588,7 +774,10 @@ def _save(state_after: int, started_at, finished: bool, result: dict, total: int
     )
 
 
-def _bring_up_to_date(person: dict, user_id: int, outcome: str, before: dict | None, sweep: dict | None, now: datetime, counts: dict) -> None:
+def _bring_up_to_date(
+  person: dict, user_id: int, outcome: str, before: dict | None, sweep: dict | None, now: datetime, counts: dict,
+  people_by_id: dict,
+) -> None:
   """The account's details, address and phone, schedule and group events, each only when it changed in Planning
   Center since the last sync (before: what that sync saw; None the first time, in a full sync, or when nothing was
   kept) or the account is new to this person."""
@@ -597,6 +786,7 @@ def _bring_up_to_date(person: dict, user_id: int, outcome: str, before: dict | N
   people_changed = not (same and people_key and before["people_key"] == people_key)
   if people_changed:
     if outcome == "had" and _made_by_sync(user_id):
+      _own_login(user_id, person, people_by_id, counts)
       _update_contact(user_id, person, counts)
     for changed in planning_center_details.update(user_id, person.get("details") or {}):
       counts[f"{changed}_changed"] += 1
@@ -661,7 +851,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
   after = state["last_person_id"] if carrying_on else 0
   done = sum(1 for each in people if each["id"].isdigit() and int(each["id"]) <= after)
   waiting = [each for each in people if each["id"].isdigit() and int(each["id"]) > after]
-  last_done, used, in_batch = after, set(), 0
+  last_done, used, in_batch = after, [], 0
   if not dry_run:
     _save(after, started_at, False, result, len(people), done)
   for person in waiting:
@@ -670,14 +860,14 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
     else:
       counts["looked_at"] += 1
       try:
-        outcome, user_id = _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run, used)
+        outcome, user_id = _account_for(person, people_by_id, by_email, by_phone, church, now, dry_run, used, counts)
         counts[outcome] += 1
-        if outcome in ("closed", "several", "no-address"):
+        if outcome in ("closed", "several", "same-name", "no-address"):
           result["problems"].append({"person_id": person["id"], "reason": outcome, "name": person["name"]})
         elif user_id and not dry_run:
           if planning_center_photos.add_if_none(user_id, person.get("avatar")):
             counts["pictures_added"] += 1
-          _bring_up_to_date(person, user_id, outcome, seen.get(person["id"]), sweep, now, counts)
+          _bring_up_to_date(person, user_id, outcome, seen.get(person["id"]), sweep, now, counts, people_by_id)
       except Stopped as stop:
         result["stopped"] = str(stop)
         break
@@ -791,7 +981,8 @@ def _import_songs(result: dict) -> None:
 
 REASONS = {
   "closed": "their account is closed", "several": "more than one account seems to be theirs",
-  "no-address": "no email address or cell phone that another account does not already use",
+  "same-name": "matches another account exactly: the same name with the same email address or cell phone, or with neither (likely in Planning Center twice)",
+  "no-address": "no email address, cell phone or name in Planning Center",
   "deleted": "no longer in Planning Center: the account was disconnected and its coming items taken off",
   "gone-held": "connected to people no longer in Planning Center, too many at once to be sure: left as they are",
 }
@@ -805,8 +996,10 @@ def summary(result: dict, show_names: bool = False) -> str:
   verb = "would be " if result["dry_run"] else ""
   lines = [
     f"Looked at {counts['looked_at']} people: {counts['had']} already connected, {counts['connected']} existing accounts "
-    f"{verb}connected, {counts['created']} accounts {verb}made; left out {counts['closed']} closed, {counts['several']} "
-    f"with several accounts, {counts['no-address']} with no email or cell phone free; skipped {counts['inactive']} "
+    f"{verb}connected, {counts['created']} accounts {verb}made ({counts['shared']} "
+    f"sharing an email or cell phone and {counts['username_only']} with neither, so logging in with a username); left out {counts['closed']} closed, {counts['several']} "
+    f"with several accounts, {counts['same-name']} that match another account exactly, {counts['no-address']} "
+    f"with no email, cell phone or name; skipped {counts['inactive']} "
     f"inactive and {counts['child']} children.",
   ]
   if not result["dry_run"]:

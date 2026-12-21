@@ -457,7 +457,9 @@ def closed_addresses(addresses: list[str]) -> set[str]:
   by_lookup = {pii.email_lookup(address): address for address in wanted}
   with connect() as connection:
     rows = connection.execute(
-      "SELECT email_lookup FROM users WHERE disabled_at IS NOT NULL AND email_lookup = ANY(%s)", (list(by_lookup),)
+      """SELECT email_lookup FROM users WHERE email_lookup = ANY(%s)
+      GROUP BY email_lookup HAVING bool_and(disabled_at IS NOT NULL)""",
+      (list(by_lookup),),
     ).fetchall()
   return {by_lookup[row[0]] for row in rows}
 

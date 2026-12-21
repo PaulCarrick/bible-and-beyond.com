@@ -109,17 +109,17 @@ class SiteUserListController extends ControllerBase {
       $name = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
       // Call (a voice call, 2026-12-02), before Delete, for an open account with a phone.
       if (($user['phone'] ?? '') !== '' && empty($user['closed'])
-        && ($call = $this->callLink(Url::fromRoute('bible_admin.site_user_call', ['user_id' => $user['id']]), $name ?: (string) $user['email']))) {
+        && ($call = $this->callLink(Url::fromRoute('bible_admin.site_user_call', ['user_id' => $user['id']]), $name ?: BibleManager::accountLabel($user)))) {
         array_splice($links, 1, 0, [$call]);
       }
       $rows[] = [
-        PersonPicture::cell($pictures, (int) $user['id'], $name ?: (string) $user['email']),
+        PersonPicture::cell($pictures, (int) $user['id'], $name ?: BibleManager::accountLabel($user)),
         // The username, when the member has one, after the name (2026-12-01); a link to the account's Edit page, as
         // on a group's members (2026-12-21).
         ['data' => $this->nameCell((int) $user['id'], $name . (($user['username'] ?? '') !== '' ? ($name !== '' ? ' ' : '') . '(' . $user['username'] . ')' : ''))],
         // A closed account (its owner closed it on My account) says so after its address.
-        // An account with no address logs in with its phone (2026-11-17); a closed one says so after it.
-        ['data' => ['#plain_text' => ($user['email'] !== '' ? $user['email'] : (string) $this->t('(none: logs in with phone)')) . (!empty($user['closed']) ? ' ' . $this->t('(closed)') : '') . (isset($user['login']) && !$user['login'] ? ' ' . $this->t('(cannot log in)') : '')]],
+        // An account with no address says what it logs in with (loginText).
+        ['data' => ['#plain_text' => $this->loginText($user) . (!empty($user['closed']) ? ' ' . $this->t('(closed)') : '') . (isset($user['login']) && !$user['login'] ? ' ' . $this->t('(cannot log in)') : '')]],
         ['data' => ['#plain_text' => $user['phone'] ?? '']],
         ['data' => ['#plain_text' => $user['email_verified'] ? $this->t('Yes') : $this->t('No')]],
         ['data' => ['#plain_text' => $user['open_ai_queries'] ? $this->t('Yes') : $this->t('No')]],
@@ -205,6 +205,22 @@ class SiteUserListController extends ControllerBase {
   private function formatDate(string $iso): string {
     $time = strtotime($iso);
     return $time === FALSE ? '' : $this->dateFormatter->format($time, 'short');
+  }
+
+  /**
+   * The Email column: the address, or what an account without one logs in with (its phone, 2026-11-17, or only its
+   * username); an account that shares its address or phone with another logs in with its username (2026-12-21).
+   */
+  private function loginText(array $user): string {
+    if (!empty($user['shares_login'])) {
+      return $user['email'] !== ''
+        ? (string) $this->t('@email (shared: logs in with username)', ['@email' => $user['email']])
+        : (string) $this->t('(none: shares a phone, logs in with username)');
+    }
+    if ($user['email'] !== '') {
+      return $user['email'];
+    }
+    return !empty($user['login_phone']) ? (string) $this->t('(none: logs in with phone)') : (string) $this->t('(none: logs in with username)');
   }
 
 }

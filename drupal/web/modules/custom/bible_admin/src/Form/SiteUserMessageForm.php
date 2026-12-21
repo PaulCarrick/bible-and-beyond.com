@@ -45,7 +45,7 @@ class SiteUserMessageForm extends FormBase {
       '#type' => 'html_tag',
       '#tag' => 'p',
       '#value' => $this->t('To @name. They see it in a banner at the top of the Welcome page the next time they open it while logged in, and on My messages. It is not emailed or texted.', [
-        '@name' => $name !== '' ? $name : ($user['email'] !== '' ? $user['email'] : ($user['phone'] ?? '')),
+        '@name' => $name !== '' ? $name : (BibleManager::accountLabel($user)),
       ]),
     ];
     // How it is shown on the site (2026-12-03): green, yellow or red.

@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from accounts import log_in, password_matches
+from accounts import AccountProblem, create_account, log_in, password_matches, start_password_reset, update_phone
 import pii
 from search import connect
-from site_users import UserProblem, create_user, delete_user, get_user, list_users, update_user
+from site_users import UserProblem, create_user, delete_user, get_user, list_users, update_user, username_for
 import pii_sql
 
 PASSWORD = "a long enough password"
@@ -404,3 +404,90 @@ def test_a_username_can_be_given_when_an_account_is_added():
     create_user(f"other@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False, username="12345")
   assert list_users(f"other@{DOMAIN}")["users"] == []
   assert create_user(f"plain@{DOMAIN}", PASSWORD, email_verified=True, open_ai_queries=False)["username"] == ""
+
+
+def test_two_people_can_share_an_address_and_the_second_logs_in_with_a_username():
+  shared = f"family@{DOMAIN}"
+  tom = create_user(shared, PASSWORD, True, False, first_name="Tom", last_name="Tredwell")
+  with pytest.raises(UserProblem, match="same name"):
+    create_user(shared, PASSWORD, False, False, first_name="tom", last_name="TREDWELL")
+  with pytest.raises(UserProblem, match="give their name"):
+    create_user(shared, PASSWORD, False, False)
+  other_password = "another long password"
+  vicki = create_user(shared, other_password, False, False, first_name="vicki", last_name="Tredwell")
+  assert vicki["shares_login"] and vicki["username"] == "VickiTredwell" and vicki["email"] == shared
+
+  assert log_in(shared, PASSWORD)[0]["id"] == tom["id"]
+  with pytest.raises(AccountProblem):
+    log_in(shared, other_password)
+  assert log_in("vickitredwell", other_password)[0]["id"] == vicki["id"]
+  # The emailed link to choose a password: the shared address is Tom's, the username hers, sent to the same address.
+  start_password_reset(shared)
+  kind, address, _ = start_password_reset("VickiTredwell")
+  assert (kind, address) == ("email", shared)
+  with connect() as connection:
+    waiting = connection.execute("SELECT user_id FROM account_tokens WHERE purpose = 'reset' AND user_id = ANY(%s) ORDER BY user_id", ([tom["id"], vicki["id"]],)).fetchall()
+  assert waiting == [(tom["id"],), (vicki["id"],)]
+
+  # Nobody can sign up with it, and she must keep a username while she shares.
+  with pytest.raises(AccountProblem):
+    create_account(shared, PASSWORD, PASSWORD)
+  with pytest.raises(UserProblem, match="needs a username"):
+    update_user(vicki["id"], username="")
+  own = update_user(vicki["id"], email=f"vicki@{DOMAIN}")
+  assert not own["shares_login"] and log_in(f"vicki@{DOMAIN}", other_password)[0]["id"] == vicki["id"]
+
+
+def test_the_username_made_of_a_name_has_capitals_and_is_nobody_elses():
+  create_user(f"one@{DOMAIN}", PASSWORD, False, False, username="AnnUsernametest")
+  with connect() as connection:
+    assert username_for(connection, "ann", "usernametest") == "AnnUsernametest2"
+    assert username_for(connection, "José", "O'Neil-Smithtest") == "JoseONeilSmithtest"
+    assert username_for(connection, "MARY ANN", "McDonaldtest") == "MaryAnnMcDonaldtest"
+    assert username_for(connection, "李", "") .startswith("Member")
+    assert len(username_for(connection, "A" * 20, "B" * 20)) == 30
+
+
+def test_a_shared_phone_login_becomes_their_own_when_they_change_it():
+  numbers = [f"+1206555{ending}" for ending in ("0171", "0172")]
+  people = []
+  try:
+    tom = create_user("", PASSWORD, False, False, first_name="Tom", last_name="Tredwell", phone=numbers[0])
+    people.append(tom["id"])
+    vicki = create_user("", PASSWORD, False, False, first_name="Vicki", last_name="Tredwell", phone=numbers[0])
+    people.append(vicki["id"])
+    assert vicki["shares_login"]
+    update_phone(vicki["id"], numbers[0], True, False)
+    assert get_user(vicki["id"])["shares_login"]
+    update_phone(vicki["id"], numbers[1], True, False)
+    assert not get_user(vicki["id"])["shares_login"]
+    assert log_in(numbers[1], PASSWORD)[0]["id"] == vicki["id"]
+    with pytest.raises(AccountProblem):
+      update_phone(vicki["id"], numbers[0], True, False)
+  finally:
+    for user_id in people:
+      delete_user(user_id)
+
+
+def test_an_account_can_have_only_a_username():
+  with pytest.raises(UserProblem, match="or a username"):
+    create_user("", PASSWORD, False, False, first_name="Tom", last_name="Tredwell")
+  shared = f"family@{DOMAIN}"
+  create_user(shared, PASSWORD, True, False, first_name="Vicki", last_name="Tredwell")
+  tom = create_user("", PASSWORD, False, False, first_name="Tom", last_name="Tredwell", username="TomSiteUsersTest")
+  try:
+    assert tom["email"] == "" and tom["login_phone"] is None
+    assert log_in("tomsiteuserstest", PASSWORD)[0]["id"] == tom["id"]
+    assert start_password_reset("TomSiteUsersTest") is None
+    with pytest.raises(UserProblem, match="or a username"):
+      update_user(tom["id"], username="")
+    # A cell phone nobody logs in with, added on My account, becomes a login too (to be confirmed).
+    member, _ = update_phone(tom["id"], "206-555-0177", False, False)
+    assert member["logs_in_with_phone"] and not member["phone_verified"]
+    assert update_user(tom["id"], phone="")["login_phone"] is None
+    # Given an address someone else logs in with, it shares it and still logs in with its username.
+    tom = update_user(tom["id"], email=shared)
+    assert tom["email"] == shared and tom["shares_login"]
+    assert log_in("TomSiteUsersTest", PASSWORD)[0]["id"] == tom["id"]
+  finally:
+    delete_user(tom["id"])

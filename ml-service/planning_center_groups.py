@@ -22,8 +22,8 @@ writes to Planning Center.
 Sync Group (sync_one_group, the button on one group's page): that site group and its Planning Center group only, both
 ways, adding only. Planning Center to the site: its members are added to the group here, and those with no site
 account get one as the sync makes them (planning_center_sync._account_for: an unconnected account that is theirs is
-connected, else a new one with nothing emailed; inactive people, children, closed accounts and people with no free
-email address or cell phone are left out and listed). The site to Planning Center: each member of the group here whose
+connected, else a new one with nothing emailed; inactive people, children, closed accounts and people who match another
+account exactly are left out and listed). The site to Planning Center: each member of the group here whose
 account is connected to a Planning Center person who is not in the Planning Center group is added to it there as a
 plain member (planning_center.add_group_member), the only write to Planning Center. No person, group or membership
 there is ever changed or removed, and no other group on either side is touched. Left out: contacts and accounts not
@@ -152,7 +152,7 @@ def _make_accounts(missing: set[str], people: list[dict], church: str, accounts:
 
   people_by_id = {each["id"]: each for each in people}
   by_email, by_phone = planning_center_sync._index(people)
-  now, used = datetime.now(timezone.utc), set()
+  now, used = datetime.now(timezone.utc), []
   for person_id in sorted(missing, key=lambda each: int(each) if each.isdigit() else 0):
     person = people_by_id.get(person_id)
     if not person:

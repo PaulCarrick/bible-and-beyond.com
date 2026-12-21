@@ -129,7 +129,7 @@ def verify(connection, originals: dict | None = None) -> int:
       checked += len(values or [])
   # The fingerprints must be unique where the values had to be.
   duplicates = connection.execute(
-    "SELECT count(*) FROM (SELECT email_lookup FROM users WHERE email_lookup IS NOT NULL GROUP BY email_lookup HAVING count(*) > 1) d"
+    "SELECT count(*) FROM (SELECT email_lookup FROM users WHERE email_lookup IS NOT NULL AND NOT shares_login GROUP BY email_lookup HAVING count(*) > 1) d"
   ).fetchone()[0]
   if duplicates:
     raise CheckFailed(f"{duplicates} email addresses are shared by more than one account.")

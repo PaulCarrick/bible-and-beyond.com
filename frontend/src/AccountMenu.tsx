@@ -41,10 +41,15 @@ export function PersonOutline() {
   )
 }
 
-// The name a menu shows for the member: their name, else their address or phone.
+// The member's address, else their phone, else their username (an account may have only that).
+function loginName(user: AccountUser): string {
+  return user.email || user.phone || user.username || ''
+}
+
+// The name a menu shows for the member: their name, else what they log in with.
 function displayName(user: AccountUser): string {
   const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
-  return name || user.email || user.phone
+  return name || loginName(user)
 }
 
 // The account icon at the far top right (added 2026-11-23 at the owner's request, in place of the row of links): the
@@ -146,8 +151,8 @@ function AccountMenu({ user, canSetUpAccount, onShowAccount, onShowNotes, onShow
           {user && (
             <div className="account-menu-who">
               <strong>{displayName(user)}</strong>
-              {(user.email || user.phone) && displayName(user) !== (user.email || user.phone) && (
-                <span>{user.email || user.phone}</span>
+              {loginName(user) && displayName(user) !== loginName(user) && (
+                <span>{loginName(user)}</span>
               )}
             </div>
           )}

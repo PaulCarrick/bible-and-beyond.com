@@ -36,10 +36,12 @@ import pii  # noqa: E402
 import planning_center  # noqa: E402
 import planning_center_login  # noqa: E402
 from search import connect  # noqa: E402
+from site_users import full_name  # noqa: E402
 
 
-def existing_user_id(email: str, phone: str) -> int | None:
-  """The site account with this email address, or this phone (as its login, contact or texting number)."""
+def existing_user_id(email: str, phone: str, person: dict | None = None) -> int | None:
+  """The site account with this email address, or this phone (as its login, contact or texting number). People may
+  share one (2026-12-21), so with person the account connected to them comes first, then one with their name."""
   checks, values = [], []
   if email:
     checks.append("email_lookup = %s")
@@ -51,10 +53,21 @@ def existing_user_id(email: str, phone: str) -> int | None:
   if not checks:
     return None
   with connect() as connection:
-    row = connection.execute(
-      f"SELECT id FROM users WHERE {' OR '.join(f'({each})' for each in checks)} ORDER BY id LIMIT 1", values,
-    ).fetchone()
-  return row[0] if row else None
+    rows = connection.execute(
+      f"""SELECT id, planning_center_person_id, first_name, last_name FROM users
+      WHERE {' OR '.join(f'({each})' for each in checks)} ORDER BY id""", values,
+    ).fetchall()
+  if person:
+    name = full_name(person.get("first_name"), person.get("last_name"))
+    rows.sort(key=lambda row: (row[1] != str(person.get("id") or ""), full_name(row[2], row[3]) != name, row[0]))
+  return rows[0][0] if rows else None
+
+
+def account_to_report(person: dict) -> int | None:
+  """The account that stops an import: theirs, or one that may be. Not one connected to someone else in Planning
+  Center, who only shares the address or phone."""
+  account = existing_user_id(person["email"], person["phone"], person)
+  return account if connected_to(account) in ("", str(person["id"])) else None
 
 
 # "id": the person in Planning Center (Import saves it, so the account can Log in with Planning Center).
@@ -72,7 +85,7 @@ def look_up(full_name: str) -> dict:
       "suggestions": [
         {
           **{key: each[key] for key in FIELDS}, "name": each["name"], "can_import": each["can_import"],
-          "existing_user_id": existing_user_id(each["email"], each["phone"]),
+          "existing_user_id": account_to_report(each),
         }
         for each in problem.suggestions
       ],
@@ -80,7 +93,7 @@ def look_up(full_name: str) -> dict:
   return {
     "ok": True,
     "person": {key: person[key] for key in FIELDS},
-    "existing_user_id": existing_user_id(person["email"], person["phone"]),
+    "existing_user_id": account_to_report(person),
   }
 
 
@@ -97,7 +110,7 @@ def show(full_name: str) -> dict:
   found = planning_center.find_matches(full_name)
   people = []
   for each in found["people"]:
-    account = existing_user_id(each["email"], each["phone"])
+    account = existing_user_id(each["email"], each["phone"], each)
     people.append({
       **{key: each[key] for key in FIELDS}, "name": each["name"], "can_import": each["can_import"],
       "existing_user_id": account, "existing_connected_to": connected_to(account),
@@ -119,7 +132,7 @@ def connect_person(user_id: int, person_id: str) -> dict:
   if not person_id.isdigit() or not user_id:
     raise ConnectRefused("That is not a Planning Center person and a site account.")
   person = planning_center.person(person_id)
-  if existing_user_id(person["email"], person["phone"]) != user_id:
+  if existing_user_id(person["email"], person["phone"], person) != user_id:
     raise ConnectRefused("This site account does not have that person's email address or phone in Planning Center, so it was not connected.")
   church = planning_center_login._church_id()
   if not church:

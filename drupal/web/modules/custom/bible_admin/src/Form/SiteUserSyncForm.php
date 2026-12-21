@@ -39,7 +39,7 @@ class SiteUserSyncForm extends FormBase {
     $form['#cache'] = ['max-age' => 0];
     $form['intro'] = [
       '#weight' => -20,
-      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, when another account already has it, their cell phone to log in with) and a random password, which they replace with Forgot password. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule, group events, birthday, anniversary, address and membership are brought up to date (also for everyone already connected; only what changed is written). For accounts the sync made, their email address and phone follow Planning Center too. Inactive people and children are left out.') . '</p><p>' . $this->t('Only what changed in Planning Center since the last sync is done: someone whose record, email addresses, phones and addresses are as they were is skipped, and schedules and group events are read for the whole church at once and imported again only for the people whose changed. New people in Planning Center are added, and an account connected to someone no longer there (deleted, or merged into another person) is disconnected, its coming schedule and events taken off (the account is kept). Once a week, and with Sync everyone in full, everyone is done whatever changed.') . '</p><p>' . $this->t('It runs in the background (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
+      '#markup' => '<p>' . $this->t('Sync goes through everyone in Planning Center People. Each active adult without an account on this site gets one: their name, their email address (or, without one or when another account already has it, their cell phone) and a random password, which they replace with Forgot password. When someone else already logs in with their only email address or phone, or they have neither, they log in with a username made of their name, such as TomTredwell; of two people who share one, a church member gets the email or phone login. Someone with neither an email address nor a cell phone cannot use Forgot password: set their password on Site users. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions, Conversations, maps, sharing lists and Login are on. Nobody is emailed. Each one is connected to Planning Center, and their schedule, group events, birthday, anniversary, address and membership are brought up to date (also for everyone already connected; only what changed is written). For accounts the sync made, their email address and phone follow Planning Center too. Inactive people and children are left out, and so is a record that matches another account exactly (the same name with the same email address or phone, or with neither).') . '</p><p>' . $this->t('Only what changed in Planning Center since the last sync is done: someone whose record, email addresses, phones and addresses are as they were is skipped, and schedules and group events are read for the whole church at once and imported again only for the people whose changed. New people in Planning Center are added, and an account connected to someone no longer there (deleted, or merged into another person) is disconnected, its coming schedule and events taken off (the account is kept). Once a week, and with Sync everyone in full, everyone is done whatever changed.') . '</p><p>' . $this->t('It runs in the background (Planning Center limits how fast the site may ask). You can leave this page; come back to see how it went. If it stops part way, Sync carries on from there.') . '</p>',
     ];
 
     try {
@@ -108,9 +108,13 @@ class SiteUserSyncForm extends FormBase {
         [$this->t('No longer in Planning Center (disconnected)'), $number('deleted')],
         [$this->t('Existing accounts connected'), $number('connected')],
         [$this->t('Accounts made'), $number('created')],
+        [$this->t('Of those, log in with a username: shared email or phone / neither'), $number('shared') . ' / ' . $number('username_only')],
+        [$this->t('Email or phone logins moved to the church member who shares it'), $number('logins_moved')],
+        [$this->t('Accounts given an email or phone login of their own'), $number('logins_given')],
         [$this->t('Left out: closed account'), $number('closed')],
         [$this->t('Left out: more than one account seems theirs'), $number('several')],
-        [$this->t('Left out: no email address or cell phone free'), $number('no-address')],
+        [$this->t('Left out: matches another account exactly'), $number('same-name')],
+        [$this->t('Left out: no email address, cell phone or name'), $number('no-address')],
         [$this->t('Skipped: inactive'), $number('inactive')],
         [$this->t('Skipped: children'), $number('child')],
         [$this->t('Schedule items added / removed'), $number('schedule_added') . ' / ' . $number('schedule_removed')],
@@ -141,7 +145,8 @@ class SiteUserSyncForm extends FormBase {
       $reasons = [
         'closed' => $this->t('Their account on this site is closed.'),
         'several' => $this->t('More than one account on this site seems to be theirs.'),
-        'no-address' => $this->t('No email address or cell phone that another account does not already use (often a business, or a family member sharing an address).'),
+        'same-name' => $this->t('Matches another account exactly: the same name with the same email address or cell phone, or with neither (likely in Planning Center twice).'),
+        'no-address' => $this->t('No email address, cell phone or name in Planning Center.'),
         'deleted' => $this->t('No longer in Planning Center (deleted, or merged into another person): the account was disconnected and its coming schedule and events taken off. The account itself is kept.'),
         'gone-held' => $this->t('Connected to people no longer in Planning Center, too many at once to be sure it is right: nothing was changed. Check Planning Center, then run the sync again.'),
       ];

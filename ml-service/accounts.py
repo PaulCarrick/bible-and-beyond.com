@@ -137,7 +137,8 @@ _USER_COLUMNS = """
   COALESCE(users.default_bible, ''), users.share_faq_questions, users.form_encryption_password IS NOT NULL,
   EXISTS (SELECT 1 FROM api_form_templates aft WHERE users.id = ANY(aft.notify_user_ids)),
   EXISTS (SELECT 1 FROM group_members tm JOIN member_groups tg ON tg.id = tm.group_id
-    WHERE tm.user_id = users.id AND tg.kind = 'team' AND tg.can_view_songs)
+    WHERE tm.user_id = users.id AND tg.kind = 'team' AND tg.can_view_songs),
+  users.shares_login
 """
 
 
@@ -169,6 +170,8 @@ def _describe_user(row) -> dict:
     # An account set up with a phone number (no email, or as well): it logs in with it, once confirmed by a code.
     "phone_verified": row[15],
     "logs_in_with_phone": row[16],
+    # Its address or phone is another account's login too, so it logs in with its username.
+    "shares_login": row[-1],
     # share_lists: an administrator allowed this account to share its lists on Public lists (saved_lists.py).
     "share_lists": row[17],
     # The member's own picture (head_shots.py; 2026-11-23): its address on this service, or None.
@@ -232,6 +235,11 @@ def login_number(phone: str) -> str:
   return number
 
 
+def _already_exists(email: str | None) -> AccountProblem:
+  what = "email address" if email else "phone number"
+  return AccountProblem(f"An account with that {what} already exists. Please log in.", 409)
+
+
 def create_account(
   email: str,
   password: str,
@@ -262,6 +270,12 @@ def create_account(
   password_hash = hash_password(password)
   try:
     with connect() as connection:
+      # One held only by accounts that share it (users.shares_login) is refused too.
+      if connection.execute(
+        "SELECT 1 FROM users WHERE email_lookup = %s OR login_phone_lookup = %s LIMIT 1",
+        (pii.email_lookup(email), pii.phone_lookup(login_phone)),
+      ).fetchone():
+        raise _already_exists(email)
       row = connection.execute(
         f"""
         INSERT INTO users
@@ -283,8 +297,7 @@ def create_account(
   except psycopg.errors.UniqueViolation as error:
     if error.diag.constraint_name == "users_username_unique":
       raise AccountProblem("That username is taken. Please choose another.", 409)
-    what = "email address" if email else "phone number"
-    raise AccountProblem(f"An account with that {what} already exists. Please log in.", 409)
+    raise _already_exists(email) from None
   return _describe_user(row)
 
 
@@ -303,6 +316,15 @@ def update_phone(
     # Logs in with its phone: it stays a cell number; a new one is the new login, confirmed again by a code.
     login_phone = login_number(phone)
     phone_is_cell = True
+  elif account is not None and account[0] is None and texting_number(phone):
+    # Had only its username: a cell phone nobody logs in with becomes its login too, confirmed by a code.
+    with connect() as connection:
+      taken = connection.execute(
+        "SELECT 1 FROM users WHERE login_phone_lookup = %s AND id <> %s LIMIT 1", (pii.phone_lookup(login_number(phone)), user_id)
+      ).fetchone()
+    if not taken:
+      login_phone = login_number(phone)
+      phone_is_cell = True
   phone_is_cell, sms_number, send_via_email, sms_opt_in = _delivery_choices(
     phone, phone_is_cell, send_via_email, send_via_sms, has_email=has_email
   )
@@ -329,7 +351,10 @@ def _update_phone(user_id, phone, phone_is_cell, sms_number, send_via_email, sms
                                  ELSE phone_verified_at END,
         login_phone = CASE WHEN %(login_phone_lookup)s::text IS NULL OR login_phone_lookup IS DISTINCT FROM %(login_phone_lookup)s
                            THEN COALESCE(%(login_phone)s, login_phone) ELSE login_phone END,
-        login_phone_lookup = COALESCE(%(login_phone_lookup)s, login_phone_lookup)
+        login_phone_lookup = COALESCE(%(login_phone_lookup)s, login_phone_lookup),
+        -- A new login phone is this account's own, or refused below when another account logs in with it.
+        shares_login = shares_login AND (%(login_phone_lookup)s::text IS NULL
+                                         OR login_phone_lookup IS NOT DISTINCT FROM %(login_phone_lookup)s)
       WHERE id = %(user)s RETURNING {_USER_COLUMNS}
       """,
       {
@@ -453,6 +478,12 @@ def _login_column(identifier: str) -> tuple[str, str] | None:
   return ("login_phone_lookup", pii.phone_lookup(number)) if number else None
 
 
+def _logs_in_with(column: str) -> str:
+  """The condition for the account that logs in with what was typed (_login_column). One that shares its email address
+  or phone with another account (users.shares_login) logs in with its username only."""
+  return f"{column} = %s" if column == "lower(username)" else f"{column} = %s AND NOT users.shares_login"
+
+
 def log_in(email: str, password: str, device_token: str | None = None) -> tuple[dict, str]:
   """Returns the user and a new session token, or raises AccountProblem (the same message whatever was wrong).
   email is what was typed in the login box: an email address, or the phone number of an account that logs in
@@ -469,7 +500,8 @@ def log_in(email: str, password: str, device_token: str | None = None) -> tuple[
   waiting = None
   with connect() as connection:
     row = connection.execute(
-      f"SELECT users.password_hash, users.disabled_at IS NOT NULL, users.login, {_USER_COLUMNS} FROM users WHERE {column} = %s",
+      f"SELECT users.password_hash, users.disabled_at IS NOT NULL, users.login, {_USER_COLUMNS} FROM users "
+      f"WHERE {_logs_in_with(column)}",
       (value,),
     ).fetchone()
     if row is None:
@@ -594,7 +626,8 @@ def start_password_reset(email: str) -> tuple[str, str, str] | None:
   column, value = found
   with connect() as connection:
     row = connection.execute(
-      f"SELECT id, email, login_phone FROM users WHERE {column} = %s AND disabled_at IS NULL AND login", (value,)
+      f"SELECT id, email, login_phone FROM users WHERE {_logs_in_with(column)} AND disabled_at IS NULL AND login",
+      (value,),
     ).fetchone()
     if row is not None:
       row = (row[0], pii.decrypt(row[1]), pii.decrypt(row[2]))

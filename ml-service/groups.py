@@ -399,7 +399,12 @@ def add_member(group_id: int, details: dict) -> dict:
     if connection.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0] >= MAX_MEMBERS:
       raise GroupProblem(f"A group can have at most {MAX_MEMBERS} members.")
     lookup = pii.email_lookup(email)
-    account = connection.execute("SELECT id, disabled_at IS NOT NULL FROM users WHERE email_lookup = %s", (lookup,)).fetchone()
+    # When people share the address (users.shares_login), it is the account that logs in with it.
+    account = connection.execute(
+      """SELECT id, disabled_at IS NOT NULL FROM users WHERE email_lookup = %s
+      ORDER BY disabled_at IS NOT NULL, shares_login, id LIMIT 1""",
+      (lookup,),
+    ).fetchone()
     if account and account[1]:
       raise GroupProblem("That address belongs to a closed account, so it cannot be added.")
     taken = connection.execute(
@@ -551,7 +556,7 @@ def claim_contacts(connection, user_id: int) -> list[str]:
   wherever an address becomes confirmed (accounts.verify_email, reset_password, Site users). Returns the names of
   the groups joined."""
   account = connection.execute(
-    "SELECT email_lookup FROM users WHERE id = %s AND email_verified_at IS NOT NULL AND email_lookup IS NOT NULL",
+    "SELECT email_lookup FROM users WHERE id = %s AND email_verified_at IS NOT NULL AND email_lookup IS NOT NULL AND NOT shares_login",
     (user_id,),
   ).fetchone()
   if account is None:
@@ -591,7 +596,7 @@ def account_groups(user_id: int) -> dict:
     ).fetchall()
     waiting = connection.execute(
       """SELECT g.name FROM users u JOIN group_members m ON m.email_lookup = u.email_lookup AND m.user_id IS NULL
-      JOIN member_groups g ON g.id = m.group_id WHERE u.id = %s AND u.email_lookup IS NOT NULL ORDER BY lower(g.name)""",
+      JOIN member_groups g ON g.id = m.group_id WHERE u.id = %s AND u.email_lookup IS NOT NULL AND NOT u.shares_login ORDER BY lower(g.name)""",
       (user_id,),
     ).fetchall()
   return {"in": [row[0] for row in member_of], "waiting": [row[0] for row in waiting]}
