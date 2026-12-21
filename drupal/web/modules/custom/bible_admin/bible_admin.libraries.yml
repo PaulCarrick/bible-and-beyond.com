@@ -234,3 +234,8 @@ person_pictures:
   dependencies:
     - core/drupal
     - core/once
+
+# Collapses the Navigation sidebar on the first page after a login (bible_admin_user_login).
+collapse_sidebar:
+  js:
+    js/collapse-sidebar.js: {}

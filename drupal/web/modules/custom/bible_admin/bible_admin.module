@@ -81,6 +81,10 @@ function bible_admin_two_step_login_submit(array &$form, \Drupal\Core\Form\FormS
   $request = \Drupal::request();
   if (!$account || \Drupal\bible_admin\TwoStepLogin::isOff() || \Drupal\bible_admin\TwoStepLogin::isTrusted($account, $request)) {
     $form_state->getFormObject()->submitForm($form, $form_state);
+    // Open on Tasks (TwoStepLogin::landingPage) rather than the account page, unless a page was asked for.
+    if ($account && !$request->query->has('destination')) {
+      $form_state->setRedirectUrl(\Drupal\Core\Url::fromUserInput(\Drupal\bible_admin\TwoStepLogin::landingPage($account)));
+    }
     return;
   }
   // The page asked for is kept for after the link; Drupal's ?destination= would otherwise win over the redirect.
@@ -132,6 +136,17 @@ function bible_admin_user_form_phone_submit(array &$form, \Drupal\Core\Form\Form
 
 
 /**
+ * Implements hook_user_login().
+ *
+ * The Navigation sidebar starts collapsed after each login (the owner's request, 2026-12-21); its own button
+ * opens it again, and that choice is kept until the next login (js/collapse-sidebar.js).
+ */
+function bible_admin_user_login(\Drupal\user\UserInterface $account): void {
+  $session = \Drupal::request()->hasSession() ? \Drupal::request()->getSession() : NULL;
+  $session?->set('bible_admin_collapse_sidebar', TRUE);
+}
+
+/**
  * Implements hook_page_attachments().
  *
  * Answer calls (2026-12-02): on admin pages of someone who may place voice calls, once live calls are set up on
@@ -141,6 +156,15 @@ function bible_admin_user_form_phone_submit(array &$form, \Drupal\Core\Form\Form
 function bible_admin_page_attachments(array &$attachments): void {
   $route = \Drupal::routeMatch()->getRouteObject();
   $account = \Drupal::currentUser();
+  $request = \Drupal::request();
+  if ($account->isAuthenticated() && $request->hasSession()) {
+    // Only on the first page after a login (bible_admin_user_login). Page attachments are gathered on every
+    // request (the dynamic page cache keeps only the main content), so no cache context is needed.
+    if ($request->getSession()->remove('bible_admin_collapse_sidebar')) {
+      $attachments['#attached']['library'][] = 'bible_admin/collapse_sidebar';
+      $attachments['#cache']['max-age'] = 0;
+    }
+  }
   if (!$route || !$route->getOption('_admin_route') || !$account->hasPermission('place voice calls')) {
     return;
   }

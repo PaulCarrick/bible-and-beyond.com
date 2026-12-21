@@ -242,17 +242,26 @@ final class TwoStepLogin {
       ], self::REMEMBER_DAYS * 86400);
       $cookie = Cookie::create(self::DEVICE_COOKIE, $token, time() + self::REMEMBER_DAYS * 86400, '/', NULL, $request->isSecure(), TRUE, FALSE, Cookie::SAMESITE_LAX);
     }
-    return ['redirect' => self::destination($record['destination']), 'cookie' => $cookie];
+    return ['redirect' => self::destination($record['destination'], $account), 'cookie' => $cookie];
   }
 
   /**
-   * Where to go once logged in: the page asked for when it is on this site, else the admin pages.
+   * Where to go once logged in: the page asked for when it is on this site, else the landing page.
    */
-  private static function destination(string $destination): string {
+  private static function destination(string $destination, UserInterface $account): string {
     if ($destination !== '' && !UrlHelper::isExternal($destination) && str_starts_with($destination, '/') && !str_starts_with($destination, '//')) {
       return $destination;
     }
-    return Url::fromRoute('system.admin')->toString();
+    return self::landingPage($account);
+  }
+
+  /**
+   * The page an admin opens on after logging in (the owner's request, 2026-12-21, for everyone): Tasks for
+   * whoever may see it, else the admin pages.
+   */
+  public static function landingPage(\Drupal\Core\Session\AccountInterface $account): string {
+    $tasks = Url::fromRoute('bible_admin.tasks');
+    return $tasks->access($account) ? $tasks->toString() : Url::fromRoute('system.admin')->toString();
   }
 
   /**

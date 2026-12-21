@@ -51,7 +51,7 @@ class TwoStepConfirmForm extends FormBase {
     }
     if ($this->currentUser()->isAuthenticated()) {
       // Logged in already: the waiting page in another tab of this browser finished first.
-      $form_state->setRedirect('system.admin');
+      $form_state->setRedirectUrl(\Drupal\Core\Url::fromUserInput(TwoStepLogin::landingPage($this->currentUser())));
       return;
     }
     // Another device (a phone): the browser that is waiting logs in by itself; this one goes to the home page.
