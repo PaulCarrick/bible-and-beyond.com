@@ -36,6 +36,29 @@ button.bible-admin-person-picture:focus-visible {
   gap: 0.5rem;
 }
 
+/* The large picture at the top of a site user's Edit page (PersonPicture::portrait). */
+.bible-admin-person-portrait {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.bible-admin-person-picture.is-large,
+.bible-admin-person-picture.is-large img,
+.bible-admin-person-picture.is-large svg {
+  width: 160px;
+  height: 160px;
+}
+.bible-admin-person-picture.is-large {
+  border-radius: 8px;
+}
+.bible-admin-person-picture.is-large img {
+  border-radius: 8px;
+}
+.bible-admin-person-portrait-none {
+  color: #5b6b7c;
+}
+
 /* The window a click opens: over the page, like the verse a day pictures' window. */
 body.bible-admin-person-window-open {
   overflow: hidden;
