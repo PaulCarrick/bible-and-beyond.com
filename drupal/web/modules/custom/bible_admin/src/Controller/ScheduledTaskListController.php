@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Controller;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\ListFilter;
 use Drupal\Core\Controller\ControllerBase;
@@ -272,7 +273,12 @@ class ScheduledTaskListController extends ControllerBase {
       $row = [
         PersonPicture::cell($this->pictures, (int) $schedule['user_id'], (string) $schedule['user_label']),
         ['data' => ['#plain_text' => $this->formatDay($schedule['on_date'])], 'data-sort-value' => $schedule['on_date']],
-        ['data' => ['#plain_text' => $schedule['task_name']]],
+        // The task's name opens this scheduled task's Edit page (2026-12-21, the owner's rule: the first column that
+        // is not a member link, on a line with Edit); a Planning Center place has no Edit, so it stays plain.
+        [
+          'data' => $fromPlanningCenter ? ['#plain_text' => $schedule['task_name']] : EditLink::title((string) $schedule['task_name'], Url::fromRoute('bible_admin.scheduled_task_edit', ['schedule_id' => $schedule['id']])),
+          'data-sort-value' => (string) $schedule['task_name'],
+        ],
         ['data' => PersonPicture::nameLink((int) $schedule['user_id'], (string) $schedule['user_label']), 'data-sort-value' => (string) $schedule['user_label']],
         ['data' => ['#plain_text' => !empty($schedule['confirmed']) ? (string) $this->t('Yes') : (string) $this->t('No')]],
       ];
