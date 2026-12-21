@@ -46,6 +46,7 @@ import site_help_chat
 import verse_text
 import outside_bibles
 import scheduled_tasks
+import led_schedule
 import day_cards
 import message_cards
 import saved_lists
@@ -1152,6 +1153,39 @@ def my_scheduled_tasks(request: Request):
   """The logged-in member's own scheduled tasks (My schedule): upcoming and the last 60 days."""
   user = require_user(request, "Please log in to see your scheduled tasks.")
   return scheduled_tasks.member_tasks(user["id"])
+
+
+def _led_day(on_date: str) -> date:
+  try:
+    return date.fromisoformat(on_date)
+  except ValueError:
+    raise HTTPException(status_code=404, detail="That person was not found.")
+
+
+@app.get("/scheduled-tasks/led-people/{person_id}")
+def led_person(person_id: int, task_id: int, on_date: str, request: Request):
+  """A group or team leader clicks a name in their groups' section of My schedule: that person's name, email address,
+  phone and note on the task that date (led_schedule.person_details). 404 for anyone not listed there for them."""
+  user = require_user(request, "Please log in to see your scheduled tasks.")
+  try:
+    details = led_schedule.person_details(user["id"], person_id, task_id, _led_day(on_date))
+  except led_schedule.PersonProblem as problem:
+    raise HTTPException(status_code=404, detail=str(problem))
+  return JSONResponse(details, headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/scheduled-tasks/led-people/{person_id}/picture")
+def led_person_picture(person_id: int, task_id: int, on_date: str, request: Request):
+  """Their picture, by the admin lists' rules (the Planning Center photo, fetched when first asked for and kept,
+  else the head shot); for the same people as led_person."""
+  user = require_user(request, "Please log in to see your scheduled tasks.")
+  try:
+    found = led_schedule.person_picture(user["id"], person_id, task_id, _led_day(on_date))
+  except led_schedule.PersonProblem as problem:
+    raise HTTPException(status_code=404, detail=str(problem))
+  return FileResponse(found["path"], media_type=found["media_type"], headers={
+    "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+  })
 
 
 @app.post("/scheduled-tasks/mine/planning-center")

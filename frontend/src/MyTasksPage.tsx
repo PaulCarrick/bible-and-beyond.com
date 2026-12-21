@@ -1,6 +1,6 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchMyScheduledTasks, fetchOfferedTasks, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawPlanningCenterItem, withdrawScheduledTask } from './api'
-import type { LedDay, LedTask, MemberScheduledTask, MemberWorkflowCard, OfferedTask } from './api'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchLedPerson, fetchMyScheduledTasks, fetchOfferedTasks, ledPersonPictureAddress, importPlanningCenterSchedule, requestScheduledTask, saveMyTaskNote, withdrawPlanningCenterItem, withdrawScheduledTask } from './api'
+import type { LedDay, LedPerson, LedTask, MemberScheduledTask, MemberWorkflowCard, OfferedTask } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
@@ -267,18 +267,120 @@ function byGroup<Item>(items: Item[], group: (item: Item) => string | undefined)
   return [...list.filter((entry) => entry.name !== OTHER_TASKS), ...list.filter((entry) => entry.name === OTHER_TASKS)]
 }
 
+// One person on a task in a leader's section, as the leader picked them: who, which task, which date.
+interface PickedPerson {
+  id: number
+  name: string
+  taskId: number
+  taskName: string
+  onDate: string
+}
+
 // One task of a group the member leads, on one date: who is on it ("Baked Goods – Jane Doe"), or that no one is
-// assigned to it, and how many more it needs when fewer are on it than it expects.
-function LedTaskLine({ task, groupName }: { task: LedTask; groupName: string }) {
-  const people = task.people.map((person) => (person.confirmed ? person.name : `${person.name} (not confirmed yet)`))
+// assigned to it, and how many more it needs when fewer are on it than it expects. Each name is a link that opens
+// that person's details (the owner's request, 2026-12-21).
+function LedTaskLine({ task, groupName, onDate, onPick }: {
+  task: LedTask
+  groupName: string
+  onDate: string
+  onPick: (person: PickedPerson) => void
+}) {
+  const taskName = nameUnderGroup(task.name, groupName)
   return (
     <li className={task.people.length === 0 ? 'is-open' : undefined}>
-      {nameUnderGroup(task.name, groupName)} –{' '}
-      {people.length > 0 ? people.join(', ') : 'No one is assigned to this.'}
-      {people.length > 0 && task.open > 0 && (
+      {taskName} –{' '}
+      {task.people.length > 0
+        ? task.people.map((person, index) => (
+            <span key={person.id}>
+              {index > 0 && ', '}
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => onPick({ id: person.id, name: person.name, taskId: task.id, taskName, onDate })}
+              >
+                {person.name}
+              </button>
+              {!person.confirmed && ' (not confirmed yet)'}
+            </span>
+          ))
+        : 'No one is assigned to this.'}
+      {task.people.length > 0 && task.open > 0 && (
         <span className="my-task-led-needed"> ({task.open} more needed)</span>
       )}
     </li>
+  )
+}
+
+// A window over the page with a person on a task the leader's group has: their name at the top, their picture (the
+// Planning Center photo, else their head shot), email address, phone and their note on that task, if any. Closed by
+// ×, Escape or a click outside; the focus goes back to the name.
+function LedPersonWindow({ person, onClose }: { person: PickedPerson; onClose: () => void }) {
+  const [details, setDetails] = useState<LedPerson | null>(null)
+  const [problem, setProblem] = useState('')
+  const [hasPicture, setHasPicture] = useState(true)
+  const closeButton = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    fetchLedPerson(person.id, person.taskId, person.onDate)
+      .then(setDetails)
+      .catch((error: Error) => setProblem(error.message))
+  }, [person])
+
+  useEffect(() => {
+    const returnTo = document.activeElement as HTMLElement | null
+    closeButton.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      returnTo?.focus()
+    }
+  }, [onClose])
+
+  return (
+    <div className="led-person-backdrop" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="led-person-window" role="dialog" aria-modal="true" aria-labelledby="led-person-name">
+        <div className="led-person-title">
+          <h2 id="led-person-name">{details?.name ?? person.name}</h2>
+          <button ref={closeButton} type="button" className="led-person-close" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <p className="led-person-task">
+          {person.taskName}, {dayLabel(person.onDate)}
+        </p>
+        {problem && <p className="error" role="alert">{problem}</p>}
+        {!details && !problem && <p>Loading…</p>}
+        {details && (
+          <>
+            {details.has_picture && hasPicture && (
+              <img
+                className="led-person-picture"
+                src={ledPersonPictureAddress(person.id, person.taskId, person.onDate)}
+                alt={`Picture of ${details.name}`}
+                onError={() => setHasPicture(false)}
+              />
+            )}
+            <dl className="led-person-details">
+              <dt>Email</dt>
+              <dd>{details.email ? <a href={`mailto:${details.email}`}>{details.email}</a> : 'None given'}</dd>
+              <dt>Phone</dt>
+              <dd>{details.phone ? <a href={`tel:${details.phone.replace(/[^\d+]/g, '')}`}>{details.phone}</a> : 'None given'}</dd>
+              {details.note_html && (
+                <>
+                  <dt>Their note on this task</dt>
+                  <dd className="note-body" dangerouslySetInnerHTML={{ __html: details.note_html }} />
+                </>
+              )}
+            </dl>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -521,6 +623,9 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
   const [message, setMessage] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
+  // The person in a leader's section whose details are shown in a window, if any.
+  const [pickedPerson, setPickedPerson] = useState<PickedPerson | null>(null)
+  const closePerson = useCallback(() => setPickedPerson(null), [])
 
   // Import from Planning Center (planning_center_schedule.py; the owner's request, 2026-12-05): every coming item of
   // the member's Planning Center schedule is added, except those already here (by Planning Center's schedule id) and
@@ -617,7 +722,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
 
   // Coming tasks under their date's heading, each one line with its note under it, then, for a leader, a closed
   // section for each group they lead with who is on each of its tasks that day.
-  function renderList(shown: MemberScheduledTask[], led: LedDay['groups']) {
+  function renderList(shown: MemberScheduledTask[], led: LedDay['groups'], onDate: string) {
     return (
       <ul className="my-tasks-list is-brief is-boxed">
         {shown.map((task) =>
@@ -633,7 +738,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
               <summary>{group.name}</summary>
               <ul className="my-task-led-list">
                 {group.tasks.map((task) => (
-                  <LedTaskLine key={task.id} task={task} groupName={group.name} />
+                  <LedTaskLine key={task.id} task={task} groupName={group.name} onDate={onDate} onPick={setPickedPerson} />
                 ))}
               </ul>
             </details>
@@ -713,7 +818,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
             upcomingDays.map((day) => (
               <section key={day.onDate} className="my-task-date">
                 <h2 className="my-task-date-heading">{dateHeading(day.onDate)}</h2>
-                {renderList(day.items, day.led)}
+                {renderList(day.items, day.led, day.onDate)}
               </section>
             ))
           ) : (
@@ -730,6 +835,7 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
           )}
         </>
       )}
+      {pickedPerson && <LedPersonWindow person={pickedPerson} onClose={closePerson} />}
     </div>
   )
 }
