@@ -133,6 +133,28 @@ def test_the_conversion_encrypts_plain_rows_checks_them_and_runs_again_safely():
   assert run("--verify")[0] == 0
 
 
+def looks_like_a_phone_number(sealed):
+  """True when the digits in an encrypted value happen to read as a US number, as about one in twelve do."""
+  digits = "".join(character for character in sealed if character in "0123456789")
+  return len(digits) == 11 and digits[0] == "1" and digits[1] in "23456789" and digits[4] in "23456789"
+
+
+def test_the_migrations_run_again_at_each_deploy_never_change_an_encrypted_phone_number():
+  """Migration 037 writes plain US numbers the site's way. Run again after the encryption, it once took the digits of
+  the encrypted text for a number and saved that over the member's own (found 2026-12-21)."""
+  sealed = next(value for value in iter(lambda: pii.encrypt("+1 (360) 555-0142"), None) if looks_like_a_phone_number(value))
+  migration = (SCRIPT.parent.parent / "database" / "migrations" / "037_add_text_messages.sql").read_text()
+  with connect() as connection:
+    add = "INSERT INTO users (email, password_hash, phone) VALUES (%s, 'x', %s) RETURNING id"
+    encrypted_id = connection.execute(add, (f"sealed@{DOMAIN}", sealed)).fetchone()[0]
+    plain_id = connection.execute(add, (f"typed@{DOMAIN}", "360.555.0143")).fetchone()[0]
+    connection.execute(migration)
+    phones = dict(connection.execute("SELECT id, phone FROM users WHERE id = ANY(%s)", ([encrypted_id, plain_id],)).fetchall())
+    connection.rollback()
+  assert phones[encrypted_id] == sealed
+  assert phones[plain_id] == "+1 (360) 555-0143"
+
+
 def test_an_empty_address_already_encrypted_is_not_counted_again():
   """A group with no leader's address (as the Planning Center sync makes them) has an encrypted empty address and no
   fingerprint; the conversion must leave it alone instead of reporting it at every deploy."""
