@@ -42,6 +42,14 @@ class ScheduledTaskListController extends ControllerBase {
         ]),
       ],
     ];
+    // Only while Planning Center is set up (the owner's rule, 2026-12-19).
+    if (PlanningCenterAccess::isSetUp()) {
+      $build['intro_planning_center'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('When a task stands for a Planning Center team position, the people Planning Center has in that position on a date are listed too, scheduled by “Planning Center”. They are read only here: change them in Planning Center, which also sends their reminders.'),
+      ];
+    }
     try {
       $schedules = $this->manager->listScheduledTasks();
     }
@@ -249,12 +257,15 @@ class ScheduledTaskListController extends ControllerBase {
     // person was put on that date's plan, is waiting for one, or could not be.
     $showPlanningCenter = PlanningCenterAccess::isSetUp() && (bool) array_filter($schedules, fn ($schedule) => !empty($schedule['planning_center']));
     foreach ($schedules as $schedule) {
-      $links = [
+      // A place imported from Planning Center (planning_center_places.py; 2026-12-21, the owner's request): shown
+      // read only, with no Edit, Call or Remove, since it is changed in Planning Center.
+      $fromPlanningCenter = ($schedule['source'] ?? 'site') === 'planning_center';
+      $links = $fromPlanningCenter ? [] : [
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.scheduled_task_edit', ['schedule_id' => $schedule['id']])],
         ['title' => $this->t('Remove'), 'url' => Url::fromRoute('bible_admin.scheduled_task_remove', ['schedule_id' => $schedule['id']])],
       ];
       // Call the person it is scheduled for (a voice call, 2026-12-02), before Remove, when they have a phone.
-      if (($schedule['phone'] ?? '') !== ''
+      if (!$fromPlanningCenter && ($schedule['phone'] ?? '') !== ''
         && ($call = $this->callLink(Url::fromRoute('bible_admin.scheduled_task_call', ['schedule_id' => $schedule['id']]), (string) $schedule['user_label']))) {
         array_splice($links, 1, 0, [$call]);
       }
@@ -268,12 +279,12 @@ class ScheduledTaskListController extends ControllerBase {
       if ($showPlanningCenter) {
         $row[] = ['data' => ['#plain_text' => (string) ($schedule['planning_center'] ?? '—')]];
       }
-      $row[] = ['data' => $this->reminders($schedule)];
+      $row[] = ['data' => $fromPlanningCenter ? ['#plain_text' => (string) $this->t('Sent by Planning Center')] : $this->reminders($schedule)];
       if ($showOwner) {
         $row[] = ['data' => ['#plain_text' => $schedule['owner_name']]];
       }
       $row[] = ['data' => ['#plain_text' => $schedule['created_by_name']]];
-      $row[] = ['data' => ['#type' => 'operations', '#links' => $links]];
+      $row[] = ['data' => $links ? ['#type' => 'operations', '#links' => $links] : ['#plain_text' => '']];
       $rows[] = $row;
     }
     $header = [

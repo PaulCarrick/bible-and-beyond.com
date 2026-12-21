@@ -793,6 +793,12 @@ sections:
       list as "its date now"); <strong>Remove</strong> takes away that date for that person and keeps the task.
       Deleting a task, or a site user's account, removes its scheduled dates. You see the scheduled dates of your own
       tasks; a Website administrator sees all of them.</p>
+      <!--pc--><p><strong>People from Planning Center.</strong> When a task stands for a Planning Center team position
+      (its Planning Center team and Position), the people Planning Center has in that position on a date are listed
+      too, with <em>Planning Center</em> under Scheduled by, Planning Center's own Confirmed, and no Edit or Remove:
+      they are changed in Planning Center, which also sends their reminders. They come from the members' imported My
+      schedule places, so they show after the next sync. They are also on the Scheduled Task Report, the sign-up sheet
+      and Message a day. Someone scheduled here on the same task and date is listed once.</p><!--/pc-->
       <p>The <strong>Reminders</strong> column shows the day each reminder goes and how it went: Sent by email, by
       text or both, not sent yet, or why it was not sent (for example an email address not confirmed yet). A reminder goes once. If you schedule a
       date after its first reminder's day, the first goes at once; if the second is due by then too, only the second
