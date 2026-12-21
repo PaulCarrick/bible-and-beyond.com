@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\GroupEditor;
@@ -171,7 +172,7 @@ class GroupController extends ControllerBase {
         ]);
       }
       $rows[] = [
-        ['data' => ['#plain_text' => $schedule['description']]],
+        ['data' => $toOne ? ['#plain_text' => $schedule['description']] : EditLink::title((string) $schedule['description'], Url::fromRoute('bible_admin.group_schedule_edit', $parameters))],
         ['data' => ['#plain_text' => (string) $what]],
         ['data' => ['#plain_text' => $schedule['next_run_local'] ?? (string) $this->t('Done (it was sent once)')]],
         ['data' => ['#plain_text' => $schedule['last_result'] ?: '—']],

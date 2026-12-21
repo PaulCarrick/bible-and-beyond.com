@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\Form\ExternalSitesNoteForm;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
@@ -51,7 +52,7 @@ class ExternalSiteListController extends ControllerBase {
         $buttons['sign_in'] = $this->button((string) $this->t('Sign in'), $site['sign_in_address'], $site, (string) $this->t('Open the sign-in page of @name in its window', ['@name' => $site['name']]), FALSE);
       }
       $rows[] = [
-        ['data' => ['#plain_text' => $site['name']]],
+        ['data' => EditLink::title((string) $site['name'], Url::fromRoute('bible_admin.external_site_edit', ['site_id' => $site['id']]))],
         ['data' => $buttons],
         ['data' => ['#plain_text' => $site['host']]],
         ['data' => ['#plain_text' => $site['show_on_site'] ? (string) $this->t('Shown') : (string) $this->t('Not shown')]],

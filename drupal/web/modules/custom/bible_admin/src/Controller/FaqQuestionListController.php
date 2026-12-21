@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -87,7 +88,7 @@ class FaqQuestionListController extends ControllerBase {
         $links['edit'] = ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.faq_question_edit', ['question_id' => $entry['id']])];
         $links['delete'] = ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.faq_question_delete', ['question_id' => $entry['id']])];
         $rows[] = [
-          ['data' => ['#plain_text' => $entry['question']]],
+          ['data' => EditLink::title((string) $entry['question'], $links['edit']['url'])],
           ['data' => ['#type' => 'operations', '#links' => $links]],
         ];
       }

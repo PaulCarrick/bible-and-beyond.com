@@ -6,6 +6,7 @@ namespace Drupal\bible_admin\Controller;
 
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
+use Drupal\bible_admin\EditLink;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Url;
@@ -49,7 +50,7 @@ class SignatureListController extends ControllerBase {
         ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.signature_edit', ['signature_id' => $signature['id']])],
         ['title' => $this->t('Delete'), 'url' => Url::fromRoute('bible_admin.signature_delete', ['signature_id' => $signature['id']])],
       ];
-      $row = [['data' => ['#plain_text' => $signature['name']]]];
+      $row = [['data' => EditLink::title((string) $signature['name'], Url::fromRoute('bible_admin.signature_edit', ['signature_id' => $signature['id']]))]];
       if ($showOwner) {
         $row[] = ['data' => ['#plain_text' => $signature['owner_name']]];
       }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\bible_admin\Controller;
 
+use Drupal\bible_admin\EditLink;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
@@ -112,7 +113,7 @@ class ApiController extends ControllerBase {
     $rows = [];
     foreach ($forms as $form) {
       $rows[] = [
-        ['data' => ['#markup' => '<strong>' . Html::escape($form['title']) . '</strong><br><code>' . Html::escape($form['id']) . '</code>']],
+        ['data' => ['name' => EditLink::title((string) $form['title'], Url::fromRoute('bible_admin.api_form_edit', ['api_form_id' => $form['id']])) + ['#prefix' => '<strong>', '#suffix' => '</strong>'], 'id' => ['#type' => 'html_tag', '#tag' => 'code', '#value' => Html::escape((string) $form['id']), '#prefix' => '<br>']]],
         $this->formatPlural($form['page_count'], '1 page', '@count pages'),
         count($form['fields']) ? implode(', ', array_map(fn ($field) => $field['name'], $form['fields'])) : (string) $this->t('None (any names taken)'),
         $form['is_accepting'] ? (string) $this->t('Yes') : (string) $this->t('No'),
@@ -182,7 +183,10 @@ class ApiController extends ControllerBase {
           : (string) $this->t('Yes, to every member');
       }
       $rows[] = [
-        ['data' => ['#markup' => '<strong>' . Html::escape($form['name']) . '</strong>' . ($form['description'] !== '' ? '<br>' . Html::escape(mb_strimwidth($form['description'], 0, 160, '…')) : '')]],
+        ['data' => [
+          'name' => EditLink::title((string) $form['name'], Url::fromRoute('bible_admin.planning_center_form_edit', ['planning_center_form_id' => $form['id']])) + ['#prefix' => '<strong>', '#suffix' => '</strong>'],
+          'description' => ['#markup' => $form['description'] !== '' ? '<br>' . Html::escape(mb_strimwidth($form['description'], 0, 160, '…')) : ''],
+        ]],
         ['data' => ['#plain_text' => $offered]],
         ['data' => ['#type' => 'operations', '#links' => [
           'edit' => ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.planning_center_form_edit', ['planning_center_form_id' => $form['id']])],
