@@ -26,8 +26,8 @@ sections:
       page) is on the menu itself.
       Content and Help belong to Drupal itself and are rarely needed. You see a heading only when you may open
       something under it.</p>
-      <p>After you log in, the admin opens on <strong>Tasks</strong> (or on the Administration page, if you may not
-      see Tasks), with the menu folded down to a narrow strip of icons. Its <em>Expand sidebar</em> button opens it
+      <p>After you log in, the admin opens on the Administration page's <strong>Tasks</strong> tab (beside
+      <em>Index</em>), with the menu folded down to a narrow strip of icons. Its <em>Expand sidebar</em> button opens it
       again, and it stays the way you leave it until you next log in.</p>
       <figure><img data-guide="admin-menu" alt="The Administration page: the menu on the left in alphabetical order, starting with Admin guide, and the same list in the middle with a line about each page"><figcaption>The menu, and the Administration page that lists the same pages.</figcaption></figure>
       <p><strong>People's pictures.</strong> In the lists whose lines are site users (Site users, a group's or team's
