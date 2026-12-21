@@ -205,7 +205,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           changed there).{' '}
           If you are on a team the church lets view its songs, <em>Team songs</em> is in the menu too: find a song,
           open it, and choose its lyrics, a chord chart or a file to see or play it in the page (some files, such as
-          Word documents, cannot be shown there). The first time a file is opened it can take a moment.{' '}
+          Word documents, cannot be shown there). The first time a file is opened it can take a moment. On{' '}
+          <em>My schedule</em>, a date you are scheduled on in such a team has a <em>Songs</em> button beside it, which
+          shows just the songs of that date's plan, in its order.{' '}
           {offersPlanningCenter && (
             <>
               If your account is connected to Planning Center, <em>My schedule</em> is in the menu for you too, with{' '}

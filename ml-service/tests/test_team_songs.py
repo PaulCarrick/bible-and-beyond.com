@@ -2,12 +2,15 @@
 Planning Center is faked (the fixture of test_planning_center_songs); real database, their own songs, teams and
 @team-songs-test.example accounts."""
 
+from datetime import date, timedelta
+
 import pytest
 
 import accounts
 import groups
 import planning_center
 import planning_center_songs
+import scheduled_tasks
 import team_songs
 from pii_sql import delete_users, insert_user
 from search import connect
@@ -122,3 +125,77 @@ def test_the_library_lists_every_song_and_an_item_is_fetched_once_to_view(people
   with pytest.raises(team_songs.TeamSongsProblem) as refused:
     team_songs.open_item(people["usher"], items[1]["id"])
   assert refused.value.status == 403
+
+
+def test_a_plans_songs_are_offered_only_on_places_in_a_team_that_may_view_songs(people, faked, monkeypatch):
+  plan_id = f"{PREFIX}701"
+  other_plan_id = f"{PREFIX}702"
+  worship_team_id = f"{PREFIX}801"
+  ushers_team_id = f"{PREFIX}802"
+  on_date = date.today() + timedelta(days=7)
+  with connect() as connection:
+    connection.execute("UPDATE member_groups SET planning_center_team_id = %s WHERE id = %s", (worship_team_id, people["worship"]["id"]))
+    connection.execute("UPDATE member_groups SET planning_center_team_id = %s WHERE id = %s", (ushers_team_id, people["ushers"]["id"]))
+    # The singer is on the plan as a singer (a ticked team) and on another plan as an usher (not ticked).
+    groups.add_accounts(people["ushers"]["id"], [people["singer"]])
+    for schedule_id, plan, team_id in (("s1", plan_id, worship_team_id), ("s2", other_plan_id, ushers_team_id)):
+      connection.execute(
+        """INSERT INTO planning_center_schedule_items
+        (user_id, schedule_id, plan_id, on_date, service_type_name, team_name, position_name, status, planning_center_team_id)
+        VALUES (%s, %s, %s, %s, 'Sunday Service', 'Team', 'Place', 'confirmed', %s)""",
+        (people["singer"], f"{PREFIX}{schedule_id}", plan, on_date, team_id),
+      )
+
+  faked["songs"] = [song(1, "Amazing Grace"), song(2, "Be Thou My Vision"), song(3, "Come Thou Fount")]
+  faked["arrangements"] = {
+    f"{PREFIX}001": [arrangement(11, "Default", lyrics="Amazing grace"), arrangement(12, "Acoustic", lyrics="Amazing grace, slow")],
+    f"{PREFIX}002": [arrangement(21, "Default", lyrics="Be thou my vision")],
+    f"{PREFIX}003": [arrangement(31, "Default", lyrics="Come thou fount")],
+  }
+  faked["service_types"] = [{"id": f"{PREFIX}901", "name": "Sunday Service"}]
+  faked["plans"] = {f"{PREFIX}901": [{"id": plan_id, "sort_date": f"{on_date.isoformat()}T10:00:00Z", "dates": ""}]}
+  faked["plan_items"] = {plan_id: [
+    {"id": "1", "title": "Be Thou My Vision", "song_id": f"{PREFIX}002", "arrangement_id": f"{PREFIX}021"},
+    {"id": "2", "title": "Amazing Grace", "song_id": f"{PREFIX}001", "arrangement_id": f"{PREFIX}012"},
+    {"id": "3", "title": "A song not here yet", "song_id": f"{PREFIX}099", "arrangement_id": ""},
+  ]}
+  try:
+    _sync(faked)
+    with connect() as connection:
+      kept = connection.execute(
+        "SELECT position, song_id FROM planning_center_plan_songs WHERE plan_id = %s ORDER BY position", (plan_id,),
+      ).fetchall()
+    assert kept == [(1, f"{PREFIX}002"), (2, f"{PREFIX}001"), (3, f"{PREFIX}099")]
+
+    # Not before the team may view songs.
+    assert team_songs.song_plans(people["singer"]) == {"planning_center": {}, "site": {}}
+    _allow(people["worship"])
+    plans = team_songs.song_plans(people["singer"])
+    assert set(plans["planning_center"].values()) == {plan_id}
+    assert team_songs.song_plans(people["usher"]) == {"planning_center": {}, "site": {}}
+
+    upcoming = scheduled_tasks.member_tasks(people["singer"])["upcoming"]
+    assert sorted(task.get("songs_plan_id") or "" for task in upcoming) == ["", plan_id]
+
+    library = team_songs.plan_library(people["singer"], plan_id)
+    assert [each["title"] for each in library["songs"]] == ["Be Thou My Vision", "Amazing Grace"]
+    assert [each["name"] for each in library["songs"][1]["arrangements"]] == ["Acoustic"]  # only the plan's arrangement
+    assert library["missing"] == ["A song not here yet"]
+    assert library["plan"] == {"id": plan_id, "date": on_date.isoformat(), "service_type": "Sunday Service"}
+
+    for refused_plan in (other_plan_id, "not-a-plan"):
+      with pytest.raises(team_songs.TeamSongsProblem):
+        team_songs.plan_library(people["singer"], refused_plan)
+    with pytest.raises(team_songs.TeamSongsProblem) as refused:
+      team_songs.plan_library(people["usher"], plan_id)
+    assert refused.value.status == 403
+
+    # When Planning Center does not answer, the songs as the last sync kept them.
+    def not_answering(service_type_id, plan):
+      raise planning_center.PlanningCenterProblem("busy", 503)
+    monkeypatch.setattr(planning_center, "plan_song_items", not_answering)
+    library = team_songs.plan_library(people["singer"], plan_id)
+    assert [each["title"] for each in library["songs"]] == ["Be Thou My Vision", "Amazing Grace"]
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM planning_center_schedule_items WHERE schedule_id LIKE %s", (f"{PREFIX}%",))

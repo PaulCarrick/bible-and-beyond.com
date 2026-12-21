@@ -861,6 +861,10 @@ export interface MemberScheduledTask {
   // The shown name of the task's group or team ('' for a task with no group; for a Planning Center item its site
   // team, else "Planning Center"). My schedule puts each group's tasks under its own heading.
   group?: string
+  // The Planning Center plan whose songs the member may open with Songs (team_songs.song_plans; the owner's request,
+  // 2026-12-21): only on an item of a team with Can View Songs, for a member who may view songs. Absent or null
+  // otherwise.
+  songs_plan_id?: string | null
 }
 
 // For a group or team leader (led_schedule.led_days): each coming date on which something is scheduled in a group
@@ -2358,10 +2362,18 @@ export interface TeamSongLibrary {
   songs: TeamSong[]
   plan_files: { id: string, label: string, view: TeamSongView }[]
   plan_links: { label: string, url: string }[]
+  // Only for one plan's songs (fetchPlanSongs): the plan, and the titles of its songs not in the library here.
+  plan?: { id: string, date: string | null, service_type: string }
+  missing?: string[]
 }
 
 export async function fetchTeamSongs(): Promise<TeamSongLibrary> {
   return readJson(await fetch(`${mlServiceUrl}/team-songs`, { credentials: 'include', cache: 'no-store' }))
+}
+
+// The songs of one plan the member is scheduled on (Songs on My schedule; 2026-12-21), in the plan's order.
+export async function fetchPlanSongs(planId: string): Promise<TeamSongLibrary> {
+  return readJson(await fetch(`${mlServiceUrl}/team-songs/plans/${encodeURIComponent(planId)}`, { credentials: 'include', cache: 'no-store' }))
 }
 
 export function teamSongItemAddress(itemId: string): string {

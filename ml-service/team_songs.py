@@ -92,36 +92,57 @@ def library(user_id: int) -> dict:
   """The songs for Team songs: {songs: [{id, title, author, arrangements: [{id, name, items: [{id, kind, kind_name,
   name, view}], links: [{label, url}]}]}], plan_files: [{id, label, view}], plan_links: [{label, url}]}."""
   _check(user_id)
+  return _library()
+
+
+def _library(plan_id: str | None = None, plan_songs: list[tuple] | None = None) -> dict:
+  """The library, or with plan_id only the songs of that plan (plan_songs: (song_id, arrangement_id, title) in the plan's
+  order), each with only the plan's arrangement when it is known here, and only that plan's files and links."""
+  song_filter, plan_filter, parameters, plan_parameters = "", "", [], []
+  if plan_id is not None:
+    song_filter = "WHERE s.song_id = ANY(%s)"
+    parameters = [[song[0] for song in plan_songs or [] if song[0]]]
+    plan_filter = "WHERE plan_id = %s"
+    plan_parameters = [plan_id]
   with connect() as connection:
     rows = connection.execute(
-      """SELECT s.id, s.title, s.author, a.id, a.name, i.id, i.kind, i.source, i.file_name, i.content_type, i.key_name
+      f"""SELECT s.id, s.title, s.author, a.id, a.name, i.id, i.kind, i.source, i.file_name, i.content_type, i.key_name,
+        s.song_id, a.arrangement_id
       FROM planning_center_songs s
       JOIN planning_center_arrangements a ON a.song_ref = s.id
-      LEFT JOIN planning_center_song_items i ON i.arrangement_ref = a.id AND i.attachment_id NOT LIKE '%-%'
-      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, i.key_name, lower(i.file_name), i.id"""
+      LEFT JOIN planning_center_song_items i ON i.arrangement_ref = a.id AND i.attachment_id NOT LIKE '%%-%%'
+      {song_filter}
+      ORDER BY lower(s.title), s.id, lower(a.name), a.id, i.source DESC, i.key_name, lower(i.file_name), i.id""",
+      parameters,
     ).fetchall()
     link_rows = connection.execute(
       """SELECT arrangement_ref, name, link_url, key_name FROM planning_center_arrangement_links
       ORDER BY key_name, lower(name), id"""
     ).fetchall()
     plan_rows = connection.execute(
-      """SELECT id, source, plan_date, service_type, item_title, file_name, content_type, link_url
-      FROM planning_center_plan_files ORDER BY plan_date NULLS LAST, lower(service_type), lower(item_title),
-      lower(file_name), id"""
+      f"""SELECT id, source, plan_date, service_type, item_title, file_name, content_type, link_url
+      FROM planning_center_plan_files {plan_filter} ORDER BY plan_date NULLS LAST, lower(service_type), lower(item_title),
+      lower(file_name), id""",
+      plan_parameters,
     ).fetchall()
   songs: list[dict] = []
   by_song: dict[int, dict] = {}
   by_arrangement: dict[int, dict] = {}
+  by_song_id: dict[str, dict] = {}
+  by_arrangement_id: dict[str, dict] = {}
   kinds = planning_center_songs.KINDS
-  for song_ref, title, author, arrangement_ref, arrangement, item_id, kind, source, file_name, content_type, key_name in rows:
+  for (song_ref, title, author, arrangement_ref, arrangement, item_id, kind, source, file_name, content_type, key_name,
+       song_id, arrangement_id) in rows:
     song = by_song.get(song_ref)
     if song is None:
       song = by_song[song_ref] = {"id": song_ref, "title": title, "author": author or "", "arrangements": []}
       songs.append(song)
+      by_song_id[song_id] = song
     shown = by_arrangement.get(arrangement_ref)
     if shown is None:
       shown = by_arrangement[arrangement_ref] = {"id": arrangement_ref, "name": arrangement, "items": [], "links": []}
       song["arrangements"].append(shown)
+      by_arrangement_id[arrangement_id] = shown
     if item_id is not None:
       shown["items"].append({
         "id": str(item_id), "kind": kind, "kind_name": planning_center_songs.KIND_NAMES[kind],
@@ -133,6 +154,9 @@ def library(user_id: int) -> dict:
       by_arrangement[arrangement_ref]["links"].append({"label": planning_center_songs.with_key(name, key_name), "url": link_url})
   for arrangement in by_arrangement.values():
     arrangement["items"].sort(key=lambda item: kinds.index(item["kind"]))
+  missing: list[str] = []
+  if plan_id is not None:
+    songs = _in_plan_order(by_song_id, by_arrangement_id, plan_songs or [], missing)
   plan_files, plan_links = [], []
   for plan_file_id, source, plan_date, service_type, item_title, file_name, content_type, link_url in plan_rows:
     label = planning_center_songs._plan_label(plan_date, service_type) + f" · {item_title}: {file_name}"
@@ -140,7 +164,136 @@ def library(user_id: int) -> dict:
       plan_files.append({"id": f"p{plan_file_id}", "label": label, "view": view_of("attachment", content_type, file_name)})
     elif link_url:
       plan_links.append({"label": label, "url": link_url})
-  return {"songs": songs, "plan_files": plan_files, "plan_links": plan_links}
+  answer = {"songs": songs, "plan_files": plan_files, "plan_links": plan_links}
+  if plan_id is not None:
+    answer["missing"] = missing
+  return answer
+
+
+def _in_plan_order(by_song_id: dict[str, dict], by_arrangement_id: dict[str, dict], plan_songs: list[tuple],
+                   missing: list[str]) -> list[dict]:
+  """The plan's songs in its order, each once, with only the arrangement the plan uses when it is here (else all of
+  the song's). A song of the plan not in the library here is named in `missing`."""
+  ordered, seen = [], set()
+  for song_id, arrangement_id, title in plan_songs:
+    song = by_song_id.get(song_id) if song_id else None
+    if song is None:
+      missing.append(title)
+      continue
+    if song["id"] in seen:
+      continue
+    seen.add(song["id"])
+    chosen = by_arrangement_id.get(arrangement_id) if arrangement_id else None
+    if chosen is not None and any(shown is chosen for shown in song["arrangements"]):
+      song = {**song, "arrangements": [chosen]}
+    ordered.append(song)
+  return ordered
+
+
+# --- the songs of one plan, from My schedule (the owner's request, 2026-12-21) ----------------------------------
+# "For a team member that is scheduled on the date ... display the songs (in the exact same way) for the plan on that
+# date", "Only if the user is in a group that has the [Can View Songs] flag" and "only for the position in that team
+# that they are on": a Songs button on a My schedule item whose team (by its Planning Center team id) is a team with
+# Can View Songs, for a member who may view songs; it opens Team songs with only that plan's songs.
+
+def _ticked_team_ids(connection) -> list[str]:
+  """The Planning Center team ids of the site's teams with Can View Songs (imported from, or linked to, by id)."""
+  rows = connection.execute(
+    """SELECT planning_center_team_id, linked_planning_center_team_id FROM member_groups
+    WHERE kind = 'team' AND can_view_songs"""
+  ).fetchall()
+  return sorted({str(team_id) for row in rows for team_id in row if team_id})
+
+
+def song_plans(user_id: int) -> dict[str, dict[int, str]]:
+  """The plans whose songs the member may open from My schedule, by item: {"planning_center": {imported item id:
+  plan id}, "site": {scheduled task id: plan id}}. Only items of a team with Can View Songs, and nothing for a
+  member who may not view songs."""
+  found: dict[str, dict[int, str]] = {"planning_center": {}, "site": {}}
+  if not may_view(user_id):
+    return found
+  with connect() as connection:
+    team_ids = _ticked_team_ids(connection)
+    if not team_ids:
+      return found
+    for item_id, plan_id in connection.execute(
+      """SELECT id, plan_id FROM planning_center_schedule_items
+      WHERE user_id = %s AND plan_id <> '' AND planning_center_team_id = ANY(%s)""",
+      (user_id, team_ids),
+    ).fetchall():
+      found["planning_center"][item_id] = str(plan_id)
+    for task_id, plan_id in connection.execute(
+      """SELECT scheduled_task_id, plan_id FROM planning_center_signups
+      WHERE user_id = %s AND state = 'sent' AND scheduled_task_id IS NOT NULL AND coalesce(plan_id, '') <> ''
+        AND team_id = ANY(%s)""",
+      (user_id, team_ids),
+    ).fetchall():
+      found["site"][task_id] = str(plan_id)
+  return found
+
+
+def plan_library(user_id: int, plan_id: str) -> dict:
+  """Team songs with only one plan's songs, in its order (the same shape as library, with "plan": {id, date,
+  service_type} and "missing": the titles of the plan's songs not in the library here). Read again from Planning
+  Center when it answers, else as the last songs sync kept it."""
+  _check(user_id)
+  plan_id = str(plan_id or "")
+  if not plan_id.isdigit():
+    raise TeamSongsProblem("That plan was not found.", 404)
+  allowed = song_plans(user_id)
+  if plan_id not in set(allowed["planning_center"].values()) | set(allowed["site"].values()):
+    raise TeamSongsProblem("These songs are for the people scheduled on that plan in a team that may view songs.", 403)
+  plan = _plan_songs(plan_id)
+  answer = _library(plan_id, plan["songs"])
+  answer["plan"] = {"id": plan_id, "date": plan["date"], "service_type": plan["service_type"]}
+  return answer
+
+
+def _plan_songs(plan_id: str) -> dict:
+  """A plan's songs: {date (ISO or None), service_type, songs: [(song id, arrangement id, title)]}."""
+  with connect() as connection:
+    rows = connection.execute(
+      """SELECT service_type_id, service_type, plan_date, song_id, arrangement_id, item_title
+      FROM planning_center_plan_songs WHERE plan_id = %s ORDER BY position""",
+      (plan_id,),
+    ).fetchall()
+    known = connection.execute(
+      """SELECT service_type_id, NULL::text, on_date FROM planning_center_signups
+      WHERE plan_id = %s AND coalesce(service_type_id, '') <> '' LIMIT 1""",
+      (plan_id,),
+    ).fetchone()
+    imported = connection.execute(
+      "SELECT service_type_name, on_date FROM planning_center_schedule_items WHERE plan_id = %s LIMIT 1", (plan_id,),
+    ).fetchone()
+  service_type_id = (rows[0][0] if rows else "") or (known[0] if known else "")
+  service_type = (rows[0][1] if rows else "") or (imported[0] if imported else "")
+  plan_date = (rows[0][2] if rows else None) or (known[2] if known else None) or (imported[1] if imported else None)
+  songs = [(row[3], row[4], row[5]) for row in rows]
+  try:
+    if not service_type_id:
+      service_type_id, service_type = _find_service_type(plan_id, service_type)
+    if service_type_id:
+      items = planning_center.plan_song_items(service_type_id, plan_id)
+      with connect() as connection:
+        planning_center_songs.keep_plan_songs(connection, plan_id, service_type_id, service_type, plan_date, items)
+      songs = [(item.get("song_id") or "", item.get("arrangement_id") or "", item.get("title") or "Song") for item in items]
+  except planning_center.PlanningCenterProblem:
+    pass  # Planning Center did not answer: the songs as the last songs sync kept them.
+  return {"date": plan_date.isoformat() if plan_date else None, "service_type": service_type, "songs": songs}
+
+
+def _find_service_type(plan_id: str, service_type: str) -> tuple[str, str]:
+  """The service type a plan belongs to, asked of Planning Center one service type at a time ("", the name given,
+  when none has it)."""
+  for each in planning_center.service_types():
+    try:
+      planning_center.get(f"services/v2/service_types/{int(each['id'])}/plans/{int(plan_id)}")
+    except planning_center.PlanningCenterProblem as problem:
+      if problem.status == 404:
+        continue
+      raise
+    return str(each["id"]), each.get("name") or service_type
+  return "", service_type
 
 
 def open_item(user_id: int, key: str) -> tuple[Path, str]:

@@ -14,6 +14,7 @@ const privatePageTitles: Partial<Record<View, string>> = {
   tasks: 'My schedule',
   forms: 'My forms',
   teamSongs: 'Team songs',
+  planSongs: 'Plan songs',
   appointments: 'Appointments',
   messages: 'My messages',
 }

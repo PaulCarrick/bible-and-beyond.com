@@ -1707,6 +1707,17 @@ def team_songs_library(request: Request):
     raise HTTPException(status_code=problem.status, detail=str(problem))
 
 
+@app.get("/team-songs/plans/{plan_id}")
+def team_songs_of_plan(plan_id: str, request: Request):
+  """The songs of one plan the member is scheduled on, in a team that may view songs (Songs on My schedule;
+  2026-12-21)."""
+  user = require_user(request, "Please log in to see the songs.")
+  try:
+    return team_songs.plan_library(user["id"], plan_id)
+  except team_songs.TeamSongsProblem as problem:
+    raise HTTPException(status_code=problem.status, detail=str(problem))
+
+
 @app.get("/team-songs/items/{key}")
 def team_songs_item(key: str, request: Request):
   """One song item or plan file, to view or play in the page (never offered as a download)."""

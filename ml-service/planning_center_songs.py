@@ -344,7 +344,8 @@ def sync_plan_files(counts: dict, problems: list, progress=None) -> None:
       plan_date = _plan_date(plan.get("sort_date"))
       try:
         found = []
-        for item in planning_center.plan_song_items(service_type["id"], plan["id"]):
+        song_items = planning_center.plan_song_items(service_type["id"], plan["id"])
+        for item in song_items:
           for attachment in planning_center.item_attachments(service_type["id"], plan["id"], item["id"]):
             found.append((item, attachment))
       except planning_center.PlanningCenterProblem as problem:
@@ -354,6 +355,7 @@ def sync_plan_files(counts: dict, problems: list, progress=None) -> None:
         problems.append({"song": f"Plan {plan.get('dates') or plan['id']}", "reason": str(problem)})
         continue
       with connect() as connection:
+        keep_plan_songs(connection, plan["id"], service_type["id"], service_type.get("name") or "", plan_date, song_items)
         for item, attachment in found:
           listed = _plan_file_of(attachment, song_files)
           if not listed:
@@ -377,6 +379,23 @@ def sync_plan_files(counts: dict, problems: list, progress=None) -> None:
           connection.execute(
             "INSERT INTO planning_center_plans_read (plan_id) VALUES (%s) ON CONFLICT DO NOTHING", (plan["id"],),
           )
+
+
+def keep_plan_songs(connection, plan_id: str, service_type_id: str, service_type: str, plan_date, items: list[dict]) -> None:
+  """Keep a plan's songs in its order (planning_center_plan_songs; the owner's request, 2026-12-21: a member scheduled
+  on a date sees that plan's songs from My schedule). The plan's list here is replaced by the one Planning Center
+  gave; nothing is written there."""
+  connection.execute("DELETE FROM planning_center_plan_songs WHERE plan_id = %s", (plan_id,))
+  for position, item in enumerate(items, 1):
+    connection.execute(
+      """INSERT INTO planning_center_plan_songs
+      (plan_id, service_type_id, service_type, plan_date, position, item_title, song_id, arrangement_id)
+      VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+      (
+        plan_id, service_type_id or "", (service_type or "")[:NAME_LIMIT], plan_date, position,
+        (item.get("title") or "Song")[:NAME_LIMIT], item.get("song_id") or "", item.get("arrangement_id") or "",
+      ),
+    )
 
 
 def _plan_date(sort_date):

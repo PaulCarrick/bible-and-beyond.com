@@ -92,6 +92,9 @@ const feelings = ['Awe', 'Grateful', 'Happy', 'Hopeful', 'Joyful', 'Serene', 'An
 // What the pages show until the administrator's settings arrive, and if they cannot be had.
 // The pages a visitor who is not logged in may open while "Login required" is on. Not Set up account: then only an
 // administrator sets up accounts (Site users), and the API refuses sign-ups.
+// The tab's chosen plan for the plan songs page (sessionStorage).
+const PLAN_SONGS_KEY = 'planSongsPlanId'
+
 const lockedOutViews: View[] = ['login', 'forgot', 'reset', 'verify', 'unsubscribe', 'messageRequest', 'twoStep', 'privacy', 'smsTerms', 'postingPolicy']
 
 // A domain with its own name (domainTitle.ts) shows that name instead of the title.
@@ -233,6 +236,8 @@ function App() {
     () => emailLink?.kind ?? (verseLink ? 'read' : viewForAddress(window.location.pathname)),
   )
   const [activeView, setActiveView] = useState<View>(initialView)
+  // The plan whose songs /plan-songs shows (from a Songs button on My schedule); kept for the tab so a reload keeps it.
+  const [planSongsId, setPlanSongsId] = useState(() => sessionStorage.getItem(PLAN_SONGS_KEY) ?? '')
   // Each page visited is an entry in the browser's history (only for this tab, nothing is stored), so Back
   // and Forward move between pages. Where each entry was scrolled to is kept here, by entry number.
   const scrollPlaces = useRef(new Map<number, number>())
@@ -842,9 +847,21 @@ function App() {
                 />}
               {activeView === 'messages' && <MyMessagesPage key={`messages-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'appointments' && <AppointmentsPage key={`appointments-${user?.id ?? 'logged-out'}`} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
-              {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
+              {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} offersPlanningCenter={siteSettings.planning_center_schedule === true} onShowPlanSongs={(planId) => {
+                sessionStorage.setItem(PLAN_SONGS_KEY, planId)
+                setPlanSongsId(planId)
+                navigate('planSongs')
+              }} />}
               {activeView === 'forms' && <MyFormsPage key={`forms-${user?.id ?? 'logged-out'}`} onNavigate={navigate} />}
               {activeView === 'teamSongs' && <TeamSongsPage key={`team-songs-${user?.id ?? 'logged-out'}`} />}
+              {activeView === 'planSongs' && (planSongsId ? (
+                <TeamSongsPage key={`plan-songs-${user?.id ?? 'logged-out'}-${planSongsId}`} planId={planSongsId} onBack={() => navigate('tasks')} />
+              ) : (
+                <section>
+                  <h1>Songs for the plan</h1>
+                  <p>Open the songs from the Songs button beside a date on My schedule.</p>
+                </section>
+              ))}
               {activeView === 'cards' && <MyCardsPage key={`cards-${user?.id ?? 'logged-out'}`} translations={translations} onNavigate={navigate} />}
               {activeView === 'lists' && <MyListsPage key={`lists-${user?.id ?? 'logged-out'}`} onOpenEntry={openListEntry} onNavigate={navigate} />}
             {activeView === 'unsubscribe' && emailLink && <UnsubscribePage token={emailLink.token} />}
