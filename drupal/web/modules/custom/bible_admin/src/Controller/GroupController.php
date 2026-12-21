@@ -76,6 +76,9 @@ class GroupController extends ControllerBase {
     $hasPlanningCenter = PlanningCenterAccess::isSetUp();
     $siteGroups = $hasPlanningCenter ? array_values(array_filter($groups, fn ($group) => empty($group[$importedKey]))) : $groups;
     $planningCenterGroups = array_values(array_filter($groups, fn ($group) => !empty($group[$importedKey])));
+    if (!$isTeam) {
+      $build['all_users'] = $this->allUsersTable();
+    }
     $build['table'] = $this->groupTable($siteGroups, $showsLeader, $isTeam
       ? $this->t('You have no teams yet. Use "Make a team" to start one.')
       : $this->t('You have no groups yet. Use "Make a group" to start one.'), $kind);
@@ -98,6 +101,44 @@ class GroupController extends ControllerBase {
       ? ($showsLeader ? $this->t('No teams have come from Planning Center yet; the Planning Center sync brings them in.') : $this->t('You lead no teams imported from Planning Center.'))
       : ($showsLeader ? $this->t('No groups have come from Planning Center yet; the Planning Center sync brings them in.') : $this->t('You lead no groups imported from Planning Center.')), $kind);
     return $build;
+  }
+
+  /**
+   * All users, above the groups (2026-12-21, the owner's request): how many open accounts there are and Send a notice,
+   * which leaves a notice for every one of them (AllUsersNoticeForm). Nothing for someone who may not send it.
+   */
+  private function allUsersTable(): array {
+    $url = Url::fromRoute('bible_admin.all_users_notice');
+    if (!$url->access()) {
+      return [];
+    }
+    try {
+      $count = $this->manager->countAllUsers();
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+      return [];
+    }
+    return [
+      '#type' => 'table',
+      '#header' => [$this->t('Everyone'), $this->t('Accounts'), $this->t('Operations')],
+      '#rows' => [[
+        ['data' => ['#plain_text' => (string) $this->t('All users')]],
+        ['data' => ['#plain_text' => (string) $count]],
+        ['data' => [
+          '#type' => 'link',
+          '#title' => $this->t('Send a notice'),
+          '#url' => $url,
+          '#attributes' => [
+            'class' => ['button', 'button--small', 'use-ajax'],
+            'data-dialog-type' => 'modal',
+            'data-dialog-options' => json_encode(['width' => 700, 'title' => (string) $this->t('Send a notice to all users')]),
+            'title' => (string) $this->t('A message on the site (the banner on its Welcome page) for everyone with an account'),
+          ],
+        ]],
+      ]],
+      '#attached' => ['library' => ['core/drupal.dialog.ajax']],
+    ];
   }
 
   /**

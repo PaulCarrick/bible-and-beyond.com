@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Form;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
+use Drupal\bible_admin\NoticeFields;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -14,9 +15,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * A notice to a whole group (added 2026-12-03 at the owner's request): "Send a notice" on the group's page opens this
- * box (a dialog; a page of its own without JavaScript), like Message user on Site users: a level, the editor, Save
- * and Cancel. Each member with a site account who has not stopped the group's messages sees it in the banner at the
- * top of the Welcome page and on My messages. Contacts (no account) get nothing; nothing is emailed or texted.
+ * box (a dialog; a page of its own without JavaScript), like Message user on Site users: a level, the dates it shows
+ * between (NoticeFields), the editor, Save and Cancel. Each member with a site account who has not stopped the group's
+ * messages sees it in the banner at the top of the Welcome page and on My messages. Contacts (no account) get nothing;
+ * nothing is emailed or texted.
  */
 class GroupNoticeForm extends FormBase {
 
@@ -50,17 +52,7 @@ class GroupNoticeForm extends FormBase {
         'To the @count members of “@group” with a site account. Each sees it in a banner at the top of the Welcome page the next time they open it while logged in, and on My messages. It is not emailed or texted.',
         ['@group' => $group['name']]) . ($contacts ? ' ' . $this->formatPlural($contacts, 'One member is a contact without an account and will not get it.', '@count members are contacts without an account and will not get it.') : ''),
     ];
-    $form['level'] = [
-      '#type' => 'radios',
-      '#title' => $this->t('Level'),
-      '#options' => [
-        'notification' => $this->t('Notification (green)'),
-        'warning' => $this->t('Warning (yellow)'),
-        'important' => $this->t('Important (red)'),
-      ],
-      '#default_value' => 'notification',
-      '#required' => TRUE,
-    ];
+    $form += NoticeFields::fields();
     $form['message'] = GroupEditor::field((string) $this->t('Notice'), '', 8, TRUE);
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'];
@@ -73,13 +65,18 @@ class GroupNoticeForm extends FormBase {
     return $form;
   }
 
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    NoticeFields::validate($form_state);
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $groupId = (int) $form_state->get('group_id');
     try {
-      $counts = $this->manager->sendGroupNotice($groupId, GroupEditor::value($form_state->getValue('message')), (string) $form_state->getValue('level'));
+      $counts = $this->manager->sendGroupNotice($groupId, GroupEditor::value($form_state->getValue('message')), (string) $form_state->getValue('level'), NoticeFields::dates($form_state));
       $this->messenger()->addStatus($this->formatPlural((int) $counts['sent'],
-        'Saved. One member will see the notice the next time they open the site while logged in.',
-        'Saved. @count members will see the notice the next time they open the site while logged in.'));
+        'Saved. One member will see the notice when they open the site while logged in@dates.',
+        'Saved. @count members will see the notice when they open the site while logged in@dates.',
+        ['@dates' => NoticeFields::describe($form_state)]));
       $left = (int) $counts['contacts'] + (int) $counts['skipped'];
       if ($left > 0) {
         $this->messenger()->addWarning($this->formatPlural($left,

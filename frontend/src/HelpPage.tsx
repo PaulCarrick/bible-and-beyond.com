@@ -298,7 +298,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           width={1152}
           height={700}
           alt="My messages: every message from the administrators, newest first, each with its level"
-          caption="My messages, in the account menu: every message you were sent."
+          caption="My messages, in the account menu: the messages you were sent, newest first."
         />
         <Screenshot
           name="my-tasks"

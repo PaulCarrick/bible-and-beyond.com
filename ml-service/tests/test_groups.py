@@ -619,6 +619,11 @@ def test_a_notice_goes_to_the_members_with_accounts_as_a_site_message():
   assert member_messages.all_messages(ben["id"]) == []
   [sent] = groups.list_sent(group["id"])
   assert (sent["kind"], sent["subject"], sent["emailed"], sent["skipped"]) == ("notice", "Meeting moved to Tuesday.", 1, 2)
+  # Its dates: refused when the last day has passed, and nothing shown before the first.
+  with pytest.raises(GroupProblem, match="already passed"):
+    groups.send_notice(group["id"], {"text": "Old"}, "warning", "dave", {"expires_on": "2026-01-01"})
+  assert groups.send_notice(group["id"], {"text": "To come"}, "warning", "dave", {"effective_on": "2999-01-01"})["sent"] == 1
+  assert len(member_messages.all_messages(ruth["id"])) == 1
 
 
 def test_notes_on_a_member_are_kept_per_group_newest_first(outbox):

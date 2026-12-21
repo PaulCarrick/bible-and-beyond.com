@@ -332,6 +332,13 @@ sections:
       the Welcome page the next time they open the site while logged in, and on their My messages page. Members
       without an account, closed accounts and those who stopped the group's messages do not get it; the page says
       how many. The Sent table lists it as a Notice, with how many it was left for.</p>
+      <p><strong>When a notice shows.</strong> Set
+      <strong>Effective on</strong> to have it start on a later day (it is today to begin with; today or empty shows it
+      at once) and <strong>Expires on</strong> for its last day (empty: it never expires). After that day it is not
+      shown any more, even to someone who has not seen it yet. The days are in the site's time zone. <em>Message user</em> has the same two dates.</p>
+      <p><strong>All users.</strong> Above the groups on the Groups page, administrators have <em>All users</em> with
+      <em>Send a notice</em>: the same box, for everyone with an account that is not closed. Accounts set up later do
+      not get it, and it is not in a group's Sent table.</p>
       <figure><img data-guide="group-notice" alt="Send a notice: who it goes to, the level (Warning chosen), the notice in the editor, Save and Cancel"><figcaption>Send a notice: a message on the site for every member with an account.</figcaption></figure>
       <ul>
         <li><strong>Send a message</strong>: a subject and your words, written in the editor (headings, bold,
@@ -1007,7 +1014,10 @@ sections:
       <strong>Save</strong> (<em>Cancel</em> sends nothing). The member sees it in a banner at the top of the Welcome page
       the next time they open it while logged in; it is then counted as read and not shown in the banner again, but
       it stays on their <em>My messages</em> page (the banner's <em>Show all</em>, or their account menu). Nothing is
-      emailed or texted.</p>
+      emailed or texted. Set
+      <strong>Effective on</strong> to have it start on a later day (it is today to begin with; today or empty shows it
+      at once) and <strong>Expires on</strong> for its last day (empty: it never expires). After that day it is not
+      shown any more, even to someone who has not seen it yet. The days are in the site's time zone. One they did see stays on My messages.</p>
       <figure><img data-guide="site-user-message" alt="Message user: the level (Important chosen), the message in the editor, Save and Cancel"><figcaption>Message user: the member sees it at the top of the Welcome page.</figcaption></figure>
       <p><strong>Emails about new accounts.</strong> At the top of the page, <em>Email about new accounts</em>
       chooses who is emailed each time an account is added, whether a visitor set it up or an administrator added it

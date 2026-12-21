@@ -5,7 +5,10 @@ accounts."""
 import json
 import subprocess
 import sys
+import uuid
+from datetime import datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -83,3 +86,84 @@ def test_the_tool_sends_with_a_level():
   assert (sent["level"], sent["sent_by"]) == ("warning", "Deacon James")
   listed = json.loads(subprocess.run([sys.executable, str(TOOL), "list", f"--user={ruth['id']}"], capture_output=True, text=True, check=True).stdout)
   assert [message["id"] for message in listed["messages"]] == [sent["id"]]
+
+
+CHICAGO = ZoneInfo("America/Chicago")
+
+
+def day(offset):
+  return (datetime.now(CHICAGO).date() + timedelta(days=offset)).isoformat()
+
+
+def when(effective_on="", expires_on=""):
+  return member_messages.dates({"effective_on": effective_on, "expires_on": expires_on, "timezone": "America/Chicago"})
+
+
+def move_days(user, days):
+  """As if that many days had gone by."""
+  with connect() as connection:
+    connection.execute(
+      """
+      UPDATE member_messages SET created_at = created_at - %(gone)s, effective_at = effective_at - %(gone)s,
+        expires_at = expires_at - %(gone)s, read_at = read_at - %(gone)s WHERE user_id = %(user)s
+      """,
+      {"gone": timedelta(days=days), "user": user["id"]},
+    )
+
+
+def words(messages):
+  return [message["html"] for message in messages]
+
+
+def test_the_dates_are_whole_days_in_the_sites_time_zone():
+  assert when() == {"effective_at": None, "expires_at": None}
+  # Today, or a day gone by, is now; the last day is shown to its end.
+  assert when(day(0), day(0))["effective_at"] is None and when(day(-3))["effective_at"] is None
+  assert when(day(0), day(0))["expires_at"] == datetime.combine(datetime.now(CHICAGO).date() + timedelta(days=1), time.min, CHICAGO)
+  assert when(day(2))["effective_at"].isoformat().startswith(f"{day(2)}T00:00")
+  with pytest.raises(member_messages.MessageProblem, match="before Effective on"):
+    when(day(5), day(4))
+  with pytest.raises(member_messages.MessageProblem, match="already passed"):
+    when("", day(-1))
+  with pytest.raises(member_messages.MessageProblem, match="as a date"):
+    when("soon")
+
+
+def test_a_message_shows_nowhere_before_its_effective_day():
+  ruth = member("ruth")
+  member_messages.send(ruth["id"], {"text": "Later"}, "Paul", when=when(day(2)))
+  assert member_messages.all_messages(ruth["id"]) == [] and member_messages.take_unread(ruth["id"]) == []
+  move_days(ruth, 3)
+  assert words(member_messages.take_unread(ruth["id"])) == ["<p>Later</p>"]
+
+
+def test_an_expired_message_is_not_shown_unless_it_was_seen():
+  ruth = member("ruth")
+  member_messages.send(ruth["id"], {"text": "Seen"}, "Paul", when=when("", day(1)))
+  assert words(member_messages.take_unread(ruth["id"])) == ["<p>Seen</p>"]
+  member_messages.send(ruth["id"], {"text": "Never seen"}, "Paul", when=when("", day(1)))
+  assert len(member_messages.all_messages(ruth["id"])) == 2
+  move_days(ruth, 3)
+  assert member_messages.take_unread(ruth["id"]) == []
+  assert words(member_messages.all_messages(ruth["id"])) == ["<p>Seen</p>"]
+
+
+def test_a_message_to_all_users_goes_to_every_open_account():
+  ruth, ben, closed = member("ruth"), member("ben"), member("closed")
+  with connect() as connection:
+    connection.execute("UPDATE users SET disabled_at = now() WHERE id = %s", (closed["id"],))
+  note = f"Everyone {uuid.uuid4()}"
+  try:
+    count = json.loads(subprocess.run([sys.executable, str(TOOL), "count-all"], capture_output=True, text=True, check=True).stdout)["count"]
+    done = subprocess.run(
+      [sys.executable, str(TOOL), "send-all", "--by=Paul", "--level=important"],
+      input=json.dumps({"text": note, "effective_on": day(0), "expires_on": day(1), "timezone": "America/Chicago"}),
+      capture_output=True, text=True, check=True,
+    )
+    assert json.loads(done.stdout) == {"ok": True, "sent": count}
+    assert words(member_messages.take_unread(ruth["id"])) == words(member_messages.take_unread(ben["id"])) == [f"<p>{note}</p>"]
+    assert member_messages.all_messages(closed["id"]) == []
+  finally:
+    # It went to every account of the database the tests use, not only to these.
+    with connect() as connection:
+      connection.execute("DELETE FROM member_messages WHERE text = %s", (note,))
