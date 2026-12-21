@@ -40,10 +40,15 @@
   border-radius: 50%;
 }
 
-/* An emblem uploaded on the Site settings screen keeps its own shape, fitted into the same square. */
+/* An emblem uploaded on the Site settings screen (or Site addresses) is shown at its own size and shape, never
+   resized (the owner's rule, 2026-12-21); the name after it is centred on it vertically (.site-title). Two classes,
+   so the phone sizes of .site-icon below do not shrink it either. */
 .site-icon.is-uploaded {
+  flex-shrink: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
   border-radius: 0;
-  object-fit: contain;
 }
 
 .site-name {

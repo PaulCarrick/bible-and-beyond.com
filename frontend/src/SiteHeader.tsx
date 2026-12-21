@@ -51,14 +51,11 @@ function SiteHeader({ title, tagline, iconAddress, isMenuOpen, onToggleMenu, onG
         <span className="visually-hidden">{isMenuOpen ? 'Close the menu' : 'Open the menu'}</span>
       </button>
       <button type="button" className="site-title" onClick={onGoHome}>
-        {iconAddress ? (
-          <img
-            className={iconAddress === '/logo-icon.svg' ? 'site-icon' : 'site-icon is-uploaded'}
-            src={iconAddress}
-            alt=""
-            width="44"
-            height="44"
-          />
+        {iconAddress === '/logo-icon.svg' ? (
+          <img className="site-icon" src={iconAddress} alt="" width="44" height="44" />
+        ) : iconAddress ? (
+          // An uploaded emblem keeps its own size: no width or height here (see .site-icon.is-uploaded).
+          <img className="site-icon is-uploaded" src={iconAddress} alt="" />
         ) : (
           <span className="site-icon" aria-hidden="true" />
         )}
