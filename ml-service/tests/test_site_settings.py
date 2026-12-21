@@ -115,8 +115,8 @@ def test_the_public_answer_has_the_title_and_the_copyright_line_and_nothing_else
             "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""},
             "external_sites_intro": DEFAULTS["external_sites_intro"]}
   assert get_public_settings() == public
-  # The API adds only the addresses of the uploaded icons (none here).
-  assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False}
+  # The API adds only the addresses of the uploaded icons (none here), and no site address's branding.
+  assert client.get("/site-settings").json() == {**public, "header_icon": None, "tab_icon": None, "site": None, "tagline": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False}
 
 
 def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
@@ -124,7 +124,7 @@ def test_the_api_serves_the_current_values_when_nothing_has_been_saved():
     "title": "Bible and Beyond", "copyright": CURRENT_COPYRIGHT, "welcome_html": DEFAULTS["welcome_text"],
     "login_required": False, "church_finder": True, "disclaimers": {"commentaries": "", "books": "", "music": "", "external_sites": ""},
     "external_sites_intro": DEFAULTS["external_sites_intro"],
-    "header_icon": None, "tab_icon": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False,
+    "header_icon": None, "tab_icon": None, "site": None, "tagline": None, "youversion_app_key": None, "planning_center_login": False, "planning_center_schedule": False,
   }
 
 

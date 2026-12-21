@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
 import type { Destination } from './types'
+import { withSiteBrand } from './siteBrand'
 
 // An address that opens the Bible reader at a verse, such as /?read=BSB&book=62&chapter=4&verse=1. The FAQ's
 // verse links use it so they can open in a new tab, and so do the site's other verse buttons when Shift, Ctrl or
@@ -20,7 +21,7 @@ export function verseAddress(translation: string, book: number, chapter: number,
   if (strongCode) {
     parameters.set('strong', strongCode)
   }
-  return `/?${parameters}`
+  return withSiteBrand(`/?${parameters}`)
 }
 
 // The whole address of a verse, with this site's own host (https://freestudy.bible/?read=NIV11&...), to paste

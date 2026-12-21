@@ -640,8 +640,10 @@ def _restore_parts(sources: dict, scratch: Path, report):
     report("Restoring Drupal's files ...")
     _extract_folder(archive, DRUPAL_FILES, _drupal_files_directory())
     # The icons as they were in the backup: none in it means the site's own icons.
+    # The site addresses' own icons (site_brands.py) are in its brands/ folder, put back from the backup too.
     for kind in site_icons.KINDS:
       site_icons.remove(kind)
+    shutil.rmtree(site_icons.icons_folder() / "brands", ignore_errors=True)
     _extract_folder(archive, ICONS, site_icons.icons_folder())
     # The Kindle books' pictures, named by book id like the rows the database part brings back (older backups have none).
     _extract_folder(archive, KINDLE_COVERS, kindle_books.covers_folder())

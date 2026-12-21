@@ -161,6 +161,7 @@ import planning_center_details
 import planning_center_schedule
 import message_files
 import kindle_books
+import site_brands
 import site_icons
 import external_api
 from site_settings import get_public_settings, get_settings, is_login_required
@@ -1801,12 +1802,15 @@ def devotional_unit(
 
 
 @app.get("/site-settings")
-def site_settings():
+def site_settings(site: str | None = Query(default=None, max_length=40)):
   """The site title and copyright line that the pages show, and the address of each icon an administrator
-  replaced (header_icon, tab_icon; null for the site's own). Nothing private is ever in this answer."""
+  replaced (header_icon, tab_icon; null for the site's own). Nothing private is ever in this answer.
+
+  site: the marker a site address adds (?site=community, site_brands.py): its name, tagline, welcome paragraph,
+  footer line and icons take the place of the site's own where it has them, and "site" says which brand it is."""
   # The YouVersion App Key is meant to be used in the browser by YouVersion's web SDK (frontend/src/youversion).
   return {
-    **get_public_settings(), **site_icons.public_paths(),
+    **site_brands.branded_settings({**get_public_settings(), **site_icons.public_paths()}, site),
     "youversion_app_key": service_settings.get_setting("youversion_app_key") or None,
     # Log in with Planning Center is set up (its OAuth application's Client ID and Secret are saved), and so is the
     # Personal Access Token: without the token nothing of Planning Center shows (the owner's rule, 2026-12-19).
@@ -1861,12 +1865,15 @@ def kindle_book_cover(book_id: int):
 
 
 @app.get("/site-icon/{kind}")
-def site_icon(kind: str):
-  """An icon uploaded on the Site settings screen. Cached for a month: the page adds ?v= with its version,
-  which changes when it is replaced. An SVG opened on its own cannot run anything (the sandbox policy)."""
+def site_icon(kind: str, site: str | None = Query(default=None, max_length=40)):
+  """An icon uploaded on the Site settings screen, or with site=<marker> one uploaded for that site address on the
+  Site addresses page. Cached for a month: the page adds ?v= with its version, which changes when it is replaced.
+  An SVG opened on its own cannot run anything (the sandbox policy)."""
   if kind not in site_icons.KINDS:
     raise HTTPException(status_code=404, detail="There is no such icon.")
-  found = site_icons.current(kind)
+  if site is not None and not site_brands.MARKER.match(site):
+    raise HTTPException(status_code=404, detail="There is no such icon.")
+  found = site_icons.current(kind, site)
   if found is None:
     raise HTTPException(status_code=404, detail="That icon has not been replaced.")
   path, media_type = found

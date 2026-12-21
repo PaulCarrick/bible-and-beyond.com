@@ -146,6 +146,12 @@ bible_admin.connecting:
   route_name: bible_admin.connecting
   parent: bible_admin.contents
 
+bible_admin.site_brands:
+  title: 'Site addresses'
+  description: 'Other addresses of this site (such as bible.orcas.church), each with its own name, welcome paragraph, footer and icons.'
+  route_name: bible_admin.site_brands
+  parent: bible_admin.system
+
 bible_admin.external_sites:
   title: 'External sites'
   description: 'Other sites you use, such as the Kindle web reader: each opens in its own window beside this one.'

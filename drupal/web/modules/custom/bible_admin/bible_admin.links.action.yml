@@ -112,3 +112,9 @@ bible_admin.api_form_add_action:
   title: 'Upload a form template'
   appears_on:
     - bible_admin.api_forms
+
+bible_admin.site_brand_add_action:
+  route_name: bible_admin.site_brand_add
+  title: 'Add a site address'
+  appears_on:
+    - bible_admin.site_brands

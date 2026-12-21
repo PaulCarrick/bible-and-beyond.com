@@ -1,9 +1,13 @@
 import AccountMenu from './AccountMenu'
 import type { AccountUser } from './types'
 
+const DEFAULT_TAGLINE = 'Read, search and study the Bible'
+
 interface SiteHeaderProps {
   // The name of the site, as the administrator has set it.
   title: string
+  // The words under the name: a site address's own (Site addresses in the admin), else the site's own words.
+  tagline?: string | null
   // The emblem beside the name: the site's own (/logo-icon.svg) or one uploaded on the Site settings screen;
   // null while the settings are loading (its place is kept empty, so a replaced emblem never flashes the old one).
   iconAddress: string | null
@@ -33,7 +37,7 @@ interface SiteHeaderProps {
 
 // The top of every page: the emblem and the name of the site, on a phone the button for the menu, and at the far
 // right the account icon with its menu (AccountMenu.tsx; it replaced the row of account links on 2026-11-23).
-function SiteHeader({ title, iconAddress, isMenuOpen, onToggleMenu, onGoHome, user, onSetUpAccount, canSetUpAccount = true, onShowNotes, onShowLists, onShowCards, onShowForms, hasForms, onShowTeamSongs, onShowTasks, onShowAppointments, onShowMessages, onShowAccount, onLogIn, onLogOut }: SiteHeaderProps) {
+function SiteHeader({ title, tagline, iconAddress, isMenuOpen, onToggleMenu, onGoHome, user, onSetUpAccount, canSetUpAccount = true, onShowNotes, onShowLists, onShowCards, onShowForms, hasForms, onShowTeamSongs, onShowTasks, onShowAppointments, onShowMessages, onShowAccount, onLogIn, onLogOut }: SiteHeaderProps) {
   return (
     <header className="site-header">
       <button
@@ -60,7 +64,7 @@ function SiteHeader({ title, iconAddress, isMenuOpen, onToggleMenu, onGoHome, us
         )}
         <span className="site-name">{title}</span>
       </button>
-      <span className="site-tagline">Read, search and study the Bible</span>
+      <span className="site-tagline">{tagline || DEFAULT_TAGLINE}</span>
       <AccountMenu
         user={user}
         canSetUpAccount={canSetUpAccount}

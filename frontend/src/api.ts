@@ -41,6 +41,7 @@ import type {
   VerseContext,
 } from './types'
 import type { ListItem, ListItemKind, ListItemTarget } from './listItems'
+import { siteBrand } from './siteBrand'
 
 const mlServiceUrl = import.meta.env.VITE_ML_SERVICE_URL ?? 'http://localhost:8000'
 
@@ -582,7 +583,9 @@ export async function fetchDevotionalUnit(
 }
 
 export async function fetchSiteSettings(): Promise<SiteSettings> {
-  return readJson(await fetch(`${mlServiceUrl}/site-settings`))
+  const brand = siteBrand()
+  const query = brand ? `?${new URLSearchParams({ site: brand })}` : ''
+  return readJson(await fetch(`${mlServiceUrl}/site-settings${query}`))
 }
 
 // A formatted text's pictures (/library-image/<name> on the ML service) with the service's full address. With

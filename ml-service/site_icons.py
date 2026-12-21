@@ -7,10 +7,15 @@ An uploaded icon is kept as a file in data/site-icons/ (header.png, tab.svg ...)
 the Python service serves it at /site-icon/<kind>. GET /site-settings tells the page which are replaced
 (public_paths), with the file's time as a version so a browser fetches a new icon at once. Drupal runs
 scripts/manage_site_icons.py, which calls these functions.
+
+A site address (site_brands.py: bible.orcas.church, community.orcas.church ...) may have icons of its own, kept the
+same way in data/site-icons/brands/<marker>/ and served at /site-icon/<kind>?site=<marker>. Every function here takes
+brand=None for the site's own icons, or a brand's marker.
 """
 
 import base64
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -32,6 +37,23 @@ class IconProblem(Exception):
 
 def icons_folder() -> Path:
   return Path(os.environ.get("SITE_ICONS_FOLDER", Path(__file__).resolve().parent / "data" / "site-icons"))
+
+
+BRAND_MARKER = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+
+
+def folder_for(brand: str | None = None) -> Path:
+  """The folder of the site's own icons, or of a brand's (data/site-icons/brands/<marker>)."""
+  if brand is None:
+    return icons_folder()
+  if not isinstance(brand, str) or not BRAND_MARKER.match(brand):
+    raise IconProblem("That site address marker is not valid.")
+  return icons_folder() / "brands" / brand
+
+
+def remove_brand(brand: str) -> None:
+  """Deletes every icon of a brand (when the brand itself is deleted)."""
+  shutil.rmtree(folder_for(brand), ignore_errors=True)
 
 
 def _check_kind(kind: str) -> str:
@@ -78,42 +100,44 @@ def check_file(path: Path, original_name: str) -> str:
   return actual
 
 
-def current(kind: str) -> tuple[Path, str] | None:
+def current(kind: str, brand: str | None = None) -> tuple[Path, str] | None:
   """The uploaded icon of that kind and its media type, or None while the site's own icon is used."""
   _check_kind(kind)
+  folder = folder_for(brand)
   for extension, media_type in TYPES.items():
-    path = icons_folder() / f"{kind}{extension}"
+    path = folder / f"{kind}{extension}"
     if path.is_file():
       return path, media_type
   return None
 
 
-def save(kind: str, path: Path, original_name: str) -> dict:
+def save(kind: str, path: Path, original_name: str, brand: str | None = None) -> dict:
   """Replaces the icon of that kind with the uploaded file (copied under a temporary name, then renamed)."""
   _check_kind(kind)
   extension = check_file(path, original_name)
-  folder = icons_folder()
+  folder = folder_for(brand)
   folder.mkdir(parents=True, exist_ok=True)
   temporary = folder / f".{kind}{extension}.new"
   shutil.copyfile(path, temporary)
-  remove(kind)
+  remove(kind, brand)
   temporary.replace(folder / f"{kind}{extension}")
-  return describe()[kind]
+  return describe(brand=brand)[kind]
 
 
-def remove(kind: str) -> None:
-  """Goes back to the site's own icon of that kind."""
+def remove(kind: str, brand: str | None = None) -> None:
+  """Goes back to the site's own icon of that kind (for a brand: to the site's icon, or the site's own)."""
   _check_kind(kind)
+  folder = folder_for(brand)
   for extension in TYPES:
-    (icons_folder() / f"{kind}{extension}").unlink(missing_ok=True)
+    (folder / f"{kind}{extension}").unlink(missing_ok=True)
 
 
-def describe(with_data: bool = False) -> dict:
+def describe(with_data: bool = False, brand: str | None = None) -> dict:
   """Each kind: None for the site's own icon, else its media type, size and version (and, for the admin
   screen's preview, the picture as a data: address)."""
   result = {}
   for kind in KINDS:
-    found = current(kind)
+    found = current(kind, brand)
     if found is None:
       result[kind] = None
       continue
@@ -126,9 +150,15 @@ def describe(with_data: bool = False) -> dict:
   return result
 
 
-def public_paths() -> dict:
-  """For GET /site-settings: the address of each replaced icon on the service, or None for the site's own."""
-  return {
+def public_paths(brand: str | None = None) -> dict:
+  """For GET /site-settings: the address of each replaced icon on the service, or None for the site's own. For a
+  brand, its own icon where it has one, else the site's."""
+  paths = {
     f"{kind}_icon": f"/site-icon/{kind}?v={entry['version']}" if entry else None
     for kind, entry in describe().items()
   }
+  if brand is not None:
+    for kind, entry in describe(brand=brand).items():
+      if entry:
+        paths[f"{kind}_icon"] = f"/site-icon/{kind}?site={brand}&v={entry['version']}"
+  return paths

@@ -77,6 +77,7 @@ import type { VerseInBible } from './verseAddress'
 import { campaignQuery, trackPageView } from './analytics'
 import { addressFor, readPageHistoryState, viewForAddress } from './pageAddress'
 import { settingsForThisDomain } from './domainTitle'
+import { siteBrand } from './siteBrand'
 import { pageTitleFor } from './pageTitle'
 import type { PageHistoryState } from './pageAddress'
 import type { Book, CommentarySource, DevotionalInfo, SiteSettings, Translation } from './types'
@@ -195,7 +196,7 @@ function App() {
   const [devotionals, setDevotionals] = useState<DevotionalInfo[]>([])
   // The Other books: read by chapter like a devotional, on their own page.
   const [otherBooks, setOtherBooks] = useState<DevotionalInfo[]>([])
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(defaultSiteSettings)
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => siteBrand() ? { ...defaultSiteSettings, title: '' } : defaultSiteSettings)
   // Until the settings arrive the header leaves the emblem's place empty, so a replaced emblem never flashes
   // the site's own first.
   const [areSettingsLoaded, setAreSettingsLoaded] = useState(false)
@@ -249,7 +250,7 @@ function App() {
     const state: PageHistoryState = { view: initialView, entry: Date.now() }
     window.history.scrollRestoration = 'manual'
     // Where an ad's visit came from (gclid, utm_...) stays on the first address, so Google's tags can read it.
-    window.history.replaceState(state, '', addressFor(initialView) + campaignQuery(window.location.search))
+    window.history.replaceState(state, '', addressFor(initialView, campaignQuery(window.location.search)))
     return state.entry
   })
   const currentEntry = useRef(firstEntry)
@@ -354,6 +355,9 @@ function App() {
   // The tab's title: the page's own name and the site's, as in the HTML each page is sent with (pageInfo.json,
   // scripts/make-page-files.mjs), so search engines that run the script see the same title.
   useEffect(() => {
+    if (!siteSettings.title) {
+      return
+    }
     const pageTitle = pageTitleFor(activeView)
     document.title = pageTitle ? `${pageTitle} – ${siteSettings.title}` : siteSettings.title
   }, [activeView, siteSettings.title])
@@ -670,6 +674,7 @@ function App() {
       <div className="app-shell">
         <SiteHeader
           title={siteSettings.title}
+          tagline={siteSettings.tagline}
           iconAddress={!areSettingsLoaded ? null : siteSettings.header_icon ? siteIconAddress(siteSettings.header_icon) : '/logo-icon.svg'}
           isMenuOpen={isMenuOpen}
           onToggleMenu={() => setIsMenuOpen(!isMenuOpen)}

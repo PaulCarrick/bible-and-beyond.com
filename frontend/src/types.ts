@@ -439,6 +439,10 @@ export interface DevotionalUnit {
 export interface SiteSettings {
   title: string
   copyright: string
+  // The marker of the site address the visitor came in on (?site=, siteBrand.ts) when the server knows it, with
+  // its own tagline under the name (null: the site's own words). Null or missing: the site's own look.
+  site?: string | null
+  tagline?: string | null
   // The icons an administrator uploaded on the Site settings screen, as addresses on the ML service
   // ("/site-icon/header?v=..."); null (or missing) means the site's own icon.
   header_icon?: string | null

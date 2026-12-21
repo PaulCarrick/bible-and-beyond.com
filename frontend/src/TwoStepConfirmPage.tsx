@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { confirmTwoStep, fetchCurrentUser } from './api'
+import { withSiteBrand } from './siteBrand'
 
 interface TwoStepConfirmPageProps {
   token: string
@@ -24,7 +25,7 @@ async function goToWelcomePage() {
       // Look again.
     }
   }
-  window.location.assign('/')
+  window.location.assign(withSiteBrand('/'))
 }
 
 // The page a two-step login link opens (?two-step=TOKEN; 2026-12-01). It confirms only when the button is
@@ -45,7 +46,7 @@ function TwoStepConfirmPage({ token }: TwoStepConfirmPageProps) {
       const user = await confirmTwoStep(token)
       setIsDone(true)
       if (user) {
-        window.location.assign('/')
+        window.location.assign(withSiteBrand('/'))
       } else {
         void goToWelcomePage()
       }

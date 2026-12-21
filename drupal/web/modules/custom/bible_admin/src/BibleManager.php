@@ -2317,6 +2317,86 @@ class BibleManager {
   }
 
   /**
+   * The site addresses with their own branding (site_brands.py): bible.orcas.church and the like, which nginx
+   * redirects to this site with ?site=<marker>. Each has its marker, addresses, title, tagline, welcome_html,
+   * copyright and icons (NULL for each kind it has none of).
+   */
+  public function listSiteBrands(): array {
+    return $this->run(['list'], 'manage_site_brands.py')['brands'];
+  }
+
+  /**
+   * One site address, with previews of its icons (data: addresses).
+   */
+  public function getSiteBrand(string $marker): array {
+    return $this->run(['get', '--marker=' . $marker], 'manage_site_brands.py')['brand'];
+  }
+
+  /**
+   * Adds a site address ($marker NULL; the marker is then in $details) or changes one. $details: marker (new only),
+   * addresses, title, tagline, copyright and welcome (['html' => ...] or ['text' => ...]). Empty ones use the
+   * site's own.
+   */
+  public function saveSiteBrand(?string $marker, array $details): array {
+    $details['created_by'] = $this->currentUser->getAccountName();
+    $brand = $marker === NULL
+      ? $this->run(['create'], 'manage_site_brands.py', $this->groupInput($details))['brand']
+      : $this->run(['update', '--marker=' . $marker], 'manage_site_brands.py', $this->groupInput($details))['brand'];
+    $this->logSiteBrand($marker === NULL ? 'added' : 'changed', $brand);
+    return $brand;
+  }
+
+  /**
+   * Deletes a site address and its icons. Visitors who come with its marker then see the site as it is.
+   */
+  public function deleteSiteBrand(string $marker): array {
+    $brand = $this->run(['delete', '--marker=' . $marker], 'manage_site_brands.py')['brand'];
+    $this->logSiteBrand('deleted', $brand);
+    return $brand;
+  }
+
+  /**
+   * Replaces a site address's header or tab icon with an uploaded file, as saveSiteIcon does for the site's own.
+   */
+  public function saveSiteBrandIcon(string $marker, string $kind, UploadedFile $file): array {
+    $directory = $this->uploadRoot() . '/' . bin2hex(random_bytes(16));
+    if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
+      throw new BibleManagerException('The upload could not be saved.');
+    }
+    try {
+      $extension = strtolower($file->getClientOriginalExtension());
+      $file->move($directory, 'icon.' . $extension);
+      $brand = $this->run(
+        ['upload-icon', '--marker=' . $marker, '--kind=' . $kind, '--file=' . $directory . '/icon.' . $extension, '--name=icon.' . $extension],
+        'manage_site_brands.py',
+      )['brand'];
+    }
+    finally {
+      $this->fileSystem->deleteRecursive($directory);
+    }
+    $this->logger->notice('@user replaced the @kind icon of the site address @marker.', ['@user' => $this->currentUser->getAccountName(), '@kind' => $kind, '@marker' => $marker]);
+    return $brand;
+  }
+
+  /**
+   * Takes away a site address's own icon of that kind (the site's icon is then used for it).
+   */
+  public function removeSiteBrandIcon(string $marker, string $kind): array {
+    $brand = $this->run(['remove-icon', '--marker=' . $marker, '--kind=' . $kind], 'manage_site_brands.py')['brand'];
+    $this->logger->notice('@user removed the @kind icon of the site address @marker.', ['@user' => $this->currentUser->getAccountName(), '@kind' => $kind, '@marker' => $marker]);
+    return $brand;
+  }
+
+  private function logSiteBrand(string $change, array $brand): void {
+    $this->logger->notice('@user @change the site address @marker (“@title”).', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@change' => $change,
+      '@marker' => $brand['marker'],
+      '@title' => $brand['title'],
+    ]);
+  }
+
+  /**
    * The largest form template PDF the external API takes (api_forms.MAX_FILE_BYTES).
    */
   public const MAX_API_FORM_BYTES = 50 * 1024 * 1024;

@@ -1541,3 +1541,39 @@ bible_admin.person_photo:
   requirements:
     _permission: 'administer site users+lead groups+administer groups+keep signatures and tasks+administer signatures and tasks'
     user_id: '\d+'
+
+# Site addresses with their own branding (site_brands.py): bible.orcas.church and the like, which nginx redirects to
+# this site with ?site=<marker>.
+bible_admin.site_brands:
+  path: '/admin/site-addresses'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\SiteBrandListController::build'
+    _title: 'Site addresses'
+  requirements:
+    _permission: 'administer site settings'
+
+bible_admin.site_brand_add:
+  path: '/admin/site-addresses/add'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteBrandForm'
+    _title: 'Add a site address'
+  requirements:
+    _permission: 'administer site settings'
+
+bible_admin.site_brand_edit:
+  path: '/admin/site-addresses/{marker}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SiteBrandForm'
+    _title: 'Change a site address'
+  requirements:
+    _permission: 'administer site settings'
+    marker: '[a-z0-9][a-z0-9-]{0,39}'
+
+bible_admin.site_brand_delete:
+  path: '/admin/site-addresses/{marker}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteSiteBrandForm'
+    _title: 'Delete a site address'
+  requirements:
+    _permission: 'administer site settings'
+    marker: '[a-z0-9][a-z0-9-]{0,39}'
