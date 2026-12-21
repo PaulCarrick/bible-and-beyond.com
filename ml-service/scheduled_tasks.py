@@ -266,7 +266,7 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   # only items of a team with Can View Songs, for a member who may view songs.
   song_plans = team_songs.song_plans(user_id) if has_planning_center else {"planning_center": {}, "site": {}}
   for item in imported:
-    item["songs_plan_id"] = song_plans["planning_center"].get(item["id"])
+    item["songs_plan_id"] = song_plans["planning_center"].get(item.get("id"))
   tasks = [
     {
       "id": row[0],
