@@ -57,7 +57,7 @@ function MyCardVideos({ videos, onChange }: MyCardVideosProps) {
       )}
       <ul className="my-cards-list">
         {videos.map((video) => (
-          <li key={video.id} className="my-card">
+          <li key={`${video.id} ${video.created_at}`} className="my-card">
             <video
               src={messageVideoAddress(video.id, 'file')}
               poster={messageVideoAddress(video.id, 'picture')}

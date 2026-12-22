@@ -380,7 +380,8 @@ sections:
         member offer the same choice. The same list has your <strong>videos</strong> (a verse card with music, made
         with <em>Video with music</em> on My cards). One is shown in the email as its picture with a play mark; a click
         opens a page of the site that plays it, with no login, for anyone who has the link. A text has the link too. A
-        video is kept for a month after the last time it goes out. A <strong>Signature</strong> (one of the leader's, from the Signatures page)
+        video is kept for a month after the last time it goes out. A new video of the same card replaces the old one,
+        also in the scheduled emails and notices that have it. A <strong>Signature</strong> (one of the leader's, from the Signatures page)
         can be added to a message, verse card or picture message sent now, as on scheduled emails; it goes after the
         words and before the "Sent by …" line. A scheduled message keeps its card (it goes without it if the card is deleted
         from My cards first), and the Scheduled list says "with a verse card" (or "with a video"). A scheduled message, Email a

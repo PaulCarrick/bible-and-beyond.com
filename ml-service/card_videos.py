@@ -12,6 +12,9 @@
   (CARD_VIDEOS_FOLDER overrides the folder). keep_until moves to a month after each time the video goes out in a
   message or a notice takes effect, and a video waiting in a scheduled email stays until that has gone (remove_old,
   run by the five-minute job). MAX_VIDEOS a member. A file without a row (made before migration 156) gets one (_adopt).
+- **One video a card** (the owner's request, the same day): a new video of a card takes the place of its old one, with
+  the same row and key, so the scheduled emails and notices that have it, and links already sent, play the new one. The
+  old one stays until the new one is ready, and when that fails. Videos from before migration 157 name no card and stay.
 - **Used in messages**: an administrator chooses one of their own (admin_videos, chosen) for a group's message, a
   scheduled email or Email a member, which shows its picture with a play mark, linked to its page (message_card), and
   for a notice, which plays it in place. The page (/card-video/<key>) is open to anyone who has the link, with no
@@ -91,9 +94,11 @@ def start(user_id: int, card_id: int, song_id: str, seconds: int) -> dict:
     card_songs.check_space(folder())
   except CardSongProblem as problem:
     raise CardVideoProblem(str(problem), problem.status_code)
-  if len(list_videos(user_id)) >= MAX_VIDEOS:
+  with connect() as connection:
+    old_video = connection.execute("SELECT key FROM card_videos WHERE user_id = %s AND card_id = %s", (user_id, card_id)).fetchone()
+  if old_video is None and len(list_videos(user_id)) >= MAX_VIDEOS:
     raise CardVideoProblem(f"You can keep {MAX_VIDEOS} videos. Delete one on My cards first.", 409)
-  key = secrets.token_hex(16)
+  key = old_video[0] if old_video else secrets.token_hex(16)
   with _lock:
     waiting = [video for video in _videos.values() if video["state"] == "making"]
     if any(video["user_id"] == user_id for video in waiting):
@@ -110,19 +115,20 @@ def start(user_id: int, card_id: int, song_id: str, seconds: int) -> dict:
       del _videos[old]
     _videos[key] = {"user_id": user_id, "state": "making", "problem": ""}
   # Read now, so a card changed or deleted while the video waits does not change it.
-  _line.submit(_make, user_id, key, _picture(picture, song), song, seconds, _title(card))
+  _line.submit(_make, user_id, key, _picture(picture, song), song, seconds, card)
   return {"id": key, "state": "making"}
 
 
 def status(user_id: int, key: str) -> dict:
   """{"id", "state": "making" | "ready" | "failed", "problem"} of one of this member's videos."""
   if _KEY_PATTERN.fullmatch(key):
-    if _path(user_id, key).is_file():
-      return {"id": key, "state": "ready", "problem": ""}
+    # The one being made first: while it is, the card's old video is still there under the same key.
     with _lock:
       video = _videos.get(key)
       if video and video["user_id"] == user_id:
         return {"id": key, "state": video["state"], "problem": video["problem"]}
+    if _path(user_id, key).is_file():
+      return {"id": key, "state": "ready", "problem": ""}
   raise CardVideoProblem("That video is no longer here. Please make it again.", 404)
 
 
@@ -155,14 +161,15 @@ def _picture(path: Path, song: dict):
   return card
 
 
-def _make(user_id: int, key: str, card, song: dict, seconds: int, title: str) -> None:
-  """Makes one video (in the line's own thread)."""
+def _make(user_id: int, key: str, picture_of_card, song: dict, seconds: int, card: dict) -> None:
+  """Makes one video (in the line's own thread), then puts it in the place of the card's old one, if any."""
   target = _path(user_id, key)
   picture, unfinished = target.with_suffix(".png"), target.with_suffix(".tmp")
+  poster = target.with_suffix(".poster")
   problem = ""
   try:
     target.parent.mkdir(parents=True, exist_ok=True)
-    card.save(picture, compress_level=1)
+    picture_of_card.save(picture, compress_level=1)
     fade = [] if seconds == card_songs.MAX_SECONDS else ["-af", f"afade=t=out:st={seconds - FADE_SECONDS}:d={FADE_SECONDS}"]
     card_songs.run_ffmpeg(
       ["-framerate", str(FRAMES_PER_SECOND), "-i", str(picture),
@@ -175,12 +182,19 @@ def _make(user_id: int, key: str, card, song: dict, seconds: int, title: str) ->
        *fade, "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "44100", "-movflags", "+faststart", "-f", "mp4", str(unfinished)],
       MAKE_TIMEOUT_SECONDS,
     )
-    card.save(target.with_suffix(".jpg"), "JPEG", quality=POSTER_QUALITY)
+    picture_of_card.save(poster, "JPEG", quality=POSTER_QUALITY)
     with connect() as connection:
       connection.execute(
-        "INSERT INTO card_videos (user_id, key, title, song_title) VALUES (%s, %s, %s, %s)", (user_id, key, title, song["title"])
+        """
+        INSERT INTO card_videos (user_id, key, title, song_title, card_id)
+        VALUES (%s, %s, %s, %s, (SELECT id FROM saved_cards WHERE id = %s))
+        ON CONFLICT (key) DO UPDATE SET title = EXCLUDED.title, song_title = EXCLUDED.song_title, created_at = now(),
+          keep_until = GREATEST(card_videos.keep_until, EXCLUDED.keep_until)
+        """,
+        (user_id, key, _title(card), song["title"], card["id"]),
       )
-    unfinished.rename(target)
+      poster.replace(target.with_suffix(".jpg"))
+      unfinished.replace(target)
   except subprocess.TimeoutExpired:
     problem = "The video took too long to make. Please choose less of the song."
     logger.warning("A card video took more than %s seconds", MAKE_TIMEOUT_SECONDS)
@@ -191,9 +205,9 @@ def _make(user_id: int, key: str, card, song: dict, seconds: int, title: str) ->
   finally:
     picture.unlink(missing_ok=True)
     unfinished.unlink(missing_ok=True)
+    poster.unlink(missing_ok=True)
   with _lock:
     if problem:
-      target.with_suffix(".jpg").unlink(missing_ok=True)
       _videos[key] = {"user_id": user_id, "state": "failed", "problem": problem}
     else:
       _videos.pop(key, None)

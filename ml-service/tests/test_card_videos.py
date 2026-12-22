@@ -289,10 +289,51 @@ def test_a_video_is_kept_a_month_on_my_cards(tmp_path, monkeypatch):
   second = make_one(tmp_path, "second")
   monkeypatch.setattr(card_videos, "MAX_VIDEOS", 1)
   song = client.get("/card-songs").json()["own"][0]
-  body = {"card_id": saved_card()["id"], "song_id": song["id"], "seconds": 30}
+  body = {"card_id": saved_card(verse=17)["id"], "song_id": song["id"], "seconds": 30}
   assert client.post("/card-videos", json=body).status_code == 409
   assert client.delete(f"/card-videos/{second['id']}").json()["videos"] == []
   assert list(card_videos.folder().glob("*/*")) == []
+
+
+def test_a_new_video_of_a_card_replaces_its_old_one_once_it_is_ready(tmp_path, monkeypatch):
+  user = register("ann")
+  first = make_one(tmp_path)
+  link = f"/card-video/{first['id']}/file"
+  old_file, old_picture = client.get(link).content, client.get(f"/card-video/{first['id']}/picture").content
+  member_messages.send(user["id"], {"text": "Watch."}, "Dave", video_id=first["number"])
+  card = saved_card()
+  second_song = upload(sound(tmp_path / "second.mp3", seconds=5).read_bytes(), "second.mp3").json()["song"]
+
+  # While it is being made, and when it fails, the old one stays.
+  run_ffmpeg = card_songs.run_ffmpeg
+  seen = []
+
+  def fail(arguments, timeout_seconds):
+    seen.append((client.get(f"/card-videos/{first['id']}").json()["state"], client.get(link).content == old_file))
+    raise subprocess.SubprocessError()
+
+  monkeypatch.setattr(card_songs, "run_ffmpeg", fail)
+  assert make(card["id"], second_song["id"])["state"] == "failed"
+  assert seen == [("making", True)]
+  assert client.get(link).content == old_file and client.get(f"/card-video/{first['id']}/picture").content == old_picture
+
+  monkeypatch.setattr(card_songs, "run_ffmpeg", run_ffmpeg)
+  monkeypatch.setattr(card_videos, "MAX_VIDEOS", 1)
+  assert make(card["id"], second_song["id"])["state"] == "ready"
+  [video] = client.get("/card-videos").json()["videos"]
+  assert (video["id"], video["number"], video["song"]) == (first["id"], first["number"], "second")
+  assert client.get(link).content != old_file, "links already sent play the new one"
+  assert client.get("/messages").json()["messages"][0]["video"] == first["id"]
+  assert sorted(file.suffix for file in card_videos.folder().glob("*/*")) == [".jpg", ".mp4"]
+
+  # Another card's video is another one, and a video that names no card stays.
+  monkeypatch.setattr(card_videos, "MAX_VIDEOS", 30)
+  make(saved_card(verse=17)["id"], second_song["id"])
+  assert len(client.get("/card-videos").json()["videos"]) == 2
+  with connect() as connection:
+    connection.execute("UPDATE card_videos SET card_id = NULL WHERE key = %s", (first["id"],))
+  make(card["id"], second_song["id"])
+  assert len(client.get("/card-videos").json()["videos"]) == 3
 
 
 def test_a_video_made_before_they_were_kept_is_listed(tmp_path):
