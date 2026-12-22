@@ -2058,21 +2058,16 @@ def my_forms_working_on_done(submission_id: int, done: DoneForm, request: Reques
 @app.get("/prayer-chain")
 def prayer_chain(request: Request, response: Response):
   """The Prayer Chain's requests, read from Planning Center (2026-12-22): only for a member it confirms is on the
-  Prayer Chain and whose account's prayer flag is on (planning_center_prayers.py). Kept nowhere, browsers included."""
+  Prayer Chain and whose account's prayer flag is on (planning_center_prayers.py). Kept nowhere, browsers included. They are shown
+  among the Prayer Wall's own; anyone else gets an empty list, never a sign that there is something to see."""
   response.headers["Cache-Control"] = "no-store"
-  user = require_user(request, "Please log in to see the Prayer Chain's requests.")
+  user = require_user(request, "Please log in.")
   try:
     return {"requests": planning_center_prayers.requests(user["id"])}
   except planning_center_prayers.PrayerProblem as problem:
-    raise HTTPException(status_code=problem.status, detail=str(problem), headers={"Cache-Control": "no-store"})
-
-
-@app.get("/prayer-chain/access")
-def prayer_chain_access(request: Request, response: Response):
-  """Whether to offer the Prayer Chain page to this member (its sidebar entry); the page checks again."""
-  response.headers["Cache-Control"] = "no-store"
-  user = require_user(request, "Please log in to see the Prayer Chain's requests.")
-  return {"may_see": planning_center_prayers.may_see(user["id"])}
+    if problem.status != 403:
+      logging.getLogger("planning_center_prayers").warning("Prayer Chain requests not shown: %s", problem)
+    return {"requests": []}
 
 
 @app.get("/team-songs")

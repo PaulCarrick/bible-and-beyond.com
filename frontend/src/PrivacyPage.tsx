@@ -244,7 +244,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
         </li>
         <li>
           <strong>Prayer Chain requests.</strong> A request sent to the church&rsquo;s Prayer Chain through its Planning
-          Center is shown here, with the name on the profile it was filed under, only to logged-in members of that Prayer
+          Center is shown on the Prayer Wall, with the name on the profile it was filed under, only to logged-in members of that Prayer
           Chain whom an administrator has allowed. This site reads it from Planning Center each time and does not store it.
         </li>
         <li>

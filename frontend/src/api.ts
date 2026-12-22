@@ -2626,7 +2626,7 @@ export async function fetchPlanSongs(planId: string): Promise<TeamSongLibrary> {
 }
 
 // The Prayer Chain's requests from Planning Center (2026-12-22): only for a member of the Prayer Chain whose account
-// may see them, checked by the server every time. Never kept in the browser.
+// may see them, checked by the server every time; anyone else gets none, with no word of why. Never kept in the browser.
 export interface PrayerChainRequest {
   id: string
   name: string
@@ -2639,14 +2639,6 @@ export async function fetchPrayerChain(): Promise<PrayerChainRequest[]> {
     await fetch(`${mlServiceUrl}/prayer-chain`, { credentials: 'include', cache: 'no-store' }),
   )
   return answer.requests
-}
-
-// Whether to show the Prayer Chain in the sidebar; the page itself is checked again.
-export async function fetchMaySeePrayerChain(): Promise<boolean> {
-  const answer = await readJson<{ may_see: boolean }>(
-    await fetch(`${mlServiceUrl}/prayer-chain/access`, { credentials: 'include', cache: 'no-store' }),
-  )
-  return answer.may_see
 }
 
 export function teamSongItemAddress(itemId: string): string {
