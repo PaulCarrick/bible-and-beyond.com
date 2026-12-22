@@ -351,6 +351,8 @@ export interface MemberMessage {
   created_at: string
   read_at: string | null
   level: 'notification' | 'warning' | 'important'
+  // The key of its video, or null.
+  video: string | null
 }
 
 export interface BibleContents {

@@ -243,7 +243,7 @@ def account_for_admin(drupal_uid: int, email: str | None) -> dict | None:
 
 
 def admin_cards(drupal_uid: int, email: str | None, limit: int = 30) -> dict:
-  """For the Drupal admin: the administrator's site account and its newest cards, each with its thumbnail as a
+  """For the Drupal admin: the administrator's site account and its newest cards, and videos (card_videos.py), each with its thumbnail as a
   data: address (the admin site cannot fetch the member-only addresses)."""
   account = account_for_admin(drupal_uid, email)
   cards = []
@@ -265,4 +265,6 @@ def admin_cards(drupal_uid: int, email: str | None, limit: int = 30) -> dict:
         "created_at": card["created_at"],
         "thumbnail": "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode(),
       })
-  return {"account": account, "cards": cards}
+  import card_videos
+
+  return {"account": account, "cards": cards, "videos": card_videos.admin_videos(account["id"]) if account else []}

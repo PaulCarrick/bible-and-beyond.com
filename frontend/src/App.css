@@ -3712,7 +3712,8 @@ div.welcome-lead > p {
   flex-wrap: wrap;
 }
 
-.my-card img {
+.my-card img,
+.my-card > video {
   width: 160px;
   height: auto;
   border-radius: 8px;
@@ -4915,6 +4916,14 @@ div.welcome-lead > p {
 
 .member-message-text p {
   margin: 0 0 0.5em;
+}
+
+.member-message-video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0.75rem 0;
+  border-radius: 8px;
 }
 
 .member-message-meta {

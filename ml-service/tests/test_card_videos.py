@@ -2,9 +2,13 @@
 sounds. They use the real tables with their own accounts and songs, temporary folders (conftest.py), and remove their
 rows after."""
 
+import json
 import re
 import subprocess
+import sys
 import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,8 +16,12 @@ from fastapi.testclient import TestClient
 import accounts
 import card_songs
 import card_videos
+import group_schedules
+import groups
+import member_messages
 import music
 import pii_sql
+import saved_cards
 import site_users
 from main import app
 from search import connect
@@ -22,6 +30,7 @@ PASSWORD = "correct horse battery"
 DOMAIN = "card-videos-test.example"
 SITE_SONG = "card-videos-test-song"
 HIDDEN_SONG = "card-videos-test-hidden"
+TOOL = Path(__file__).resolve().parent.parent / "scripts" / "manage_member_messages.py"
 client = TestClient(app)
 
 
@@ -186,7 +195,7 @@ def test_every_published_song_of_the_site_is_offered_and_a_video_is_made_with_it
   words = about(path)
   assert re.search(r"Video: h264.*yuv420p.*1080x1350", words) and "Audio: aac" in words
   assert re.search(r"Duration: 00:00:0[23]\.", words), "the video ends with the song"
-  assert [file.suffix for file in card_videos.folder().glob("*/*")] == [".mp4"]
+  assert sorted(file.suffix for file in card_videos.folder().glob("*/*")) == [".jpg", ".mp4"]
 
   register("ben")
   assert client.get(f"/card-videos/{video['id']}").status_code == 404
@@ -238,15 +247,178 @@ def test_a_failure_is_told_and_leaves_nothing(tmp_path, monkeypatch):
   assert list(card_videos.folder().glob("*/*")) == []
 
 
-def test_old_videos_go_and_a_deleted_account_takes_its_songs_and_videos(tmp_path, monkeypatch):
+def test_a_deleted_account_takes_its_songs_and_videos(tmp_path):
   user = register("ann")
-  song = upload(sound(tmp_path / "song.mp3").read_bytes(), "song.mp3").json()["song"]
-  card = saved_card()
-  first = make(card["id"], song["id"])
-  monkeypatch.setattr(card_videos, "KEEP_SECONDS", -1)
-  card_videos.remove_old()
-  assert client.get(f"/card-videos/{first['id']}").status_code == 404
-  monkeypatch.setattr(card_videos, "KEEP_SECONDS", 60)
-  make(card["id"], song["id"])
+  make_one(tmp_path)
   site_users.delete_user(user["id"])
   assert not (card_songs.folder() / str(user["id"])).exists() and not (card_videos.folder() / str(user["id"])).exists()
+
+
+def make_one(tmp_path, name="song") -> dict:
+  """A video of the member logged in, as My cards lists it."""
+  song = upload(sound(tmp_path / f"{name}.mp3").read_bytes(), f"{name}.mp3").json()["song"]
+  video = make(saved_card()["id"], song["id"])
+  assert video["state"] == "ready", video
+  return client.get("/card-videos").json()["videos"][0]
+
+
+def pass_months(video, months):
+  with connect() as connection:
+    connection.execute("UPDATE card_videos SET keep_until = keep_until - %s * interval '1 month' WHERE key = %s", (months, video["id"]))
+
+
+def is_kept(video) -> bool:
+  card_videos.remove_old()
+  return client.get(f"/card-video/{video['id']}").status_code == 200
+
+
+def test_a_video_is_kept_a_month_on_my_cards(tmp_path, monkeypatch):
+  register("ann")
+  video = make_one(tmp_path)
+  assert "John 3:16" in video["title"] and video["song"] == "song"
+  assert is_kept(video)
+  assert client.delete(f"/card-videos/{'0' * 32}").status_code == 404
+  register("ben")
+  assert client.get("/card-videos").json()["videos"] == []
+  assert client.delete(f"/card-videos/{video['id']}").status_code == 404
+  assert is_kept(video)
+  pass_months(video, 2)
+  assert not is_kept(video)
+  assert list(card_videos.folder().glob("*/*")) == []
+
+  second = make_one(tmp_path, "second")
+  monkeypatch.setattr(card_videos, "MAX_VIDEOS", 1)
+  song = client.get("/card-songs").json()["own"][0]
+  body = {"card_id": saved_card()["id"], "song_id": song["id"], "seconds": 30}
+  assert client.post("/card-videos", json=body).status_code == 409
+  assert client.delete(f"/card-videos/{second['id']}").json()["videos"] == []
+  assert list(card_videos.folder().glob("*/*")) == []
+
+
+def test_a_video_made_before_they_were_kept_is_listed(tmp_path):
+  register("ann")
+  video = make_one(tmp_path)
+  with connect() as connection:
+    connection.execute("DELETE FROM card_videos WHERE key = %s", (video["id"],))
+  for picture in card_videos.folder().glob("*/*.jpg"):
+    picture.unlink()
+  [listed] = client.get("/card-videos").json()["videos"]
+  assert listed["id"] == video["id"] and listed["title"] == "Verse card"
+  assert client.get(f"/card-video/{video['id']}/picture").content[:3] == b"\xff\xd8\xff"
+
+
+def test_anyone_with_the_link_plays_a_video_even_when_login_is_required(tmp_path, monkeypatch):
+  register("ann")
+  video = make_one(tmp_path)
+  client.cookies.clear()
+  monkeypatch.setattr("main.login_is_required", lambda: True)
+  page = client.get(f"/card-video/{video['id']}")
+  assert page.status_code == 200 and f"/card-video/{video['id']}/file" in page.text and "noindex" in page.text
+  part = client.get(f"/card-video/{video['id']}/file", headers={"Range": "bytes=0-99"})
+  assert part.status_code == 206 and len(part.content) == 100, "phones ask for a video in parts"
+  assert client.get(f"/card-video/{'0' * 32}").status_code == 404
+  assert client.get(f"/card-video/{video['id']}/other").status_code == 422
+  assert client.get("/card-videos").status_code == 401
+
+
+# --- in emails and notices -----------------------------------------------------------------------------------
+
+ADMIN = {"uid": 7777, "email": f"dave@{DOMAIN}"}
+
+
+@pytest.fixture
+def emails(monkeypatch):
+  sent = []
+  monkeypatch.setenv("SITE_URL", "https://site.example")
+  monkeypatch.setattr(groups, "load_mail_settings", lambda: {"from_address": "site@site.example"})
+  monkeypatch.setattr(groups, "send_email", lambda settings, email, recipients=None: sent.append(email))
+  return sent
+
+
+@pytest.fixture
+def group(tmp_path):
+  """Dave's group with one contact, and Dave's video in .video (its number for the admin forms in "number")."""
+  register("dave")
+  video = make_one(tmp_path)
+  made = groups.save_group(None, {"name": "Card videos test group"}, 7777, "Dave", ADMIN["email"])
+  groups.add_member(made["id"], {"email": f"contact@{DOMAIN}", "name": "Carl"})
+  yield {"id": made["id"], "video": video, "member": groups.get_group(made["id"])["members"][0]["id"]}
+  groups.delete_group(made["id"])
+
+
+def check_email(email, video):
+  link = f"https://site.example/api/card-video/{video['id']}"
+  html = email.get_body(("html",)).get_content()
+  assert re.search(f'<a href="{link}"><img src="cid:', html) and f"Watch the video: {link}" in email.get_body(("plain",)).get_content()
+  assert not list(email.iter_attachments()), "the picture opens the video, so nothing is attached"
+
+
+def test_a_video_goes_in_a_group_message_and_an_email_to_one_member(emails, group):
+  assert [each["id"] for each in saved_cards.admin_cards(7777, ADMIN["email"])["videos"]] == [group["video"]["number"]]
+  details = {"subject": "Hi", "saved_video": group["video"]["number"], "admin": ADMIN}
+  pass_months(group["video"], 2)
+  for words in ({"text": "Hello."}, {"html": "<p>Hello <strong>all</strong>.</p>"}):
+    emails.clear()
+    assert groups.send(group["id"], "message", {**details, **words}, "dave", pause=0)["emailed"] == 1
+    for email in emails:
+      check_email(email, group["video"])
+  assert is_kept(group["video"]), "the month starts again when it goes out"
+  emails.clear()
+  groups.email_member(group["id"], group["member"], "Hello.", "dave", card=groups._saved_card(details))
+  check_email(emails[0], group["video"])
+  with pytest.raises(groups.GroupProblem):
+    groups.send(group["id"], "message", {**details, "text": "Hello.", "admin": {"uid": 1, "email": "nobody@example.test"}}, "x", pause=0)
+
+
+def test_a_scheduled_email_keeps_its_video_until_it_has_gone(emails, group):
+  now = datetime.now(timezone.utc)
+  details = {
+    "kind": "message", "subject": "Later", "html": "<p>Hello.</p>", "repeat": "once", "on_date": (now + timedelta(days=90)).date().isoformat(),
+    "send_time": "09:00", "timezone": "UTC", "saved_video": group["video"]["number"], "admin": ADMIN,
+  }
+  schedule = group_schedules.add_schedule(group["id"], details, "dave")
+  assert schedule["saved_video_id"] == group["video"]["number"] and schedule["saved_card_id"] is None
+  pass_months(group["video"], 3)
+  assert is_kept(group["video"]), "it waits for its email"
+  # Someone else may change the words and keep the video.
+  changed = group_schedules.update_schedule(group["id"], schedule["id"], {**details, "admin": {"uid": 1, "email": ""}, "subject": "Changed"})
+  assert changed["saved_video_id"] == group["video"]["number"]
+  due = datetime.combine((now + timedelta(days=90)).date(), datetime.min.time(), timezone.utc) + timedelta(hours=9, minutes=5)
+  assert group_schedules.send_due(due, pause=0)["sent"] == 1
+  check_email(emails[0], group["video"])
+  assert is_kept(group["video"]), "and stays a month after it went"
+  pass_months(group["video"], 2)
+  assert not is_kept(group["video"])
+  assert group_schedules.get_schedule(group["id"], schedule["id"])["saved_video_id"] is None
+
+
+def tool(*arguments, details):
+  run = subprocess.run([sys.executable, str(TOOL), *arguments], input=json.dumps(details), capture_output=True, text=True)
+  return json.loads(run.stdout)
+
+
+def test_a_notice_plays_its_video_until_it_is_deleted(group):
+  ann = register("ann")
+  number, key = group["video"]["number"], group["video"]["id"]
+  words = {"text": "Watch this.", "saved_video": number}
+  assert not tool("send", f"--user={ann['id']}", details={**words, "admin": {"uid": 1, "email": ""}})["ok"]
+  assert tool("send", f"--user={ann['id']}", "--by=Dave", details={**words, "admin": ADMIN})["message"]["video"] == key
+  [message] = client.get("/messages/unread").json()["messages"]
+  assert message["video"] == key
+  [notice] = member_messages.list_notices("user", ann["id"])
+  assert notice["saved_video_id"] == number
+  # Another administrator changes the words and keeps the video, then takes it off.
+  change = {"text": "New words.", "level": "notification", "effective_on": "", "expires_on": "", "saved_video": number}
+  assert member_messages.update_notice(notice["id"], "user", ann["id"], change)["saved_video_id"] == number
+  assert member_messages.update_notice(notice["id"], "user", ann["id"], {**change, "saved_video": None})["saved_video_id"] is None
+  assert client.get("/messages").json()["messages"][0]["video"] is None
+
+  # A notice to a group for a later day keeps the video a month from that day.
+  groups.add_member(group["id"], {"email": f"ann@{DOMAIN}"})
+  later = (datetime.now(timezone.utc) + timedelta(days=70)).date().isoformat()
+  groups.send_notice(group["id"], {"text": "Later."}, "notification", "Dave", {"effective_on": later, "saved_video": number, "admin": ADMIN})
+  pass_months(group["video"], 2)
+  assert is_kept(group["video"])
+  card_videos.delete(saved_cards.account_for_admin(7777, ADMIN["email"])["id"], key)
+  [waiting] = member_messages.list_notices("group", group["id"])
+  assert waiting["saved_video_id"] is None

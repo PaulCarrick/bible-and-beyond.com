@@ -14,12 +14,16 @@ send_to_all leaves a message for every open account (All users on the Groups pag
 Each message sent is also one notice (member_notices, 2026-12-22, the owner's request: "a way to edit all fields in a
 notice including the dates"), to one account, a group or all users; every account's copy points to it. update_notice
 changes its words, level and dates for everyone who got it, and delete_notice takes it away from everyone. A change
-never marks a copy unread, so someone who has seen it finds the new version on My messages, not in the banner."""
+never marks a copy unread, so someone who has seen it finds the new version on My messages, not in the banner.
+
+A notice may carry one of the sender's card videos (saved_video_id; card_videos.py, 2026-12-22), which plays under its
+words until the video is deleted, a month after the notice takes effect."""
 
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import formatted_text
+from card_videos import CardVideoProblem, chosen, keep_for_message
 from search import connect
 
 MAX_MESSAGES_PER_USER = 1000
@@ -43,12 +47,14 @@ def _describe(row) -> dict:
     "created_at": row[3].isoformat(),
     "read_at": row[4].isoformat() if row[4] else None,
     "level": row[5],
+    # The key of its video (card_videos.py), or None.
+    "video": row[6],
   }
 
 
 # A message set for a later day is dated from that day, not from when it was written.
 SHOWN_FROM = "coalesce(effective_at, created_at)"
-COLUMNS = f"id, html, sent_by, {SHOWN_FROM}, read_at, level"
+COLUMNS = f"id, html, sent_by, {SHOWN_FROM}, read_at, level, (SELECT v.key FROM member_notices n JOIN card_videos v ON v.id = n.saved_video_id WHERE n.id = notice_id)"
 IS_EFFECTIVE = "(effective_at IS NULL OR effective_at <= now())"
 IS_NOT_EXPIRED = "(expires_at IS NULL OR expires_at > now())"
 
@@ -98,7 +104,16 @@ def dates(details, notice: dict | None = None) -> dict:
   }
 
 
-def _checked(message, sent_by: str, level: str, when: dict | None) -> dict:
+def chosen_video(details: dict) -> int | None:
+  """The sender's card video chosen for a notice (details["saved_video"] and "admin"), or None."""
+  try:
+    found = chosen(details)
+  except CardVideoProblem as problem:
+    raise MessageProblem(str(problem)) from problem
+  return found[1] if found else None
+
+
+def _checked(message, sent_by: str, level: str, when: dict | None, video_id: int | None) -> dict:
   if level not in LEVELS:
     raise MessageProblem("Please choose Notification, Warning or Important.")
   try:
@@ -112,14 +127,16 @@ def _checked(message, sent_by: str, level: str, when: dict | None) -> dict:
     "level": level,
     "effective_at": (when or {}).get("effective_at"),
     "expires_at": (when or {}).get("expires_at"),
+    "saved_video_id": video_id,
   }
 
 
 def _add_notice(connection, audience: str, target_id: int | None, values: dict) -> int:
+  keep_for_message(connection, values["saved_video_id"], values["effective_at"])
   return connection.execute(
     """
-    INSERT INTO member_notices (audience, user_id, group_id, html, text, sent_by, level, effective_at, expires_at)
-    VALUES (%(audience)s, %(notice_user_id)s, %(group_id)s, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s)
+    INSERT INTO member_notices (audience, user_id, group_id, html, text, sent_by, level, effective_at, expires_at, saved_video_id)
+    VALUES (%(audience)s, %(notice_user_id)s, %(group_id)s, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s, %(saved_video_id)s)
     RETURNING id
     """,
     values | {
@@ -145,10 +162,11 @@ def _add_copies(connection, notice_id: int, values: dict, user_ids: list[int] | 
   ).rowcount
 
 
-def send(user_id: int, message, sent_by: str, level: str = "notification", when: dict | None = None) -> dict:
+def send(user_id: int, message, sent_by: str, level: str = "notification", when: dict | None = None, video_id: int | None = None) -> dict:
   """Keeps a message for a member. message: {"html": ...} (from the editor) or {"text": ...}; level one of LEVELS;
-  when: what dates() gave (None: from now on, never expires)."""
-  values = _checked(message, sent_by, level, when) | {"user_id": user_id}
+  when: what dates() gave (None: from now on, never expires); video_id: one of the sender's
+  card videos (card_videos.chosen)."""
+  values = _checked(message, sent_by, level, when, video_id) | {"user_id": user_id}
   with connect() as connection:
     if connection.execute("SELECT 1 FROM users WHERE id = %s", (user_id,)).fetchone() is None:
       raise MessageProblem("There is no such account. It may have been deleted.")
@@ -172,10 +190,10 @@ def count_all_users() -> int:
     return connection.execute("SELECT count(*) FROM users WHERE disabled_at IS NULL").fetchone()[0]
 
 
-def send_to_all(message, sent_by: str, level: str = "notification", when: dict | None = None) -> int:
+def send_to_all(message, sent_by: str, level: str = "notification", when: dict | None = None, video_id: int | None = None) -> int:
   """Keeps a message for every account that is not closed, in one statement (all or none). An account already at
   MAX_MESSAGES_PER_USER is left out, and one made later does not get it. Returns how many it was left for."""
-  values = _checked(message, sent_by, level, when)
+  values = _checked(message, sent_by, level, when, video_id)
   with connect() as connection:
     return _add_copies(connection, _add_notice(connection, "all", None, values), values, None)
 
@@ -186,10 +204,10 @@ def subject_of(text: str) -> str:
   return subject if len(subject) <= 80 else subject[:79].rstrip() + "…"
 
 
-def send_to_group(group_id: int, user_ids: list[int], message, sent_by: str, sender: str, level: str, when: dict, skipped: int) -> int:
+def send_to_group(group_id: int, user_ids: list[int], message, sent_by: str, sender: str, level: str, when: dict, skipped: int, video_id: int | None = None) -> int:
   """A notice to a group: a copy for each of user_ids, all or none, and its line in the group's Sent table (by sent_by;
   skipped members had no copy to get). sender is the name the members see. Returns how many it was left for."""
-  values = _checked(message, sender, level, when)
+  values = _checked(message, sender, level, when, video_id)
   with connect() as connection:
     notice_id = _add_notice(connection, "group", group_id, values)
     sent = _add_copies(connection, notice_id, values, user_ids)
@@ -210,7 +228,8 @@ NOTICE_COLUMNS = """
   n.id, n.html, n.text, n.sent_by, n.level, n.effective_at, n.expires_at, n.created_at, n.updated_at,
   CASE WHEN n.effective_at > now() THEN 'waiting' WHEN n.expires_at <= now() THEN 'expired' ELSE 'showing' END,
   (SELECT count(*) FROM member_messages m WHERE m.notice_id = n.id),
-  (SELECT count(*) FROM member_messages m WHERE m.notice_id = n.id AND m.read_at IS NOT NULL)
+  (SELECT count(*) FROM member_messages m WHERE m.notice_id = n.id AND m.read_at IS NOT NULL),
+  n.saved_video_id
 """
 
 
@@ -231,6 +250,7 @@ def _describe_notice(row, zone: ZoneInfo) -> dict:
     "state": row[9],
     "recipients": row[10],
     "seen": row[11],
+    "saved_video_id": row[12],
   }
 
 
@@ -270,14 +290,21 @@ def get_notice(notice_id: int, audience: str, target_id: int | None = None, time
 
 
 def update_notice(notice_id: int, audience: str, target_id: int | None, details: dict) -> dict:
-  """Changes a notice's words, level and dates for everyone who got it. details: html or text, level, effective_on,
-  expires_on and timezone. Who sent it stays, and a copy that was seen stays seen."""
+  """Changes a notice's words, level, dates and video for everyone who got it. details: html or text, level,
+  effective_on, expires_on, timezone and saved_video (left out it stays; the one it has may be anyone's, another must be
+  the changer's own). Who sent it stays, and a copy that was seen stays seen."""
   timezone_name = str(details.get("timezone") or "UTC")
   notice = get_notice(notice_id, audience, target_id, timezone_name)
-  values = _checked(details, notice["sent_by"], str(details.get("level") or ""), dates(details, notice)) | {"id": notice_id}
+  video_id = notice["saved_video_id"]
+  if "saved_video" in details and str(details["saved_video"] or "") != str(video_id or ""):
+    video_id = chosen_video(details)
+  values = _checked(details, notice["sent_by"], str(details.get("level") or ""), dates(details, notice), video_id) | {"id": notice_id}
   changes = "html = %(html)s, text = %(text)s, level = %(level)s, effective_at = %(effective_at)s, expires_at = %(expires_at)s"
   with connect() as connection:
-    connection.execute(f"UPDATE member_notices SET {changes}, updated_at = now() WHERE id = %(id)s", values)
+    # A video it already had is only kept longer when the notice was moved to a later day.
+    if video_id != notice["saved_video_id"] or values["effective_at"]:
+      keep_for_message(connection, video_id, values["effective_at"])
+    connection.execute(f"UPDATE member_notices SET {changes}, saved_video_id = %(saved_video_id)s, updated_at = now() WHERE id = %(id)s", values)
     connection.execute(f"UPDATE member_messages SET {changes} WHERE notice_id = %(id)s", values)
     connection.execute(
       """

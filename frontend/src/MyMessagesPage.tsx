@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchMessages } from './api'
+import MessageVideo from './MessageVideo'
 import type { MemberMessage } from './types'
 
 const LEVEL_NAMES = { notification: 'Notification', warning: 'Warning', important: 'Important' }
@@ -27,6 +28,7 @@ function MyMessagesPage() {
         <article key={message.id} className={`member-message member-message-${message.level}`}>
           <p className="member-message-level">{LEVEL_NAMES[message.level]}</p>
           <div className="member-message-text" dangerouslySetInnerHTML={{ __html: message.html }} />
+          {message.video && <MessageVideo video={message.video} />}
           <p className="member-message-meta">
             {message.sent_by ? `From ${message.sent_by}, ` : ''}
             {new Date(message.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}

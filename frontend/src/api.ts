@@ -2274,6 +2274,30 @@ export async function fetchCardVideo(videoId: string): Promise<CardVideo> {
   return readJson(await fetch(`${mlServiceUrl}/card-videos/${videoId}`, { credentials: 'include', cache: 'no-store' }))
 }
 
+// A finished video, kept for a month and listed on My cards.
+export interface SavedCardVideo {
+  id: string
+  title: string
+  song: string
+  created_at: string
+  keep_until: string
+}
+
+export async function fetchCardVideos(): Promise<SavedCardVideo[]> {
+  const response = await fetch(`${mlServiceUrl}/card-videos`, { credentials: 'include', cache: 'no-store' })
+  return (await readJson<{ videos: SavedCardVideo[] }>(response)).videos
+}
+
+export async function deleteCardVideo(videoId: string): Promise<SavedCardVideo[]> {
+  const response = await fetch(`${mlServiceUrl}/card-videos/${videoId}`, { method: 'DELETE', credentials: 'include' })
+  return (await readJson<{ videos: SavedCardVideo[] }>(response)).videos
+}
+
+// A video, or its picture, by its random key alone: what a notice plays.
+export function messageVideoAddress(video: string, file: 'file' | 'picture'): string {
+  return `${mlServiceUrl}/card-video/${video}/${file}`
+}
+
 export async function cardVideoFile(videoId: string): Promise<Blob> {
   const response = await fetch(`${mlServiceUrl}/card-videos/${videoId}/file`, { credentials: 'include' })
   if (!response.ok) {

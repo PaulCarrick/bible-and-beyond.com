@@ -58,6 +58,8 @@ class MessageCard:
   url: str
   # The Content-ID the email's HTML uses for it.
   content_id: str
+  # The page a video's picture opens (card_videos.py); "" for a picture.
+  link: str = ""
 
 
 def cards_folder() -> Path:
@@ -457,22 +459,26 @@ def attach_to_email(
 def attach_card_file(email, card: MessageCard, alternative_text: str = "") -> None:
   """A member's saved verse card attached to a group message (saved_cards.py; 2026-11-26): shown in the email's
   HTML (cid:, above the words; an HTML version is made when the message had none) and attached as a JPEG they can
-  save."""
+  save. A video's picture (card.link) links to the page that plays it instead, and nothing is attached."""
   import re
   from html import escape
 
   if not email.is_multipart():
-    attach_to_email(email, card, alternative_text)
+    attach_to_email(email, card, alternative_text, link=card.link or None)
   else:
     html_part = email.get_body(preferencelist=("html",))
     picture = (
-      f'<p><img src="cid:{card.content_id}" alt="{escape(alternative_text[:300])}" width="540" '
-      'style="max-width:100%;height:auto;border-radius:8px;border:0;"></p>'
+      f'<img src="cid:{card.content_id}" alt="{escape(alternative_text[:300])}" width="540" '
+      'style="max-width:100%;height:auto;border-radius:8px;border:0;">'
     )
+    if card.link:
+      picture = f'<a href="{escape(card.link)}">{picture}</a>'
+    picture = f"<p>{picture}</p>"
     content, found = re.subn(r"(<body[^>]*>)", lambda match: match.group(1) + picture, html_part.get_content(), count=1)
     html_part.set_content(content if found else picture + content, subtype="html")
     html_part.add_related(card.path.read_bytes(), "image", "jpeg", cid=f"<{card.content_id}>", filename="verse.jpg")
-  email.add_attachment(card.path.read_bytes(), maintype="image", subtype="jpeg", filename="verse-card.jpg")
+  if not card.link:
+    email.add_attachment(card.path.read_bytes(), maintype="image", subtype="jpeg", filename="verse-card.jpg")
 
 
 # --- what goes on the card ---------------------------------------------------------------------------------

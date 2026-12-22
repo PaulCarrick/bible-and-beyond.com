@@ -1028,8 +1028,11 @@ def _prepare(group: dict, kind: str, details: dict) -> tuple:
     else:
       text = _text(details.get("text", ""), "message" if kind == "message" else "words for the picture", MESSAGE_LIMIT if kind == "message" else PICTURE_TEXT_LIMIT)
     words, link = f"{group['name']}: {subject}. {text}", ""
-    if kind == "message" and details.get("saved_card"):
+    if kind == "message":
       card = _saved_card(details)
+      if card is not None and card.link:
+        link = card.link
+        text, html = _with_video_link(card, text, html)
 
   return subject, text, verse, card, words, link, html
 
@@ -1061,10 +1064,35 @@ def card_owner(details: dict) -> tuple[int, int] | None:
   return user_id, card_id
 
 
+def video_owner(details: dict) -> tuple[int, int] | None:
+  """The card video chosen (details["saved_video"]), as card_owner does for a card: (user id, video id) or None."""
+  import card_videos
+
+  try:
+    return card_videos.chosen(details, details.get("card_user_id"))
+  except card_videos.CardVideoProblem as problem:
+    raise GroupProblem(str(problem)) from problem
+
+
+def _with_video_link(card, text: str, html: str | None) -> tuple[str, str | None]:
+  """The words of a message with a video, with its link after them (some mail programs hide pictures)."""
+  if html is not None:
+    html += f'<p><a href="{escape(card.link)}">Watch the video</a></p>'
+  return f"{text}\n\nWatch the video: {card.link}", html
+
+
 def _saved_card(details: dict):
-  """The sender's own saved verse card for a message (card_owner), copied so a text can fetch it; None without one."""
+  """The sender's own saved verse card for a message (card_owner), copied so a text can fetch it, or the picture of
+  their card video (video_owner), whose link is the page that plays it; None without one."""
+  import card_videos
   import saved_cards
 
+  video = video_owner(details)
+  if video is not None:
+    try:
+      return card_videos.message_card(*video)
+    except card_videos.CardVideoProblem as problem:
+      raise GroupProblem(str(problem)) from problem
   owner = card_owner(details)
   if owner is None:
     return None
@@ -1242,6 +1270,8 @@ def email_member(
   with a plain-text copy; without it, text is sent as plain text. card: the leader's saved verse card (a
   message_cards.MessageCard; 2026-11-26), shown in the email and attached. Returns the member (id, name)."""
   text, html = member_message(text, html)
+  if card is not None and card.link:
+    text, html = _with_video_link(card, text, html)
   group = get_group(group_id)
   address, token = member_recipient(group_id, member_id)
   subject = member_subject(group, subject)
@@ -1527,10 +1557,11 @@ def send_notice(group_id: int, message, level: str, sent_by: str, dates: dict | 
   member with an open site account who has not stopped the group's messages. Contacts have no account, so they get
   nothing (counted). Nothing is emailed or texted. Recorded in the Sent table as kind 'notice', its subject the
   start of the words and emailed the number of accounts it was left for. dates may hold effective_on, expires_on and
-  timezone (member_messages.dates). Returns {sent, contacts, skipped}."""
+  timezone (member_messages.dates), and saved_video with admin (video_owner). Returns {sent, contacts, skipped}."""
   import member_messages
 
   group = get_group(group_id)
+  video = video_owner({"saved_video": (dates or {}).get("saved_video"), "admin": (dates or {}).get("admin")})
   with connect() as connection:
     rows = connection.execute(
       """
@@ -1544,7 +1575,7 @@ def send_notice(group_id: int, message, level: str, sent_by: str, dates: dict | 
   sender = f"{' '.join((sent_by or '').split())} ({group['name']})"
   try:
     when = member_messages.dates(dates or {})
-    sent = member_messages.send_to_group(group_id, user_ids, message, sent_by, sender, level, when, len(rows) - len(user_ids))
+    sent = member_messages.send_to_group(group_id, user_ids, message, sent_by, sender, level, when, len(rows) - len(user_ids), video[1] if video else None)
   except member_messages.MessageProblem as problem:
     raise GroupProblem(str(problem)) from problem
   return {"sent": sent, "contacts": contacts, "skipped": len(rows) - contacts - sent}

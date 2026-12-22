@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchUnreadMessages } from './api'
+import MessageVideo from './MessageVideo'
 import type { MemberMessage } from './types'
 
 interface MessagesBannerProps {
@@ -43,6 +44,7 @@ function MessagesBanner({ userId, onShowAll }: MessagesBannerProps) {
       {messages.map((message) => (
         <div key={message.id} className={`member-message member-message-${message.level}`}>
           <div className="member-message-text" dangerouslySetInnerHTML={{ __html: message.html }} />
+          {message.video && <MessageVideo video={message.video} />}
           <p className="member-message-meta">
             {message.sent_by ? `From ${message.sent_by}, ` : ''}
             {new Date(message.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}

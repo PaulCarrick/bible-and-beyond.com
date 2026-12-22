@@ -351,6 +351,9 @@ sections:
       the Welcome page the next time they open the site while logged in, and on their My messages page. Members
       without an account, closed accounts and those who stopped the group's messages do not get it; the page says
       how many. The Sent table lists it as a Notice, with how many it was left for.</p>
+      <p><strong>A video in a notice.</strong> <em>Add one of your videos</em>, under the words, lists the videos on My
+      cards of your own account on the site. The one chosen plays right in the notice, in the banner and on My messages.
+      It is kept for a month after the notice takes effect; the notice then stays without it.</p>
       <p><strong>When a notice shows.</strong> Set
       <strong>Effective on</strong> to have it start on a later day (it is today to begin with; today or empty shows it
       at once) and <strong>Expires on</strong> for its last day (empty: it never expires). After that day it is not
@@ -369,15 +372,18 @@ sections:
       <ul>
         <li><strong>Send a message</strong>: a subject and your words, written in the editor (headings, bold,
         italic, underline, strikethrough, a font, size, text colour and highlight, links, lists and quotations), which
-        the email keeps. A text is a short version with the words only. <em>Add one of your verse cards</em> lists
+        the email keeps. A text is a short version with the words only. <em>Add one of your verse cards or videos</em> lists
         the cards on My cards of your own account on the site (made with Make your own card on the Verse of the day
         page); one chosen is shown in the email, attached to it as a picture to save, and sent as a picture text to
         members who get texts. Your admin account finds your site account by its email address, or by the
         <em>Drupal administrator account</em> chosen on your Site users entry. A scheduled message and Email a
-        member offer the same choice. A <strong>Signature</strong> (one of the leader's, from the Signatures page)
+        member offer the same choice. The same list has your <strong>videos</strong> (a verse card with music, made
+        with <em>Video with music</em> on My cards). One is shown in the email as its picture with a play mark; a click
+        opens a page of the site that plays it, with no login, for anyone who has the link. A text has the link too. A
+        video is kept for a month after the last time it goes out. A <strong>Signature</strong> (one of the leader's, from the Signatures page)
         can be added to a message, verse card or picture message sent now, as on scheduled emails; it goes after the
         words and before the "Sent by …" line. A scheduled message keeps its card (it goes without it if the card is deleted
-        from My cards first), and the Scheduled list says "with a verse card". A scheduled message, Email a
+        from My cards first), and the Scheduled list says "with a verse card" (or "with a video"). A scheduled message, Email a
         member, the group's notes, signatures and tasks use the same editor; the words for a picture stay plain, as
         they are written onto the picture.</li>
         <li><strong>Send a verse card</strong>: a well-known Bible verse chosen at random, written over one of the

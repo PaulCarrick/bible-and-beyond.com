@@ -9,6 +9,7 @@ use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\NoticeFields;
 use Drupal\bible_admin\NoticeList;
+use Drupal\bible_admin\SavedCardChoice;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -53,6 +54,8 @@ class NoticeForm extends FormBase {
     ];
     $form += NoticeFields::fields($notice);
     $form['message'] = GroupEditor::field((string) $this->t('Notice'), $notice['html'], 8, TRUE);
+    // One of the sender's card videos (2026-12-22, the owner's request), played under the words.
+    $form['saved_video_box'] = SavedCardChoice::element($this->manager, $form_state, isset($notice['saved_video_id']) ? 'video-' . $notice['saved_video_id'] : NULL, TRUE);
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'];
     $form['actions']['cancel'] = ['#type' => 'link', '#title' => $this->t('Cancel'), '#url' => $listUrl, '#attributes' => ['class' => ['button']]];
@@ -71,7 +74,7 @@ class NoticeForm extends FormBase {
         (int) $form_state->get('notice')['id'],
         $audience,
         $targetId,
-        GroupEditor::value($form_state->getValue('message')),
+        GroupEditor::value($form_state->getValue('message')) + SavedCardChoice::details($form_state),
         (string) $form_state->getValue('level'),
         NoticeFields::dates($form_state),
       );

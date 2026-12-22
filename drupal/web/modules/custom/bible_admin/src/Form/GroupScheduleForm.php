@@ -85,7 +85,8 @@ class GroupScheduleForm extends FormBase {
       'message' => GroupEditor::field((string) $this->t('Message'), $isMessage ? (string) (($schedule['html'] ?? '') ?: ($schedule['text'] ?? '')) : '', 8, FALSE),
     ];
     // One of the sender's saved verse cards (SavedCardChoice; 2026-11-26), for a message.
-    $form['saved_card_box'] = SavedCardChoice::element($this->manager, $form_state, isset($schedule['saved_card_id']) ? (int) $schedule['saved_card_id'] : NULL) + ['#states' => $what(['message'])];
+    $kept = isset($schedule['saved_video_id']) ? 'video-' . $schedule['saved_video_id'] : ($schedule['saved_card_id'] ?? NULL);
+    $form['saved_card_box'] = SavedCardChoice::element($this->manager, $form_state, $kept) + ['#states' => $what(['message'])];
     $form['text'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Words for the picture'),
@@ -207,7 +208,7 @@ class GroupScheduleForm extends FormBase {
     $details['show_sent_by'] = (bool) $form_state->getValue('show_sent_by');
     if ($details['kind'] === 'message') {
       $details += GroupEditor::value($form_state->getValue('message'));
-      $details['saved_card'] = SavedCardChoice::value($form_state);
+      $details += SavedCardChoice::details($form_state);
     }
     else {
       $details['text'] = (string) $form_state->getValue('text');
