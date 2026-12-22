@@ -15,6 +15,7 @@ import psycopg
 import pii
 import planning_center_details
 
+import card_pictures
 import head_shots
 import saved_cards
 
@@ -569,6 +570,8 @@ def delete_user(user_id: int) -> dict:
     connection.execute("DELETE FROM users WHERE id = %s", (user_id,))
   # Their head shot (head_shots.py) goes too.
   head_shots.path_for(user_id).unlink(missing_ok=True)
+  # And their own pictures for verse cards (card_pictures.py).
+  card_pictures.remove_all(user_id)
   # And the pictures kept for the admin's lists (people_pictures.py).
   import people_pictures
 
