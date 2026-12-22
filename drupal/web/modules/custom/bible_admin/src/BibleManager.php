@@ -2920,6 +2920,34 @@ class BibleManager {
   }
 
   /**
+   * The largest picture the editors' Image button takes (editor_images.MAX_BYTES).
+   */
+  public const MAX_EDITOR_IMAGE_BYTES = 25 * 1024 * 1024;
+
+  /**
+   * Saves a picture put in one of the editors with their Image button. Returns its name, public address, width and
+   * height. The file waits in the private upload folder only while the tool copies it.
+   */
+  public function saveEditorImage(UploadedFile $file): array {
+    $directory = $this->uploadRoot() . '/' . bin2hex(random_bytes(16));
+    if (!mkdir($directory, 0700, TRUE) && !is_dir($directory)) {
+      throw new BibleManagerException('The upload could not be saved.');
+    }
+    try {
+      $file->move($directory, 'upload');
+      $image = $this->run(['upload', $directory . '/upload'], 'manage_editor_images.py')['image'];
+    }
+    finally {
+      $this->fileSystem->deleteRecursive($directory);
+    }
+    $this->logger->notice('@user put the picture @name in an editor.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@name' => $image['name'],
+    ]);
+    return $image;
+  }
+
+  /**
    * Puts a picture back in use, takes it out of use (kept, never chosen) or deletes it with its files.
    */
   public function changeVerseImage(string $action, string $imageId): array {

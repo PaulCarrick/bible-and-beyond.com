@@ -150,6 +150,7 @@ from search import (
   search_verses,
 )
 import document_import
+import editor_images
 import direct_posts
 import accounts
 import head_shots
@@ -189,7 +190,7 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
 OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal", "/appointment-file", "/appointment-calendar"}
 # The external API (/v1/...) checks its own API tokens (external_api), so Login required does not apply to it.
-OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/message-file/", "/v1/")
+OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/editor-image/", "/message-file/", "/v1/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
 
@@ -1952,6 +1953,20 @@ def library_image(name: str):
   """A picture from a PDF or Word upload (document_import.py). Its name comes from its contents, so it never
   changes and can be cached for a year."""
   found = document_import.image_file(name)
+  if found is None:
+    raise HTTPException(status_code=404, detail="There is no such picture.")
+  path, media_type = found
+  return FileResponse(
+    path, media_type=media_type,
+    headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"},
+  )
+
+
+@app.get("/editor-image/{name}")
+def editor_image(name: str):
+  """A picture put in a notice, an email or another text with the admin editors' Image button (editor_images.py). No
+  login: the people reading an email have none. Its name comes from its contents, so it can be cached for a year."""
+  found = editor_images.image_file(name)
   if found is None:
     raise HTTPException(status_code=404, detail="There is no such picture.")
   path, media_type = found

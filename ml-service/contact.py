@@ -235,13 +235,24 @@ def safe_font_style(style: str) -> str:
 
 class FormattedCleaner(_Cleaner):
   """The cleaner for the Drupal admin's editors (group emails, signatures, tasks): the contact form's allowlist plus
-  <span> with a font, size, text colour or highlight from the lists above."""
+  <span> with a font, size, text colour or highlight from the lists above, and pictures uploaded to this site with the
+  editor's Image button (editor_images.py)."""
 
   # Superscript, subscript and fourth-level headings since 2026-12-05, when the admin editors got the FAQ notes'
   # full toolbar (with Source).
   allowed_tags = ALLOWED_TAGS | {"span", "sup", "sub", "h4"}
   # A paragraph whose words all have one size gets it too, so its line spacing matches (_sized_blocks).
   sizes_blocks = True
+
+  def handle_starttag(self, tag, attributes):
+    # A picture uploaded with the editor's Image button (2026-12-22); any other picture is dropped.
+    if tag == "img":
+      if not self.skip_depth:
+        import editor_images
+
+        self.parts.append(editor_images.image_tag(dict(attributes)) or "")
+      return
+    super().handle_starttag(tag, attributes)
 
   def opening(self, tag: str, attributes: dict) -> str | None:
     if tag == "span":
@@ -325,6 +336,10 @@ class _TextExtractor(HTMLParser):
         self.parts.append(f"{self.list_counters[-1]}. ")
       else:
         self.parts.append("- ")
+    elif tag == "img":
+      # Only the admin editors' text has pictures: words in their place for texts and the plain copy of an email.
+      alternative_text = dict(attributes).get("alt") or ""
+      self.parts.append(f"[Picture: {alternative_text}]" if alternative_text else "[Picture]")
     elif tag in self.BLOCKS:
       self.parts.append("\n")
 
