@@ -1483,7 +1483,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           group or leader chosen again is not emailed twice). Tick <em>Send me a copy</em> to get what was emailed at your
           own address too (it is not offered when you lead the group, as the leader gets a copy already). When
           a prayer is answered, tick <em>Answered</em> beside Edit and Delete under your request (no need to edit it):
-          everyone then sees it marked &ldquo;Answered&rdquo;, and it is left out of the prayer list emails.
+          it then leaves the Prayer Wall and the prayer list emails. A request with no activity for six months (not
+          changed, and no replies) leaves the Prayer Wall too. Nothing is deleted: tick <em>Only my posts</em> to see all
+          of your own, where you can also untick Answered.
         </p>
         <Screenshot
           name="prayer-wall"
@@ -1518,7 +1520,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <strong>The Prayer Chain:</strong> members of the church’s Prayer Chain may also see <em>Prayer Chain</em> under
           Members, with the requests sent to the Prayer Chain through the church’s Planning Center. It shows only for
           someone who is on the Prayer Chain there, whose account is connected to Planning Center and whom an
-          administrator has allowed to see private requests. You can only read them here.
+          administrator has allowed to see private requests. It shows those of the last six months. You can only read
+          them here.
         </p>
       </section>
 
