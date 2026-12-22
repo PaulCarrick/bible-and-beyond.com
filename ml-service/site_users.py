@@ -20,6 +20,7 @@ import card_songs
 import card_videos
 import head_shots
 import saved_cards
+import scheduled_cards
 
 from accounts import AccountProblem, check_new_password, check_profile, check_username, hash_password, normalize_email
 from search import connect
@@ -569,6 +570,8 @@ def delete_user(user_id: int) -> dict:
   with connect() as connection:
     # Their saved cards' pictures (saved_cards.py); the rows go with the account.
     saved_cards.remove_all(connection, user_id)
+    # And those of the cards they scheduled (scheduled_cards.py).
+    scheduled_cards.remove_all(connection, user_id)
     connection.execute("DELETE FROM users WHERE id = %s", (user_id,))
   # Their head shot (head_shots.py) goes too.
   head_shots.path_for(user_id).unlink(missing_ok=True)

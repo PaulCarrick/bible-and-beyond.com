@@ -40,6 +40,7 @@ SCALAR_COLUMNS = [
   ("member_groups", "id", [("owner_email", "owner_email_lookup", "email")]),
   ("admin_tasks", "id", [("owner_email", None, None)]),
   ("group_message_copies", "message_id", [("from_address", None, None), ("to_address", None, None), ("reply_to", None, None)]),
+  ("scheduled_cards", "id", [("email", None, None)]),
 ]
 LIST_COLUMNS = [("group_message_copies", "message_id", "bcc")]
 
@@ -151,7 +152,7 @@ def main() -> int:
       if arguments.verify:
         print(f"encrypt_pii: {verify(connection)} values encrypted and readable.")
         return 0
-      connection.execute("LOCK TABLE users, group_members, member_groups, admin_tasks, group_message_copies IN SHARE ROW EXCLUSIVE MODE")
+      connection.execute("LOCK TABLE users, group_members, member_groups, admin_tasks, group_message_copies, scheduled_cards IN SHARE ROW EXCLUSIVE MODE")
       result = convert(connection)
       checked = verify(connection, result["originals"])
       for table, count in result["changed"].items():

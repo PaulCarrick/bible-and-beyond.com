@@ -85,7 +85,7 @@ def _describe(row) -> dict:
   }
 
 
-def _write_files(picture) -> str:
+def write_files(picture) -> str:
   """Saves the drawn card and its thumbnail under a new random name; returns the name."""
   target = folder()
   target.mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,7 @@ def _write_files(picture) -> str:
   return name
 
 
-def _remove_files(file_name: str) -> None:
+def remove_files(file_name: str) -> None:
   picture_path(file_name).unlink(missing_ok=True)
   thumbnail_path(file_name).unlink(missing_ok=True)
 
@@ -114,7 +114,7 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
   end_verse = verse.get("end_verse")
   # A YouVersion Bible's words are not kept in the database (CLAUDE.md), only the picture that carries them.
   words = "" if found.get("is_youversion") and not message_html else found["text"]
-  name = _write_files(picture)
+  name = write_files(picture)
   old_files = []
   try:
     with connect() as connection:
@@ -163,10 +163,10 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
         connection.execute("DELETE FROM saved_cards WHERE id = %s", (extra_id,))
         old_files.append(extra_file)
   except Exception:
-    _remove_files(name)
+    remove_files(name)
     raise
   for old in set(old_files) - {name}:
-    _remove_files(old)
+    remove_files(old)
   return _describe(row)
 
 
@@ -201,23 +201,28 @@ def delete(user_id: int, card_id: int) -> None:
     row = connection.execute("DELETE FROM saved_cards WHERE id = %s AND user_id = %s RETURNING file_name", (card_id, user_id)).fetchone()
   if row is None:
     raise SavedCardProblem("That card is not one of yours.")
-  _remove_files(row[0])
+  remove_files(row[0])
 
 
 def remove_all(connection, user_id: int) -> None:
   """The files of a member's cards, when the account is deleted (the rows go with it, ON DELETE CASCADE)."""
   for (file_name,) in connection.execute("SELECT file_name FROM saved_cards WHERE user_id = %s", (user_id,)).fetchall():
-    _remove_files(file_name)
+    remove_files(file_name)
 
 
 def card_for_sending(user_id: int, card_id: int) -> message_cards.MessageCard:
   """A saved card copied to the message cards (a random public name, kept a week), so an email can carry it and a
   text (MMS) fetch it."""
+  return message_cards.save_card(open_picture(card_file(user_id, card_id)))
+
+
+def open_picture(path: Path):
+  """A kept card as a Pillow picture, as it was drawn."""
   from PIL import Image
 
-  with Image.open(card_file(user_id, card_id)) as picture:
+  with Image.open(path) as picture:
     picture.load()
-    return message_cards.save_card(picture.convert("RGB"))
+    return picture.convert("RGB")
 
 
 # --- the Drupal administrator's site account ---------------------------------------------------------------

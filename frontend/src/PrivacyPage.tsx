@@ -232,7 +232,8 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
         <li>
           <strong>A verse card you send</strong> (Make your own card, on Verse of the day) shows the person who gets it
           your name, and replies go to your email address. When you send it to someone on the site, you see only their
-          name, never their address or number. An address you type is used for that one email and is not kept.
+          name, never their address or number. An address you type is used for that one email and is not kept, unless you
+          send the card later: then it is kept encrypted until a week after the card goes, or until you cancel it.
         </li>
         <li>
           <strong>On the Prayer Wall you can choose.</strong> A request posted <em>anonymously</em> shows

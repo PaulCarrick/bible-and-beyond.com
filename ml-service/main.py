@@ -2,7 +2,7 @@ import json
 import logging
 import os
 import time
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 import psycopg
@@ -49,6 +49,7 @@ import appointments
 import site_help_chat
 import verse_text
 import outside_bibles
+import scheduled_cards
 import scheduled_tasks
 import led_schedule
 import day_cards
@@ -1276,21 +1277,29 @@ class CardSendRequest(CardStyleRequest):
   card_id: int | None = None
   # "Add my own message": its words take the place of the verse's on the card.
   message: str | None = MESSAGE_FIELD
+  # When to send it (with its offset from UTC), and the sender's time zone; left out, or now, it goes at once.
+  send_at: datetime | None = None
+  timezone: str | None = Field(default=None, max_length=64)
 
 
 @app.post("/day-card/send")
 def day_card_send(body: CardSendRequest, request: Request):
-  """Sends the card to a site user (as they chose: email, text or both) or to an email address. Logged in only."""
+  """Sends the card to a site user (as they chose: email, text or both) or to an email address, now or at a later
+  time (scheduled_cards.py). Logged in only."""
   user = require_user(request, "Please log in to send a card.")
   try:
     if body.saved_card_id is None and None in (body.translation, body.book, body.chapter, body.verse, body.background):
       raise custom_cards.CardProblem("Choose a verse and a background.")
-    return custom_cards.send(
-      user, body.translation, body.book, body.chapter, body.verse, body.background,
-      recipient_id=body.recipient_id, email_address=body.email,
-      saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message, end_verse=body.end_verse, style=body.verse_style(), align=body.align,
-      orientation=body.orientation, position=body.position,
-    )
+    choices = {
+      "translation": body.translation, "book": body.book, "chapter": body.chapter, "verse": body.verse, "end_verse": body.end_verse,
+      "background_id": body.background, "recipient_id": body.recipient_id, "email_address": body.email,
+      "saved_card_id": body.saved_card_id, "editing_card_id": body.card_id, "message_html": body.message,
+      "style": body.verse_style(), "align": body.align, "orientation": body.orientation, "position": body.position,
+    }
+    later = scheduled_cards.later_moment(body.send_at)
+    if later is not None:
+      return scheduled_cards.schedule(user, later, body.timezone, **choices)
+    return custom_cards.send(user, **choices)
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
@@ -1814,6 +1823,37 @@ def saved_cards_delete(card_id: int, request: Request):
   except saved_cards.SavedCardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   return {"deleted": card_id}
+
+
+@app.get("/scheduled-cards")
+def scheduled_cards_list(request: Request):
+  """The member's cards waiting to be sent, and those that went or failed lately (scheduled_cards.py)."""
+  user = require_user(request, "Please log in to see your cards.")
+  return {"cards": scheduled_cards.list_scheduled(user["id"])}
+
+
+@app.get("/scheduled-cards/{scheduled_id}/thumbnail")
+def scheduled_cards_thumbnail(scheduled_id: int, request: Request):
+  user = require_user(request, "Please log in to see your cards.")
+  try:
+    path = scheduled_cards.thumbnail(user["id"], scheduled_id)
+  except custom_cards.CardProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return FileResponse(
+    path, media_type="image/jpeg",
+    headers={"Cache-Control": "private, max-age=31536000", "X-Content-Type-Options": "nosniff"},
+  )
+
+
+@app.delete("/scheduled-cards/{scheduled_id}")
+def scheduled_cards_cancel(scheduled_id: int, request: Request):
+  """Cancels a waiting card, or takes one that went or failed off the list. Answers the list."""
+  user = require_user(request, "Please log in to see your cards.")
+  try:
+    scheduled_cards.cancel(user["id"], scheduled_id)
+  except custom_cards.CardProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return {"cards": scheduled_cards.list_scheduled(user["id"])}
 
 
 class FilledForm(BaseModel):
