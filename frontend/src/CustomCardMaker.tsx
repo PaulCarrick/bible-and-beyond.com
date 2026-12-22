@@ -17,7 +17,7 @@ import {
 import { cardPicture } from './cardPicture'
 import { cardFonts, cardSizes, cardTypes, defaultCardStyle } from './cardStyle'
 import type { CardStyle } from './cardStyle'
-import type { CardBackground, CardOrientation, CardToSend, CardVerse, DayCard, SavedCard } from './api'
+import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, SavedCard } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
@@ -43,6 +43,11 @@ const MESSAGE_LIMIT = 1000
 // The most verses one card may have (the server's verse_text.MOST_VERSES).
 const MOST_RANGE_VERSES = 12
 const PLAIN = 'plain'
+const cardPositions: { value: CardPosition; label: string }[] = [
+  { value: 'top', label: 'Top' },
+  { value: 'middle', label: 'Middle' },
+  { value: 'bottom', label: 'Bottom' },
+]
 
 // Make your own card (added 2026-11-26 at the owner's request), the second section of the Verse of the day page: choose
 // a Bible stored on this site, a verse and a background (the verse a day pictures in use, as thumbnails, or plain
@@ -57,6 +62,7 @@ const PLAIN = 'plain'
 // and the card's shape, portrait to start.
 // Font, Style, Size and Color under the verse (the owner's request, the same day) change how the verse and its reference
 // are written; hidden, like the verse, with a message of one's own, whose editor has its own.
+// Position: the words at the top, middle or bottom, for a verse or a message (the owner's request, the same day).
 function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading = true }: CustomCardMakerProps) {
   const { user, onNavigate } = useContext(AccountContext)
   const bibles = useMemo(() => translations.filter((translation) => translation.source === 'local'), [translations])
@@ -88,6 +94,8 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   const [background, setBackground] = useState(editing?.background ?? PLAIN)
   const [orientation, setOrientation] = useState<CardOrientation>(editing?.orientation ?? 'portrait')
   const orientationName = useId()
+  const [position, setPosition] = useState<CardPosition>(editing?.position ?? 'middle')
+  const positionName = useId()
   const [style, setStyle] = useState<CardStyle>({
     face: editing?.face ?? defaultCardStyle.face,
     bold: editing?.bold ?? defaultCardStyle.bold,
@@ -236,7 +244,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation, ...style }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation, position, ...style }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -269,7 +277,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, style, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, position, style, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<boolean> {
@@ -310,7 +318,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {showHeading && <h2 id="custom-card-heading">{editing ? 'Edit your card' : 'Make your own card'}</h2>}
       <p>
         {editing
-          ? 'Change the Bible, the verse and how it is written, your message, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match.'
+          ? 'Change the Bible, the verse and how it is written, your message, the position, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match.'
           : 'Choose a Bible, a verse and a background, or write your own message in place of the verse. Then download the card, or send it to someone.'}
         {!editing && user && ' Save it to My cards to keep it; every card you download or send is kept there too.'}
       </p>
@@ -547,6 +555,25 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
           )}
         </div>
       )}
+
+      <fieldset className="custom-card-shape">
+        <legend>Position of the words</legend>
+        {cardPositions.map((entry) => (
+          <label key={entry.value}>
+            <input
+              type="radio"
+              name={positionName}
+              checked={position === entry.value}
+              onChange={() => setPosition(entry.value)}
+            />{' '}
+            {entry.label}
+          </label>
+        ))}
+        <p className="field-hint">
+          Words that fill the card have no room to move: {hasOwnMessage ? 'make them shorter' : 'choose a smaller size'}{' '}
+          to see the difference.
+        </p>
+      </fieldset>
 
       <fieldset className="custom-card-shape">
         <legend>Shape</legend>

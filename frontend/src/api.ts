@@ -735,9 +735,12 @@ export interface CardVerse extends Partial<CardStyle> {
   align?: string
   // The card's shape ('portrait', the start, or 'landscape'; the owner's request, 2026-12-22).
   orientation?: CardOrientation
+  // Where the words stand on the card ('middle' to start; the owner's request, 2026-12-22).
+  position?: CardPosition
 }
 
 export type CardOrientation = 'portrait' | 'landscape'
+export type CardPosition = 'top' | 'middle' | 'bottom'
 
 export async function fetchCardBackgrounds(): Promise<CardBackground[]> {
   return (await readJson<{ backgrounds: CardBackground[] }>(await fetch(`${mlServiceUrl}/card-backgrounds`))).backgrounds

@@ -1092,6 +1092,8 @@ class CardStyleRequest(BaseModel):
   italic: bool = False
   size: str = Field(default="automatic", max_length=10)
   color: str = Field(default="#ffffff", max_length=7)
+  # Where the words stand, a verse or an own message: "top", "middle" (the start) or "bottom" (message_cards.POSITIONS).
+  position: str = Field(default="middle", max_length=10)
 
   def verse_style(self) -> VerseStyle:
     return VerseStyle(self.face, self.bold, self.italic, self.size, self.color)
@@ -1120,7 +1122,7 @@ def day_card_custom_with_message(body: CardPreviewRequest, request: Request):
   try:
     return custom_cards.preview(
       body.translation, body.book, body.chapter, body.verse, body.background, body.message, body.end_verse, body.verse_style(), body.align,
-      card_maker_id(request, body.background), body.orientation,
+      card_maker_id(request, body.background), body.orientation, body.position,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1165,7 +1167,7 @@ def day_card_send(body: CardSendRequest, request: Request):
       user, body.translation, body.book, body.chapter, body.verse, body.background,
       recipient_id=body.recipient_id, email_address=body.email,
       saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message, end_verse=body.end_verse, style=body.verse_style(), align=body.align,
-      orientation=body.orientation,
+      orientation=body.orientation, position=body.position,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1199,7 +1201,7 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
     return {
       "card": custom_cards.save(
         user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message,
-        body.end_verse, body.verse_style(), body.align, body.orientation,
+        body.end_verse, body.verse_style(), body.align, body.orientation, body.position,
       )
     }
   except custom_cards.CardProblem as problem:

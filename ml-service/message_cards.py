@@ -75,6 +75,10 @@ def card_file(name: str) -> Path | None:
 # How a card's words are lined up (the card maker's Alignment, the owner's request the same day); the reference under
 # them and the site's name stay centred.
 ALIGNMENTS = ("center", "left", "right")
+# Where the words stand on the card (the owner's request, 2026-12-22, so they can keep clear of what is in the picture):
+# "bottom" ends just above the Bible's copyright line and the site's name.
+POSITIONS = ("top", "middle", "bottom")
+DEFAULT_POSITION = "middle"
 # A member's own message may be long (custom_cards.MESSAGE_TEXT_LIMIT), so it may be drawn smaller than a verse.
 SMALLEST_MESSAGE_SIZE = 26
 
@@ -204,7 +208,7 @@ def plain_background():
 
 def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = "",
            style: card_text.VerseStyle = card_text.VerseStyle(), align: str = "center", message_html: str | None = None,
-           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False):
+           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False, position: str = DEFAULT_POSITION):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
@@ -214,7 +218,7 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, style and align.
   orientation: the card's shape (ORIENTATIONS), portrait unless chosen. shows_whole_picture: the card takes the
   proportions of its background when they are of that shape (card_size), so nothing is cut off: a member's own
-  picture."""
+  picture. position: where the words and the caption stand (POSITIONS)."""
   from PIL import Image, ImageFont
 
   orientation = orientation if orientation in ORIENTATIONS else DEFAULT_ORIENTATION
@@ -238,6 +242,15 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   notice_lines = _wrap(copyright.split(), notice_font, width - 2 * MARGIN)[:3] if copyright else []
   notice_height = len(notice_lines) * NOTICE_LINE + (12 if notice_lines else 0)
   room = height - 2 * MARGIN - caption_height - 80 - notice_height
+
+  def top_of(block: float) -> int:
+    """Where the words start, for a block of that height (with the caption)."""
+    if position == "top":
+      return MARGIN
+    if position == "bottom":
+      return max(MARGIN, int(height - MARGIN - 80 - notice_height - block))
+    return max(MARGIN, int((height - 80 - notice_height - block) // 2))
+
   is_styled = style != card_text.VerseStyle()
   if message_html or is_styled:
     if message_html:
@@ -246,8 +259,7 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
       blocks, largest = card_text.verse_blocks(text, style, align), card_text.VERSE_SIZES[style.size]
     message_size, message_lines = card_text.fit(blocks, width - 2 * MARGIN, room, largest, SMALLEST_MESSAGE_SIZE)
     block = sum(line["height"] for line in message_lines) + caption_height
-    top = max(MARGIN, (height - 80 - notice_height - block) // 2)
-    card, words_end = card_text.draw(card, message_lines, top, MARGIN, width - 2 * MARGIN)
+    card, words_end = card_text.draw(card, message_lines, top_of(block), MARGIN, width - 2 * MARGIN)
     if caption:
       # The reference in the verse's style, on one line (a wide font is drawn smaller to keep it there), never larger
       # than the verse.
@@ -265,8 +277,7 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   font = _font(size)
   line_height = round(size * LINE_SPACING)
   block = len(lines) * line_height + caption_height
-  top = max(MARGIN, (height - 80 - notice_height - block) // 2)
-  words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top, align if align in ALIGNMENTS else "center")
+  words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top_of(block), align if align in ALIGNMENTS else "center")
   if caption:
     _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
   if notice_lines:

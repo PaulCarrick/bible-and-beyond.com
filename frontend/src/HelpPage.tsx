@@ -1176,7 +1176,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           Cinzel or Lobster), size, headings, bold, italics, underline, strikethrough, text and
           highlight colours, raised and lowered text, quotes, code, numbered, bulleted and check lists, indents,
           alignment (it starts centred) and links. Up to 1,000 characters; a long message is written smaller. The
-          email shows the same formatting. Under <em>Shape</em> choose <em>Portrait</em> (tall, to start) or{' '}
+          email shows the same formatting. <em>Position of the words</em> puts the verse, or your message, at the top, the
+          middle or the bottom of the card, to keep it clear of what is in the picture. A long verse fills the card, so choose a
+          smaller size to move it. Under <em>Shape</em> choose <em>Portrait</em> (tall, to start) or{' '}
           <em>Landscape</em> (wide). When you are logged in, <em>Use your own picture</em>, under the backgrounds, puts
           a photo of your own behind the words: it is kept with the backgrounds for your next cards (up to 20, seen
           only by you). The card shows the whole picture when it is tall and you choose <em>Portrait</em>, or wide and
@@ -1188,7 +1190,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           and replies go to your own email address. You can send up to 20 cards a day. When you are logged in,
           <em>Save to My cards</em> keeps the card on <strong>My cards</strong>, and every card you download or send
           is kept there too (in the menu of the account icon at the top
-          right), where you can edit it (change its Bible, verse, how the verse is written, message, shape or background), download it again, send it or
+          right), where you can edit it (change its Bible, verse, how the verse is written, message, position, shape or background), download it again, send it or
           delete it. The verse of the day picture itself is not kept there.
         </p>
         <Screenshot

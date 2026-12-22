@@ -396,3 +396,27 @@ def test_a_long_verse_in_a_huge_wide_font_still_fits_whole():
     _, lines = card_text.fit(blocks, 900, 988, card_text.VERSE_SIZES["huge"], 26)
     assert sum(piece.text == "Grace" for line in lines for _, piece in line["pieces"]) == 150
     assert sum(line["height"] for line in lines) <= 988 and all(line["width"] <= 901 for line in lines)
+
+
+def test_the_words_can_stand_at_the_top_the_middle_or_the_bottom():
+  from PIL import Image, ImageChops
+
+  def words_of(position, **keywords):
+    """The top and bottom of what is drawn on the card apart from the site's name (the last 120 pixels)."""
+    empty = custom_cards.message_cards.plain_background()
+    drawn = custom_cards.message_cards.render(empty, keywords.pop("text", "Jesus wept."), keywords.pop("caption", "John 11:35 (BSB)"), position=position, **keywords)
+    without = Image.blend(empty, Image.new("RGB", empty.size, (0, 0, 0)), 0.28)
+    area = (0, 0, empty.width, empty.height - 130)
+    difference = ImageChops.difference(drawn, without).crop(area).convert("L").point(lambda value: 255 if value > 60 else 0)
+    _, top, _, bottom = difference.getbbox()
+    return top, bottom, empty.height
+
+  for keywords in ({}, {"style": VerseStyle(face="lora", color="#ffd700")}, {"caption": "", "message_html": "<p>Grace<br>and peace</p>"}):
+    top, middle, bottom = (words_of(position, **keywords) for position in ("top", "middle", "bottom"))
+    assert top[0] < 160 and top[0] < middle[0] < bottom[0]
+    # At the bottom it still ends above the site's name.
+    assert bottom[2] - 300 < bottom[1] < bottom[2] - 135
+  start = client.post("/day-card/custom", json=card()).json()["image"]
+  assert client.post("/day-card/custom", json=card(position="middle")).json()["image"] == start
+  assert client.post("/day-card/custom", json=card(position="top")).json()["image"] != start
+  assert client.post("/day-card/custom", json=card(position="left")).status_code == 422
