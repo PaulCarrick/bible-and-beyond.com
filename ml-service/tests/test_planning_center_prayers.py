@@ -78,8 +78,7 @@ def account(**changes):
 
 
 def refused(user_id):
-  """The status the requests are refused with; the sidebar entry must not be offered either."""
-  assert planning_center_prayers.may_see(user_id) is False
+  """The status the requests are refused with."""
   with pytest.raises(planning_center_prayers.PrayerProblem) as problem:
     planning_center_prayers.requests(user_id)
   return problem.value.status
@@ -91,7 +90,6 @@ def notes_were_asked(faked):
 
 def test_a_member_for_whom_every_condition_is_true_sees_the_requests():
   user_id = account()
-  assert planning_center_prayers.may_see(user_id) is True
   assert planning_center_prayers.requests(user_id) == [
     {"id": "1", "name": "Pat Example", "text": "A made-up request", "date": "2026-12-01T00:00:00Z"},
   ]
@@ -184,19 +182,20 @@ def test_the_newest_request_is_first_and_its_words_are_plain_text(faked):
   assert [request["text"] for request in found] == ["Tom & Ann\nsecond line", "Older"]
 
 
-def test_the_api_refuses_a_visitor_and_never_lets_a_browser_keep_an_answer(monkeypatch):
+def test_the_api_gives_anyone_else_nothing_and_no_reason_and_never_lets_a_browser_keep_an_answer(monkeypatch, faked):
   client = TestClient(main.app)
   assert client.get("/prayer-chain").status_code == 401
-  assert client.get("/prayer-chain/access").status_code == 401
   allowed, other = account(), account(email=f"other@{DOMAIN}", planning_center_person_id=SOMEONE_ELSE)
   current = {"id": allowed}
   monkeypatch.setattr(main, "require_user", lambda *arguments: current)
   answer = client.get("/prayer-chain")
   assert answer.status_code == 200 and len(answer.json()["requests"]) == 1
   assert answer.headers["cache-control"] == "no-store"
-  assert client.get("/prayer-chain/access").json() == {"may_see": True}
   current["id"] = other
   answer = client.get("/prayer-chain")
-  assert answer.status_code == 403 and "requests" not in answer.json()
+  assert answer.status_code == 200 and answer.json() == {"requests": []}
   assert answer.headers["cache-control"] == "no-store"
-  assert client.get("/prayer-chain/access").json() == {"may_see": False}
+  # Planning Center not answering looks the same as not being allowed.
+  current["id"], faked["problem"] = allowed, "people/v2/notes"
+  answer = client.get("/prayer-chain")
+  assert answer.status_code == 200 and answer.json() == {"requests": []}

@@ -1,8 +1,8 @@
-"""The Prayer Chain's prayer requests from Planning Center (added 2026-12-22 at the owner's request), on the page
-/prayer-chain. One way: this only reads Planning Center.
+"""The Prayer Chain's prayer requests from Planning Center (added 2026-12-22 at the owner's request), shown
+on the Prayer Wall among its own. One way: this only reads Planning Center, so they have no replies or Answered.
 
 **These are private. Nothing of them is kept here**: not in the database, a file, a log, an email, a text, a
-notification, the search or an AI. They are read from Planning Center each time the page is opened (planning_center.get
+notification, the search or an AI. They are read from Planning Center each time the wall is opened (planning_center.get
 keeps an answer in memory for a minute), so a request changed or removed there is changed or removed here.
 
 **Who may see them** (the owner's rule; _check): only a logged-in member for whom **all four** are true, never just some:
@@ -34,7 +34,8 @@ NOT_CONFIRMED = "We could not confirm with Planning Center that you are on the P
 
 
 class PrayerProblem(Exception):
-  """The requests are not shown; the text is fit for the page. status: the HTTP status to answer with."""
+  """The requests are not shown; status 403: the member may not see them; 503: it could not be confirmed.
+  The site tells nobody why (main.prayer_chain answers an empty list)."""
 
   def __init__(self, message: str, status: int):
     super().__init__(message)
@@ -86,15 +87,6 @@ def _check(user_id: int) -> None:
     raise PrayerProblem(NOT_CONFIRMED, 503) from problem
   if not is_allowed:
     raise PrayerProblem(NOT_ALLOWED, 403)
-
-
-def may_see(user_id: int) -> bool:
-  """Whether to offer the page to the member (its sidebar entry). The page checks again."""
-  try:
-    _check(user_id)
-  except PrayerProblem:
-    return False
-  return True
 
 
 def requests(user_id: int) -> list[dict]:

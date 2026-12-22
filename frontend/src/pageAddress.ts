@@ -47,7 +47,6 @@ const addresses: Record<View, string> = {
   publicLists: '/public-lists',
   conversations: '/conversations',
   prayerWall: '/prayer-wall',
-  prayerChain: '/prayer-chain',
   register: '/register',
   login: '/login',
   forgot: '/forgot-password',
@@ -69,6 +68,10 @@ export function viewForAddress(pathname: string): View {
   // The first address of the Connect page (2026-12-04, before the church finder had a page of its own).
   if (path === '/connecting') {
     return 'connect'
+  }
+  // The Prayer Chain's requests had a page of their own for a few hours (2026-12-22); they are on the Prayer Wall.
+  if (path === '/prayer-chain') {
+    return 'prayerWall'
   }
   const found = (Object.keys(addresses) as View[]).find((view) => addresses[view] === path && path !== '/')
   return found ?? 'welcome'

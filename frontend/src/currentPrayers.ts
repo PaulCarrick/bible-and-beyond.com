@@ -1,4 +1,4 @@
-import { fetchConversationPage } from './api'
+import { fetchConversationPage, type PrayerChainRequest } from './api'
 import type { ConversationPage, ConversationPost } from './types'
 
 // Which prayers the pages show (the owner's request, 2026-12-22): not the answered ones, nor those with no activity
@@ -8,7 +8,7 @@ const monthsShown = 6
 const postsPerRequest = 50
 
 // Whether none of these times is within the last six months. No readable time counts as current.
-export function isOlderThanSixMonths(times: string[]): boolean {
+function isOlderThanSixMonths(times: string[]): boolean {
   const oldestShown = new Date()
   oldestShown.setMonth(oldestShown.getMonth() - monthsShown)
   const readableTimes = times.map((time) => new Date(time).getTime()).filter((time) => !Number.isNaN(time))
@@ -21,30 +21,28 @@ function isCurrentPrayer(post: ConversationPost): boolean {
   return post.answered_at === null && !isOlderThanSixMonths(times)
 }
 
-// One page of the Prayer Wall's current prayers. Every prayer is asked for and the others left out here, so the
-// count and the pages are those of the prayers shown.
-export async function fetchCurrentPrayerPage(
-  options: { query: string; page: number; perPage: number },
-  signal: AbortSignal,
-): Promise<ConversationPage> {
+// The Prayer Wall's current prayers, all of them on one page. Every prayer is asked for and the others left out here.
+export async function fetchCurrentPrayers(query: string, signal: AbortSignal): Promise<ConversationPage> {
   const posts: ConversationPost[] = []
   let loaded: ConversationPage
   let requestPage = 1
   do {
     loaded = await fetchConversationPage(
-      { board: 'prayer', query: options.query, onlyMine: false, page: requestPage, perPage: postsPerRequest },
+      { board: 'prayer', query, onlyMine: false, page: requestPage, perPage: postsPerRequest },
       signal,
     )
     posts.push(...loaded.posts)
     requestPage += 1
   } while ((requestPage - 1) * postsPerRequest < loaded.total)
   const current = posts.filter(isCurrentPrayer)
-  const start = (options.page - 1) * options.perPage
-  return {
-    ...loaded,
-    posts: current.slice(start, start + options.perPage),
-    total: current.length,
-    page: options.page,
-    per_page: options.perPage,
-  }
+  return { ...loaded, posts: current, total: current.length, page: 1, per_page: current.length }
+}
+
+// The Prayer Chain's requests of the last six months that hold every word searched for. They are matched here, in the
+// browser, as they are not among the site's own posts.
+export function currentPrayerChainRequests(requests: PrayerChainRequest[], words: string[]): PrayerChainRequest[] {
+  return requests.filter((request) => {
+    const searched = `${request.name}\n${request.text}`.toLowerCase()
+    return !isOlderThanSixMonths([request.date]) && words.every((word) => searched.includes(word.toLowerCase()))
+  })
 }

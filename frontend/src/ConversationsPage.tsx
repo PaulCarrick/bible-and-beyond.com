@@ -1,13 +1,14 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AccountContext } from './AccountContext'
-import { fetchConversationPage } from './api'
+import { fetchConversationPage, fetchPrayerChain, type PrayerChainRequest } from './api'
 import ConversationPostCard from './ConversationPostCard'
 import ConversationPostForm from './ConversationPostForm'
-import { fetchCurrentPrayerPage } from './currentPrayers'
+import { currentPrayerChainRequests, fetchCurrentPrayers } from './currentPrayers'
+import PrayerChainCard from './PrayerChainCard'
 import PrayerListEmailPanel from './PrayerListEmailPanel'
 import MessageRequestsBox from './MessageRequestsBox'
-import type { ConversationBoard, ConversationPage } from './types'
+import type { ConversationBoard, ConversationPage, ConversationPost } from './types'
 
 interface ConversationsPageProps {
   // Which board this page shows: Conversations, or the Prayer Wall. Each shows only its own posts.
@@ -35,6 +36,9 @@ const boardWords: Record<ConversationBoard, { heading: string; intro: string; wr
 
 const postsPerPage = 10
 
+// What the list shows: a post of the board or, on the Prayer Wall, one of the Prayer Chain's requests.
+type ListEntry = { date: string; post: ConversationPost } | { date: string; request: PrayerChainRequest }
+
 // Conversations: posts by the site's members, newest first, each with its replies. Anyone may read and search them,
 // logged in or not (the owner's choice, 2026-11-14). Only accounts an administrator allowed (use_conversations; the
 // server checks too, and says so in can_post) may write posts and replies and change or delete their own.
@@ -42,7 +46,11 @@ const postsPerPage = 10
 function ConversationsPage({ board = 'conversations', isHidden }: ConversationsPageProps) {
   const words = boardWords[board]
   const { user, onNavigate } = useContext(AccountContext)
-  const [result, setResult] = useState<ConversationPage | null>(null)
+  // isWhole: every post is in it, not one page of them (the Prayer Wall's current prayers).
+  const [result, setResult] = useState<(ConversationPage & { isWhole: boolean }) | null>(null)
+  // The Prayer Chain's requests from Planning Center, and the account they were given to: only the server decides who
+  // gets them. Kept only while the Prayer Wall is shown, and never shown to another account.
+  const [prayerChain, setPrayerChain] = useState<{ userId: number; requests: PrayerChainRequest[] } | null>(null)
   // What is typed in the search box, and what the list is actually searched for (set when it is submitted).
   const [searchText, setSearchText] = useState('')
   const [query, setQuery] = useState('')
@@ -70,23 +78,43 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
   }, [isHidden])
 
   useEffect(() => {
+    if (board !== 'prayer' || isHidden || userId === null) {
+      return
+    }
+    let isCurrent = true
+    fetchPrayerChain()
+      .then((requests) => {
+        if (isCurrent) {
+          setPrayerChain({ userId, requests })
+        }
+      })
+      // The wall shows its own prayers whatever happens to these.
+      .catch(() => undefined)
+    return () => {
+      isCurrent = false
+      setPrayerChain(null)
+    }
+  }, [board, isHidden, userId])
+
+  useEffect(() => {
     if (isHidden) {
       return
     }
     const controller = new AbortController()
     // The Prayer Wall leaves out answered and old prayers, except among the member's own, so they can still reach them.
+    const isWhole = board === 'prayer' && !onlyMine
     const loading =
-      board === 'prayer' && !onlyMine
-        ? fetchCurrentPrayerPage({ query, page, perPage: postsPerPage }, controller.signal)
+      isWhole
+        ? fetchCurrentPrayers(query, controller.signal)
         : fetchConversationPage({ board, query, onlyMine, page, perPage: postsPerPage }, controller.signal)
     loading
       .then((loaded) => {
         // Deleting the last post of the last page leaves that page empty: show the one before.
-        if (loaded.posts.length === 0 && loaded.total > 0 && page > 1) {
+        if (!isWhole && loaded.posts.length === 0 && loaded.total > 0 && page > 1) {
           setPage(Math.ceil(loaded.total / postsPerPage))
         } else {
           setErrorMessage('')
-          setResult(loaded)
+          setResult({ ...loaded, isWhole })
         }
       })
       .catch((error: Error) => {
@@ -109,7 +137,22 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
     setPage(1)
   }
 
-  const pageCount = result ? Math.max(1, Math.ceil(result.total / postsPerPage)) : 1
+  const requests =
+    result?.isWhole && prayerChain !== null && prayerChain.userId === userId
+      ? currentPrayerChainRequests(prayerChain.requests, searchWords)
+      : []
+  const total = (result?.total ?? 0) + requests.length
+  const pageCount = Math.max(1, Math.ceil(total / postsPerPage))
+  // The whole list is paged here, so its last page may go away while it is open.
+  const shownPage = result?.isWhole ? Math.min(page, pageCount) : page
+  let entries: ListEntry[] = (result?.posts ?? []).map((post) => ({ date: post.created_at, post }))
+  if (requests.length > 0) {
+    entries.push(...requests.map((request) => ({ date: request.date, request })))
+    entries.sort((first, second) => new Date(second.date).getTime() - new Date(first.date).getTime())
+  }
+  if (result?.isWhole) {
+    entries = entries.slice((shownPage - 1) * postsPerPage, shownPage * postsPerPage)
+  }
   const isFiltered = query !== '' || onlyMine
 
   return (
@@ -212,26 +255,28 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
       {result === null && !errorMessage && <p>Loading…</p>}
       {result !== null && (
         <p className="notes-count" role="status">
-          {result.total === 0
+          {total === 0
             ? isFiltered
               ? 'No posts match.'
               : words.none
-            : `${result.total} ${result.total === 1 ? 'post' : 'posts'}${isFiltered ? (result.total === 1 ? ' matches' : ' match') : ''}${
+            : `${total} ${total === 1 ? 'post' : 'posts'}${isFiltered ? (total === 1 ? ' matches' : ' match') : ''}${
                 query !== '' ? ` “${query}”` : ''
               }.`}
         </p>
       )}
-      {result !== null && result.posts.length > 0 && (
+      {entries.length > 0 && (
         <ul className="note-list">
-          {result.posts.map((post) => (
+          {entries.map((entry) => 'request' in entry ? (
+            <PrayerChainCard key={`prayer-chain-${entry.request.id}`} request={entry.request} highlightTerms={searchWords} />
+          ) : (
             <ConversationPostCard
-              key={post.id}
-              post={post}
+              key={entry.post.id}
+              post={entry.post}
               highlightTerms={searchWords}
               canReply={canPost}
               onChanged={(changed) => {
                 setResult((current) =>
-                  current ? { ...current, posts: current.posts.map((entry) => (entry.id === changed.id ? changed : entry)) } : current,
+                  current ? { ...current, posts: current.posts.map((post) => (post.id === changed.id ? changed : post)) } : current,
                 )
                 // A prayer just marked answered leaves the list.
                 if (changed.answered_at !== null && !onlyMine) {
@@ -246,19 +291,19 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
 
       {result !== null && pageCount > 1 && (
         <nav className="pagination" aria-label="Pages of posts">
-          <button type="button" disabled={page <= 1} onClick={() => setPage(1)}>
+          <button type="button" disabled={shownPage <= 1} onClick={() => setPage(1)}>
             First
           </button>
-          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <button type="button" disabled={shownPage <= 1} onClick={() => setPage(shownPage - 1)}>
             Previous
           </button>
           <span>
-            Page {page} of {pageCount}
+            Page {shownPage} of {pageCount}
           </span>
-          <button type="button" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>
+          <button type="button" disabled={shownPage >= pageCount} onClick={() => setPage(shownPage + 1)}>
             Next
           </button>
-          <button type="button" disabled={page >= pageCount} onClick={() => setPage(pageCount)}>
+          <button type="button" disabled={shownPage >= pageCount} onClick={() => setPage(pageCount)}>
             Last
           </button>
         </nav>
