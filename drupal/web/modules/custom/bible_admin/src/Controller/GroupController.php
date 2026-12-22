@@ -435,6 +435,14 @@ class GroupController extends ControllerBase {
         '#tag' => 'p',
         '#value' => $this->t('Its members can view the Planning Center songs (Team songs in their account menu).'),
       ],
+      // Birthday Reminders (Change the group; 2026-12-22).
+      'birthday_reminders' => empty($group['birthday_reminders']) ? [] : [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => empty($group['owner_email'])
+          ? $this->t('Birthday Reminders are on, but the leader has no email address, so none can be sent.')
+          : $this->t('Birthday Reminders are on: the leader is emailed 3 days before each member’s birthday.'),
+      ],
       'send_heading' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $isTeam ? $this->t('Send to the team') : $this->t('Send to the group')],
       'send_note' => [
         '#type' => 'html_tag',

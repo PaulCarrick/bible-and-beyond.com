@@ -127,6 +127,15 @@ class GroupForm extends FormBase {
     }
     // The editor (GroupEditor; the owner's request, 2026-11-17).
     $form['description'] = GroupEditor::field((string) $this->t('Notes (only the leader and those who administer all groups see them)'), (string) ($group['description'] ?? ''), 3, FALSE);
+    // Birthday Reminders (2026-12-22, the owner's request), for groups and teams.
+    $form['birthday_reminders'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Birthday Reminders'),
+      '#default_value' => !empty($group['birthday_reminders']),
+      '#description' => $isTeam
+        ? $this->t('Email the leader of the team 3 days before each member’s birthday, with the member’s name and the date. Members with no birthday on their site account are left out.')
+        : $this->t('Email the leader of the group 3 days before each member’s birthday, with the member’s name and the date. Members with no birthday on their site account are left out.'),
+    ];
     // Can View Songs (2026-12-20, the owner's request): a team's members may view the Planning Center songs on the
     // site (Team songs in their account menu), never download them. Not synced with Planning Center.
     if ($isTeam && PlanningCenterAccess::isSetUp()) {
@@ -182,7 +191,8 @@ class GroupForm extends FormBase {
         $form_state->hasValue('linked_planning_center_group_id') ? (string) $form_state->getValue('linked_planning_center_group_id') : NULL,
         $kind,
         $form_state->hasValue('linked_planning_center_team_id') ? (string) $form_state->getValue('linked_planning_center_team_id') : NULL,
-        $form_state->hasValue('can_view_songs') ? (bool) $form_state->getValue('can_view_songs') : NULL);
+        $form_state->hasValue('can_view_songs') ? (bool) $form_state->getValue('can_view_songs') : NULL,
+        (bool) $form_state->getValue('birthday_reminders'));
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
