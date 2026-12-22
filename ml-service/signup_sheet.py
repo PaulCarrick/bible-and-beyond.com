@@ -12,7 +12,8 @@ at the foot.
 
 The title is the group's Description (member_groups.headline, migration 076), else its name. The notes are kept for
 next time only when "Save this note" is ticked (save_notes), for this report and group (report_notes, migration 077).
-The layout (letter landscape, the yellow Notes and blue Phone columns) is the one the owner approved.
+The layout (letter landscape, the yellow Notes and blue Phone columns) is the one the owner approved; since 2026-12-22,
+at the owner's request, the leader can choose portrait instead (orientation), the same sheet with narrower columns.
 """
 
 import base64
@@ -21,6 +22,7 @@ from datetime import date, timedelta
 from html import escape, unescape
 from html.parser import HTMLParser
 from io import BytesIO
+from typing import NamedTuple
 
 from reportlab.lib.colors import HexColor, black
 from reportlab.lib.pagesizes import landscape, letter
@@ -35,16 +37,46 @@ from formatted_text import FormattedTextProblem, clean, one_line
 import pii
 from search import connect
 
-WIDTH, HEIGHT = landscape(letter)
 MARGIN = 0.5 * 72
 YELLOW, BLUE, LINE, ORANGE = HexColor("#f4ee98"), HexColor("#b4c6d6"), HexColor("#9a9a9a"), HexColor("#a05a00")
-COLUMNS = {"task": MARGIN + 24, "name": MARGIN + 160, "notes": MARGIN + 305, "email": MARGIN + 440, "phone": MARGIN + 590,
-           "end": WIDTH - MARGIN}
-# Where each column's writing line ends (a gap before the next column).
-LINE_ENDS = {"name": COLUMNS["notes"] - 12, "notes": COLUMNS["email"] - 26, "email": COLUMNS["phone"] - 14, "phone": COLUMNS["end"] - 4}
-# Hide emails and phones (2026-11-30, the owner's request, so a sheet put out for others shows no one's address or
-# number): no Email or Phone (Text) column, and Notes runs to the end of the line.
-LINE_ENDS_WITHOUT_CONTACT = {"name": COLUMNS["notes"] - 12, "notes": COLUMNS["end"] - 4}
+
+
+class Layout(NamedTuple):
+  """Where things go on a page of one shape, in points: where each column starts, and where its writing line ends (a
+  gap before the next column). line_ends holds only the columns shown."""
+  width: float
+  height: float
+  columns: dict
+  line_ends: dict
+
+
+def _layout(orientation: str, hide_contact: bool) -> Layout:
+  """Hide emails and phones (2026-11-30, the owner's request, so a sheet put out for others shows no one's address or
+  number): no Email or Phone (Text) column, and Notes runs to the end of the line."""
+  if orientation == "portrait":
+    width, height = letter
+    end = width - MARGIN
+    columns = {"task": MARGIN + 6, "name": MARGIN + 122, "end": end}
+    if hide_contact:
+      columns["notes"] = MARGIN + 290
+      return Layout(width, height, columns, {"name": columns["notes"] - 12, "notes": end - 4})
+    columns |= {"notes": MARGIN + 252, "email": MARGIN + 340, "phone": MARGIN + 452}
+    gaps = {"notes": 8, "email": 14, "phone": 10}
+  else:
+    width, height = landscape(letter)
+    end = width - MARGIN
+    columns = {"task": MARGIN + 24, "name": MARGIN + 160, "notes": MARGIN + 305, "end": end}
+    if hide_contact:
+      return Layout(width, height, columns, {"name": columns["notes"] - 12, "notes": end - 4})
+    columns |= {"email": MARGIN + 440, "phone": MARGIN + 590}
+    gaps = {"notes": 12, "email": 26, "phone": 14}
+  return Layout(width, height, columns, {
+    "name": columns["notes"] - gaps["notes"], "notes": columns["email"] - gaps["email"],
+    "email": columns["phone"] - gaps["phone"], "phone": end - 4,
+  })
+
+
+ORIENTATIONS = ("landscape", "portrait")
 ROW = 14.5
 TITLE_GAP = 30
 BLOCK_HEAD = 8
@@ -303,17 +335,25 @@ def _fit(text: str, font: str, size: float, width: float) -> str:
   return text.rstrip() + "…"
 
 
+def _shrink(text: str, font: str, size: float, smallest: float, width: float) -> tuple[str, float]:
+  """The text and its type size: made smaller to fit the width, and cut with … only when the smallest is too wide."""
+  text = text or ""
+  wide = stringWidth(text, font, size)
+  if wide > width:
+    size = max(smallest, size * width / wide)
+  return _fit(text, font, size, width + 0.01), size
+
+
 def _day_heading(day: date) -> str:
   return f"{day.strftime('%A, %B')} {day.day}".upper()
 
 
 # The date heading must end before the Name column (found 2026-12-02: "WEDNESDAY, DECEMBER 2" ran into it).
-HEADING_ROOM = COLUMNS["name"] - 12 - MARGIN
 HEADING_SIZE = 12
 SMALLEST_HEADING_SIZE = 10
 
 
-def _fitted_heading(day: date, continued: bool) -> tuple[str, float]:
+def _fitted_heading(day: date, continued: bool, room: float) -> tuple[str, float]:
   """The date heading and its type size: in full at 12 pt when it fits, else as small as 10 pt, else with the
   weekday and then the month shortened ("WED, DECEMBER 30", "WED, DEC 30"); the shortest at whatever size fits."""
   after = " (CONTINUED)" if continued else ""
@@ -323,26 +363,27 @@ def _fitted_heading(day: date, continued: bool) -> tuple[str, float]:
     f"{day.strftime('%a, %b')} {day.day}".upper(),
   ]
   for text in forms:
-    size = min(HEADING_SIZE, HEADING_SIZE * HEADING_ROOM / stringWidth(text + after, "Helvetica-Bold", HEADING_SIZE))
+    size = min(HEADING_SIZE, HEADING_SIZE * room / stringWidth(text + after, "Helvetica-Bold", HEADING_SIZE))
     if size >= SMALLEST_HEADING_SIZE:
       return text + after, size
   return forms[-1] + after, max(6.0, size)
 
 
 class _Sheet:
-  def __init__(self, title: str, hide_contact: bool = False):
+  def __init__(self, title: str, hide_contact: bool = False, orientation: str = "landscape"):
+    self.layout = _layout(orientation, hide_contact)
     self.buffer = BytesIO()
-    self.canvas = canvas.Canvas(self.buffer, pagesize=(WIDTH, HEIGHT))
+    self.canvas = canvas.Canvas(self.buffer, pagesize=(self.layout.width, self.layout.height))
     self.canvas.setTitle(title)
     self.title = title
     self.hide_contact = hide_contact
-    self.line_ends = LINE_ENDS_WITHOUT_CONTACT if hide_contact else LINE_ENDS
     self.y = self._heading()
 
   def _heading(self) -> float:
-    self.canvas.setFont("Helvetica-Bold", 16)
-    self.canvas.drawString(MARGIN, HEIGHT - MARGIN - 6, _fit(self.title, "Helvetica-Bold", 16, WIDTH - 2 * MARGIN))
-    return HEIGHT - MARGIN - TITLE_GAP
+    title, size = _shrink(self.title, "Helvetica-Bold", 16, 10, self.layout.width - 2 * MARGIN)
+    self.canvas.setFont("Helvetica-Bold", size)
+    self.canvas.drawString(MARGIN, self.layout.height - MARGIN - 6, title)
+    return self.layout.height - MARGIN - TITLE_GAP
 
   def new_page(self):
     self.canvas.showPage()
@@ -351,7 +392,7 @@ class _Sheet:
   def block(self, day: date, rows: list[dict], blank: bool):
     """One date. A block that does not fit goes to the next page; one longer than a page runs on, its heading
     repeated with "(continued)"."""
-    room_on_new_page = HEIGHT - MARGIN - TITLE_GAP - MARGIN - BLOCK_HEAD - BLOCK_FOOT - 4
+    room_on_new_page = self.layout.height - MARGIN - TITLE_GAP - MARGIN - BLOCK_HEAD - BLOCK_FOOT - 4
     whole = ROW * len(rows) + BLOCK_HEAD + 4
     if self.y - whole < MARGIN and whole <= room_on_new_page:
       self.new_page()
@@ -369,41 +410,45 @@ class _Sheet:
 
   def _part(self, day: date, rows: list[dict], blank: bool, continued: bool):
     c, y = self.canvas, self.y
-    heading, size = _fitted_heading(day, continued)
+    columns, line_ends = self.layout.columns, self.layout.line_ends
+    # The date heading ends before the Name column.
+    heading, size = _fitted_heading(day, continued, columns["name"] - 12 - MARGIN)
     c.setFillColor(black)
     c.setFont("Helvetica-Bold", size)
     c.drawString(MARGIN, y, heading)
     c.setStrokeColor(black); c.setLineWidth(0.8)
-    c.line(MARGIN, y - 3, max(COLUMNS["name"] - 12, MARGIN + stringWidth(heading, "Helvetica-Bold", size)), y - 3)
+    c.line(MARGIN, y - 3, max(columns["name"] - 12, MARGIN + stringWidth(heading, "Helvetica-Bold", size)), y - 3)
     c.setFont("Helvetica-Bold", 10)
     labels = {"name": "Name", "notes": "Notes", "email": "Email", "phone": "Phone (Text)"}
-    for key in self.line_ends:
-      c.drawString(COLUMNS[key], y, labels[key])
+    for key in line_ends:
+      c.drawString(columns[key], y, labels[key])
     top = y - BLOCK_HEAD
     bottom = top - ROW * len(rows) - 4
     if self.hide_contact:
-      c.setFillColor(YELLOW); c.rect(COLUMNS["notes"], bottom, COLUMNS["end"] - COLUMNS["notes"], top - bottom, stroke=0, fill=1)
+      c.setFillColor(YELLOW); c.rect(columns["notes"], bottom, columns["end"] - columns["notes"], top - bottom, stroke=0, fill=1)
     else:
-      c.setFillColor(YELLOW); c.rect(COLUMNS["notes"], bottom, COLUMNS["email"] - COLUMNS["notes"] - 20, top - bottom, stroke=0, fill=1)
-      c.setFillColor(BLUE); c.rect(COLUMNS["phone"] - 6, bottom, COLUMNS["end"] - COLUMNS["phone"] + 6, top - bottom, stroke=0, fill=1)
+      c.setFillColor(YELLOW); c.rect(columns["notes"], bottom, line_ends["notes"] + 6 - columns["notes"], top - bottom, stroke=0, fill=1)
+      c.setFillColor(BLUE); c.rect(columns["phone"] - 6, bottom, columns["end"] - columns["phone"] + 6, top - bottom, stroke=0, fill=1)
     c.setFillColor(black)
     for index, row in enumerate(rows):
       base = top - ROW * (index + 1)
-      c.setFont("Helvetica-Bold", 9)
-      c.drawString(COLUMNS["task"], base + 3, _fit(row["task"], "Helvetica-Bold", 9, COLUMNS["name"] - COLUMNS["task"] - 8))
+      label, size = _shrink(row["task"], "Helvetica-Bold", 9, 7, columns["name"] - columns["task"] - 8)
+      c.setFont("Helvetica-Bold", size)
+      c.drawString(columns["task"], base + 3, label)
       c.setStrokeColor(LINE); c.setLineWidth(0.5)
-      for key, end in self.line_ends.items():
-        c.line(COLUMNS[key], base, end, base)
+      for key, end in line_ends.items():
+        c.line(columns[key], base, end, base)
       if blank or not row.get("name"):
         continue
       mark = not row.get("confirmed")
-      for key in self.line_ends:
-        width = self.line_ends[key] - COLUMNS[key] - 4 - (52 if key == "name" and mark else 0)
-        c.setFont("Helvetica", 9.5)
-        c.drawString(COLUMNS[key] + 2, base + 3, _fit(row.get(key) or "", "Helvetica", 9.5, width))
+      for key in line_ends:
+        width = line_ends[key] - columns[key] - 4 - (46 if key == "name" and mark else 0)
+        words, size = _shrink(row.get(key) or "", "Helvetica", 9.5, 6.5, width)
+        c.setFont("Helvetica", size)
+        c.drawString(columns[key] + 2, base + 3, words)
       if mark:
         c.setFont("Helvetica-Oblique", 7); c.setFillColor(ORANGE)
-        c.drawRightString(self.line_ends["name"] - 2, base + 3, "not confirmed")
+        c.drawRightString(line_ends["name"] - 2, base + 3, "not confirmed")
         c.setFillColor(black)
     self.y = bottom - BLOCK_FOOT
 
@@ -411,17 +456,17 @@ class _Sheet:
     """The notes at the foot: a thin rule, then the paragraphs (no label), running onto more pages if long."""
     if not paragraphs:
       return
-    width = WIDTH - 2 * MARGIN
+    width = self.layout.width - 2 * MARGIN
     # Short notes may use some of the bottom margin, so that they stay on the page with the last date.
     bottom = NOTES_BOTTOM
-    total = sum(paragraph.wrap(width, HEIGHT)[1] + paragraph.style.spaceAfter for paragraph in paragraphs)
-    room_on_new_page = HEIGHT - MARGIN - TITLE_GAP - bottom
-    first = paragraphs[0].wrap(width, HEIGHT)[1]
+    total = sum(paragraph.wrap(width, self.layout.height)[1] + paragraph.style.spaceAfter for paragraph in paragraphs)
+    room_on_new_page = self.layout.height - MARGIN - TITLE_GAP - bottom
+    first = paragraphs[0].wrap(width, self.layout.height)[1]
     # Kept together: notes that fit on a page of their own but not here go to the next page whole.
     if self.y - first < bottom or (self.y - total < bottom and total <= room_on_new_page):
       self.new_page()
     self.canvas.setStrokeColor(LINE); self.canvas.setLineWidth(0.5)
-    self.canvas.line(MARGIN, self.y + 6, WIDTH - MARGIN, self.y + 6)
+    self.canvas.line(MARGIN, self.y + 6, self.layout.width - MARGIN, self.y + 6)
     story = list(paragraphs)
     while story:
       frame = Frame(MARGIN, bottom, width, self.y - bottom, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
@@ -457,7 +502,8 @@ def day_sheet(group_id: int, day: date) -> tuple[str, bytes]:
 
 def make(details: dict, owner_uid: int | None = None) -> dict:
   """The sheet as {pdf (base64), file_name, dates, title}. details: group_id, start, end (YYYY-MM-DD), filled
-  (true for names), hide_contact (true leaves out the Email and Phone columns), notes ({html} or {text}), save_notes (true keeps the notes for this report and group next
+  (true for names), hide_contact (true leaves out the Email and Phone columns), orientation (landscape,
+  when left out, or portrait), notes ({html} or {text}), save_notes (true keeps the notes for this report and group next
   time; an empty note then clears them), and optionally title (else the group's Description, else its name).
   owner_uid: only that leader's groups (else any)."""
   try:
@@ -471,6 +517,9 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
     raise SheetProblem("Choose a period of a year at most.")
   filled = details.get("filled", True) is not False
   hide_contact = details.get("hide_contact") is True
+  orientation = details.get("orientation") or "landscape"
+  if orientation not in ORIENTATIONS:
+    raise SheetProblem("Choose Portrait or Landscape.")
   try:
     notes = clean(details.get("notes"), "notes", required=False)
   except FormattedTextProblem as problem:
@@ -496,7 +545,7 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
   dates = sheet_dates(tasks, start, end, people)
   if not dates:
     raise SheetProblem("None of the group's tasks fall in that period.")
-  sheet = _Sheet(title, hide_contact)
+  sheet = _Sheet(title, hide_contact, orientation)
   for day, rows in dates:
     sheet.block(day, rows, not filled)
   sheet.notes(notes_paragraphs(notes["html"]))

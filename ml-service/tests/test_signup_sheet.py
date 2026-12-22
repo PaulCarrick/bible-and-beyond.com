@@ -158,6 +158,29 @@ def test_a_long_filled_sheet_runs_onto_more_pages(setup):
   assert len(PdfReader(BytesIO(base64.b64decode(made["pdf"]))).pages) >= 5
 
 
+def test_the_sheet_is_landscape_unless_portrait_is_chosen(setup):
+  from pypdf import PdfReader
+  from io import BytesIO
+
+  period = {"group_id": setup["group"], "start": "2026-12-01", "end": "2027-03-31", "title": "Sheet"}
+  def pages(**details):
+    return PdfReader(BytesIO(base64.b64decode(signup_sheet.make({**period, **details})["pdf"]))).pages
+
+  admin_tasks.update_task(setup["coffee"]["id"], {**SUNDAY, "name": "Coffee", "expected_occurrences": 9})
+  for details, size in (({}, (792, 612)), ({"orientation": "landscape"}, (792, 612)), ({"orientation": "portrait"}, (612, 792))):
+    for hide_contact in (False, True):
+      made = pages(**details, hide_contact=hide_contact)
+      assert {(float(page.mediabox.width), float(page.mediabox.height)) for page in made} == {size}
+      # Each date is whole on its page: a last row for every date heading, and nothing continued.
+      for page in made:
+        words = page.extract_text()
+        assert words.count("Name\n") == words.count("CleanUp") and "CONTINUED" not in words
+  # An address is shown whole in the narrower columns.
+  assert f"ruth@{DOMAIN}" in pages(orientation="portrait")[0].extract_text()
+  with pytest.raises(signup_sheet.SheetProblem, match="Portrait or Landscape"):
+    pages(orientation="sideways")
+
+
 def test_refusals_and_the_tool(setup):
   with pytest.raises(signup_sheet.SheetProblem, match="not found"):
     signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31"}, owner_uid=LEADER + 1)

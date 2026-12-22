@@ -110,6 +110,16 @@ class SignUpSheetForm extends FormBase {
       '#description' => $this->t('Ticked: the sheet has no Email or Phone (Text) column, and Notes runs to the end of the line, so it can be put out where others will see it.'),
     ];
 
+    // The shape of the page (2026-12-22, the owner's request).
+    $form['orientation'] = [
+      '#type' => 'radios',
+      '#title' => $this->t('Page'),
+      '#options' => ['landscape' => $this->t('Landscape'), 'portrait' => $this->t('Portrait')],
+      '#default_value' => 'landscape',
+      '#required' => TRUE,
+      '#description' => $this->t('Landscape has wider columns to write in. Portrait has more dates on a page.'),
+    ];
+
     // The title and the notes saved for this group.
     $form['group_box'] = ['#type' => 'container', '#attributes' => ['id' => 'sign-up-sheet-group']];
     $notesKey = 'notes';
@@ -164,6 +174,7 @@ class SignUpSheetForm extends FormBase {
         'end' => (string) $form_state->getValue('end'),
         'filled' => (bool) $form_state->getValue('filled'),
         'hide_contact' => (bool) $form_state->getValue('hide_contact'),
+        'orientation' => (string) $form_state->getValue('orientation'),
         'notes' => GroupEditor::value($form_state->getValue($notesKey)),
         'save_notes' => (bool) $form_state->getValue('save_notes'),
       ]);
