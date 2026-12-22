@@ -1174,13 +1174,17 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           Cinzel or Lobster), size, headings, bold, italics, underline, strikethrough, text and
           highlight colours, raised and lowered text, quotes, code, numbered, bulleted and check lists, indents,
           alignment (it starts centred) and links. Up to 1,000 characters; a long message is written smaller. The
-          email shows the same formatting. <em>Download the card</em> saves it. When you are
+          email shows the same formatting. Under <em>Shape</em> choose <em>Portrait</em> (tall, to start) or{' '}
+          <em>Landscape</em> (wide). When you are logged in, <em>Use your own picture</em>, under the backgrounds, puts
+          a photo of your own behind the words: it is kept with the backgrounds for your next cards (up to 20, seen
+          only by you), the card shows the middle of it, and <em>Remove this picture</em> takes the one chosen away
+          again, without changing cards you already made. <em>Download the card</em> saves it. When you are
           logged in you can also send it: to someone on this site, chosen by name (they get it the way they chose on
           their account, by email, text or both), or to any email address you type. The email says it is from you,
           and replies go to your own email address. You can send up to 20 cards a day. When you are logged in,
           <em>Save to My cards</em> keeps the card on <strong>My cards</strong>, and every card you download or send
           is kept there too (in the menu of the account icon at the top
-          right), where you can edit it (change its Bible, verse, message or background), download it again, send it or
+          right), where you can edit it (change its Bible, verse, message, shape or background), download it again, send it or
           delete it. The verse of the day picture itself is not kept there.
         </p>
         <Screenshot

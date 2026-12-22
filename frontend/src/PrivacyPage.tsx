@@ -77,7 +77,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 21, 2026</p>
+      <p className="privacy-updated">Last updated: December 22, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -118,6 +118,12 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           <strong>Your picture,</strong> if you add one on Account settings: a small square copy of the photo (any
           location or camera details in the file are dropped). It is shown only to you, in the account icon; it is
           deleted when you remove it or when your account is deleted.
+        </li>
+        <li>
+          <strong>Your own pictures for verse cards,</strong> if you add any in Make your own card: a copy of each (any
+          location or camera details in the file are dropped), shown only to you. Each is deleted when you remove it or
+          when your account is deleted. A card you make with one shows it to whoever you give or send the card to, and
+          cards you already made keep it until you delete them from My cards.
         </li>
         <li>
           <strong>Picture messages,</strong> if you ask for them: each picture (a verse or a devotional&rsquo;s opening

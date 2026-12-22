@@ -734,7 +734,11 @@ export interface CardVerse {
   // 'left' or 'right'); added 2026-12-04.
   face?: string
   align?: string
+  // The card's shape ('portrait', the start, or 'landscape'; the owner's request, 2026-12-22).
+  orientation?: CardOrientation
 }
+
+export type CardOrientation = 'portrait' | 'landscape'
 
 export async function fetchCardBackgrounds(): Promise<CardBackground[]> {
   return (await readJson<{ backgrounds: CardBackground[] }>(await fetch(`${mlServiceUrl}/card-backgrounds`))).backgrounds
@@ -744,8 +748,32 @@ export function cardBackgroundAddress(path: string): string {
   return `${mlServiceUrl}${path}`
 }
 
+// The logged-in member's own pictures for the background of their cards (card_pictures.py), newest first; only they
+// ever see them.
+export async function fetchCardPictures(): Promise<CardBackground[]> {
+  const response = await fetch(`${mlServiceUrl}/card-pictures`, { credentials: 'include' })
+  return (await readJson<{ pictures: CardBackground[] }>(response)).pictures
+}
+
+export async function saveCardPicture(picture: Blob): Promise<CardBackground> {
+  const response = await fetch(`${mlServiceUrl}/card-pictures`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': picture.type },
+    body: picture,
+  })
+  return (await readJson<{ picture: CardBackground }>(response)).picture
+}
+
+// Answers the pictures left.
+export async function removeCardPicture(id: string): Promise<CardBackground[]> {
+  const response = await fetch(`${mlServiceUrl}/card-pictures/${id}`, { method: 'DELETE', credentials: 'include' })
+  return (await readJson<{ pictures: CardBackground[] }>(response)).pictures
+}
+
 // message: the visitor's own message ("Add my own message"), as HTML from the editor; its words take the place of
 // the verse's on the card (cleaned on the server). It is sent in the body, as it can be too long for an address.
+// The login cookie goes with it because a member's own picture is drawn for that member only.
 export async function fetchCustomCard(
   verse: CardVerse,
   background: string,
@@ -755,6 +783,7 @@ export async function fetchCustomCard(
   if (message) {
     const response = await fetch(`${mlServiceUrl}/day-card/custom`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...verse, background, message }),
       signal,
@@ -777,7 +806,10 @@ export async function fetchCustomCard(
   if (verse.align) {
     parameters.set('align', verse.align)
   }
-  return readJson<DayCard>(await fetch(`${mlServiceUrl}/day-card/custom?${parameters}`, { signal }))
+  if (verse.orientation) {
+    parameters.set('orientation', verse.orientation)
+  }
+  return readJson<DayCard>(await fetch(`${mlServiceUrl}/day-card/custom?${parameters}`, { credentials: 'include', signal }))
 }
 
 export async function fetchCardRecipients(): Promise<{ id: number; name: string }[]> {
