@@ -1347,6 +1347,65 @@ class BibleManager {
   }
 
   /**
+   * The notices sent (2026-12-22, the owner's request: change one after it was sent; member_messages.py), newest first:
+   * to one account ($audience 'user', $targetId its id), to a group or team ('group') or to all users ('all'). Each has
+   * id, subject, html, sent_by, level, effective_on, expires_on, sent_on, edited_on, state (waiting, showing or
+   * expired), recipients and seen; the days are in the site's time zone.
+   */
+  public function listNotices(string $audience, ?int $targetId = NULL): array {
+    return $this->run(['notices', '--timezone=' . NoticeFields::timezone(), ...$this->noticeTarget($audience, $targetId)], 'manage_member_messages.py')['notices'];
+  }
+
+  /**
+   * One of the notices of listNotices().
+   */
+  public function getNotice(int $noticeId, string $audience, ?int $targetId = NULL): array {
+    return $this->run(['get-notice', '--id=' . $noticeId, '--timezone=' . NoticeFields::timezone(), ...$this->noticeTarget($audience, $targetId)], 'manage_member_messages.py')['notice'];
+  }
+
+  /**
+   * Changes a notice's words, level and dates for everyone who got it. $message is GroupEditor::value(), $dates
+   * NoticeFields::dates(). Returns the notice.
+   */
+  public function updateNotice(int $noticeId, string $audience, ?int $targetId, array $message, string $level, array $dates): array {
+    $notice = $this->run(['update-notice', '--id=' . $noticeId, ...$this->noticeTarget($audience, $targetId)], 'manage_member_messages.py', json_encode($message + ['level' => $level] + $dates))['notice'];
+    $this->logNotice('changed', $noticeId, $audience, $targetId);
+    return $notice;
+  }
+
+  /**
+   * Takes a notice away from everyone who got it. Returns it as it was.
+   */
+  public function deleteNotice(int $noticeId, string $audience, ?int $targetId = NULL): array {
+    $notice = $this->run(['delete-notice', '--id=' . $noticeId, ...$this->noticeTarget($audience, $targetId)], 'manage_member_messages.py')['notice'];
+    $this->logNotice('deleted', $noticeId, $audience, $targetId);
+    return $notice;
+  }
+
+  /**
+   * The tool's arguments for whose notices; refused for a group that is not this user's (getGroup).
+   */
+  private function noticeTarget(string $audience, ?int $targetId): array {
+    if ($audience === 'group') {
+      $this->getGroup((int) $targetId);
+    }
+    return $audience === 'all' ? [] : ['--' . $audience . '=' . (int) $targetId];
+  }
+
+  private function logNotice(string $action, int $noticeId, string $audience, ?int $targetId): void {
+    $this->logger->notice('@user @action notice @notice, sent to @whom.', [
+      '@user' => $this->currentUser->getAccountName(),
+      '@action' => $action,
+      '@notice' => $noticeId,
+      '@whom' => match ($audience) {
+        'user' => 'site account ' . $targetId,
+        'group' => 'group ' . $targetId,
+        default => 'all users',
+      },
+    ]);
+  }
+
+  /**
    * The notes on one member of a group (per person per group), newest first: id, text, written_by, created_at.
    */
   public function groupMemberNotes(int $groupId, int $memberId): array {

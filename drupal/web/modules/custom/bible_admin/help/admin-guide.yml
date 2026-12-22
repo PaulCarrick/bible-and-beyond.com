@@ -339,6 +339,13 @@ sections:
       <p><strong>All users.</strong> Above the groups on the Groups page, administrators have <em>All users</em> with
       <em>Send a notice</em>: the same box, for everyone with an account that is not closed. Accounts set up later do
       not get it, and it is not in a group's Sent table.</p>
+      <p><strong>Changing or deleting a notice.</strong> A group's page lists its notices under <em>Notices</em>, and
+      <em>Notices sent</em> beside <em>All users</em> lists those sent to everyone: whether each is waiting, showing now
+      or expired, its two dates, and how many have seen it. <strong>Edit</strong> opens it in the same editor, with its
+      level and both dates. <em>Save</em> changes it for everyone who got it. Those who have already seen it find the new
+      version on their My messages page; it is not shown to them in the banner again. <strong>Delete</strong> takes it
+      away from everyone, seen or not, and out of the group's Sent table. A few notices sent before this list was added
+      (December 2026) may not be on it; those cannot be changed.</p>
       <figure><img data-guide="group-notice" alt="Send a notice: who it goes to, the level (Warning chosen), the notice in the editor, Save and Cancel"><figcaption>Send a notice: a message on the site for every member with an account.</figcaption></figure>
       <ul>
         <li><strong>Send a message</strong>: a subject and your words, written in the editor (headings, bold,
@@ -1018,6 +1025,9 @@ sections:
       <strong>Effective on</strong> to have it start on a later day (it is today to begin with; today or empty shows it
       at once) and <strong>Expires on</strong> for its last day (empty: it never expires). After that day it is not
       shown any more, even to someone who has not seen it yet. The days are in the site's time zone. One they did see stays on My messages.</p>
+      <p><strong>Messages sent</strong>, in the same Operations, lists the messages sent to that account, each with
+      <em>Edit</em> (the words, the level and both dates) and <em>Delete</em>, as for a group's notices (see
+      Groups).</p>
       <figure><img data-guide="site-user-message" alt="Message user: the level (Important chosen), the message in the editor, Save and Cancel"><figcaption>Message user: the member sees it at the top of the Welcome page.</figcaption></figure>
       <p><strong>Emails about new accounts.</strong> At the top of the page, <em>Email about new accounts</em>
       chooses who is emailed each time an account is added, whether a visitor set it up or an administrator added it

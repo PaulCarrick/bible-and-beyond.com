@@ -1531,46 +1531,23 @@ def send_notice(group_id: int, message, level: str, sent_by: str, dates: dict | 
   import member_messages
 
   group = get_group(group_id)
-  if level not in member_messages.LEVELS:
-    raise GroupProblem("Please choose Notification, Warning or Important.")
-  try:
-    when = member_messages.dates(dates or {})
-  except member_messages.MessageProblem as problem:
-    raise GroupProblem(str(problem)) from problem
-  try:
-    import formatted_text
-
-    cleaned = formatted_text.clean(message, "notice", required=True)
-  except Exception as problem:
-    raise GroupProblem(str(problem)) from problem
   with connect() as connection:
     rows = connection.execute(
       """
-      SELECT m.user_id, m.stopped_at IS NOT NULL, u.disabled_at IS NOT NULL
+      SELECT m.user_id, m.stopped_at IS NOT NULL
       FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %s AND u.disabled_at IS NULL
       """,
       (group_id,),
     ).fetchall()
-  user_ids = [row[0] for row in rows if row[0] is not None and not row[1] and not row[2]]
+  user_ids = [row[0] for row in rows if row[0] is not None and not row[1]]
   contacts = sum(1 for row in rows if row[0] is None)
-  skipped = len(rows) - contacts - len(user_ids)
   sender = f"{' '.join((sent_by or '').split())} ({group['name']})"
-  sent = 0
-  for user_id in user_ids:
-    try:
-      member_messages.send(user_id, {"html": cleaned["html"]}, sender, level, when)
-      sent += 1
-    except member_messages.MessageProblem as problem:
-      logger.warning("Group %s notice not left for account %s: %s", group_id, user_id, problem)
-      skipped += 1
-  subject = " ".join(cleaned["text"].split())
-  subject = subject if len(subject) <= 80 else subject[:79].rstrip() + "…"
-  with connect() as connection:
-    connection.execute(
-      "INSERT INTO group_messages (group_id, kind, subject, text, sent_by, emailed, skipped) VALUES (%s, 'notice', %s, %s, %s, %s, %s)",
-      (group_id, subject, cleaned["text"], sent_by, sent, skipped + contacts),
-    )
-  return {"sent": sent, "contacts": contacts, "skipped": skipped}
+  try:
+    when = member_messages.dates(dates or {})
+    sent = member_messages.send_to_group(group_id, user_ids, message, sent_by, sender, level, when, len(rows) - len(user_ids))
+  except member_messages.MessageProblem as problem:
+    raise GroupProblem(str(problem)) from problem
+  return {"sent": sent, "contacts": contacts, "skipped": len(rows) - contacts - sent}
 
 
 def _note_member(connection, group_id: int, member_id: int) -> None:

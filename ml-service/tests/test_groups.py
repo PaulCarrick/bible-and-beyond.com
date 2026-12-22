@@ -626,6 +626,31 @@ def test_a_notice_goes_to_the_members_with_accounts_as_a_site_message():
   assert len(member_messages.all_messages(ruth["id"])) == 1
 
 
+def test_a_groups_notice_is_changed_and_deleted_for_all_its_members():
+  import member_messages
+
+  group, other = new_group(), new_group("Other")
+  ruth, ben = account("ruth"), account("ben")
+  groups.add_accounts(group["id"], [ruth["id"], ben["id"]])
+  groups.send_notice(group["id"], {"html": "<p>Meeting on Monday</p>"}, "warning", "dave")
+  groups.send_notice(group["id"], {"html": "<p>Another</p>"}, "warning", "dave")
+  assert len(member_messages.take_unread(ruth["id"])) == 2
+  notice = member_messages.list_notices("group", group["id"])[-1]
+  assert (notice["subject"], notice["recipients"], notice["seen"]) == ("Meeting on Monday", 2, 1)
+  assert member_messages.list_notices("group", other["id"]) == []
+  with pytest.raises(member_messages.MessageProblem, match="no such notice"):
+    member_messages.delete_notice(notice["id"], "group", other["id"])
+  member_messages.update_notice(notice["id"], "group", group["id"], {"html": "<p>Meeting on Tuesday</p>", "level": "important"})
+  for member in (ruth, ben):
+    assert [message["html"] for message in member_messages.all_messages(member["id"])] == ["<p>Another</p>", "<p>Meeting on Tuesday</p>"]
+  assert member_messages.take_unread(ruth["id"]) == []
+  assert [line["subject"] for line in groups.list_sent(group["id"])] == ["Another", "Meeting on Tuesday"]
+  member_messages.delete_notice(notice["id"], "group", group["id"])
+  for member in (ruth, ben):
+    assert [message["html"] for message in member_messages.all_messages(member["id"])] == ["<p>Another</p>"]
+  assert [line["subject"] for line in groups.list_sent(group["id"])] == ["Another"]
+
+
 def test_notes_on_a_member_are_kept_per_group_newest_first(outbox):
   first = new_group("First")
   second = new_group("Second")
