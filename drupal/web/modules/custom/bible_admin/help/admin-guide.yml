@@ -938,9 +938,9 @@ sections:
       columns to write in) or <strong>Portrait</strong> (more dates on a page). Above <em>Make the PDF</em> the page
       says how many pages the sheet will have, and warns when a date will be split between two pages or the notes will
       be on a page by themselves; it follows your choices, and <em>Check the pages again</em> brings it up to date after
-      you change the notes. Tick <strong>Fit on one page</strong> to have the rows put closer together when that is
+      you change the notes. Tick <strong>Fit on one page</strong> to leave the notes off and have the rows put closer together when that is
       enough to get everything on one page (the page says so when it is not). A page with more dates after it says
-      “More dates are on the next page” at its foot. Notes that would push a sheet onto a second page are left off it when
+      “More dates are on the next page” at its foot. Without that box, notes that would push a sheet onto a second page are left off it when
       it fits on one page without them; the page tells you first, and saved notes stay saved. The Name, Notes, Email and Phone of
       every row can also be typed in when the PDF is opened on a computer; what you type prints, an empty box prints as
       a blank line, and it changes only that copy, not the site. The title at the

@@ -17,8 +17,8 @@ at the owner's request, the leader can choose portrait instead (orientation), th
 Every Name, Notes, Email and Phone is a fillable field (the owner's request, the same day), with nothing of its own
 that prints: an empty one is only the line drawn on the page. What is typed prints, and changes that copy only.
 - Pages (2026-12-22, the owner's requests): a page with more dates after it says so at its foot (MORE_DATES), in the
-  bottom margin, so it takes no room from the rows. "Fit on one page" (fit_one_page) tightens the rows, no further than
-  TIGHTEST, when that is enough for one page; else the sheet is the usual one. pages() says how many pages a sheet
+  bottom margin, so it takes no room from the rows. "Fit on one page" (fit_one_page) never prints the notes and
+  tightens the rows, no further than TIGHTEST, when that is enough for one page; else the rows are as usual. pages() says how many pages a sheet
   will have, and what splits, before it is made: it draws the sheet, so its answer is always the PDF's.
 """
 
@@ -588,19 +588,15 @@ def _drawn_on_one_page(*sheet_of) -> _Sheet | None:
   return _drawn(*sheet_of, TIGHTEST)
 
 
-def _one_page(sheet_of: tuple, fit_one_page: bool) -> tuple[_Sheet, bool] | None:
-  """The sheet on one page, and whether its notes had to be left off for that; None when it needs more pages even
-  without them. Its rows are tightened only when fit_one_page asks for it, and before the notes are given up."""
-  title, dates, notes_html, *choices = sheet_of
-  for kept_notes in dict.fromkeys((notes_html, "")):
-    this_sheet = (title, dates, kept_notes, *choices)
-    if fit_one_page:
-      sheet = _drawn_on_one_page(*this_sheet)
-    else:
-      sheet = _drawn(*this_sheet)
-    if sheet is not None and sheet.pages == 1:
-      return sheet, kept_notes != notes_html
-  return None
+def _without_costly_notes(title: str, dates: list, notes_html: str, *choices) -> tuple[_Sheet, bool]:
+  """The usual sheet, and whether its notes were left off: they are when it runs over with them and is one page
+  without them."""
+  sheet = _drawn(title, dates, notes_html, *choices)
+  if sheet.pages > 1 and notes_html:
+    without_notes = _drawn(title, dates, "", *choices)
+    if without_notes.pages == 1:
+      return without_notes, True
+  return sheet, False
 
 
 def _sheet(details: dict, owner_uid: int | None) -> dict:
@@ -641,20 +637,26 @@ def _sheet(details: dict, owner_uid: int | None) -> dict:
   dates = sheet_dates(tasks, start, end, people)
   if not dates:
     raise SheetProblem("None of the group's tasks on the sign-up sheet fall in that period.")
-  sheet_of = (title, dates, notes["html"], not filled, hide_contact, orientation)
   fit_one_page = details.get("fit_one_page") is True
-  one_page = _one_page(sheet_of, fit_one_page)
-  sheet, notes_left_out = one_page or (_drawn(*sheet_of), False)
+  # Fit on one page never prints the notes: the rows need the space.
+  sheet_of = (title, dates, "" if fit_one_page else notes["html"], not filled, hide_contact, orientation)
+  too_long_for_one_page = False
+  if fit_one_page:
+    sheet, notes_left_out = _drawn_on_one_page(*sheet_of), bool(notes["html"])
+    if sheet is None:
+      sheet, too_long_for_one_page = _drawn(*sheet_of), True
+  else:
+    sheet, notes_left_out = _without_costly_notes(*sheet_of)
   return {
     "sheet": sheet, "title": title, "dates": dates, "start": start, "end": end, "filled": filled,
     "group_id": group_id, "notes_html": notes["html"], "orientation": orientation, "sheet_of": sheet_of,
-    "notes_left_out": notes_left_out, "too_long_for_one_page": fit_one_page and one_page is None,
+    "notes_left_out": notes_left_out, "too_long_for_one_page": too_long_for_one_page,
   }
 
 
 def pages(details: dict, owner_uid: int | None = None) -> dict:
   """What the sheet of these details (see make) will be, nothing kept: {pages, split_dates (the dates cut in two, in
-  words), notes_left_out (without them it is one page), notes_alone (they start a page of their own), notes_split,
+  words), notes_left_out (see make), notes_alone (they start a page of their own), notes_split,
   too_long_for_one_page (Fit on one page was asked for and cannot be done), portrait_fits (then, whether portrait
   would do it)}."""
   made = _sheet(details, owner_uid)
@@ -667,15 +669,16 @@ def pages(details: dict, owner_uid: int | None = None) -> dict:
     "notes_split": sheet.notes_split,
     "too_long_for_one_page": made["too_long_for_one_page"],
     "portrait_fits": made["too_long_for_one_page"] and made["orientation"] == "landscape"
-                     and _one_page((*made["sheet_of"][:-1], "portrait"), True) is not None,
+                     and _drawn_on_one_page(*made["sheet_of"][:-1], "portrait") is not None,
   }
 
 
 def make(details: dict, owner_uid: int | None = None) -> dict:
   """The sheet as {pdf (base64), file_name, dates, title}. details: group_id, start, end (YYYY-MM-DD), filled
   (true for names), hide_contact (true leaves out the Email and Phone columns), orientation (landscape,
-  when left out, or portrait), fit_one_page (true tightens the rows when that puts it all on one page), notes ({html}
-  or {text}; left off the sheet when it runs over with them and is one page without), save_notes (true keeps the notes for this report and group next time; an empty note then clears them),
+  when left out, or portrait), fit_one_page (true leaves the notes off, and tightens the rows when that puts it all on one
+  page), notes ({html} or {text}; without fit_one_page left off only when the sheet runs over with them and is one page
+  without), save_notes (true keeps the notes for this report and group next time; an empty note then clears them),
   and optionally title (else the group's Description, else its name). owner_uid: only that leader's groups (else any)."""
   made = _sheet(details, owner_uid)
   if details.get("save_notes") is True:
