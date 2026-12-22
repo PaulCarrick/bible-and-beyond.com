@@ -2,6 +2,7 @@
 (All users on the Groups page). JSON answers.
   manage_member_messages.py send --user=ID --by=NAME [--level=notification|warning|important]   (the message as {"html": ...} or {"text": ...} on stdin,
       with effective_on and expires_on, YYYY-MM-DD or empty, and timezone when it has dates)
+      saved_video, the number of one of the sender's card videos, needs admin, {"uid", "email"} of the Drupal user.
   manage_member_messages.py send-all --by=NAME [--level=...]   (the same on stdin)
   manage_member_messages.py count-all   (how many accounts send-all goes to)
   manage_member_messages.py list --user=ID
@@ -70,10 +71,11 @@ def main() -> int:
     if arguments.command in ("send", "send-all"):
       details = read_details()
       when = member_messages.dates(details)
+      video_id = member_messages.chosen_video(details)
       if arguments.command == "send-all":
-        result = {"ok": True, "sent": member_messages.send_to_all(details, arguments.by, arguments.level, when)}
+        result = {"ok": True, "sent": member_messages.send_to_all(details, arguments.by, arguments.level, when, video_id)}
       else:
-        result = {"ok": True, "message": member_messages.send(arguments.user, details, arguments.by, arguments.level, when)}
+        result = {"ok": True, "message": member_messages.send(arguments.user, details, arguments.by, arguments.level, when, video_id)}
     elif arguments.command == "count-all":
       result = {"ok": True, "count": member_messages.count_all_users()}
     elif "notice" in arguments.command:

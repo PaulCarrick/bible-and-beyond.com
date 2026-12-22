@@ -206,8 +206,8 @@ class GroupSendForm extends FormBase {
       'picture' => ['subject' => (string) $form_state->getValue('subject'), 'text' => (string) $form_state->getValue('text'), 'card' => $preview['card'] ?? ''],
       default => ['subject' => (string) $form_state->getValue('subject')] + GroupEditor::value($form_state->getValue('text')),
     };
-    if ($kind === 'message' && SavedCardChoice::value($form_state) !== NULL) {
-      $details['saved_card'] = SavedCardChoice::value($form_state);
+    if ($kind === 'message') {
+      $details += SavedCardChoice::details($form_state);
     }
     $details['show_sent_by'] = (bool) $form_state->getValue('show_sent_by');
     $details['signature_id'] = (string) $form_state->getValue('signature_id');

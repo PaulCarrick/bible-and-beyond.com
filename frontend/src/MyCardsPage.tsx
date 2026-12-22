@@ -1,8 +1,9 @@
 import { useContext, useEffect, useState } from 'react'
-import { deleteSavedCard, fetchSavedCards, savedCardAddress, savedCardPicture } from './api'
-import type { SavedCard } from './api'
+import { deleteSavedCard, fetchCardVideos, fetchSavedCards, savedCardAddress, savedCardPicture } from './api'
+import type { SavedCard, SavedCardVideo } from './api'
 import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
+import MyCardVideos from './MyCardVideos'
 import CustomCardMaker, { SendCard } from './CustomCardMaker'
 import type { Translation } from './types'
 import type { View } from './views'
@@ -23,6 +24,7 @@ function fileName(card: SavedCard): string {
 function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
   const { user } = useContext(AccountContext)
   const [cards, setCards] = useState<SavedCard[] | null>(null)
+  const [videos, setVideos] = useState<SavedCardVideo[]>([])
   const [problem, setProblem] = useState('')
   const [editing, setEditing] = useState<SavedCard | null>(null)
   // The card whose Send box is open, the one whose video box is open, and the one asked "delete it?".
@@ -39,9 +41,16 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
       .catch((error: Error) => setProblem(error.message))
   }
 
+  function loadVideos() {
+    fetchCardVideos()
+      .then(setVideos)
+      .catch((error: Error) => setProblem(error.message))
+  }
+
   useEffect(() => {
     if (user) {
       load()
+      loadVideos()
     }
   }, [user])
 
@@ -97,6 +106,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
           onClose={() => {
             setEditing(null)
             load()
+            loadVideos()
           }}
         />
       </div>
@@ -182,12 +192,13 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
               )}
               {sendingId === card.id && <SendCard card={{ savedCardId: card.id }} caption={card.caption} />}
               {videoId === card.id && (
-                <CardVideoMaker getCardId={() => Promise.resolve(card.id)} fileName={fileName(card)} />
+                <CardVideoMaker getCardId={() => Promise.resolve(card.id)} fileName={fileName(card)} onMade={loadVideos} />
               )}
             </div>
           </li>
         ))}
       </ul>
+      {videos.length > 0 && <MyCardVideos videos={videos} onChange={setVideos} />}
     </div>
   )
 }

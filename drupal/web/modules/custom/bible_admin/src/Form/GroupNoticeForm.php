@@ -8,6 +8,7 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\NoticeFields;
+use Drupal\bible_admin\SavedCardChoice;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -54,6 +55,8 @@ class GroupNoticeForm extends FormBase {
     ];
     $form += NoticeFields::fields();
     $form['message'] = GroupEditor::field((string) $this->t('Notice'), '', 8, TRUE);
+    // One of the sender's card videos (2026-12-22, the owner's request), played under the words.
+    $form['saved_video_box'] = SavedCardChoice::element($this->manager, $form_state, NULL, TRUE);
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'];
     $form['actions']['cancel'] = [
@@ -72,7 +75,7 @@ class GroupNoticeForm extends FormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $groupId = (int) $form_state->get('group_id');
     try {
-      $counts = $this->manager->sendGroupNotice($groupId, GroupEditor::value($form_state->getValue('message')), (string) $form_state->getValue('level'), NoticeFields::dates($form_state));
+      $counts = $this->manager->sendGroupNotice($groupId, GroupEditor::value($form_state->getValue('message')) + SavedCardChoice::details($form_state), (string) $form_state->getValue('level'), NoticeFields::dates($form_state));
       $this->messenger()->addStatus($this->formatPlural((int) $counts['sent'],
         'Saved. One member will see the notice when they open the site while logged in@dates.',
         'Saved. @count members will see the notice when they open the site while logged in@dates.',

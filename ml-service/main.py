@@ -193,7 +193,7 @@ def query_took_too_long(_request: Request, _error: psycopg.errors.QueryCanceled)
 # Telnyx's webhook. Everything else answers 401. The setting is read at most every few seconds.
 OPEN_WITHOUT_LOGIN = {"/health", "/site-settings", "/contact-settings", "/subscriptions/unsubscribe", "/sms/webhook", "/voice/webhook", "/message-request", "/appointment-answer", "/appointment-proposal", "/appointment-file", "/appointment-calendar"}
 # The external API (/v1/...) checks its own API tokens (external_api), so Login required does not apply to it.
-OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/editor-image/", "/message-file/", "/v1/")
+OPEN_PREFIXES_WITHOUT_LOGIN = ("/account/", "/site-icon/", "/editor-image/", "/message-file/", "/card-video/", "/v1/")
 LOGIN_SETTING_SECONDS = 5
 _login_setting = {"value": False, "read_at": None}
 
@@ -1109,6 +1109,44 @@ def card_videos_start(body: CardVideoRequest, request: Request):
     return card_videos.start(user["id"], body.card_id, body.song_id, body.seconds)
   except card_videos.CardVideoProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.get("/card-videos")
+def card_videos_list(request: Request):
+  """The member's videos, for My cards."""
+  user = require_user(request, "Please log in to see your videos.")
+  return {"videos": card_videos.list_videos(user["id"])}
+
+
+@app.delete("/card-videos/{video_id}")
+def card_videos_delete(video_id: str, request: Request):
+  user = require_user(request, "Please log in to delete a video.")
+  try:
+    card_videos.delete(user["id"], video_id)
+  except card_videos.CardVideoProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return {"videos": card_videos.list_videos(user["id"])}
+
+
+@app.get("/card-video/{key}")
+def card_video_page(key: str):
+  """The page a video in an email or text opens: anyone with the link, no login (card_videos.py)."""
+  content = card_videos.page(key)
+  if content is None:
+    return HTMLResponse("<!DOCTYPE html><title>Video not found</title><p>This video is no longer here. Videos are kept for a month.</p>", status_code=404, headers=_LINK_PAGE_HEADERS)
+  return HTMLResponse(content, headers=_LINK_PAGE_HEADERS)
+
+
+@app.get("/card-video/{key}/{file}")
+def card_video_file(key: str, file: Literal["file", "picture"]):
+  """The video itself, or its picture, for that page and for notices."""
+  path = card_videos.public_file(key, ".mp4" if file == "file" else ".jpg")
+  if path is None:
+    raise HTTPException(status_code=404, detail="That video is no longer here.")
+  return FileResponse(
+    path, media_type="video/mp4" if file == "file" else "image/jpeg",
+    headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex"},
+  )
 
 
 @app.get("/card-videos/{video_id}")

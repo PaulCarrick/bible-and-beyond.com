@@ -152,7 +152,7 @@ class GroupMemberEmailForm extends FormBase {
     $details = GroupEditor::value($form_state->getValue('text'));
     $details['subject'] = trim((string) $form_state->getValue('subject'));
     $details['signature_id'] = (string) $form_state->getValue('signature_id');
-    $details['saved_card'] = SavedCardChoice::value($form_state);
+    $details += SavedCardChoice::details($form_state);
     // Up to a minute from now counts as now (the box was opened at "now" and the message written after).
     $sendAt = NULL;
     $when = $form_state->getValue('send_at');

@@ -574,7 +574,7 @@ def delete_user(user_id: int) -> dict:
   head_shots.path_for(user_id).unlink(missing_ok=True)
   # And their own pictures for verse cards (card_pictures.py).
   card_pictures.remove_all(user_id)
-  # Their own songs, and the card videos made in the last day (card_songs.py, card_videos.py).
+  # Their own songs, and their card videos (card_songs.py, card_videos.py).
   card_songs.remove_all(user_id)
   card_videos.remove_all(user_id)
   # And the pictures kept for the admin's lists (people_pictures.py).

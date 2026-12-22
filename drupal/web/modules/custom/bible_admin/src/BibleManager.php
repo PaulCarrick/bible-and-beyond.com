@@ -1295,12 +1295,12 @@ class BibleManager {
 
   /**
    * Keeps a message for one member of the main site (Message user on Site users; member_messages.py): shown in a
-   * banner the next time they open the site logged in. $message is GroupEditor::value(), $dates NoticeFields::dates().
+   * banner the next time they open the site logged in. $message is GroupEditor::value() with saved_video, $dates NoticeFields::dates().
    * Returns the account.
    */
   public function messageSiteUser(int $userId, array $message, string $level = 'notification', array $dates = []): array {
     $user = $this->getSiteUser($userId);
-    $this->run(['send', '--user=' . $userId, '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message + $dates));
+    $this->run(['send', '--user=' . $userId, '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($this->withCardSender($message + $dates)));
     $this->logger->notice('@user sent a message to the site account @email.', [
       '@user' => $this->currentUser->getAccountName(),
       '@email' => self::accountLabel($user),
@@ -1320,7 +1320,7 @@ class BibleManager {
    * is not closed. Returns how many it was left for.
    */
   public function messageAllUsers(array $message, string $level = 'notification', array $dates = []): int {
-    $sent = (int) $this->run(['send-all', '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($message + $dates))['sent'];
+    $sent = (int) $this->run(['send-all', '--by=' . $this->currentUser->getDisplayName(), '--level=' . $level], 'manage_member_messages.py', json_encode($this->withCardSender($message + $dates)))['sent'];
     $this->logger->notice('@user sent a notice to all users: left for @sent accounts.', [
       '@user' => $this->currentUser->getAccountName(),
       '@sent' => $sent,
@@ -1335,8 +1335,8 @@ class BibleManager {
    */
   public function sendGroupNotice(int $groupId, array $message, string $level = 'notification', array $dates = []): array {
     $group = $this->getGroup($groupId);
-    $details = array_intersect_key($message, ['html' => TRUE, 'text' => TRUE]) + ['level' => $level, 'sent_by' => $this->currentUser->getDisplayName()] + $dates;
-    $answer = $this->run(['send-notice', '--group=' . $groupId], 'manage_groups.py', json_encode($details));
+    $details = array_intersect_key($message, ['html' => TRUE, 'text' => TRUE, 'saved_video' => TRUE]) + ['level' => $level, 'sent_by' => $this->currentUser->getDisplayName()] + $dates;
+    $answer = $this->run(['send-notice', '--group=' . $groupId], 'manage_groups.py', json_encode($this->withCardSender($details)));
     $this->logger->notice('@user sent a notice to the group “@name” (@id): left for @sent accounts.', [
       '@user' => $this->currentUser->getAccountName(),
       '@name' => $group['name'],
@@ -1368,7 +1368,7 @@ class BibleManager {
    * NoticeFields::dates(). Returns the notice.
    */
   public function updateNotice(int $noticeId, string $audience, ?int $targetId, array $message, string $level, array $dates): array {
-    $notice = $this->run(['update-notice', '--id=' . $noticeId, ...$this->noticeTarget($audience, $targetId)], 'manage_member_messages.py', json_encode($message + ['level' => $level] + $dates))['notice'];
+    $notice = $this->run(['update-notice', '--id=' . $noticeId, ...$this->noticeTarget($audience, $targetId)], 'manage_member_messages.py', json_encode($this->withCardSender($message + ['level' => $level] + $dates)))['notice'];
     $this->logNotice('changed', $noticeId, $audience, $targetId);
     return $notice;
   }
@@ -1657,7 +1657,7 @@ class BibleManager {
     // $message: html (from the editor; the ML service cleans it) or text (the plain box).
     // subject: the box's Subject (the ML service checks it, and uses its own wording when it is empty).
     // signature_id: one of the leader's signatures, or '' for none (the ML service checks it is the leader's).
-    $details = $this->withCardSender(array_intersect_key($message, ['html' => TRUE, 'text' => TRUE, 'subject' => TRUE, 'signature_id' => TRUE, 'saved_card' => TRUE]));
+    $details = $this->withCardSender(array_intersect_key($message, ['html' => TRUE, 'text' => TRUE, 'subject' => TRUE, 'signature_id' => TRUE, 'saved_card' => TRUE, 'saved_video' => TRUE]));
     $details['sent_by'] = $this->currentUser->getAccountName();
     if ($sendAt !== NULL) {
       $details += array_intersect_key($sendAt, ['on_date' => TRUE, 'send_time' => TRUE, 'timezone' => TRUE]);
@@ -1795,11 +1795,11 @@ class BibleManager {
   private const GROUP_SEND_TIMEOUT_SECONDS = 600;
 
   /**
-   * With a saved verse card chosen (saved_card), who is sending it: the card is looked up among the cards of their
+   * With a saved verse card (saved_card) or card video (saved_video) chosen, who is sending it: the card is looked up among the cards of their
    * site account only (saved_cards.account_for_admin).
    */
   private function withCardSender(array $details): array {
-    if (!empty($details['saved_card'])) {
+    if (!empty($details['saved_card']) || !empty($details['saved_video'])) {
       $details['admin'] = ['uid' => (int) $this->currentUser->id(), 'email' => (string) $this->currentUser->getEmail()];
     }
     return $details;

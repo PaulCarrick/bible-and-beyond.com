@@ -8,6 +8,8 @@ interface CardVideoMakerProps {
   getCardId: () => Promise<number | null>
   // The name of the downloaded file, without its ending.
   fileName: string
+  // Called when a video is ready (it is then on My cards).
+  onMade?: () => void
 }
 
 // How often to ask whether the video is ready.
@@ -21,7 +23,7 @@ const lengths = [
 // Make a video with music (the owner's request, 2026-12-22): a verse card and a song put together as an MP4, on
 // Make your own card and on My cards. The song is one of the member's own, uploaded here, or any published song of
 // the Christian media. The video is made on the server (card_videos.py), then played here and downloaded.
-function CardVideoMaker({ getCardId, fileName }: CardVideoMakerProps) {
+function CardVideoMaker({ getCardId, fileName, onMade }: CardVideoMakerProps) {
   const [songs, setSongs] = useState<CardSongs>({ own: [], site: [] })
   const [songId, setSongId] = useState('')
   const [seconds, setSeconds] = useState(60)
@@ -105,6 +107,7 @@ function CardVideoMaker({ getCardId, fileName }: CardVideoMakerProps) {
         const file = await cardVideoFile(video.id)
         if (isMounted.current) {
           setVideoAddress(URL.createObjectURL(file))
+          onMade?.()
         }
       }
     } catch (error) {
@@ -204,7 +207,7 @@ function CardVideoMaker({ getCardId, fileName }: CardVideoMakerProps) {
               Download the video
             </a>
           </div>
-          <p className="field-hint">Download it to keep it: videos are not kept on My cards.</p>
+          <p className="field-hint">It is on My cards for a month; download it to keep it longer.</p>
         </div>
       )}
       {problem && (

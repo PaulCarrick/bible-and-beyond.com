@@ -104,7 +104,7 @@ def describe(schedule: dict) -> str:
 COLUMNS = (
   "id, group_id, kind, subject, text, repeat, on_date, day_of_month, weekday, week_of_month, send_time, timezone, "
   "next_run_at, last_run_at, last_result, created_by, html, member_id, signature_id, show_sent_by, saved_card_id, "
-  "card_user_id"
+  "card_user_id, saved_video_id"
 )
 
 
@@ -144,6 +144,8 @@ def _public(schedule: dict) -> dict:
     "show_sent_by": schedule["show_sent_by"],
     # A message's saved verse card (migration 072), or None (none chosen, or deleted since).
     "saved_card_id": schedule["saved_card_id"],
+    # A message's card video (migration 156), or None.
+    "saved_video_id": schedule["saved_video_id"],
   }
 
 
@@ -258,15 +260,21 @@ def check(details: dict, now: datetime) -> dict:
 
 FIELDS = (
   "kind", "subject", "text", "html", "repeat", "on_date", "day_of_month", "weekday", "week_of_month", "send_time", "timezone", "next_run_at",
-  "signature_id", "show_sent_by", "saved_card_id", "card_user_id",
+  "signature_id", "show_sent_by", "saved_card_id", "card_user_id", "saved_video_id",
 )
 
 
 def _card(schedule: dict, details: dict) -> None:
   """The saved verse card chosen for a message (details["saved_card"]; groups.card_owner checks it is the sender's
-  own), kept with the site account it belongs to; none for a verse card or a picture."""
-  owner = groups.card_owner(details) if schedule["kind"] == "message" else None
+  own) or their card video (details["saved_video"]), kept with the site account it belongs to; none for a verse card or
+  a picture."""
+  is_message = schedule["kind"] == "message"
+  video = groups.video_owner(details) if is_message else None
+  owner = groups.card_owner(details) if is_message and video is None else None
   schedule["card_user_id"], schedule["saved_card_id"] = owner if owner else (None, None)
+  schedule["saved_video_id"] = None
+  if video:
+    schedule["card_user_id"], schedule["saved_video_id"] = video
 
 
 def add_schedule(group_id: int, details: dict, created_by: str, now: datetime | None = None) -> dict:
@@ -286,16 +294,19 @@ def add_schedule(group_id: int, details: dict, created_by: str, now: datetime | 
 
 
 def update_schedule(group_id: int, schedule_id: int, details: dict, now: datetime | None = None) -> dict:
-  """Replaces a schedule's message and timing; its next time is worked out again from now. The card it already has
-  is kept when it is chosen again, even by someone other than whoever set it up."""
+  """Replaces a schedule's message and timing; its next time is worked out again from now. The card or video it already
+  has is kept when it is chosen again, even by someone other than whoever set it up."""
   existing = _get(schedule_id, group_id)
   if existing["member_id"] is not None:
     raise GroupProblem("A message to one member cannot be changed: remove it and write it again.")
   schedule = check(details, now or datetime.now(timezone.utc))
   schedule["signature_id"] = groups.leader_signature(groups.get_group(group_id), details.get("signature_id"))
   schedule["show_sent_by"] = details.get("show_sent_by", True) is not False
-  if schedule["kind"] == "message" and existing["saved_card_id"] and str(details.get("saved_card") or "") == str(existing["saved_card_id"]):
-    schedule["saved_card_id"], schedule["card_user_id"] = existing["saved_card_id"], existing["card_user_id"]
+  if schedule["kind"] == "message" and any(
+    existing[f"{name}_id"] and str(details.get(name) or "") == str(existing[f"{name}_id"]) for name in ("saved_card", "saved_video")
+  ):
+    for name in ("saved_card_id", "saved_video_id", "card_user_id"):
+      schedule[name] = existing[name]
   else:
     _card(schedule, details)
   with connect() as connection:
@@ -377,6 +388,9 @@ def _details_of_kind(schedule: dict) -> dict:
   if schedule.get("saved_card_id") and schedule.get("card_user_id"):
     # The saved verse card chosen, from the account of whoever set it up (migration 072).
     details["saved_card"] = schedule["saved_card_id"]
+    details["card_user_id"] = schedule["card_user_id"]
+  elif schedule.get("saved_video_id") and schedule.get("card_user_id"):
+    details["saved_video"] = schedule["saved_video_id"]
     details["card_user_id"] = schedule["card_user_id"]
   return details
 

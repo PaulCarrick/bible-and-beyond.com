@@ -214,6 +214,9 @@ class GroupController extends ControllerBase {
       if (!empty($schedule['saved_card_id'])) {
         $what = $this->t('@what, with a verse card', ['@what' => $what]);
       }
+      if (!empty($schedule['saved_video_id'])) {
+        $what = $this->t('@what, with a video', ['@what' => $what]);
+      }
       if (!empty($schedule['signature_name'])) {
         $what = $this->t('@what, signed “@signature”', ['@what' => $what, '@signature' => $schedule['signature_name']]);
       }
