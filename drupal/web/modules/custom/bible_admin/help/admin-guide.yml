@@ -432,6 +432,14 @@ sections:
       again</em> in their menu on the right (it asks first): they get every scheduled email again. It does not undo
       the link that stops everything from the group.</p>
       <figure><img data-guide="group-schedule" alt="Add a scheduled email: a message chosen, its subject and words in the editor, When: every week on Tuesday, the time and the time zone, and the Signature Formal"><figcaption>Add a scheduled email. The fields change with your choices.</figcaption></figure>
+      <h3>Birthday Reminders</h3>
+      <p>Tick <strong>Birthday Reminders</strong> when you make a group, or later on <em>Change the group</em> (it is
+      unticked to start), and the group's leader is emailed 3 days before each member's birthday, at 8:00 AM in the
+      leader's time zone, with the member's name and the date (never the year). Birthdays come from the members' site
+      accounts, so a member with no birthday there, and a contact with no account, is left out. If you tick it, or add
+      a member, less than 3 days before a birthday, the reminder goes within a few minutes. For someone born on
+      February 29 the birthday is taken as February 28 in ordinary years. Teams have the same checkbox. It needs a
+      leader with an email address: the group's page says when there is none.</p>
       <h3>Changing the group or its leader</h3>
       <p><em>Change the group</em> changes its name and notes. A Website administrator also sees a
       <strong>Leader</strong> list there (or follows <em>Change the leader</em> on the group's page) to give the group to
@@ -479,6 +487,8 @@ sections:
       tasks go to the Planning Center plan. Positions that already have a task, and positions made on this site, are
       left alone, so it can be pressed again after new positions come in. The new tasks are yours; change their days or
       notices on the Tasks page.</p>
+      <p><strong>Birthday Reminders</strong> (a checkbox on <em>Change the team</em>, unticked to start) emails the
+      team's leader 3 days before each member's birthday, as for a group.</p>
       <p><strong>Can View Songs</strong> (a checkbox on <em>Change the team</em>, unticked to start): tick it and the
       team's members with a site account get <em>Team songs</em> in their account menu, where they can view the
       Planning Center songs (every song's arrangements with their lyrics, chord charts and attachments, and the files

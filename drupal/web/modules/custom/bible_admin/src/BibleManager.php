@@ -1211,7 +1211,7 @@ class BibleManager {
    * administer all groups, moves the group to that Drupal user (who must be able to lead groups): its emails'
    * Reply-To becomes their address.
    */
-  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL, ?bool $canViewSongs = NULL): array {
+  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL, ?bool $canViewSongs = NULL, ?bool $birthdayReminders = NULL): array {
     $owner = $this->currentUser;
     $previous = NULL;
     if ($groupId !== NULL) {
@@ -1243,6 +1243,11 @@ class BibleManager {
       $ownerName = $previous['owner_name'];
       $ownerEmail = $previous['owner_email'];
     }
+    // The leader's time zone: Birthday Reminders go at 8:00 AM there.
+    $leaderAccount = $previous !== NULL && !$moving
+      ? \Drupal::entityTypeManager()->getStorage('user')->load((int) $previous['owner_uid'])
+      : $owner;
+    $leaderTimezone = $leaderAccount?->getTimeZone() ?: (string) \Drupal::config('system.date')->get('timezone.default');
     // $description: plain text, or ['html' => ...] from the editor / ['text' => ...] from the plain box
     // (GroupEditor::value); the ML service cleans the HTML.
     $notes = is_array($description) ? $description : ['text' => $description];
@@ -1260,6 +1265,9 @@ class BibleManager {
       'linked_planning_center_team_id' => $linkedPlanningCenterTeamId,
       // Can View Songs (2026-12-20, a team only; never synced with Planning Center). NULL keeps it.
       'can_view_songs' => $canViewSongs,
+      // Birthday Reminders (2026-12-22): its leader is emailed 3 days before each member's birthday. NULL keeps it.
+      'birthday_reminders' => $birthdayReminders,
+      'leader_timezone' => $leaderTimezone,
       'owner_name' => $ownerName,
       'owner_email' => $ownerEmail,
     ]))['group'];

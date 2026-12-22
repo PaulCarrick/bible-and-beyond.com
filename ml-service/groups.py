@@ -45,6 +45,7 @@ import pii
 import sms
 import verse_a_day
 from accounts import AccountProblem, normalize_email, site_link
+from birthday_reminders import is_timezone
 from html import escape
 
 from contact import CONTROL_CHARACTERS, ContactProblem, FormattedCleaner, MailUnavailable, check_rich_text, load_mail_settings, send_email
@@ -134,6 +135,8 @@ def _describe_group(row) -> dict:
     # A team whose members may view the Planning Center songs on the site (team_songs.py; migration 142). Set on
     # Change the team, never synced with Planning Center.
     "can_view_songs": row[19],
+    # Whether its leader is emailed 3 days before each member's birthday (birthday_reminders.py; migration 162).
+    "birthday_reminders": row[20],
   }
 
 
@@ -145,7 +148,7 @@ GROUP_COLUMNS = """
   (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id),
   g.kind, g.planning_center_team_id, g.linked_planning_center_team_id,
   (SELECT {linked} FROM member_groups p WHERE p.planning_center_team_id = g.linked_planning_center_team_id),
-  {shown}, g.planning_center_service_type, g.can_view_songs
+  {shown}, g.planning_center_service_type, g.can_view_songs, g.birthday_reminders
 """
 
 GROUP_COLUMNS = GROUP_COLUMNS.format(linked=shown_name("p"), shown=shown_name("g"))
@@ -209,6 +212,13 @@ def save_group(
   can_view_songs = details.get("can_view_songs")
   if can_view_songs is not None:
     can_view_songs = can_view_songs is True or str(can_view_songs).lower() in ("1", "true", "yes")
+  # Birthday Reminders (2026-12-22), with its leader's time zone. None (left out) keeps each.
+  birthday_reminders = details.get("birthday_reminders")
+  if birthday_reminders is not None:
+    birthday_reminders = birthday_reminders is True or str(birthday_reminders).lower() in ("1", "true", "yes")
+  leader_timezone = details.get("leader_timezone") or None
+  if leader_timezone is not None and not is_timezone(str(leader_timezone)):
+    raise GroupProblem("That is not a time zone.")
   with connect() as connection:
     if group_id is not None:
       found = connection.execute("SELECT kind FROM member_groups WHERE id = %s", (group_id,)).fetchone()
@@ -269,6 +279,11 @@ def save_group(
       if can_view_songs and kind != "team":
         raise GroupProblem("Only a team can let its members view the songs.")
       connection.execute("UPDATE member_groups SET can_view_songs = %s WHERE id = %s", (can_view_songs, group_id))
+    connection.execute(
+      """UPDATE member_groups SET birthday_reminders = COALESCE(%s, birthday_reminders),
+           birthday_reminders_timezone = COALESCE(%s, birthday_reminders_timezone) WHERE id = %s""",
+      (birthday_reminders, leader_timezone, group_id),
+    )
   return get_group(group_id)
 
 
