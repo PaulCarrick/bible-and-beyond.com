@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchPrayerChain, type PrayerChainRequest } from './api'
+import { isOlderThanSixMonths } from './currentPrayers'
 
 // Prayer Chain (added 2026-12-22): the Prayer Chain's requests, read from Planning Center each time the page is
 // opened and shown only to a member of the Prayer Chain whose account may see them (planning_center_prayers.py on the
@@ -21,7 +22,7 @@ function PrayerChainPage() {
     fetchPrayerChain()
       .then((found) => {
         if (isCurrent) {
-          setRequests(found)
+          setRequests(found.filter((request) => !isOlderThanSixMonths([request.date])))
         }
       })
       .catch((error) => {
@@ -41,7 +42,7 @@ function PrayerChainPage() {
       {requests === null && !errorMessage && <p>Loading…</p>}
       {requests !== null && (
         <p>
-          Prayer requests for the Prayer Chain, newest first. Only members of the Prayer Chain can see them. Please keep
+          Prayer requests for the Prayer Chain, newest first, from the last six months. Only members of the Prayer Chain can see them. Please keep
           them private.
         </p>
       )}

@@ -4,6 +4,7 @@ import { AccountContext } from './AccountContext'
 import { fetchConversationPage } from './api'
 import ConversationPostCard from './ConversationPostCard'
 import ConversationPostForm from './ConversationPostForm'
+import { fetchCurrentPrayerPage } from './currentPrayers'
 import PrayerListEmailPanel from './PrayerListEmailPanel'
 import MessageRequestsBox from './MessageRequestsBox'
 import type { ConversationBoard, ConversationPage } from './types'
@@ -28,7 +29,7 @@ const boardWords: Record<ConversationBoard, { heading: string; intro: string; wr
     intro:
       'Prayer requests and praises from members of this site, newest first, with their replies. Anyone can read and search them, and pray along. A request can be posted anonymously, or privately (seen only by its author and the site owner).',
     write: 'Share a prayer request',
-    none: 'Nobody has shared a prayer request yet.',
+    none: 'There are no current prayer requests.',
   },
 }
 
@@ -73,7 +74,12 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
       return
     }
     const controller = new AbortController()
-    fetchConversationPage({ board, query, onlyMine, page, perPage: postsPerPage }, controller.signal)
+    // The Prayer Wall leaves out answered and old prayers, except among the member's own, so they can still reach them.
+    const loading =
+      board === 'prayer' && !onlyMine
+        ? fetchCurrentPrayerPage({ query, page, perPage: postsPerPage }, controller.signal)
+        : fetchConversationPage({ board, query, onlyMine, page, perPage: postsPerPage }, controller.signal)
+    loading
       .then((loaded) => {
         // Deleting the last post of the last page leaves that page empty: show the one before.
         if (loaded.posts.length === 0 && loaded.total > 0 && page > 1) {
@@ -110,6 +116,12 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
     <div className="notes-page conversations-page" hidden={isHidden}>
       <h1>{words.heading}</h1>
       <p>{words.intro}</p>
+      {board === 'prayer' && (
+        <p>
+          Answered prayers, and those with no activity for six months, are not shown.
+          {canPost && ' Your own are still under “Only my posts”.'}
+        </p>
+      )}
       {/* Anyone with an account may get the requests by email; posting still needs an invitation. */}
       {board === 'prayer' && <PrayerListEmailPanel />}
       {result !== null && !canPost && (
@@ -217,11 +229,15 @@ function ConversationsPage({ board = 'conversations', isHidden }: ConversationsP
               post={post}
               highlightTerms={searchWords}
               canReply={canPost}
-              onChanged={(changed) =>
+              onChanged={(changed) => {
                 setResult((current) =>
                   current ? { ...current, posts: current.posts.map((entry) => (entry.id === changed.id ? changed : entry)) } : current,
                 )
-              }
+                // A prayer just marked answered leaves the list.
+                if (changed.answered_at !== null && !onlyMine) {
+                  setReload((count) => count + 1)
+                }
+              }}
               onDeleted={() => setReload((count) => count + 1)}
             />
           ))}
