@@ -15,6 +15,7 @@ request, 2026-11-27), and the emails that go with it.
 """
 
 import logging
+from collections import Counter
 from datetime import date, timedelta
 from email.message import EmailMessage
 from html import escape
@@ -26,6 +27,7 @@ import sms
 from admin_tasks import TaskProblem
 from contact import MailUnavailable, load_mail_settings, send_email
 import pii
+import planning_center_places
 import planning_center_schedule
 import planning_center_signups
 from search import connect
@@ -100,13 +102,16 @@ def _taken_days(connection, user_id: int, task_id: int) -> set[date]:
 
 
 def _full_days(connection, task: dict, start: date, end: date) -> set[date]:
-  """The days on which the task already has as many people as it expects (expected_occurrences; migration 074)."""
-  rows = connection.execute(
-    """SELECT on_date FROM admin_scheduled_tasks WHERE task_id = %s AND on_date BETWEEN %s AND %s
-    GROUP BY on_date HAVING count(*) >= %s""",
-    (task["id"], start, end, task.get("expected_occurrences") or 1),
-  ).fetchall()
-  return {row[0] for row in rows}
+  """The days on which the task already has as many people as it expects (expected_occurrences; migration 074).
+  When that number is locked from Planning Center ("Don't sync with Planning Center"), it alone decides, so the
+  people Planning Center has in the position (planning_center_places) count toward it too."""
+  counts = Counter(dict(connection.execute(
+    "SELECT on_date, count(*) FROM admin_scheduled_tasks WHERE task_id = %s AND on_date BETWEEN %s AND %s GROUP BY on_date",
+    (task["id"], start, end),
+  ).fetchall()))
+  if task["expected_occurrences_locked"]:
+    counts.update(place["on_date"] for place in planning_center_places.places(connection, task_ids=[task["id"]], start=start, end=end))
+  return {day for day, count in counts.items() if count >= (task["expected_occurrences"] or 1)}
 
 
 def _dates(task: dict, today: date, taken: set[date]) -> list[date]:

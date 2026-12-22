@@ -284,14 +284,15 @@ def filled_days(connection, task_id: int, days: list[date]) -> set[date]:
   """The days, among `days`, on which the first plan of the day needs nobody more in the team position the task stands
   for (planning_center.position_filled), so My schedule does not offer them (2026-12-18, the owner's request: "I'd like
   to not display the checkbox just as we do for FSB tasks"). Only reads from Planning Center. A day with no plan yet,
-  a task that stands for no Planning Center position, Planning Center not set up, or Planning Center not answering
-  leave the day offered. Answers are kept five minutes."""
+  a task that stands for no Planning Center position, a task whose expected occurrences are locked ("Don't sync with
+  Planning Center": the site's own number decides, 2026-12-22, the owner's choice), Planning Center not set up, or
+  Planning Center not answering leave the day offered. Answers are kept five minutes."""
   if not days or not planning_center.is_configured():
     return set()
   row = connection.execute(
     """SELECT COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id), p.name
     FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id JOIN member_groups g ON g.id = p.group_id
-    WHERE t.id = %s AND p.planning_center_position_id IS NOT NULL""",
+    WHERE t.id = %s AND p.planning_center_position_id IS NOT NULL AND NOT t.expected_occurrences_locked""",
     (task_id,),
   ).fetchone()
   if row is None or not row[0]:
@@ -349,15 +350,15 @@ def update_expected(group_id: int | None = None) -> dict:
   many My schedule lets sign up) to the people Planning Center's coming plans need in the team position it stands for
   (2026-12-19, the owner's request: "update expected occurrences to match the people needed in planning center"):
   the most planning_center.people_needed gives for the next PLANS_AHEAD plans of the team's service types, at
-  most admin_tasks.MAX_EXPECTED. A task whose position no coming plan needs keeps its own. Only reads from Planning
-  Center. With group_id, only that team's tasks (Sync Team does so). Answers {"tasks": looked at, "updated": changed}."""
+  most admin_tasks.MAX_EXPECTED. A task whose position no coming plan needs keeps its own, and so does one whose number is
+  locked ("Don't sync with Planning Center", admin_tasks._expected_lock). Only reads from Planning Center. With group_id, only that team's tasks (Sync Team does so). Answers {"tasks": looked at, "updated": changed}."""
   import admin_tasks
 
   with connect() as connection:
     tasks = connection.execute(
       """SELECT t.id, t.expected_occurrences, COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id), p.name
       FROM admin_tasks t JOIN team_positions p ON p.id = t.team_position_id JOIN member_groups g ON g.id = p.group_id
-      WHERE p.planning_center_position_id IS NOT NULL
+      WHERE p.planning_center_position_id IS NOT NULL AND NOT t.expected_occurrences_locked
         AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL
         AND (%s::integer IS NULL OR g.id = %s::integer)""",
       (group_id, group_id),
@@ -384,8 +385,13 @@ def update_expected(group_id: int | None = None) -> dict:
       chosen = min(chosen, admin_tasks.MAX_EXPECTED)
       if chosen != expected:
         changes.append((chosen, task_id))
+  updated = 0
   if changes:
     with connect() as connection:
       for chosen, task_id in changes:
-        connection.execute("UPDATE admin_tasks SET expected_occurrences = %s WHERE id = %s", (chosen, task_id))
-  return {"tasks": len(tasks), "updated": len(changes)}
+        # Asked again: the number may have been locked while Planning Center was being read.
+        updated += connection.execute(
+          "UPDATE admin_tasks SET expected_occurrences = %s WHERE id = %s AND NOT expected_occurrences_locked",
+          (chosen, task_id),
+        ).rowcount
+  return {"tasks": len(tasks), "updated": updated}
