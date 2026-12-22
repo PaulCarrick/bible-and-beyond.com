@@ -97,7 +97,7 @@ def test_a_good_message_is_sent(fakes):
 
   response = client.post("/contact", json=BODY)
 
-  assert response.status_code == 200 and response.json() == {"sent": True}
+  assert response.status_code == 200 and response.json() == {"sent": True, "copied": False}
   assert len(sent) == 1
 
 

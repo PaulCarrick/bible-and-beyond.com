@@ -8,6 +8,7 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\SavedCardChoice;
+use Drupal\bible_admin\SendMeACopy;
 use Drupal\Core\Datetime\DrupalDateTime;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -124,6 +125,8 @@ class GroupMemberEmailForm extends FormBase {
       '#required' => TRUE,
       '#description' => $this->t('Now, to start with: leave it to send the message at once, or choose a later date and time to send it then (@zone).', ['@zone' => $zone]),
     ];
+    // An email to one member has no leader's copy, so the leader is offered one too.
+    $form['send_copy'] = SendMeACopy::element(FALSE, $this->t('It goes when the message does.'));
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = [
       '#type' => 'submit',
@@ -152,6 +155,7 @@ class GroupMemberEmailForm extends FormBase {
     $details = GroupEditor::value($form_state->getValue('text'));
     $details['subject'] = trim((string) $form_state->getValue('subject'));
     $details['signature_id'] = (string) $form_state->getValue('signature_id');
+    $details['send_copy'] = (bool) $form_state->getValue('send_copy');
     $details += SavedCardChoice::details($form_state);
     // Up to a minute from now counts as now (the box was opened at "now" and the message written after).
     $sendAt = NULL;
@@ -171,6 +175,7 @@ class GroupMemberEmailForm extends FormBase {
       }
       else {
         $this->messenger()->addStatus($this->t('Your message was emailed to @name.', ['@name' => $name]));
+        SendMeACopy::report($member);
       }
       $form_state->setRedirect('bible_admin.group', ['group_id' => $groupId]);
     }

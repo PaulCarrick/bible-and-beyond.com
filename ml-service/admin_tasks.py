@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from subscriptions import SubscriptionProblem, check_timezone
 
 from formatted_text import FormattedTextProblem, clean, one_line
+import email_copies
 import pii
 import planning_center_signups
 from search import connect
@@ -366,9 +367,11 @@ def list_tasks(owner_uid: int | None = None) -> list[dict]:
 def get_task(task_id: int) -> dict:
   with connect() as connection:
     row = connection.execute(f"SELECT {COLUMNS} FROM admin_tasks WHERE id = %s", (task_id,)).fetchone()
+    # The Drupal users who ticked "Send me a copy" of its reminders (email_copies.py).
+    copy_uids = email_copies.kept_uids(connection, "task_id", task_id)
   if row is None:
     raise TaskProblem("That task was not found. It may have been deleted.")
-  return _describe(row)
+  return _describe(row) | {"copy_uids": copy_uids}
 
 
 def _signature(value, owner_uid: int) -> int | None:
@@ -422,6 +425,7 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
       (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", pii.encrypt(values["owner_email"] or ""), signature_id,
        details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id),
     ).fetchone()
+    email_copies.keep(connection, "task_id", row[0], details)
   return _describe(row)
 
 
@@ -466,6 +470,8 @@ def update_task(task_id: int, details: dict) -> dict:
       (*_parameters(values), values["timezone"], pii.encrypt(values["owner_email"]), signature_id,
        details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, task_id),
     ).fetchone()
+    if row is not None:
+      email_copies.keep(connection, "task_id", task_id, details)
   if row is None:
     raise TaskProblem("That task was not found. It may have been deleted.")
   return _describe(row)

@@ -32,6 +32,7 @@ from email.message import EmailMessage
 
 import card_pictures
 import card_videos
+import email_copies
 import message_cards
 import verse_text
 import saved_cards
@@ -323,16 +324,17 @@ def send(
   orientation: str = message_cards.DEFAULT_ORIENTATION,
   position: str = message_cards.DEFAULT_POSITION,
   send_video: bool = False,
+  send_copy: bool = False,
 ) -> dict:
   """Sends the card to a site user (recipient_id) or an email address: the one drawn from the verse and background
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
-  given), or the sender's saved card saved_card_id as it was kept, or with send_video the video made of it. Returns {"sent_to": a name or the
-  address typed, "ways": [...], "card": the saved card}."""
+  given), or the sender's saved card saved_card_id as it was kept, or with send_video the video made of it. send_copy: a copy goes to the sender too.
+  Returns {"sent_to": a name or the address typed, "ways": [...], "copied": whether a copy went, "card": the saved card}."""
   email_address = check_recipient(sender["id"], recipient_id, email_address)
   check_limit(sender["id"])
   found, picture = prepare(sender["id"], translation, book, chapter, verse, background_id, saved_card_id, message_html, end_verse, style, align, orientation, position)
   card = video_card(sender["id"], video_of(sender["id"], saved_card_id)) if send_video else message_cards.save_card(picture)
-  sent = deliver(sender, found, card, recipient_id, email_address)
+  sent = deliver(sender, found, card, recipient_id, email_address, send_copy)
   count_send(sender["id"])
   return {**sent, "card": keep_sent(sender, found, background_id, picture, editing_card_id, saved_card_id)}
 
@@ -419,15 +421,22 @@ def kept_words(kept: dict) -> dict:
   return found
 
 
-def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_address: str) -> dict:
+def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_address: str, send_copy: bool = False) -> dict:
   """Sends the card (a message_cards.MessageCard) to a site user, the way they chose, or to an email address. Returns
-  {"sent_to": a name or the address, "ways": ["email", "text"]}; raises CardProblem when it reached them no way (with
+  {"sent_to": a name or the address, "ways": ["email", "text"], "copied": whether the sender's own copy went (send_copy;
+  email_copies.py; only to a confirmed address)}; raises CardProblem when it reached them no way (with
   a status of 500 or more when trying again later may help)."""
   name = recipient_name(sender["id"], recipient_id) if recipient_id is not None else ""
   try:
     settings = load_mail_settings()
   except MailUnavailable:
     settings = None
+
+  def copy_sender(sent_to: str) -> bool:
+    address = sender.get("email")
+    if not send_copy or not address or not sender.get("email_verified") or settings is None:
+      return False
+    return email_copies.send(send_email, settings, compose_email(settings, address, found, card, sender), address, f"This is your copy, as it went to {sent_to}.")
 
   if email_address:
     if settings is None:
@@ -438,7 +447,7 @@ def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_add
       logger.error("Verse card not emailed: %s", problem)
       raise CardProblem("The card could not be sent. Please try again later.", 502)
     logger.info("Member %s emailed a verse card to an address", sender["id"])
-    return {"sent_to": email_address, "ways": ["email"]}
+    return {"sent_to": email_address, "ways": ["email"], "copied": copy_sender(email_address)}
 
   with connect() as connection:
     row = connection.execute(
@@ -467,7 +476,7 @@ def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_add
   if not ways:
     raise CardProblem(not_sent, 502)
   logger.info("Member %s sent a verse card to member %s (%s)", sender["id"], recipient_id, ", ".join(ways))
-  return {"sent_to": name, "ways": ways}
+  return {"sent_to": name, "ways": ways, "copied": copy_sender(name)}
 
 
 def keep_sent(sender: dict, found: dict, background_id, picture, editing_card_id, saved_card_id) -> dict | None:

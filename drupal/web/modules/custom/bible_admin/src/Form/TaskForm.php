@@ -8,6 +8,7 @@ use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
+use Drupal\bible_admin\SendMeACopy;
 use Drupal\bible_admin\SignatureTaskOwners;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -241,6 +242,8 @@ class TaskForm extends FormBase {
       '#description' => $this->t('Such as “A reminder of “Coffee” on Sunday, November 29, from Paul through the site.” Untick to leave it out of this task’s reminder emails.'),
     ];
 
+    $form['send_copy'] = SendMeACopy::element(SendMeACopy::isTicked($task), $this->t('One copy of each reminder that goes for a date, however many people it goes to.'));
+
     // The sign-up sheet (Scheduled tasks; 2026-11-27, the owner's request).
     $form['sheet'] = [
       '#type' => 'details',
@@ -424,6 +427,7 @@ class TaskForm extends FormBase {
         'signature_id' => (string) $form_state->getValue('signature_id'),
         'owner_uid' => $form_state->getValue('owner_uid') ? (int) $form_state->getValue('owner_uid') : NULL,
         'show_sent_by' => (bool) $form_state->getValue('show_sent_by'),
+        'send_copy' => (bool) $form_state->getValue('send_copy'),
         'first_notice_on' => (bool) $form_state->getValue('first_notice_on'),
         'second_notice_on' => (bool) $form_state->getValue('second_notice_on'),
         'first_notice_sheet' => (bool) $form_state->getValue('first_notice_sheet'),

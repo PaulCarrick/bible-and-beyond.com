@@ -716,6 +716,8 @@ export interface PostOptions {
   recipientId?: number | null
   // Conversations, a new post only: send it to one of the member's groups (2026-12-04).
   toGroupId?: number | null
+  // With shareWith: a copy of that email goes to the author.
+  sendCopy?: boolean
 }
 
 export interface DevotionalSubscription {

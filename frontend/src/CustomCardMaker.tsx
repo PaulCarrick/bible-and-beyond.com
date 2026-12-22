@@ -23,6 +23,7 @@ import CardVideoMaker from './CardVideoMaker'
 import { ownTimeZone } from './timeZones'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
+import SendMeACopy from './SendMeACopy'
 import type { BibleContents, BibleVerse, ReaderTranslation, Translation } from './types'
 
 interface CustomCardMakerProps {
@@ -745,6 +746,7 @@ export function SendCard({ card, caption, video, onSent }: SendCardProps) {
   // A card that has a video goes as the video unless the picture is chosen.
   const [choosesPicture, setChoosesPicture] = useState(false)
   const sendsVideo = Boolean(video) && !choosesPicture
+  const [sendCopy, setSendCopy] = useState(false)
   const radioName = useId()
   const { date, time } = chosenTime ?? dateAndTime(now)
 
@@ -782,16 +784,18 @@ export function SendCard({ card, caption, video, onSent }: SendCardProps) {
     setIsSending(true)
     try {
       const toSend = 'savedCardId' in card ? { ...card, sendsVideo } : card
-      const sent = await sendCustomCard(toSend, mode === 'member' ? { recipientId } : { email: email.trim() }, sendAt)
+      const sent = await sendCustomCard(toSend, mode === 'member' ? { recipientId } : { email: email.trim() }, sendAt, sendCopy)
       const kind = sendsVideo ? 'video' : 'card'
       const name = caption ? `The ${kind} of ${caption}` : `Your ${kind}`
       if (sent.scheduled) {
-        setMessage(`${name} will be sent to ${sent.sent_to} on ${sent.scheduled}. It is listed on My cards, where you can cancel it.`)
+        setMessage(`${name} will be sent to ${sent.sent_to} on ${sent.scheduled}. It is listed on My cards, where you can cancel it.${sendCopy ? ' Your copy goes at the same time.' : ''}`)
       } else {
         const how = sent.ways.length === 2 ? 'by email and text' : `by ${sent.ways[0]}`
-        setMessage(`${name} was sent to ${sent.sent_to} ${how}.`)
+        const copy = sendCopy ? (sent.copied ? ' A copy was sent to you.' : ' Your copy could not be sent.') : ''
+        setMessage(`${name} was sent to ${sent.sent_to} ${how}.${copy}`)
       }
       setChosenTime(null)
+      setSendCopy(false)
       onSent?.(sent.card)
     } catch (error) {
       setProblem((error as Error).message)
@@ -906,6 +910,7 @@ export function SendCard({ card, caption, video, onSent }: SendCardProps) {
           ? `It goes within about five minutes after this time, on your own clock (${ownTimeZone()}).`
           : 'It goes now. To send it later, change the date or the time.'}
       </p>
+      <SendMeACopy isTicked={sendCopy} onChange={setSendCopy} />
       <p className="field-hint">
         It says it is from you{hasEmail ? ', and replies to the email go to your own address' : ''}.
       </p>

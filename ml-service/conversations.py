@@ -222,13 +222,15 @@ def my_groups(user_id: int) -> list[dict]:
   with connect() as connection:
     rows = connection.execute(
       f"""
-      SELECT g.id, {shown_name("g")}, g.kind FROM member_groups g JOIN group_members m ON m.group_id = g.id
+      SELECT g.id, {shown_name("g")}, g.kind, COALESCE(g.owner_uid = u.drupal_uid OR g.owner_email_lookup = u.email_lookup, false)
+      FROM member_groups g JOIN group_members m ON m.group_id = g.id JOIN users u ON u.id = m.user_id
       WHERE m.user_id = %s ORDER BY lower(g.name), g.id
       """,
       (user_id,),
     ).fetchall()
   # kind: 'group' or 'team' (migration 135): the page lists teams under "Your teams".
-  return [{"id": row[0], "name": row[1], "kind": row[2]} for row in rows]
+  # is_leader: the member is the leader every email to the group is copied to, so "Send me a copy" is not offered.
+  return [{"id": row[0], "name": row[1], "kind": row[2], "is_leader": row[3]} for row in rows]
 
 
 def _checked_email_replies(board: str, email_replies: bool) -> bool:
@@ -469,9 +471,10 @@ def share_is_due(post_id: int) -> bool:
   return bool(row and row[0])
 
 
-def send_shared_request(post_id: int) -> dict | None:
+def send_shared_request(post_id: int, send_copy: bool = False) -> dict | None:
   """Emails a Prayer Wall request to the group or the group's leader its author chose (run after it is saved, as a
-  background task, so the page never waits). Marks it sent first, so it never goes twice. Returns the counts."""
+  background task, so the page never waits). Marks it sent first, so it never goes twice. send_copy: the author
+  gets a copy at their confirmed address, unless they lead the group (the leader has one). Returns the counts."""
   import groups
 
   with connect() as connection:
@@ -481,16 +484,20 @@ def send_shared_request(post_id: int) -> dict | None:
       WHERE id = %s AND share_with IS NOT NULL AND share_group_id IS NOT NULL AND shared_at IS NULL
       RETURNING share_group_id, share_with, user_id, title, body_text,
         (SELECT {_AUTHOR} FROM users WHERE users.id = conversation_posts.user_id),
-        (SELECT email FROM users WHERE users.id = conversation_posts.user_id)
+        (SELECT email FROM users WHERE users.id = conversation_posts.user_id),
+        (SELECT email_verified_at IS NOT NULL FROM users WHERE users.id = conversation_posts.user_id)
       """,
       (post_id,),
     ).fetchone()
   if row is None:
     return None
-  group_id, share_with, author_id, title, text, author_name, author_email = row
+  group_id, share_with, author_id, title, text, author_name, author_email, is_confirmed = row
   author_email = pii.decrypt(author_email)
   try:
-    return groups.send_prayer_request(group_id, share_with, author_id, author_name, author_email, title, text)
+    is_leader = any(group["id"] == group_id and group["is_leader"] for group in my_groups(author_id))
+    return groups.send_prayer_request(
+      group_id, share_with, author_id, author_name, author_email, title, text, copy_to_author=send_copy and is_confirmed and not is_leader,
+    )
   except Exception as problem:
     logger.error("Prayer request %s not emailed to its group: %s", post_id, type(problem).__name__)
     return None

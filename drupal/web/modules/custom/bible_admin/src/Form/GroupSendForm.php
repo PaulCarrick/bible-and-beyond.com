@@ -8,6 +8,7 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\SavedCardChoice;
+use Drupal\bible_admin\SendMeACopy;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -137,6 +138,11 @@ class GroupSendForm extends FormBase {
       '#description' => $this->t('Such as “Sent by @name to the group “@group” through the site.” Untick to leave it out. Each member’s stop links stay either way.', ['@name' => $group['owner_name'] ?: $this->t('the leader'), '@group' => $group['name']]),
     ];
 
+    // The leader gets a copy of every email to the group already.
+    if (!SendMeACopy::isLeader($group)) {
+      $form['send_copy'] = SendMeACopy::element();
+    }
+
     $form['actions'] = ['#type' => 'actions'];
     if ($kind === 'verse') {
       $form['actions']['another'] = [
@@ -211,6 +217,9 @@ class GroupSendForm extends FormBase {
     }
     $details['show_sent_by'] = (bool) $form_state->getValue('show_sent_by');
     $details['signature_id'] = (string) $form_state->getValue('signature_id');
+    if ($form_state->getValue('send_copy')) {
+      $details['send_copy'] = TRUE;
+    }
     try {
       $counts = $this->manager->sendToGroup($groupId, $kind, $details);
     }
@@ -220,6 +229,7 @@ class GroupSendForm extends FormBase {
       return;
     }
     $this->messenger()->addStatus($this->t('Sent: @emailed emailed, @texted texted.', ['@emailed' => $counts['emailed'], '@texted' => $counts['texted']]));
+    SendMeACopy::report($counts);
     if ($counts['skipped']) {
       $this->messenger()->addWarning($this->formatPlural($counts['skipped'],
         'One member was skipped: they have not confirmed their email address on the site yet, or they stopped the group\'s messages.',
