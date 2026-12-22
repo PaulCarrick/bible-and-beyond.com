@@ -273,27 +273,6 @@ class TaskForm extends FormBase {
         ? $this->t('The group this task is for. Only that group’s sign-up sheet lists it, and only its members can ask for it on My scheduled tasks. With no group it is on no sheet and offered to no one.')
         : $this->t('You have no groups yet. Make one on the <a href=":url">Groups</a> page, then choose it here.', [':url' => Url::fromRoute('bible_admin.groups')->toString()]),
     ];
-    $form['sheet']['expected_occurrences'] = [
-      '#type' => 'number',
-      '#title' => $this->t('Expected occurrences'),
-      '#min' => 1,
-      '#max' => 20,
-      '#step' => 1,
-      '#required' => TRUE,
-      '#default_value' => (int) ($task['expected_occurrences'] ?? 1),
-      '#description' => $this->t('How many people the task needs on each of its dates (2 for “Baked Goods 1” and “Baked Goods 2”). A blank sign-up sheet has that many rows for it, numbered when more than one, and members cannot ask for a date that already has that many.')
-        . (PlanningCenterAccess::isSetUp() ? ' ' . $this->t('For a task that stands for a Planning Center position, each sync, and its team’s Sync Team, sets it to the most people the coming plans need in that position.') : ''),
-    ];
-    $form['sheet']['sheet_order'] = [
-      '#type' => 'number',
-      '#title' => $this->t('Order on the sign-up sheet'),
-      '#min' => 0,
-      '#max' => 999,
-      '#step' => 1,
-      '#default_value' => (int) ($task['sheet_order'] ?? 0),
-      '#description' => $this->t('Where the task comes within each date on the sheet: lowest first (1, 2, 3 …); tasks with the same number go by name.'),
-    ];
-
     // A Planning Center team and position (2026-12-18, the owner's request): when a person is scheduled for the
     // task, on the site or by a member on My schedule, they are put on that date's Planning Center plan in that
     // position, and taken off it again when the task is removed here. Two selects: the team, then one select of
@@ -326,6 +305,44 @@ class TaskForm extends FormBase {
       $teams['before'] = $this->t('The team chosen before');
       $positionsByTeam['before'] = [$currentPosition => $this->t('The position chosen before')];
     }
+    $form['sheet']['expected_occurrences'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Expected occurrences'),
+      '#min' => 1,
+      '#max' => 20,
+      '#step' => 1,
+      '#required' => TRUE,
+      '#default_value' => (int) ($task['expected_occurrences'] ?? 1),
+      '#description' => $this->t('How many people the task needs on each of its dates (2 for “Baked Goods 1” and “Baked Goods 2”). A blank sign-up sheet has that many rows for it, numbered when more than one, and members cannot ask for a date that already has that many.')
+        . (PlanningCenterAccess::isSetUp() ? ' ' . $this->t('For a task that stands for a Planning Center position, each sync, and its team’s Sync Team, sets it to the most people the coming plans need in that position, unless “Don’t sync with Planning Center” is ticked.') : ''),
+    ];
+    if ($teams) {
+      // "Don't sync with Planning Center" (2026-12-22, the owner's request): a number changed here is not replaced by
+      // the syncs. js/expected-occurrences.js ticks it as the number is changed; the server does so too when saving.
+      $form['#attached']['library'][] = 'bible_admin/expected_occurrences';
+      // The number the form opened with, so only a change made here locks it (not one a sync makes meanwhile).
+      $form['sheet']['expected_occurrences_shown'] = [
+        '#type' => 'hidden',
+        '#default_value' => (int) ($task['expected_occurrences'] ?? 1),
+      ];
+      $form['sheet']['expected_occurrences_locked'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Don’t sync with Planning Center'),
+        '#default_value' => (bool) ($task['expected_occurrences_locked'] ?? FALSE),
+        '#description' => $this->t('Ticked by itself when you change the number above. While it is ticked, no sync changes the number, and members can sign up until it is reached, even when Planning Center’s own places are filled. Untick it to let the next sync set the number again.'),
+        '#states' => ['invisible' => [':input[name="planning_center_team"]' => ['value' => '']]],
+      ];
+    }
+    $form['sheet']['sheet_order'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Order on the sign-up sheet'),
+      '#min' => 0,
+      '#max' => 999,
+      '#step' => 1,
+      '#default_value' => (int) ($task['sheet_order'] ?? 0),
+      '#description' => $this->t('Where the task comes within each date on the sheet: lowest first (1, 2, 3 …); tasks with the same number go by name.'),
+    ];
+
     if ($teams) {
       $form['sheet']['planning_center_team'] = [
         '#type' => 'select',
@@ -437,6 +454,8 @@ class TaskForm extends FormBase {
         'group_id' => $form_state->getValue('group_id') !== '' ? (int) $form_state->getValue('group_id') : NULL,
       ] + (isset($form['sheet']['planning_center_team']) ? [
         'team_position_id' => $this->chosenTeamPosition($form_state),
+        'expected_occurrences_shown' => (int) $form_state->getValue('expected_occurrences_shown'),
+        'expected_occurrences_locked' => (bool) $form_state->getValue('expected_occurrences_locked'),
       ] : []));
     }
     catch (BibleManagerException $exception) {

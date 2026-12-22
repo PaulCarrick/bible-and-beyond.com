@@ -49,7 +49,8 @@ COLUMNS = """
   first_notification_html, first_notification_text, second_notification_html, second_notification_text,
   owner_uid, owner_name, created_at, updated_at, first_notice_days, second_notice_days, timezone, owner_email,
   interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
-  first_notice_sheet, second_notice_sheet, team_position_id, first_notice_on, second_notice_on
+  first_notice_sheet, second_notice_sheet, team_position_id, first_notice_on, second_notice_on,
+  expected_occurrences_locked
 """
 
 
@@ -170,6 +171,8 @@ def _describe(row, today: date | None = None) -> dict:
     # "Send notice" for each notification (migration 139): unticked, it is not sent, and its words and days stay.
     "first_notice_on": row[31],
     "second_notice_on": row[32],
+    # "Don't sync with Planning Center" (migration 163): no sync changes expected_occurrences while it is on.
+    "expected_occurrences_locked": row[33],
   }
   task["how_often"] = describe(task)
   task["next_date"] = next_date(task, today or date.today()).isoformat()
@@ -255,6 +258,24 @@ def _sheet_fields(details: dict, current: dict | None = None) -> tuple[int, int]
   if checked_order is None:
     raise TaskProblem(f"The order on the sign-up sheet must be a whole number from 0 to {MAX_SHEET_ORDER}.")
   return checked_expected, checked_order
+
+
+def _expected_lock(details: dict, expected: int, team_position_id: int | None, current: dict | None = None) -> tuple[int, bool]:
+  """The expected occurrences to keep and whether they are locked from Planning Center's syncs ("Don't sync with
+  Planning Center"; 2026-12-22, the owner's request). The box ("expected_occurrences_locked"; left out, it stays)
+  locks it, and so does a number changed on the site, even with the box left unticked; unticking a lock that was on
+  always takes it off. "expected_occurrences_shown" is the number the form opened with: one saved as it was shown is
+  not a change, even if a sync set another meanwhile, and that newer one is then kept. Only a task that stands for a
+  Planning Center position is ever locked, as nothing syncs the others."""
+  kept = current["expected_occurrences"] if current else 1
+  was_locked = bool(current and current["expected_occurrences_locked"])
+  ticked = _switch(details["expected_occurrences_locked"]) if "expected_occurrences_locked" in details else was_locked
+  shown = _integer(details.get("expected_occurrences_shown"), 1, MAX_EXPECTED)
+  is_changed = expected != (kept if shown is None else shown)
+  if not is_changed and not ticked:
+    expected = kept
+  is_locked = team_position_id is not None and (ticked or (is_changed and not was_locked))
+  return expected, is_locked
 
 
 def _group(details: dict, current: dict | None = None) -> int | None:
@@ -410,6 +431,7 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
   first_sheet, second_sheet = _notice_sheets(details, group_id)
   signature_id = _signature(details.get("signature_id"), owner_uid)
   team_position_id = _team_position(details)
+  expected, is_expected_locked = _expected_lock(details, expected, team_position_id)
   with connect() as connection:
     count = connection.execute("SELECT count(*) FROM admin_tasks WHERE owner_uid = %s", (owner_uid,)).fetchone()[0]
     if count >= MAX_PER_OWNER:
@@ -420,10 +442,10 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
         first_notification_html, first_notification_text, second_notification_html, second_notification_text,
         first_notice_days, second_notice_days, interval_count, weekdays, weeks_of_month,
         first_notice_on, second_notice_on, owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
-        first_notice_sheet, second_notice_sheet, team_position_id
-      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
+        first_notice_sheet, second_notice_sheet, team_position_id, expected_occurrences_locked
+      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
       (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", pii.encrypt(values["owner_email"] or ""), signature_id,
-       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id),
+       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, is_expected_locked),
     ).fetchone()
     email_copies.keep(connection, "task_id", row[0], details)
   return _describe(row)
@@ -439,6 +461,7 @@ def update_task(task_id: int, details: dict) -> dict:
   group_id = _group(details, task)
   first_sheet, second_sheet = _notice_sheets(details, group_id, task)
   team_position_id = _team_position(details, task)
+  expected, is_expected_locked = _expected_lock(details, expected, team_position_id, task)
   new_owner = details.get("new_owner_uid")
   owner_uid = int(new_owner) if new_owner is not None else task["owner_uid"]
   wanted = details.get("signature_id") if "signature_id" in details else task["signature_id"]
@@ -465,10 +488,11 @@ def update_task(task_id: int, details: dict) -> dict:
         second_notice_days = %s, interval_count = %s, weekdays = %s, weeks_of_month = %s,
         first_notice_on = %s, second_notice_on = %s, timezone = COALESCE(%s, timezone), owner_email = COALESCE(%s, owner_email), signature_id = %s,
         show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s,
-        first_notice_sheet = %s, second_notice_sheet = %s, team_position_id = %s, updated_at = now()
+        first_notice_sheet = %s, second_notice_sheet = %s, team_position_id = %s,
+        expected_occurrences_locked = %s, updated_at = now()
       WHERE id = %s RETURNING {COLUMNS}""",
       (*_parameters(values), values["timezone"], pii.encrypt(values["owner_email"]), signature_id,
-       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, task_id),
+       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, is_expected_locked, task_id),
     ).fetchone()
     if row is not None:
       email_copies.keep(connection, "task_id", task_id, details)

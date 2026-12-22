@@ -436,3 +436,81 @@ def test_a_task_expects_the_most_people_any_coming_plan_needs(setup, monkeypatch
     needs[key] = {}
   assert planning_center_signups.update_expected()["updated"] == 0
   assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == admin_tasks.MAX_EXPECTED
+
+
+def change(setup, **details):
+  """The task saved from its form, as it is but for these details."""
+  task = admin_tasks.get_task(setup["task"]["id"])
+  return admin_tasks.update_task(task["id"], {**SUNDAY, "expected_occurrences": task["expected_occurrences"], **details})
+
+
+def needs(monkeypatch, count):
+  """The coming plan needs this many Greeters."""
+  monkeypatch.setattr(planning_center, "upcoming_plans", lambda service_type_id, most=12: [{"id": "p1", "sort_date": "2026-12-27T09:00:00Z"}])
+  monkeypatch.setattr(planning_center, "people_needed", lambda service_type_id, plan_id: {(TEAM, "greeter"): count})
+
+
+def test_a_number_changed_on_the_site_is_locked_from_every_sync_until_it_is_unticked(setup, monkeypatch):
+  needs(monkeypatch, 2)
+  assert planning_center_signups.update_expected()["updated"] == 1
+  # Saved for another reason, the number is still Planning Center's.
+  assert change(setup, name="Greeters", expected_occurrences_shown=2, expected_occurrences_locked=False)["expected_occurrences_locked"] is False
+  # Changed, it is locked even with the box left unticked.
+  saved = change(setup, expected_occurrences=5, expected_occurrences_shown=2, expected_occurrences_locked=False)
+  assert (saved["expected_occurrences"], saved["expected_occurrences_locked"]) == (5, True)
+  # Neither the main sync nor Sync Team (and Generate tasks, which asks the same) changes it.
+  assert planning_center_signups.update_expected()["updated"] == 0
+  assert planning_center_signups.update_expected(setup["team"]) == {"tasks": 0, "updated": 0}
+  # A save that leaves the box out keeps the lock; another number while locked stays locked.
+  assert change(setup, name="Greeter")["expected_occurrences_locked"] is True
+  assert change(setup, expected_occurrences=6, expected_occurrences_shown=5, expected_occurrences_locked=True)["expected_occurrences_locked"] is True
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == 6
+  # Unticked, the next sync sets it again.
+  assert change(setup, expected_occurrences_shown=6, expected_occurrences_locked=False)["expected_occurrences_locked"] is False
+  assert planning_center_signups.update_expected()["updated"] == 1
+  assert admin_tasks.get_task(setup["task"]["id"])["expected_occurrences"] == 2
+
+
+def test_the_box_alone_locks_the_number_and_a_sync_while_the_form_was_open_does_not(setup):
+  assert change(setup, expected_occurrences_shown=1, expected_occurrences_locked=True)["expected_occurrences_locked"] is True
+  assert change(setup, expected_occurrences_shown=1, expected_occurrences_locked=False)["expected_occurrences_locked"] is False
+  with connect() as connection:
+    connection.execute("UPDATE admin_tasks SET expected_occurrences = 3 WHERE id = %s", (setup["task"]["id"],))
+  # The form opened with 1 and a sync made it 3 meanwhile: saved unchanged, the 3 stays and nothing is locked.
+  saved = change(setup, expected_occurrences=1, expected_occurrences_shown=1, expected_occurrences_locked=False)
+  assert (saved["expected_occurrences"], saved["expected_occurrences_locked"]) == (3, False)
+
+
+def test_only_a_task_with_a_planning_center_position_is_locked(setup):
+  plain = admin_tasks.update_task(setup["plain"]["id"], {**SUNDAY, "name": "Ushers", "expected_occurrences": 4, "expected_occurrences_locked": True})
+  assert (plain["expected_occurrences"], plain["expected_occurrences_locked"]) == (4, False)
+  made = admin_tasks.create_task({**SUNDAY, "team_position_id": setup["position"], "expected_occurrences": 5}, OWNER, "Pastor Dan")
+  assert made["expected_occurrences_locked"] is True and setup["task"]["expected_occurrences_locked"] is False
+  # Taken off its position, there is nothing to lock it from.
+  assert change(setup, expected_occurrences=5)["expected_occurrences_locked"] is True
+  assert change(setup, team_position_id=None)["expected_occurrences_locked"] is False
+
+
+def test_a_locked_number_decides_the_dates_offered_even_when_planning_center_is_full(setup, monkeypatch):
+  def is_offered():
+    tasks = member_task_requests.offered(setup["grace"], TODAY)["tasks"]
+    return any(day["value"] == "2026-12-20" for task in tasks if task["id"] == setup["task"]["id"] for day in task["dates"])
+
+  plan(setup["fake"], "2026-12-20", "plan-20")
+  monkeypatch.setattr(planning_center, "position_filled", lambda *arguments: True)
+  assert not is_offered()
+  change(setup, expected_occurrences=2)
+  assert is_offered()
+  # One person here and one Planning Center has in the position make two: the number is reached.
+  schedule(setup, "2026-12-20", user="sam")
+  assert is_offered()
+  with connect() as connection:
+    other = pii_sql.insert_user(connection, email=f"ann@{DOMAIN}", password_hash="x", first_name="Ann", last_name="Sample")
+    connection.execute(
+      """INSERT INTO planning_center_schedule_items
+        (user_id, schedule_id, plan_id, on_date, dates_text, service_type_name, team_name, position_name, status,
+         planning_center_team_id, planning_center_position_id)
+      VALUES (%s, '993000403', 'plan-20', '2026-12-20', 'December 20, 2026', 'Sunday', 'Hospitality', 'Greeter', 'confirmed', %s, %s)""",
+      (other, TEAM, POSITION),
+    )
+  assert not is_offered()
