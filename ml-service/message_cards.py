@@ -423,7 +423,7 @@ def attach_to_email(
   """Adds an HTML version to a plain-text email (set_content already called), the plain part kept for mail
   programs that want it. With a card, the picture comes first (inline, cid:). With a link, the picture and the
   first linked_lines lines of the text (the verse and its reference) are links to it (the owner's request,
-  2026-11-16: the verse a link to the verse on the site). Every web address in the rest is a link too.
+  2026-11-16: the verse a link to the verse on the site); a video's picture opens its page instead. Every web address in the rest is a link too.
   lead_html: HTML already cleaned that takes the place of those first linked_lines lines (a member's own message
   on a verse card, with its formatting)."""
   from html import escape
@@ -436,8 +436,8 @@ def attach_to_email(
       f'<img src="cid:{card.content_id}" alt="{escape(alternative_text)}" width="540" '
       'style="max-width:100%;height:auto;border-radius:8px;border:0;">'
     )
-    if link:
-      picture = f'<a href="{escape(link)}">{picture}</a>'
+    if card.link or link:
+      picture = f'<a href="{escape(card.link or link)}">{picture}</a>'
     picture = f"<p>{picture}</p>"
   if lead_html is None:
     lead_html = "".join(

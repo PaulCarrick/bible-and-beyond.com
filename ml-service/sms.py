@@ -213,6 +213,14 @@ def deliver(user_id: int, send_the_email, words: str, link: str = "", picture=No
   return sent
 
 
+def can_reach(user_id: int) -> bool:
+  """Whether deliver could reach the member now, so that a notice for later can be refused at once when it could not:
+  an email goes only to a confirmed address, a text only to a number that may be texted."""
+  with connect() as connection:
+    by_email, number = delivery_for_user(connection, user_id)
+  return _can_email(user_id) if by_email else number is not None
+
+
 def _can_email(user_id: int) -> bool:
   """Whether a member who chose texts only may be sent the email in place of a failed text: an open account with
   a confirmed email address."""

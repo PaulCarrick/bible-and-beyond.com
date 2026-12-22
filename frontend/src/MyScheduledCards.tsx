@@ -10,10 +10,10 @@ interface MyScheduledCardsProps {
 
 function outcome(card: ScheduledCard): string {
   if (card.state === 'waiting') {
-    return `To ${card.to}, on ${card.when}.`
+    return `${card.is_video ? 'The video with music, to' : 'To'} ${card.to}, on ${card.when}.`
   }
   return card.state === 'sent'
-    ? `Sent to ${card.to} by ${card.sent_by} (it was set for ${card.when}).`
+    ? `${card.is_video ? 'The video was sent' : 'Sent'} to ${card.to} by ${card.sent_by} (it was set for ${card.when}).`
     : `Not sent to ${card.to} (it was set for ${card.when}). ${card.problem}`
 }
 

@@ -4,6 +4,9 @@ card"): the Send box of Make your own card and My cards (custom_cards.py) has a 
 - A card for now (up to a minute ahead, or up to NOW_MINUTES ago, as the box may stand open a while) goes at once, as
   before. A later one is kept in scheduled_cards with a copy of its picture (in the saved cards' folder), so it goes
   as it was when it was scheduled, even if the card on My cards is changed or deleted.
+- One may go as the video made of the card (card_videos.py) instead of its picture (2026-12-22, the owner's request).
+  The video is kept a month from when it goes; one deleted meanwhile leaves the picture to go, and one made anew takes
+  the old one's place, here too.
 - The five-minute job (scripts/send_devotional_emails.py) sends it, so within about five minutes after its time. It is
   claimed before sending, so it never goes twice; one that could not go is tried again at the next runs, TRIES times
   in all. One more than LATE_HOURS late (the job was not running, or an older backup was restored) is not sent and says
@@ -19,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import card_videos
 import custom_cards
 import message_cards
 import pii
@@ -67,10 +71,12 @@ def schedule(
   editing_card_id: int | None,
   background_id: str | None,
   saved_card_id: int | None,
+  send_video: bool = False,
   **choices,
 ) -> dict:
   """Keeps a card to be sent at send_at (from later_moment). background_id, saved_card_id and choices are
-  custom_cards.prepare's. Returns {"sent_to", "ways": [], "scheduled": when in words, "card": as kept on My cards}."""
+  custom_cards.prepare's; send_video:
+  the video made of saved_card_id goes. Returns {"sent_to", "ways": [], "scheduled": when in words, "card": as kept on My cards}."""
   try:
     ZoneInfo(timezone_name or "")
   except Exception:
@@ -83,6 +89,7 @@ def schedule(
     ).fetchone()[0]
   if waiting >= MOST_WAITING:
     raise CardProblem(f"You have {MOST_WAITING} cards waiting to be sent, the most there can be. Cancel one on My cards first.", 409)
+  video_id = custom_cards.video_of(sender["id"], saved_card_id) if send_video else None
   found, picture = custom_cards.prepare(sender["id"], background_id=background_id, saved_card_id=saved_card_id, **choices)
   verse = found["verse"]
   message_html = found.get("message_html")
@@ -93,12 +100,13 @@ def schedule(
     with connect() as connection:
       connection.execute(
         """INSERT INTO scheduled_cards (user_id, recipient_id, email, send_at, timezone, translation, book, chapter, verse,
-             end_verse, reference, caption, words, copyright, message_html, file_name)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+             end_verse, reference, caption, words, copyright, message_html, file_name, video_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (sender["id"], recipient_id, pii.encrypt(email_address) if email_address else None, send_at, timezone_name,
          verse["translation"], verse["book"], verse["chapter"], verse["verse"], verse.get("end_verse"),
-         found["reference"], found["caption"], words, found.get("copyright") or "", message_html, file_name),
+         found["reference"], found["caption"], words, found.get("copyright") or "", message_html, file_name, video_id),
       )
+      card_videos.keep_for_message(connection, video_id, send_at)
   except Exception:
     saved_cards.remove_files(file_name)
     raise
@@ -117,7 +125,7 @@ def list_scheduled(user_id: int) -> list[dict]:
   with connect() as connection:
     rows = connection.execute(
       f"""SELECT card.id, card.email, {_NAME}, card.send_at, card.timezone, card.caption, card.words, card.message_html,
-            card.file_name, card.finished_at, card.sent_by, card.problem
+            card.file_name, card.finished_at, card.sent_by, card.problem, card.video_id IS NOT NULL
           FROM scheduled_cards card LEFT JOIN users recipient ON recipient.id = card.recipient_id
           WHERE card.user_id = %s
           ORDER BY card.finished_at IS NOT NULL, CASE WHEN card.finished_at IS NULL THEN card.send_at END,
@@ -135,6 +143,7 @@ def list_scheduled(user_id: int) -> list[dict]:
       "state": "waiting" if row[9] is None else "failed" if row[11] else "sent",
       "sent_by": row[10],
       "problem": row[11],
+      "is_video": row[12],
     }
     for row in rows
   ]
@@ -214,7 +223,7 @@ def _send_one(scheduled_id: int, now: datetime) -> str | None:
   """Claims and sends one card; returns "sent", "failed", "waiting" (to be tried again), or None when it was canceled
   meanwhile."""
   fields = ("user_id", "recipient_id", "email", "translation", "book", "chapter", "verse", "end_verse", "reference",
-            "caption", "words", "copyright", "message_html", "file_name", "attempts")
+            "caption", "words", "copyright", "message_html", "file_name", "video_id", "attempts")
   with connect() as connection:
     row = connection.execute(
       f"""UPDATE scheduled_cards SET claimed_at = %s, attempts = attempts + 1
@@ -251,7 +260,14 @@ def _deliver(card: dict) -> list[str]:
   if card["recipient_id"] is None and not card["email"]:
     raise CardProblem("The person it was for no longer has an account.")
   sender = {"id": card["user_id"], "first_name": row[0], "last_name": row[1], "email": pii.decrypt(row[2]) if row[2] else None}
-  picture = message_cards.save_card(saved_cards.open_picture(saved_cards.picture_path(card["file_name"])))
+  picture = None
+  if card["video_id"]:
+    try:
+      picture = card_videos.message_card(card["user_id"], card["video_id"])
+    except card_videos.CardVideoProblem:
+      logger.warning("The video of a scheduled card is gone, so its picture goes")
+  if picture is None:
+    picture = message_cards.save_card(saved_cards.open_picture(saved_cards.picture_path(card["file_name"])))
   address = pii.decrypt(card["email"]) if card["email"] else ""
   return custom_cards.deliver(sender, custom_cards.kept_words(card), picture, card["recipient_id"], address)["ways"]
 

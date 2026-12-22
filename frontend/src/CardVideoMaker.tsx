@@ -207,7 +207,10 @@ function CardVideoMaker({ getCardId, fileName, onMade }: CardVideoMakerProps) {
               Download the video
             </a>
           </div>
-          <p className="field-hint">It is on My cards for a month; download it to keep it longer. Another video of this card replaces it.</p>
+          <p className="field-hint">
+            It is on My cards for a month; download it to keep it longer. Another video of this card replaces it. To send
+            it to someone, press Send beside this card on My cards.
+          </p>
         </div>
       )}
       {problem && (

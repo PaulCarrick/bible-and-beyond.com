@@ -205,7 +205,12 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
                 </p>
               )}
               {sendingId === card.id && (
-                <SendCard card={{ savedCardId: card.id }} caption={card.caption} onSent={loadScheduled} />
+                <SendCard
+                  card={{ savedCardId: card.id }}
+                  caption={card.caption}
+                  video={videos.find((video) => video.card_id === card.id)}
+                  onSent={loadScheduled}
+                />
               )}
               {videoId === card.id && (
                 <CardVideoMaker getCardId={() => Promise.resolve(card.id)} fileName={fileName(card)} onMade={loadVideos} />

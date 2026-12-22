@@ -31,6 +31,7 @@ import time
 from email.message import EmailMessage
 
 import card_pictures
+import card_videos
 import message_cards
 import verse_text
 import saved_cards
@@ -234,9 +235,11 @@ def verse_link(verse: dict) -> str:
 def compose_email(settings: dict, address: str, found: dict, card, sender: dict) -> EmailMessage:
   """The card's email: the verse and its reference, which link to the verse, the card inline, and the Created by
   line. A card with the member's own message has nothing of the verse: the message (with its formatting in the
-  HTML version), no reference and no link to the verse."""
+  HTML version), no reference and no link to the verse. A video (card.link) is its picture with a play mark, linked
+  to the video's page on the site, with a link under the words; nothing is attached."""
   name = _sender_name(sender)
   title = get_public_settings()["title"]
+  watch = ["", f"Watch the video: {card.link}"] if card.link else []
   email = EmailMessage()
   if found.get("message_html"):
     email["Subject"] = f"{name} sent you a card"
@@ -248,7 +251,7 @@ def compose_email(settings: dict, address: str, found: dict, card, sender: dict)
     email["Reply-To"] = sender["email"]
   if found.get("message_html"):
     email.set_content(
-      "\n".join([found["text"], "", f"{name} made this card for you on {title}.", "", "--", message_cards.created_by()]) + "\n"
+      "\n".join([found["text"], *watch, "", f"{name} made this card for you on {title}.", "", "--", message_cards.created_by()]) + "\n"
     )
     lead_html = f'<div style="max-width:640px;font-size:18px;line-height:1.5;">{card_text.email_html(found["message_html"])}</div>'
     message_cards.attach_to_email(
@@ -261,6 +264,7 @@ def compose_email(settings: dict, address: str, found: dict, card, sender: dict)
         found["text"],
         found["caption"],
         *([found["copyright"]] if found.get("copyright") else []),
+        *watch,
         "",
         f"{name} made this card for you on {title}.",
         "",
@@ -318,29 +322,50 @@ def send(
   align: str = "center",
   orientation: str = message_cards.DEFAULT_ORIENTATION,
   position: str = message_cards.DEFAULT_POSITION,
+  send_video: bool = False,
 ) -> dict:
   """Sends the card to a site user (recipient_id) or an email address: the one drawn from the verse and background
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
-  given), or the sender's saved card saved_card_id as it was kept. Returns {"sent_to": a name or the address typed, "ways": [...], "card": the saved
-  card}."""
+  given), or the sender's saved card saved_card_id as it was kept, or with send_video the video made of it. Returns {"sent_to": a name or the
+  address typed, "ways": [...], "card": the saved card}."""
   email_address = check_recipient(sender["id"], recipient_id, email_address)
   check_limit(sender["id"])
   found, picture = prepare(sender["id"], translation, book, chapter, verse, background_id, saved_card_id, message_html, end_verse, style, align, orientation, position)
-  sent = deliver(sender, found, message_cards.save_card(picture), recipient_id, email_address)
+  card = video_card(sender["id"], video_of(sender["id"], saved_card_id)) if send_video else message_cards.save_card(picture)
+  sent = deliver(sender, found, card, recipient_id, email_address)
   count_send(sender["id"])
   return {**sent, "card": keep_sent(sender, found, background_id, picture, editing_card_id, saved_card_id)}
 
 
+def video_of(sender_id: int, saved_card_id: int | None) -> int:
+  try:
+    return card_videos.of_card(sender_id, saved_card_id)
+  except card_videos.CardVideoProblem as problem:
+    raise CardProblem(str(problem), problem.status_code)
+
+
+def video_card(sender_id: int, video_id: int) -> message_cards.MessageCard:
+  try:
+    return card_videos.message_card(sender_id, video_id)
+  except card_videos.CardVideoProblem as problem:
+    raise CardProblem(str(problem), problem.status_code)
+
+
 def check_recipient(sender_id: int, recipient_id: int | None, email_address: str | None) -> str:
-  """Checks who a card is for: a site user offered to the sender, or an email address typed in. Returns the address,
-  trimmed ("" for a site user)."""
+  """Checks who a card is for: a site user offered to the sender who can be reached (so a card for later is not found
+  undeliverable only when it is due), or an email address typed in. Returns the address, trimmed ("" for a site user)."""
   email_address = (email_address or "").strip()
   if (recipient_id is None) == (not email_address):
     raise CardProblem("Choose a site user or type an email address, not both.")
   if email_address and (len(email_address) > EMAIL_LIMIT or not EMAIL_PATTERN.match(email_address)):
     raise CardProblem("That email address does not look right.")
   if recipient_id is not None:
-    recipient_name(sender_id, recipient_id)
+    name = recipient_name(sender_id, recipient_id)
+    if not sms.can_reach(recipient_id):
+      raise CardProblem(
+        f"A card cannot reach {name} through the site: their account has no confirmed email address and no number that "
+        "can be texted. Choose To an email address and type their address instead."
+      )
   return email_address
 
 
@@ -430,6 +455,8 @@ def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_add
     words, link = f"{_sender_name(sender)} sent you a card: {found['text']}", ""
   else:
     words, link = f"{_sender_name(sender)} sent you a verse: {found['caption']}: {found['text']}", verse_link(found["verse"])
+  if card.link:
+    link = card.link
   not_sent = f"The card could not be sent to {name}. They may not have a confirmed email address or a number for texts."
   try:
     sent = sms.deliver(recipient_id, send_the_email, words, link, card)
