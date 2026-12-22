@@ -984,7 +984,10 @@ sections:
       can on My account. They are kept encrypted.</p>
       <p><strong>Membership</strong> (Member, Regular Attender and so on, as the church writes it in Planning
       Center) is copied in by Sync with Planning Center for connected accounts, kept encrypted, and shown in the
-      <em>Membership</em> column of the list and on Edit. Change it in Planning Center. Members never see it.</p><!--/pc--><!--no-pc--><p><strong>Birthday, anniversary and address</strong> on Edit are ordinary fields to fill in, as the
+      <em>Membership</em> column of the list and on Edit. Change it in Planning Center. Members never see it.</p>
+      <p><strong>Planning Center Setup Date</strong> at the top of Edit, for a connected account, is when the person was
+      added to Planning Center; <em>Set up</em> beside it is when their account on this site was made. It shows once
+      Sync with Planning Center has run since the account was connected.</p><!--/pc--><!--no-pc--><p><strong>Birthday, anniversary and address</strong> on Edit are ordinary fields to fill in, as the
       member can on My account. They are kept encrypted.</p><!--/no-pc-->
       <p><strong>Add a site user</strong> or <strong>Edit</strong>:</p>
       <ul>

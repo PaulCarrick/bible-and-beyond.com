@@ -43,7 +43,7 @@ _COLUMNS = """
   users.get_conversation_posts, users.drupal_uid, users.two_step, COALESCE(users.username, ''), users.login,
   users.planning_center_person_id IS NOT NULL, users.birthday, users.anniversary, users.postal_address,
   users.planning_center_sync_created_at, users.share_faq_questions, users.planning_center_membership,
-  users.shares_login
+  users.shares_login, users.planning_center_created_at
 """
 
 
@@ -111,6 +111,9 @@ def _describe(row) -> dict:
     # Shares its email address or login phone with another account, which is the one that logs in with it
     # (2026-12-21): this one logs in with its username.
     "shares_login": row[34],
+    # When the connected person was added to Planning Center (planning_center_details.keep_created_at; 2026-12-22):
+    # administrators only. None until a sync has read it.
+    "planning_center_created_at": row[35].isoformat() if row[35] else None,
   }
 
 
@@ -517,7 +520,7 @@ def update_user(
     values.append(two_step)
   if planning_center is False and current["planning_center"]:
     # Disconnected from Planning Center (Log in with Planning Center stops working; the member can connect again).
-    changes.append("planning_center_person_id = NULL, planning_center_org_id = NULL")
+    changes.append("planning_center_person_id = NULL, planning_center_org_id = NULL, planning_center_created_at = NULL")
   if changes:
     try:
       with connect() as connection:

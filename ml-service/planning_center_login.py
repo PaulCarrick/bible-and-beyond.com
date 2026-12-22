@@ -220,10 +220,11 @@ def connect_account(user_id: int, person_id: str, org_id: str) -> dict:
     with connect() as connection:
       row = connection.execute(
         f"""
-        UPDATE users SET planning_center_person_id = %s, planning_center_org_id = %s
+        UPDATE users SET planning_center_person_id = %s, planning_center_org_id = %s,
+          planning_center_created_at = CASE WHEN planning_center_person_id = %s THEN planning_center_created_at END
         WHERE id = %s AND disabled_at IS NULL RETURNING {_USER_COLUMNS}
         """,
-        (person_id, org_id, user_id),
+        (person_id, org_id, person_id, user_id),
       ).fetchone()
   except psycopg.errors.UniqueViolation as error:
     raise PlanningCenterLoginProblem("taken") from error
@@ -236,7 +237,8 @@ def disconnect_account(user_id: int) -> dict:
   with connect() as connection:
     row = connection.execute(
       f"""
-      UPDATE users SET planning_center_person_id = NULL, planning_center_org_id = NULL
+      UPDATE users SET planning_center_person_id = NULL, planning_center_org_id = NULL,
+        planning_center_created_at = NULL
       WHERE id = %s RETURNING {_USER_COLUMNS}
       """,
       (user_id,),

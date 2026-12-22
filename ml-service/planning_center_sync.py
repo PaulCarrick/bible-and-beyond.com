@@ -193,6 +193,8 @@ def everyone() -> list[dict]:
       "details": planning_center_details.from_person(person, addresses),
       # Their People photo (planning_center_photos.py), added once to a connected account that has no picture.
       "avatar": person.get("avatar") or "",
+      # When they were added to Planning Center (planning_center_details.keep_created_at).
+      "created_at": person.get("created_at") or "",
       "key": key,
     })
   people.sort(key=lambda each: int(each["id"]) if each["id"].isdigit() else 0)
@@ -867,6 +869,7 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
         elif user_id and not dry_run:
           if planning_center_photos.add_if_none(user_id, person.get("avatar")):
             counts["pictures_added"] += 1
+          planning_center_details.keep_created_at(user_id, person.get("created_at"))
           _bring_up_to_date(person, user_id, outcome, seen.get(person["id"]), sweep, now, counts, people_by_id)
       except Stopped as stop:
         result["stopped"] = str(stop)
