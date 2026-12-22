@@ -5,6 +5,7 @@ import { fetchConversationMembers, fetchMyGroups, saveConversationPost } from '.
 import type { MyGroup } from './api'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
+import SendMeACopy from './SendMeACopy'
 import type { ConversationBoard, ConversationPost } from './types'
 
 interface ConversationPostFormProps {
@@ -49,6 +50,11 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
   // Teams are kinds of group: they are listed apart, under "Your teams" (2026-12-18).
   const plainGroups = groups.filter((group) => group.kind !== 'team')
   const teams = groups.filter((group) => group.kind === 'team')
+  // "Send me a copy" of a request emailed to a group or its leader. One it was emailed to already is not emailed again.
+  const [sendCopy, setSendCopy] = useState(false)
+  const [sharingKind, sharingGroupId] = sharing.split(':')
+  const sharingGroup = groups.find((group) => group.id === Number(sharingGroupId))
+  const offersCopy = sharing !== sharingOf(post) && sharingGroup !== undefined && !sharingGroup.is_leader
   const [emailReplies, setEmailReplies] = useState(post?.email_replies ?? false)
   // Conversations, a new post: everyone (''), one member ('member:12', chosen by name, 2026-11-23) or one of the
   // member's groups ('group:3', 2026-12-04).
@@ -115,8 +121,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
     setIsSaving(true)
     setErrorMessage('')
     try {
-      const [kind, groupId] = sharing.split(':')
-      const sharesWithGroup = isPrayer && (kind === 'group' || kind === 'leader')
+      const sharesWithGroup = isPrayer && (sharingKind === 'group' || sharingKind === 'leader')
       const saved = await saveConversationPost(post?.id ?? null, title.trim(), editor.getHtml(), post?.board ?? board, {
         isAnonymous: isPrayer && sharing === 'anonymous',
         isPrivate: isPrayer && (sharing === 'private' || sharesWithGroup),
@@ -124,12 +129,14 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
         emailReplies: !isPrayer && !recipientId && !post?.recipient && emailReplies,
         recipientId: canChooseRecipient && recipientId ? Number(recipientId) : null,
         toGroupId: canChooseRecipient && toGroupId ? toGroupId : null,
-        shareWith: sharesWithGroup ? (kind as 'group' | 'leader') : null,
-        shareGroupId: sharesWithGroup ? Number(groupId) : null,
+        shareWith: sharesWithGroup ? (sharingKind as 'group' | 'leader') : null,
+        shareGroupId: sharesWithGroup ? Number(sharingGroupId) : null,
+        sendCopy: sharesWithGroup && offersCopy && sendCopy,
       })
       if (!post) {
         setTitle('')
         setSharing('public')
+        setSendCopy(false)
         setEmailReplies(false)
         setSendTo('')
         setMemberFilter('')
@@ -253,6 +260,7 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
             </select>
           </label>
           <small className="prayer-sharing-note">{sharingNote(sharing, groups)}</small>
+          {offersCopy && <SendMeACopy isTicked={sendCopy} onChange={setSendCopy} />}
         </div>
       )}
       {/* The rule (the owner's words, 2026-11-22); "Check posts with AI" on Site settings enforces it. */}

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { fetchContactSettings, sendContactMessage } from './api'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
+import SendMeACopy from './SendMeACopy'
 
 interface Recaptcha {
   ready: (callback: () => void) => void
@@ -53,6 +54,9 @@ function ContactPage({ isHidden }: ContactPageProps) {
   const [isSending, setIsSending] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [isSent, setIsSent] = useState(false)
+  const [sendCopy, setSendCopy] = useState(false)
+  // What the thank-you says of the copy asked for ('' when none was).
+  const [copyMessage, setCopyMessage] = useState('')
 
   const editorReference = useRef<RichTextEditorHandle>(null)
   // Where the reCAPTCHA badge is drawn, inside the form, and the id Google gave the badge drawn there.
@@ -123,13 +127,16 @@ function ContactPage({ isHidden }: ContactPageProps) {
         throw new Error('The check that you are not a robot is still loading. Please try again in a moment.')
       }
       const token = await window.grecaptcha!.execute(widgetId.current, { action: 'contact' })
-      await sendContactMessage({
+      const { copied } = await sendContactMessage({
         name: fullName,
         email: emailAddress,
         phone: phoneNumber,
         message: editor.getHtml(),
         recaptcha_token: token,
+        send_copy: sendCopy,
       })
+      setCopyMessage(sendCopy ? (copied ? ' A copy was sent to you.' : ' Your copy could not be sent.') : '')
+      setSendCopy(false)
       setIsSent(true)
       setFullName('')
       setEmailAddress('')
@@ -151,7 +158,7 @@ function ContactPage({ isHidden }: ContactPageProps) {
 
       {isSent && (
         <p className="contact-sent" role="status">
-          Thank you. Your message has been sent.{' '}
+          Thank you. Your message has been sent.{copyMessage}{' '}
           <button type="button" className="link-button" onClick={() => setIsSent(false)}>
             Send another message
           </button>
@@ -200,6 +207,8 @@ function ContactPage({ isHidden }: ContactPageProps) {
             <span id="contact-message-label">Message*</span>
             <RichTextEditor ref={editorReference} placeholder="Write your message" labelledBy="contact-message-label" />
           </div>
+
+          <SendMeACopy isTicked={sendCopy} onChange={setSendCopy} />
 
           <p className="contact-required">* - Required Fields</p>
 

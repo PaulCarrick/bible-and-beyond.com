@@ -533,9 +533,15 @@ def send_email(settings: dict, email: EmailMessage, recipients: list[str] | None
     raise MailUnavailable(f"the message could not be sent: {type(error).__name__}")
 
 
-def send_contact_message(values: dict) -> None:
+def send_contact_message(values: dict, copy_to: str = "") -> bool:
+  """Emails the visitor's message; copy_to: a logged-in member's own confirmed address, for "Send me a copy"
+  (email_copies.py). Returns whether the copy went."""
+  import email_copies
+
   settings = load_mail_settings()
-  send_email(settings, build_email(settings, values))
+  email = build_email(settings, values)
+  send_email(settings, email)
+  return bool(copy_to) and email_copies.send(send_email, settings, email, copy_to, "This is your copy of the message you sent with the Contact form.")
 
 
 def send_plain_message(to_address: str, subject: str, text: str, even_if_closed: bool = False) -> None:

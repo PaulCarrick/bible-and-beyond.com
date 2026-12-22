@@ -8,6 +8,7 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\SavedCardChoice;
+use Drupal\bible_admin\SendMeACopy;
 use Drupal\Core\Datetime\TimeZoneFormHelper;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -187,6 +188,11 @@ class GroupScheduleForm extends FormBase {
       '#description' => $this->t('Such as “Sent by the leader to the group through the site.” Untick to leave it out of every email this sends. Each member’s stop links stay either way.'),
     ];
 
+    // The leader gets a copy of every email to the group already.
+    if (!SendMeACopy::isLeader($group)) {
+      $form['send_copy'] = SendMeACopy::element(SendMeACopy::isTicked($schedule), $this->t('Each time it goes.'));
+    }
+
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $schedule === NULL ? $this->t('Schedule it') : $this->t('Save')];
     $form['actions']['cancel'] = [
@@ -206,6 +212,9 @@ class GroupScheduleForm extends FormBase {
       $details[$name] = (string) $form_state->getValue($name);
     }
     $details['show_sent_by'] = (bool) $form_state->getValue('show_sent_by');
+    if ($form_state->hasValue('send_copy')) {
+      $details['send_copy'] = (bool) $form_state->getValue('send_copy');
+    }
     if ($details['kind'] === 'message') {
       $details += GroupEditor::value($form_state->getValue('message'));
       $details += SavedCardChoice::details($form_state);

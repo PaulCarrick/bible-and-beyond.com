@@ -1190,7 +1190,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           and replies go to your own email address. The <em>Date</em> and <em>Time</em> are now to start; choose a later
           one and <em>Schedule the card</em> sends it then (within about five minutes), as it was when you scheduled it.
           Cards waiting to go are listed at the top of My cards, where <em>Cancel sending</em> stops one. You can send
-          or schedule up to 20 cards a day. When you are logged in,
+          or schedule up to 20 cards a day. Tick <em>Send me a copy</em> to get the card by email too, at your confirmed
+          address, when it goes. When you are logged in,
           <em>Save to My cards</em> keeps the card on <strong>My cards</strong>, and every card you download or send
           is kept there too (in the menu of the account icon at the top
           right), where you can edit it (change its Bible, verse, how the verse is written, message, position, shape or background), download it again, send it or
@@ -1478,7 +1479,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           sends it at once to everyone in that group, and <em>Email</em>, the group&rsquo;s name and{' '}
           <em>leader</em> sends it to its leader only; either way it carries your name, replies come to your email
           address, and the request becomes private on the Prayer Wall. You can change the choice later with Edit (a
-          group or leader chosen again is not emailed twice). When
+          group or leader chosen again is not emailed twice). Tick <em>Send me a copy</em> to get what was emailed at your
+          own address too (it is not offered when you lead the group, as the leader gets a copy already). When
           a prayer is answered, tick <em>Answered</em> beside Edit and Delete under your request (no need to edit it):
           everyone then sees it marked &ldquo;Answered&rdquo;, and it is left out of the prayer list emails.
         </p>
@@ -1523,7 +1525,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           </button>
           ), writing in Conversations and on the Prayer Wall, or your own pins, routes and notes on the maps. Give the
           email address of your account. Enter your name, your email address (so we can reply), a phone number if you like, and your message, and
-          press <em>Send Message</em>. The form is protected from spam by Google reCAPTCHA, which works in the
+          press <em>Send Message</em>. When you are logged in, <em>Send me a copy</em> emails your message to your own
+          confirmed address too. The form is protected from spam by Google reCAPTCHA, which works in the
           background: there is no box to tick. What the site keeps about you, and what it sends to other services, is
           on the <PageLink onNavigate={onNavigate} view="privacy">Privacy</PageLink> page.
         </p>

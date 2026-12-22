@@ -41,6 +41,7 @@ SCALAR_COLUMNS = [
   ("admin_tasks", "id", [("owner_email", None, None)]),
   ("group_message_copies", "message_id", [("from_address", None, None), ("to_address", None, None), ("reply_to", None, None)]),
   ("scheduled_cards", "id", [("email", None, None)]),
+  ("email_copies", "id", [("email", None, None)]),
 ]
 LIST_COLUMNS = [("group_message_copies", "message_id", "bcc")]
 

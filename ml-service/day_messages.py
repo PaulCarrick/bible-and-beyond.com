@@ -15,6 +15,7 @@ from datetime import date
 from email.message import EmailMessage
 from html import escape
 
+import email_copies
 import message_files
 import planning_center_places
 import sms
@@ -158,9 +159,10 @@ def _groups_of_people(on_date: date, user_ids: set[int], owner_uid: int | None) 
 def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachments: list[tuple[str, str]] | None = None) -> dict:
   """Sends the message to the chosen people of a date. details: on_date, user_ids, subject, message ({html} or
   {text}), signature_id, sender_name, sender_email, send_sheet (true attaches the day's sign-up sheet, as a task's
-  reminder does). attachments: uploaded files [(path, name)], attached to the emails; a text gets the first picture
+  reminder does), send_copy ("Send me a copy", email_copies.py: one copy, of the first person's email, to sender_email).
+  attachments: uploaded files [(path, name)], attached to the emails; a text gets the first picture
   as an MMS and a link to download them (message_files.py). Returns {sent: [{label, how}], not_sent: [{label, why}],
-  sheet_problems: [why a sheet could not be made]}."""
+  sheet_problems: [why a sheet could not be made]}, and with send_copy whether the copy went (copied)."""
   if not isinstance(details, dict):
     raise TaskProblem("The message could not be read.")
   try:
@@ -225,6 +227,7 @@ def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachmen
         if made[group_id]:
           sheets_by_person.setdefault(user_id, []).append(made[group_id])
   settings = None
+  reached: list[dict] = []
   result = {"sent": [], "not_sent": [], "sheet_problems": sheet_problems}
   for index, (user_id, first_name, last_name, address, confirmed, closed) in enumerate(sorted(rows, key=lambda row: scheduled[row[0]]["label"].lower())):
     label = scheduled[user_id]["label"]
@@ -270,6 +273,23 @@ def send(details: dict, sender_uid: int, owner_uid: int | None = None, attachmen
         went.append("email")
     if went:
       result["sent"].append({"label": label, "how": " and ".join(went)})
+      reached.append(person | {"name": " ".join(filter(None, (first_name, last_name))) or label})
     else:
       result["not_sent"].append({"label": label, "why": "; ".join(reasons) or "it could not be sent"})
+  if details.get("send_copy") is True and message["sender_email"]:
+    result["copied"] = bool(reached) and _copy_sender(settings, message, reached)
   return result
+
+
+def _copy_sender(settings: dict | None, message: dict, reached: list[dict]) -> bool:
+  """The sender's one copy: the first person's email, saying everyone it went to."""
+  first = reached[0]
+  note = f"This is your copy, as it went to {first['name']}."
+  if len(reached) > 1:
+    note = f"This is your copy, as it went to {first['name']}. The message went to {email_copies.names([person['name'] for person in reached])}."
+  try:
+    settings = settings or load_mail_settings()
+  except MailUnavailable:
+    return False
+  email = compose(settings, message, {**first, "address": message["sender_email"]})
+  return email_copies.send(send_email, settings, email, message["sender_email"], note)

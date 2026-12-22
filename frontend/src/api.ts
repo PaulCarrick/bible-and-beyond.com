@@ -626,12 +626,16 @@ export interface ContactMessage {
   // The message as Quill writes it: a little HTML, which the server cleans.
   message: string
   recaptcha_token: string
+  // "Send me a copy", for a logged-in member (the login cookie says whose address it goes to).
+  send_copy: boolean
 }
 
-export async function sendContactMessage(message: ContactMessage): Promise<void> {
-  await readJson(
+// Answers whether the copy went.
+export async function sendContactMessage(message: ContactMessage): Promise<{ copied: boolean }> {
+  return readJson(
     await fetch(`${mlServiceUrl}/contact`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(message),
     }),
@@ -805,12 +809,13 @@ export type CardToSend =
   | { verse: CardVerse; background: string; cardId?: number; message?: string }
   | { savedCardId: number; sendsVideo?: boolean }
 
-// sendAt: when to send it, or null for now. The answer's scheduled says when a later card goes, in words.
+// sendAt: when to send it, or null for now. sendCopy: a copy goes to the sender (copied says whether it did). The answer's scheduled says when a later card goes, in words.
 export async function sendCustomCard(
   card: CardToSend,
   to: { recipientId: number } | { email: string },
   sendAt: Date | null = null,
-): Promise<{ sent_to: string; ways: string[]; scheduled?: string; card: SavedCard | null }> {
+  sendCopy = false,
+): Promise<{ sent_to: string; ways: string[]; scheduled?: string; copied?: boolean; card: SavedCard | null }> {
   const response = await fetch(`${mlServiceUrl}/day-card/send`, {
     method: 'POST',
     credentials: 'include',
@@ -821,6 +826,7 @@ export async function sendCustomCard(
         : { ...card.verse, background: card.background, card_id: card.cardId ?? null, message: card.message ?? null }),
       ...('recipientId' in to ? { recipient_id: to.recipientId } : { email: to.email }),
       ...(sendAt ? { send_at: sendAt.toISOString(), timezone: ownTimeZone() } : {}),
+      send_copy: sendCopy,
     }),
   })
   return readJson(response)
@@ -1416,6 +1422,7 @@ export async function saveConversationPost(
       email_replies: options.emailReplies,
       share_with: options.shareWith ?? null,
       share_group_id: options.shareGroupId ?? null,
+      send_copy: options.sendCopy ?? false,
       recipient_id: options.recipientId ?? null,
       to_group_id: options.toGroupId ?? null,
     }),
@@ -1468,7 +1475,8 @@ export async function answerMessageRequestByLink(token: string, accept: boolean)
 }
 
 // The groups the logged-in member is in (the Prayer Wall's "Email <group>" choices).
-export type MyGroup = { id: number; name: string; kind?: 'group' | 'team' }
+// is_leader: the member is the leader who gets a copy of every email to the group.
+export type MyGroup = { id: number; name: string; kind?: 'group' | 'team'; is_leader: boolean }
 
 export async function fetchMyGroups(signal?: AbortSignal): Promise<MyGroup[]> {
   const response = await fetch(`${mlServiceUrl}/my-groups`, { credentials: 'include', signal })

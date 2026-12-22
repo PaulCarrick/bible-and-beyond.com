@@ -78,7 +78,7 @@ def post(**options):
 def test_a_member_sees_their_groups():
   group, ann, bob = family()
   log_in("ann")
-  assert client.get("/my-groups").json() == {"groups": [{"id": group["id"], "name": "Carrick family", "kind": "group"}]}
+  assert client.get("/my-groups").json() == {"groups": [{"id": group["id"], "name": "Carrick family", "kind": "group", "is_leader": False}]}
   client.cookies.clear()
   assert client.get("/my-groups").status_code == 401
 
