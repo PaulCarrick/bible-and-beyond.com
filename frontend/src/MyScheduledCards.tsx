@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { cancelScheduledCard, savedCardAddress } from './api'
 import type { ScheduledCard } from './api'
+import RetryingPicture from './RetryingPicture'
 
 interface MyScheduledCardsProps {
   cards: ScheduledCard[]
@@ -48,7 +49,7 @@ function MyScheduledCards({ cards, onChange }: MyScheduledCardsProps) {
       <ul className="my-cards-list">
         {cards.map((card) => (
           <li key={card.id} className="my-card">
-            <img src={savedCardAddress(card.thumbnail)} alt="" loading="lazy" className="my-scheduled-card-picture" />
+            <RetryingPicture src={savedCardAddress(card.thumbnail)} alt="" loading="lazy" className="my-scheduled-card-picture" />
             <div className="my-card-details">
               <p className="my-card-caption">{card.title.length > 60 ? `${card.title.slice(0, 60).trimEnd()}…` : card.title}</p>
               <p className={card.state === 'failed' ? 'error' : 'field-hint'}>{outcome(card)}</p>

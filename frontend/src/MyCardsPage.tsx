@@ -5,6 +5,7 @@ import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
 import MyCardVideos from './MyCardVideos'
 import MyScheduledCards from './MyScheduledCards'
+import RetryingPicture from './RetryingPicture'
 import CustomCardMaker, { SendCard } from './CustomCardMaker'
 import type { Translation } from './types'
 import type { View } from './views'
@@ -145,7 +146,8 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
       <ul className="my-cards-list">
         {(cards ?? []).map((card) => (
           <li key={card.id} className="my-card">
-            <img
+            <RetryingPicture
+              key={card.thumbnail}
               src={savedCardAddress(card.thumbnail)}
               alt={card.message_html ? card.words : `${card.words} ${card.caption}`}
               width={240}
