@@ -1202,6 +1202,89 @@ bible_admin.all_users_notice:
   requirements:
     _permission: 'administer groups,administer site users'
 
+# The notices sent (2026-12-22, the owner's request): the list for all users and for one account (a group's is on its
+# page), and changing or deleting one, for everyone who got it. NoticeList::url() makes these addresses.
+bible_admin.all_users_notices:
+  path: '/admin/groups/all-users/notices'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\NoticeController::allUsers'
+    _title: 'Notices sent to all users'
+  requirements:
+    _permission: 'administer groups,administer site users'
+
+bible_admin.site_user_notices:
+  path: '/admin/site-users/{user_id}/notices'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\NoticeController::siteUser'
+    _title: 'Messages sent'
+  requirements:
+    _permission: 'administer site users'
+    user_id: '\d+'
+
+bible_admin.all_users_notice_edit:
+  path: '/admin/groups/all-users/notices/{notice_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\NoticeForm'
+    _title: 'Change a notice'
+    audience: 'all'
+  requirements:
+    _permission: 'administer groups,administer site users'
+    notice_id: '\d+'
+
+bible_admin.all_users_notice_delete:
+  path: '/admin/groups/all-users/notices/{notice_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteNoticeForm'
+    _title: 'Delete a notice'
+    audience: 'all'
+  requirements:
+    _permission: 'administer groups,administer site users'
+    notice_id: '\d+'
+
+bible_admin.group_notice_edit:
+  path: '/admin/groups/{group_id}/notices/{notice_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\NoticeForm'
+    _title: 'Change a notice'
+    audience: 'group'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    notice_id: '\d+'
+
+bible_admin.group_notice_delete:
+  path: '/admin/groups/{group_id}/notices/{notice_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteNoticeForm'
+    _title: 'Delete a notice'
+    audience: 'group'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    notice_id: '\d+'
+
+bible_admin.site_user_notice_edit:
+  path: '/admin/site-users/{user_id}/notices/{notice_id}/edit'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\NoticeForm'
+    _title: 'Change a notice'
+    audience: 'user'
+  requirements:
+    _permission: 'administer site users'
+    user_id: '\d+'
+    notice_id: '\d+'
+
+bible_admin.site_user_notice_delete:
+  path: '/admin/site-users/{user_id}/notices/{notice_id}/delete'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\DeleteNoticeForm'
+    _title: 'Delete a notice'
+    audience: 'user'
+  requirements:
+    _permission: 'administer site users'
+    user_id: '\d+'
+    notice_id: '\d+'
+
 # Notes on one member of a group (2026-12-03): the Notes box, and adding or deleting a note from it or the Call box
 # (js/member-notes.js; POST with the CSRF header, JSON answers).
 bible_admin.group_member_notes:

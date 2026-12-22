@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Controller;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\EditLink;
+use Drupal\bible_admin\NoticeList;
 use Drupal\bible_admin\PersonPicture;
 use Drupal\bible_admin\PlanningCenterAccess;
 use Drupal\bible_admin\GroupEditor;
@@ -105,7 +106,8 @@ class GroupController extends ControllerBase {
 
   /**
    * All users, above the groups (2026-12-21, the owner's request): how many open accounts there are and Send a notice,
-   * which leaves a notice for every one of them (AllUsersNoticeForm). Nothing for someone who may not send it.
+   * which leaves a notice for every one of them (AllUsersNoticeForm), and Notices, those sent before (NoticeController).
+   * Nothing for someone who may not send one.
    */
   private function allUsersTable(): array {
     $url = Url::fromRoute('bible_admin.all_users_notice');
@@ -126,14 +128,25 @@ class GroupController extends ControllerBase {
         ['data' => ['#plain_text' => (string) $this->t('All users')]],
         ['data' => ['#plain_text' => (string) $count]],
         ['data' => [
-          '#type' => 'link',
-          '#title' => $this->t('Send a notice'),
-          '#url' => $url,
-          '#attributes' => [
-            'class' => ['button', 'button--small', 'use-ajax'],
-            'data-dialog-type' => 'modal',
-            'data-dialog-options' => json_encode(['width' => 700, 'title' => (string) $this->t('Send a notice to all users')]),
-            'title' => (string) $this->t('A message on the site (the banner on its Welcome page) for everyone with an account'),
+          'send' => [
+            '#type' => 'link',
+            '#title' => $this->t('Send a notice'),
+            '#url' => $url,
+            '#attributes' => [
+              'class' => ['button', 'button--small', 'use-ajax'],
+              'data-dialog-type' => 'modal',
+              'data-dialog-options' => json_encode(['width' => 700, 'title' => (string) $this->t('Send a notice to all users')]),
+              'title' => (string) $this->t('A message on the site (the banner on its Welcome page) for everyone with an account'),
+            ],
+          ],
+          'notices' => [
+            '#type' => 'link',
+            '#title' => $this->t('Notices sent'),
+            '#url' => Url::fromRoute('bible_admin.all_users_notices'),
+            '#attributes' => [
+              'class' => ['button', 'button--small'],
+              'title' => (string) $this->t('The notices sent to all users, to change or delete'),
+            ],
           ],
         ]],
       ]],
@@ -567,6 +580,15 @@ class GroupController extends ControllerBase {
       '#empty' => $this->t('No members yet. Use "Add a member".'),
       '#attached' => ['library' => ['core/drupal.dialog.ajax', 'bible_admin/person_pictures']],
     ];
+
+    // The notices sent, to change or delete (2026-12-22, the owner's request).
+    $build['notices_heading'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Notices')];
+    try {
+      $build['notices'] = NoticeList::build($this->manager->listNotices('group', (int) $group['id']), 'group', (int) $group['id']);
+    }
+    catch (BibleManagerException $exception) {
+      $this->messenger()->addError($exception->getMessage());
+    }
 
     $sent = [];
     foreach ($group['sent'] as $message) {

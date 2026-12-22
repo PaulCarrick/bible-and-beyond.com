@@ -101,6 +101,8 @@ class SiteUserListController extends ControllerBase {
         // Just before Delete (the last entry).
         array_splice($links, count($links) - 1, 0, [['title' => $this->t('Message user'), 'url' => $messageUrl]]);
       }
+      // The messages sent to the account, to change or delete (2026-12-22), also for a closed one.
+      array_splice($links, count($links) - 1, 0, [['title' => $this->t('Messages sent'), 'url' => Url::fromRoute('bible_admin.site_user_notices', ['user_id' => $user['id']])]]);
       // Add to groups (2026-12-03), after Edit, for those who lead groups.
       $groupsUrl = Url::fromRoute('bible_admin.site_user_groups', ['user_id' => $user['id']]);
       if (empty($user['closed']) && $groupsUrl->access()) {

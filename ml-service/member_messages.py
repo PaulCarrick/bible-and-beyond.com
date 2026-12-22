@@ -9,7 +9,12 @@ emailed or texted. The HTML is cleaned with the admin editor's allowlist (format
 A message may have two dates (2026-12-21, the owner's request), whole days in the site's time zone, which Drupal sends:
 "Effective on" (it shows nowhere before that day; empty is now) and "Expires on" (its last day; empty is never). An
 expired message is not shown any more even if it was never read; one the member did see stays on My messages.
-send_to_all leaves a message for every open account (All users on the Groups page)."""
+send_to_all leaves a message for every open account (All users on the Groups page).
+
+Each message sent is also one notice (member_notices, 2026-12-22, the owner's request: "a way to edit all fields in a
+notice including the dates"), to one account, a group or all users; every account's copy points to it. update_notice
+changes its words, level and dates for everyone who got it, and delete_notice takes it away from everyone. A change
+never marks a copy unread, so someone who has seen it finds the new version on My messages, not in the banner."""
 
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -21,6 +26,9 @@ MAX_MESSAGES_PER_USER = 1000
 # How a message is shown (the owner's request, 2026-12-03): notification green, warning yellow, important red.
 LEVELS = ("notification", "warning", "important")
 SENDER_LIMIT = 200
+# Who a notice went to: one account, a group or team, or every open account.
+AUDIENCES = ("user", "group", "all")
+MOST_NOTICES_LISTED = 100
 
 
 class MessageProblem(Exception):
@@ -54,27 +62,37 @@ def _date(value, label: str) -> date | None:
     raise MessageProblem(f"Please give {label} as a date.") from problem
 
 
-def dates(details) -> dict:
-  """The two moments {effective_at, expires_at} of details' effective_on and expires_on (YYYY-MM-DD, either may be
-  missing or empty) in its timezone (an IANA name; UTC when missing). Raises MessageProblem for dates that make no
-  sense."""
-  effective_on = _date(details.get("effective_on"), "Effective on")
-  expires_on = _date(details.get("expires_on"), "Expires on")
+def _zone(name) -> ZoneInfo:
   try:
-    zone = ZoneInfo(str(details.get("timezone") or "UTC"))
+    return ZoneInfo(str(name or "UTC"))
   except (ValueError, OSError, KeyError) as problem:
     raise MessageProblem("The site's time zone is not known.") from problem
+
+
+def dates(details, notice: dict | None = None) -> dict:
+  """The two moments {effective_at, expires_at} of details' effective_on and expires_on (YYYY-MM-DD, either may be
+  missing or empty) in its timezone (an IANA name; UTC when missing). Raises MessageProblem for dates that make no
+  sense. notice: the one being changed (get_notice in the same time zone); a day of it left as it was stays exactly as
+  it was, also once it has passed."""
+  effective_on = _date(details.get("effective_on"), "Effective on")
+  expires_on = _date(details.get("expires_on"), "Expires on")
+  zone = _zone(details.get("timezone"))
+  keeps_effective = notice is not None and effective_on is not None and effective_on.isoformat() == notice["effective_on"]
+  keeps_expires = notice is not None and expires_on is not None and expires_on.isoformat() == notice["expires_on"]
   now = datetime.now(timezone.utc)
   today = now.astimezone(zone).date()
   if effective_on and expires_on and expires_on < effective_on:
     raise MessageProblem("Expires on cannot be before Effective on.")
-  if expires_on and expires_on < today:
+  if expires_on and expires_on < today and not keeps_expires:
     raise MessageProblem("Expires on has already passed.")
   if expires_on == date.max:
     raise MessageProblem("Please give an earlier Expires on.")
+  # Today or earlier is now.
+  effective_at = datetime.combine(effective_on, time.min, zone) if effective_on and effective_on > today else None
+  if keeps_effective:
+    effective_at = datetime.fromisoformat(notice["effective_at"]) if notice["effective_at"] else None
   return {
-    # Today or earlier is now.
-    "effective_at": datetime.combine(effective_on, time.min, zone) if effective_on and effective_on > today else None,
+    "effective_at": effective_at,
     # The start of the next day, so the message still shows on the date itself.
     "expires_at": datetime.combine(expires_on + timedelta(days=1), time.min, zone) if expires_on else None,
   }
@@ -97,6 +115,36 @@ def _checked(message, sent_by: str, level: str, when: dict | None) -> dict:
   }
 
 
+def _add_notice(connection, audience: str, target_id: int | None, values: dict) -> int:
+  return connection.execute(
+    """
+    INSERT INTO member_notices (audience, user_id, group_id, html, text, sent_by, level, effective_at, expires_at)
+    VALUES (%(audience)s, %(notice_user_id)s, %(group_id)s, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s)
+    RETURNING id
+    """,
+    values | {
+      "audience": audience,
+      "notice_user_id": target_id if audience == "user" else None,
+      "group_id": target_id if audience == "group" else None,
+    },
+  ).fetchone()[0]
+
+
+def _add_copies(connection, notice_id: int, values: dict, user_ids: list[int] | None) -> int:
+  """A copy of the notice for each of user_ids (None: every account) that is not closed, in one statement; an account
+  already at MAX_MESSAGES_PER_USER is left out. Returns how many."""
+  return connection.execute(
+    f"""
+    INSERT INTO member_messages (user_id, html, text, sent_by, level, effective_at, expires_at, notice_id)
+    SELECT u.id, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s, %(notice_id)s
+    FROM users u
+    WHERE u.disabled_at IS NULL AND (SELECT count(*) FROM member_messages m WHERE m.user_id = u.id) < %(most)s
+      {"" if user_ids is None else "AND u.id = ANY (%(user_ids)s)"}
+    """,
+    values | {"notice_id": notice_id, "most": MAX_MESSAGES_PER_USER, "user_ids": user_ids},
+  ).rowcount
+
+
 def send(user_id: int, message, sent_by: str, level: str = "notification", when: dict | None = None) -> dict:
   """Keeps a message for a member. message: {"html": ...} (from the editor) or {"text": ...}; level one of LEVELS;
   when: what dates() gave (None: from now on, never expires)."""
@@ -109,11 +157,11 @@ def send(user_id: int, message, sent_by: str, level: str = "notification", when:
       raise MessageProblem(f"This account already has {MAX_MESSAGES_PER_USER} messages.")
     row = connection.execute(
       f"""
-      INSERT INTO member_messages (user_id, html, text, sent_by, level, effective_at, expires_at)
-      VALUES (%(user_id)s, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s)
+      INSERT INTO member_messages (user_id, html, text, sent_by, level, effective_at, expires_at, notice_id)
+      VALUES (%(user_id)s, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s, %(notice_id)s)
       RETURNING {COLUMNS}
       """,
-      values,
+      values | {"notice_id": _add_notice(connection, "user", user_id, values)},
     ).fetchone()
   return _describe(row)
 
@@ -127,17 +175,130 @@ def count_all_users() -> int:
 def send_to_all(message, sent_by: str, level: str = "notification", when: dict | None = None) -> int:
   """Keeps a message for every account that is not closed, in one statement (all or none). An account already at
   MAX_MESSAGES_PER_USER is left out, and one made later does not get it. Returns how many it was left for."""
-  values = _checked(message, sent_by, level, when) | {"most": MAX_MESSAGES_PER_USER}
+  values = _checked(message, sent_by, level, when)
   with connect() as connection:
-    return connection.execute(
+    return _add_copies(connection, _add_notice(connection, "all", None, values), values, None)
+
+
+def subject_of(text: str) -> str:
+  """The start of a notice's words, for lists and a group's Sent table."""
+  subject = " ".join(text.split())
+  return subject if len(subject) <= 80 else subject[:79].rstrip() + "…"
+
+
+def send_to_group(group_id: int, user_ids: list[int], message, sent_by: str, sender: str, level: str, when: dict, skipped: int) -> int:
+  """A notice to a group: a copy for each of user_ids, all or none, and its line in the group's Sent table (by sent_by;
+  skipped members had no copy to get). sender is the name the members see. Returns how many it was left for."""
+  values = _checked(message, sender, level, when)
+  with connect() as connection:
+    notice_id = _add_notice(connection, "group", group_id, values)
+    sent = _add_copies(connection, notice_id, values, user_ids)
+    connection.execute(
       """
-      INSERT INTO member_messages (user_id, html, text, sent_by, level, effective_at, expires_at)
-      SELECT u.id, %(html)s, %(text)s, %(sent_by)s, %(level)s, %(effective_at)s, %(expires_at)s
-      FROM users u
-      WHERE u.disabled_at IS NULL AND (SELECT count(*) FROM member_messages m WHERE m.user_id = u.id) < %(most)s
+      WITH line AS (
+        INSERT INTO group_messages (group_id, kind, subject, text, sent_by, emailed, skipped)
+        VALUES (%s, 'notice', %s, %s, %s, %s, %s) RETURNING id
+      )
+      UPDATE member_notices SET group_message_id = (SELECT id FROM line) WHERE id = %s
       """,
-      values,
-    ).rowcount
+      (group_id, subject_of(values["text"]), values["text"], sent_by, sent, skipped + len(user_ids) - sent, notice_id),
+    )
+  return sent
+
+
+NOTICE_COLUMNS = """
+  n.id, n.html, n.text, n.sent_by, n.level, n.effective_at, n.expires_at, n.created_at, n.updated_at,
+  CASE WHEN n.effective_at > now() THEN 'waiting' WHEN n.expires_at <= now() THEN 'expired' ELSE 'showing' END,
+  (SELECT count(*) FROM member_messages m WHERE m.notice_id = n.id),
+  (SELECT count(*) FROM member_messages m WHERE m.notice_id = n.id AND m.read_at IS NOT NULL)
+"""
+
+
+def _describe_notice(row, zone: ZoneInfo) -> dict:
+  effective_at, expires_at, created_at, updated_at = row[5:9]
+  return {
+    "id": row[0],
+    "subject": subject_of(row[2]),
+    "html": row[1],
+    "sent_by": row[3],
+    "level": row[4],
+    "effective_at": effective_at.isoformat() if effective_at else None,
+    # The days as the forms show them: the first day it shows, and the last (the day before expires_at).
+    "effective_on": (effective_at or created_at).astimezone(zone).date().isoformat(),
+    "expires_on": (expires_at.astimezone(zone).date() - timedelta(days=1)).isoformat() if expires_at else "",
+    "sent_on": created_at.astimezone(zone).date().isoformat(),
+    "edited_on": updated_at.astimezone(zone).date().isoformat() if updated_at else "",
+    "state": row[9],
+    "recipients": row[10],
+    "seen": row[11],
+  }
+
+
+def _audience(audience: str, target_id: int | None) -> tuple[str, list]:
+  """The condition for the notices of one account, one group or all users, so that a notice is only ever reached
+  through the page it belongs to."""
+  if audience not in AUDIENCES:
+    raise MessageProblem("Please say whose notices.")
+  if audience == "all":
+    return "n.audience = 'all'", []
+  return f"n.audience = '{audience}' AND n.{audience}_id = %s", [target_id]
+
+
+def list_notices(audience: str, target_id: int | None = None, timezone_name: str = "UTC") -> list[dict]:
+  """The latest notices sent to an account ("user"), a group ("group") or all users ("all"), newest first, each with
+  its state (waiting, showing or expired), how many have it and how many have seen it."""
+  zone = _zone(timezone_name)
+  condition, parameters = _audience(audience, target_id)
+  with connect() as connection:
+    rows = connection.execute(
+      f"SELECT {NOTICE_COLUMNS} FROM member_notices n WHERE {condition} ORDER BY n.created_at DESC, n.id DESC LIMIT %s",
+      [*parameters, MOST_NOTICES_LISTED],
+    ).fetchall()
+  return [_describe_notice(row, zone) for row in rows]
+
+
+def get_notice(notice_id: int, audience: str, target_id: int | None = None, timezone_name: str = "UTC") -> dict:
+  zone = _zone(timezone_name)
+  condition, parameters = _audience(audience, target_id)
+  with connect() as connection:
+    row = connection.execute(
+      f"SELECT {NOTICE_COLUMNS} FROM member_notices n WHERE n.id = %s AND {condition}", [notice_id, *parameters]
+    ).fetchone()
+  if row is None:
+    raise MessageProblem("There is no such notice here. It may have been deleted.")
+  return _describe_notice(row, zone)
+
+
+def update_notice(notice_id: int, audience: str, target_id: int | None, details: dict) -> dict:
+  """Changes a notice's words, level and dates for everyone who got it. details: html or text, level, effective_on,
+  expires_on and timezone. Who sent it stays, and a copy that was seen stays seen."""
+  timezone_name = str(details.get("timezone") or "UTC")
+  notice = get_notice(notice_id, audience, target_id, timezone_name)
+  values = _checked(details, notice["sent_by"], str(details.get("level") or ""), dates(details, notice)) | {"id": notice_id}
+  changes = "html = %(html)s, text = %(text)s, level = %(level)s, effective_at = %(effective_at)s, expires_at = %(expires_at)s"
+  with connect() as connection:
+    connection.execute(f"UPDATE member_notices SET {changes}, updated_at = now() WHERE id = %(id)s", values)
+    connection.execute(f"UPDATE member_messages SET {changes} WHERE notice_id = %(id)s", values)
+    connection.execute(
+      """
+      UPDATE group_messages SET subject = %(subject)s, text = %(text)s
+      WHERE id = (SELECT group_message_id FROM member_notices WHERE id = %(id)s)
+      """,
+      values | {"subject": subject_of(values["text"])},
+    )
+  return get_notice(notice_id, audience, target_id, timezone_name)
+
+
+def delete_notice(notice_id: int, audience: str, target_id: int | None = None) -> dict:
+  """Takes a notice away from everyone who got it, seen or not, with its line in the group's Sent table."""
+  notice = get_notice(notice_id, audience, target_id)
+  with connect() as connection:
+    connection.execute("DELETE FROM member_messages WHERE notice_id = %s", (notice_id,))
+    connection.execute(
+      "DELETE FROM group_messages WHERE id = (SELECT group_message_id FROM member_notices WHERE id = %s)", (notice_id,)
+    )
+    connection.execute("DELETE FROM member_notices WHERE id = %s", (notice_id,))
+  return notice
 
 
 def take_unread(user_id: int) -> list[dict]:
