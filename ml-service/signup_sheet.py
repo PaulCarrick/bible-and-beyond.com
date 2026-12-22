@@ -14,6 +14,8 @@ The title is the group's Description (member_groups.headline, migration 076), el
 next time only when "Save this note" is ticked (save_notes), for this report and group (report_notes, migration 077).
 The layout (letter landscape, the yellow Notes and blue Phone columns) is the one the owner approved; since 2026-12-22,
 at the owner's request, the leader can choose portrait instead (orientation), the same sheet with narrower columns.
+Every Name, Notes, Email and Phone is a fillable field (the owner's request, the same day), with nothing of its own
+that prints: an empty one is only the line drawn on the page. What is typed prints, and changes that copy only.
 """
 
 import base64
@@ -27,6 +29,7 @@ from typing import NamedTuple
 from reportlab.lib.colors import HexColor, black
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase.pdfdoc import PDFArray, PDFDictionary, PDFName, PDFString
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Paragraph
@@ -344,6 +347,11 @@ def _shrink(text: str, font: str, size: float, smallest: float, width: float) ->
   return _fit(text, font, size, width + 0.01), size
 
 
+def _pdf_text(text: str) -> str:
+  """The text as the inside of a PDF ( ) string, in the encoding of the fields' font; "?" for a letter it lacks."""
+  return "".join(f"\\{byte:03o}" for byte in text.encode("pdfdoc", "replace"))
+
+
 def _day_heading(day: date) -> str:
   return f"{day.strftime('%A, %B')} {day.day}".upper()
 
@@ -377,6 +385,7 @@ class _Sheet:
     self.canvas.setTitle(title)
     self.title = title
     self.hide_contact = hide_contact
+    self.fields = 0
     self.y = self._heading()
 
   def _heading(self) -> float:
@@ -438,19 +447,40 @@ class _Sheet:
       c.setStrokeColor(LINE); c.setLineWidth(0.5)
       for key, end in line_ends.items():
         c.line(columns[key], base, end, base)
-      if blank or not row.get("name"):
-        continue
-      mark = not row.get("confirmed")
+      filled = not blank and bool(row.get("name"))
+      mark = filled and not row.get("confirmed")
       for key in line_ends:
-        width = line_ends[key] - columns[key] - 4 - (46 if key == "name" and mark else 0)
-        words, size = _shrink(row.get(key) or "", "Helvetica", 9.5, 6.5, width)
-        c.setFont("Helvetica", size)
-        c.drawString(columns[key] + 2, base + 3, words)
+        width = line_ends[key] - columns[key] - (46 if key == "name" and mark else 0)
+        self._field(columns[key], base, width, (row.get(key) or "") if filled else "",
+                    f"{labels[key]}: {row['task']}, {day:%A, %B} {day.day}")
       if mark:
         c.setFont("Helvetica-Oblique", 7); c.setFillColor(ORANGE)
         c.drawRightString(line_ends["name"] - 2, base + 3, "not confirmed")
         c.setFillColor(black)
     self.y = bottom - BLOCK_FOOT
+
+  def _field(self, x: float, base: float, width: float, words: str, tooltip: str):
+    """A fillable text field over a line of the sheet. It has no border, background or placeholder, so an empty one
+    prints nothing; tooltip is what a PDF reader says of it on screen. Drawn here rather than with reportlab's
+    textfield, which cannot set the words on the line nor leave their size to the reader (0: as large as fits)."""
+    form = self.canvas.acroForm
+    font, font_name = form.makeFont("Helvetica")
+    height = ROW - 1.5
+    # As the sheet shows it, made smaller to fit; the field itself always holds every word.
+    shown, size = _shrink(words, "Helvetica", 9.5, 6.5, width - 4)
+    drawing = f"q 0 0 {width:.2f} {height:.2f} re W n BT /{font_name} {size:.2f} Tf 0 g 2 2.5 Td ({_pdf_text(shown)}) Tj ET Q" if shown else ""
+    look = form.makeStream(width, height, f"/Tx BMC {drawing} EMC",
+                           Resources=PDFDictionary({"Font": PDFDictionary({font_name: font})}))
+    self.fields += 1
+    field = PDFDictionary({
+      "Type": PDFName("Annot"), "Subtype": PDFName("Widget"), "FT": PDFName("Tx"),
+      "T": PDFString(f"line_{self.fields}"), "TU": PDFString(tooltip), "V": PDFString(words),
+      "DA": PDFString(f"/{font_name} 0 Tf 0 g"), "F": 4,  # 4: printed with the page
+      "Rect": PDFArray([x, base + 0.5, x + width, base + 0.5 + height]),
+      "P": self.canvas._doc.thisPageRef(), "AP": PDFDictionary({"N": form.getRef(look)}),
+    })
+    self.canvas._addAnnotation(field)
+    form.fields.append(form.getRef(field))
 
   def notes(self, paragraphs: list[Paragraph]):
     """The notes at the foot: a thin rule, then the paragraphs (no label), running onto more pages if long."""
