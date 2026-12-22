@@ -126,6 +126,12 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           cards you already made keep it until you delete them from My cards.
         </li>
         <li>
+          <strong>Your own songs for card videos,</strong> if you add any: the sound of each and its name, heard only by
+          you and by whoever you give a video made with one. Each is deleted when you remove it or when your account is
+          deleted. The videos you make are kept on our server for about a day, for you alone to download, and then
+          deleted.
+        </li>
+        <li>
           <strong>Picture messages,</strong> if you ask for them: each picture (a verse or a devotional&rsquo;s opening
           words over a photograph; nothing about you) is kept on our server for seven days at an address that cannot be
           guessed, so that the text message service can fetch it, and then deleted.

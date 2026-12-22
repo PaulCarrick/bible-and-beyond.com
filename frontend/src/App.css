@@ -3658,6 +3658,21 @@ div.welcome-lead > p {
   min-width: min(22rem, 100%);
 }
 
+.card-video-song {
+  min-width: min(22rem, 100%);
+}
+
+.card-video select {
+  max-width: 100%;
+}
+
+.card-video-result video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 1rem 0;
+}
+
 .custom-card .field-hint {
   font-size: 0.85rem;
   opacity: 0.8;

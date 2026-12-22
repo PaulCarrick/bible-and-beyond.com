@@ -1193,6 +1193,17 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           right), where you can edit it (change its Bible, verse, how the verse is written, message, position, shape or background), download it again, send it or
           delete it. The verse of the day picture itself is not kept there.
         </p>
+        <p>
+          <strong>Make a video with music</strong> puts a card and a song together as a video (an MP4) you can play on a
+          phone or share. It is at the foot of <em>Make your own card</em>, and <em>Video with music</em> beside each
+          card on My cards, when you are logged in. Choose a song: any song kept on this site in the Christian media
+          (not the Spotify ones), or press <em>Use your own song</em> to upload one (MP3, M4A, WAV or MP4, up to 50 MB and 10
+          minutes). Your own songs, up to 10, are kept for your next videos, seen only by you, until you press{' '}
+          <em>Remove this song</em>; use only music you have the right to share. Then choose how much of the song to use
+          and press <em>Make the video</em>. When it is ready it plays on the page, and <em>Download the video</em> saves
+          it; the site keeps it for only a day. A song from the Christian media is named in small letters on the video. You
+          can make up to 20 videos a day.
+        </p>
         <Screenshot
           name="verse-of-the-day"
           width={1152}

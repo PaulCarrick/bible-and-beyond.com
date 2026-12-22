@@ -19,6 +19,7 @@ import { cardFonts, cardSizes, cardTypes, defaultCardStyle } from './cardStyle'
 import type { CardStyle } from './cardStyle'
 import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, SavedCard } from './api'
 import { AccountContext } from './AccountContext'
+import CardVideoMaker from './CardVideoMaker'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
 import type { BibleContents, BibleVerse, ReaderTranslation, Translation } from './types'
@@ -280,19 +281,19 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, position, style, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
-  async function keepCard(): Promise<boolean> {
+  async function keepCard(): Promise<SavedCard | null> {
     if (!user || !chosen) {
-      return false
+      return null
     }
     setIsSaving(true)
     try {
       const kept = await saveCustomCard(chosen, background, editing?.id, ownMessage)
       setKeptMessage(editing ? 'Your changes were saved on My cards.' : 'Saved on My cards.')
       onSaved?.(kept)
-      return true
+      return kept
     } catch (error) {
       setKeptMessage(`It could not be kept on My cards: ${(error as Error).message}`)
-      return false
+      return null
     } finally {
       setIsSaving(false)
     }
@@ -687,12 +688,18 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             )
           ) : (
             <p className="custom-card-login">
-              To send the card to someone,{' '}
+              To send the card to someone, or make a video of it with music,{' '}
               <button type="button" className="link-button" onClick={() => onNavigate('login')}>
                 log in
               </button>
               .
             </p>
+          )}
+          {user && chosen && (
+            <CardVideoMaker
+              getCardId={async () => (await keepCard())?.id ?? null}
+              fileName={fileName.replace(/\.jpg$/, '')}
+            />
           )}
         </>
       )}

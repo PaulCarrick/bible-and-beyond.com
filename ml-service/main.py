@@ -36,6 +36,8 @@ from accounts import (
 )
 import custom_cards
 import card_pictures
+import card_songs
+import card_videos
 from card_text import VerseStyle
 import saved_cards
 import my_forms
@@ -1047,6 +1049,88 @@ def card_pictures_remove(picture_id: str, request: Request):
   if not card_pictures.remove(user["id"], picture_id):
     raise HTTPException(status_code=404, detail="There is no such picture.")
   return {"pictures": card_pictures.list_pictures(user["id"])}
+
+
+@app.get("/card-songs")
+def card_songs_list(request: Request):
+  """The songs the logged-in member may put in a card video (card_songs.py): their own, and Christian media's."""
+  user = require_user(request, "Please log in to make a video.")
+  return card_songs.list_songs(user["id"])
+
+
+@app.post("/card-song-uploads")
+async def card_songs_upload(request: Request, part: int = Query(0, ge=0), upload: str = Query("", max_length=60)):
+  """Takes one part of a song the member uploads (the body is the bytes); part 0 starts it."""
+  user = require_user(request, "Please log in to use your own song.")
+  body = await request.body()
+  try:
+    return await run_in_threadpool(card_songs.upload_part, user["id"], upload, part, body)
+  except card_songs.CardSongProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+class CardSongRequest(BaseModel):
+  upload: str = Field(max_length=60)
+  name: str = Field(max_length=300)
+
+
+@app.post("/card-songs")
+def card_songs_save(body: CardSongRequest, request: Request):
+  """Keeps a song sent with /card-song-uploads as the logged-in member's own."""
+  user = require_user(request, "Please log in to use your own song.")
+  try:
+    return {"song": card_songs.save(user["id"], body.upload, body.name)}
+  except card_songs.CardSongProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.delete("/card-songs/{song_id}")
+def card_songs_remove(song_id: str, request: Request):
+  """Deletes one of the logged-in member's own songs."""
+  user = require_user(request, "Please log in to use your own song.")
+  try:
+    card_songs.remove(user["id"], song_id)
+  except card_songs.CardSongProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return card_songs.list_songs(user["id"])
+
+
+class CardVideoRequest(BaseModel):
+  card_id: int
+  song_id: str = Field(max_length=60)
+  seconds: int
+
+
+@app.post("/card-videos")
+def card_videos_start(body: CardVideoRequest, request: Request):
+  """Starts making a video of one of the member's saved cards with a song (card_videos.py); ask for it below."""
+  user = require_user(request, "Please log in to make a video.")
+  try:
+    return card_videos.start(user["id"], body.card_id, body.song_id, body.seconds)
+  except card_videos.CardVideoProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.get("/card-videos/{video_id}")
+def card_videos_status(video_id: str, request: Request):
+  """Whether a video of the member's is ready."""
+  user = require_user(request, "Please log in to make a video.")
+  try:
+    return card_videos.status(user["id"], video_id)
+  except card_videos.CardVideoProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+
+
+@app.get("/card-videos/{video_id}/file")
+def card_videos_file(video_id: str, request: Request):
+  """A finished video, to the member it was made for only."""
+  user = require_user(request, "Please log in to make a video.")
+  path = card_videos.video_file(user["id"], video_id)
+  if path is None:
+    raise HTTPException(status_code=404, detail="That video is no longer here. Please make it again.")
+  return FileResponse(
+    path, media_type="video/mp4", headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+  )
 
 
 def card_maker_id(request: Request, background: str) -> int | None:

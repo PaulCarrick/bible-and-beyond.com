@@ -33,6 +33,8 @@ def no_real_site_icons(tmp_path, monkeypatch):
   monkeypatch.setenv("PLANNING_CENTER_PHOTOS_FOLDER", str(tmp_path / "planning-center-photos"))
   monkeypatch.setenv("SAVED_CARDS_FOLDER", str(tmp_path / "saved-cards"))
   monkeypatch.setenv("CARD_PICTURES_FOLDER", str(tmp_path / "card-pictures"))
+  monkeypatch.setenv("CARD_SONGS_FOLDER", str(tmp_path / "card-songs"))
+  monkeypatch.setenv("CARD_VIDEOS_FOLDER", str(tmp_path / "card-videos"))
   monkeypatch.setenv("MESSAGE_FILES_FOLDER", str(tmp_path / "message-files"))
 
 
