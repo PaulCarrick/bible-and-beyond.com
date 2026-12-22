@@ -6,10 +6,12 @@ import base64
 import json
 import subprocess
 import sys
-from datetime import date
+from datetime import date, timedelta
+from io import BytesIO
 from pathlib import Path
 
 import pytest
+from pypdf import PdfReader
 
 import admin_tasks
 import member_task_requests
@@ -233,6 +235,58 @@ def test_a_task_hidden_from_the_sign_up_sheet_is_on_no_sheet_and_nothing_else_ch
     signup_sheet.make(period)
   assert admin_tasks.update_task(coffee["id"], {**change, "hide_from_sign_up_sheet": False})["hide_from_sign_up_sheet"] is False
   assert "Coffee" in pdf_words(base64.b64decode(signup_sheet.make(period)["pdf"]))
+
+
+def _page_words(details):
+  document = PdfReader(BytesIO(base64.b64decode(signup_sheet.make(details)["pdf"])))
+  return [page.extract_text() for page in document.pages]
+
+
+def test_a_page_followed_by_more_dates_says_so_and_the_pages_are_known_before(setup):
+  details = {"group_id": setup["group"], "start": "2026-12-01", "end": "2027-03-31", "filled": False, "notes": {"html": ""}}
+  words = _page_words(details)
+  assert len(words) > 1 and signup_sheet.pages(details)["pages"] == len(words)
+  assert all(signup_sheet.MORE_DATES in page for page in words[:-1]) and signup_sheet.MORE_DATES not in words[-1]
+  # One page has no such line.
+  assert signup_sheet.MORE_DATES not in _page_words({**details, "end": "2026-12-14"})[0]
+  # Notes on a page by themselves are not more dates.
+  long_notes = {"html": "<p>Bring a dish to share.</p>" * 22}
+  alone = {**details, "end": "2026-12-14", "notes": long_notes}
+  told = signup_sheet.pages(alone)
+  assert (told["pages"], told["notes_alone"], told["split_dates"]) == (2, True, [])
+  assert signup_sheet.MORE_DATES not in "".join(_page_words(alone))
+
+
+def test_a_date_longer_than_a_page_is_named_and_its_page_says_more_follows(setup):
+  with connect() as connection:
+    connection.execute("UPDATE admin_tasks SET expected_occurrences = 20 WHERE group_id = %s", (setup["group"],))
+  details = {"group_id": setup["group"], "start": "2026-12-06", "end": "2026-12-06", "filled": False, "notes": {"html": ""}}
+  assert signup_sheet.pages(details)["split_dates"] == ["Sunday, December 6"]
+  words = _page_words(details)
+  assert len(words) == 2 and signup_sheet.MORE_DATES in words[0] and signup_sheet.MORE_DATES not in words[1]
+
+
+def test_fit_on_one_page_tightens_only_when_that_is_enough(setup):
+  details = {"group_id": setup["group"], "start": "2026-12-01", "filled": False, "notes": {"html": ""}}
+  ends = [f"{date(2026, 12, 6) + timedelta(weeks=week)}" for week in range(30)]
+  usual = [signup_sheet.pages({**details, "end": end})["pages"] for end in ends]
+  over = ends[usual.index(2)]
+  assert signup_sheet.pages({**details, "end": over, "fit_one_page": True}) == {
+    "pages": 1, "split_dates": [], "notes_alone": False, "notes_split": False, "too_long_for_one_page": False, "portrait_fits": False,
+  }
+  assert len(_page_words({**details, "end": over, "fit_one_page": True})) == 1
+  # Far too long: the usual sheet, and the leader is told.
+  far = {**details, "end": ends[-1]}
+  told = signup_sheet.pages({**far, "fit_one_page": True})
+  assert told["too_long_for_one_page"] and told["pages"] == signup_sheet.pages(far)["pages"]
+  assert _page_words({**far, "fit_one_page": True}) == _page_words(far)
+
+
+def test_asking_for_the_pages_keeps_no_notes(setup):
+  details = {"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-14", "notes": {"html": "<p>Kept?</p>"}, "save_notes": True}
+  completed = subprocess.run([sys.executable, str(TOOL), "sign-up-sheet-pages", f"--owner={LEADER}"], input=json.dumps(details), capture_output=True, text=True)
+  assert json.loads(completed.stdout)["pages"] == 1
+  assert [group["sheet_notes_html"] for group in signup_sheet.groups(LEADER)] == [""]
 
 
 def test_refusals_and_the_tool(setup):

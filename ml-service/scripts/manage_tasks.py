@@ -23,6 +23,7 @@ Every command prints one JSON object. On success it has "ok": true. On failure i
     manage_tasks.py add-schedules --by=UID [--owner=UID]   input {on_date, created_by_name, items: [{task_id, user_id, note}]}
     manage_tasks.py sheet-groups [--owner=UID]   the groups for the sign-up sheet, with their remembered title and notes
     manage_tasks.py sign-up-sheet [--owner=UID]  input {group_id, start, end, filled, title, notes}; answers the PDF (base64)
+    manage_tasks.py sign-up-sheet-pages [--owner=UID]  the same input; how many pages it will have and what splits
     manage_tasks.py team-positions               the Planning Center team positions a task may send its sign-ups to
     manage_tasks.py generate-team-tasks --group=ID --owner=UID   input {owner_name, owner_email, timezone}; a task,
                                                 every Sunday with no notices, for each Planning Center team position
@@ -75,6 +76,7 @@ def parse_arguments(arguments=None):
   many.add_argument("--owner", type=int)
   commands.add_parser("sheet-groups").add_argument("--owner", type=int)
   commands.add_parser("sign-up-sheet").add_argument("--owner", type=int)
+  commands.add_parser("sign-up-sheet-pages").add_argument("--owner", type=int)
   commands.add_parser("team-positions")
   generate = commands.add_parser("generate-team-tasks")
   generate.add_argument("--group", type=int, required=True)
@@ -111,9 +113,10 @@ def run(arguments) -> dict:
     )}
   if arguments.command == "sheet-groups":
     return {"ok": True, "groups": signup_sheet.groups(arguments.owner)}
-  if arguments.command == "sign-up-sheet":
+  if arguments.command in ("sign-up-sheet", "sign-up-sheet-pages"):
+    answer = signup_sheet.make if arguments.command == "sign-up-sheet" else signup_sheet.pages
     try:
-      return {"ok": True, **signup_sheet.make(read_details(), arguments.owner)}
+      return {"ok": True, **answer(read_details(), arguments.owner)}
     except signup_sheet.SheetProblem as problem:
       raise TaskProblem(str(problem)) from problem
   if arguments.command == "schedule-options":

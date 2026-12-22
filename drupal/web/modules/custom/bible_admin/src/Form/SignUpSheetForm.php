@@ -19,6 +19,10 @@ use Symfony\Component\HttpFoundation\Response;
  * tasks (the Group chosen on each task) on each date they fall on: blank (each task's expected occurrences) or filled in from the scheduled tasks.
  * The title is the group's Description (else its name); the notes at the foot (the editor; left off when empty) are
  * kept for next time only when Save this note is ticked, for this report and group (report_notes).
+ *
+ * Pages (2026-12-22, the owner's requests): before the PDF is made the form says how many pages it will have and what
+ * splits (checked by AJAX when a choice changes; only that box is replaced, never the notes editor), and Fit on one
+ * page tightens the rows when that is enough.
  */
 class SignUpSheetForm extends FormBase {
 
@@ -119,6 +123,12 @@ class SignUpSheetForm extends FormBase {
       '#required' => TRUE,
       '#description' => $this->t('Landscape has wider columns to write in. Portrait has more dates on a page.'),
     ];
+    $form['fit_one_page'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Fit on one page'),
+      '#default_value' => FALSE,
+      '#description' => $this->t('Ticked: the rows are put closer together when that is enough to get everything on one page. Unticked: a sheet that runs over says “More dates are on the next page” at the foot of the page before.'),
+    ];
 
     // The title and the notes saved for this group.
     $form['group_box'] = ['#type' => 'container', '#attributes' => ['id' => 'sign-up-sheet-group']];
@@ -148,8 +158,39 @@ class SignUpSheetForm extends FormBase {
       '#description' => $this->t('Ticked: these notes come up again next time you make this group’s sign-up sheet (an empty note clears the saved one). Unticked: they go on this PDF only. Other reports are not affected.'),
     ];
 
+    $form['pages'] = ['#type' => 'container', '#attributes' => ['id' => 'sign-up-sheet-pages', 'aria-live' => 'polite']];
+    // As the page opens, and after a sheet that could not be made; AJAX fills it in checkPages.
+    if (!$this->getRequest()->isXmlHttpRequest() && (!$form_state->getUserInput() || $form_state->isRebuilding())) {
+      $form['pages']['message'] = $this->pagesMessage($form_state->isRebuilding() ? $this->details($form_state) : [
+        'group_id' => $groupId,
+        'start' => $form['period']['start']['#default_value'],
+        'end' => $form['period']['end']['#default_value'],
+        'filled' => TRUE,
+        'hide_contact' => TRUE,
+        'orientation' => 'landscape',
+        'fit_one_page' => FALSE,
+        'notes' => ['html' => (string) $group['sheet_notes_html']],
+      ]);
+    }
+    $check = [
+      'callback' => '::checkPages',
+      'wrapper' => 'sign-up-sheet-pages',
+      'progress' => ['type' => 'throbber', 'message' => $this->t('Checking the pages…')],
+    ];
+    $form['period']['start']['#ajax'] = $form['period']['end']['#ajax'] = $check + ['event' => 'change', 'disable-refocus' => TRUE];
+    foreach (['filled', 'hide_contact', 'orientation', 'fit_one_page'] as $choice) {
+      $form[$choice]['#ajax'] = $check;
+    }
+
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Make the PDF')];
+    // For the notes, whose editor does not say when they change.
+    $form['actions']['check'] = [
+      '#type' => 'button',
+      '#value' => $this->t('Check the pages again'),
+      '#ajax' => $check,
+      '#attributes' => ['title' => $this->t('After changing the notes: how many pages the sheet will have now.')],
+    ];
     $form['actions']['cancel'] = [
       '#type' => 'link',
       '#title' => $this->t('Back to the scheduled tasks'),
@@ -165,19 +206,70 @@ class SignUpSheetForm extends FormBase {
     }
   }
 
-  public function submitForm(array &$form, FormStateInterface $form_state): void {
-    $notesKey = (string) $form_state->get('notes_key');
+  /**
+   * AJAX: the pages of the sheet as the form is now.
+   */
+  public function checkPages(array $form, FormStateInterface $form_state): array {
+    // A date still being typed is said in the box, not as an error over the page.
+    $this->messenger()->deleteByType('error');
+    $form['pages']['message'] = $this->pagesMessage($this->details($form_state));
+    return $form['pages'];
+  }
+
+  /**
+   * How many pages the sheet will have, and a warning about what splits.
+   */
+  protected function pagesMessage(array $details): array {
     try {
-      $sheet = $this->manager->makeSignUpSheet([
-        'group_id' => (int) $form_state->getValue('group_id'),
-        'start' => (string) $form_state->getValue('start'),
-        'end' => (string) $form_state->getValue('end'),
-        'filled' => (bool) $form_state->getValue('filled'),
-        'hide_contact' => (bool) $form_state->getValue('hide_contact'),
-        'orientation' => (string) $form_state->getValue('orientation'),
-        'notes' => GroupEditor::value($form_state->getValue($notesKey)),
-        'save_notes' => (bool) $form_state->getValue('save_notes'),
-      ]);
+      $sheet = $this->manager->signUpSheetPages($details);
+    }
+    catch (BibleManagerException $exception) {
+      return ['#theme' => 'status_messages', '#message_list' => ['warning' => [$exception->getMessage()]]];
+    }
+    $pages = (int) $sheet['pages'];
+    $count = $this->formatPlural($pages, 'The sheet will be 1 page.', 'The sheet will be @count pages.');
+    $warnings = [];
+    if ($sheet['too_long_for_one_page']) {
+      $warnings[] = $sheet['portrait_fits']
+        ? $this->t('It does not fit on one page in Landscape, but it does in Portrait.')
+        : $this->t('It is too long to fit on one page and still be easy to write on. Choose a shorter period for one page.');
+    }
+    if ($sheet['split_dates']) {
+      $warnings[] = $this->t('Split between two pages: @dates.', ['@dates' => implode('; ', $sheet['split_dates'])]);
+    }
+    if ($sheet['notes_alone']) {
+      $warnings[] = $this->t('The notes will be on a page by themselves.');
+    }
+    elseif ($sheet['notes_split']) {
+      $warnings[] = $this->t('The notes will be split between two pages.');
+    }
+    return [
+      '#theme' => 'status_messages',
+      '#message_list' => [$warnings ? 'warning' : 'status' => [implode(' ', [$count, ...$warnings])]],
+      '#status_headings' => ['status' => $this->t('Pages'), 'warning' => $this->t('Pages')],
+    ];
+  }
+
+  /**
+   * The choices of the form, for signup_sheet.py.
+   */
+  protected function details(FormStateInterface $form_state): array {
+    return [
+      'group_id' => (int) $form_state->getValue('group_id'),
+      'start' => (string) $form_state->getValue('start'),
+      'end' => (string) $form_state->getValue('end'),
+      'filled' => (bool) $form_state->getValue('filled'),
+      'hide_contact' => (bool) $form_state->getValue('hide_contact'),
+      'orientation' => (string) $form_state->getValue('orientation'),
+      'fit_one_page' => (bool) $form_state->getValue('fit_one_page'),
+      'notes' => GroupEditor::value($form_state->getValue((string) $form_state->get('notes_key'))),
+      'save_notes' => (bool) $form_state->getValue('save_notes'),
+    ];
+  }
+
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+    try {
+      $sheet = $this->manager->makeSignUpSheet($this->details($form_state));
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());
