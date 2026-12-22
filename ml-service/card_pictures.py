@@ -6,7 +6,8 @@
 - The picture is read with Pillow, turned the way the camera meant (EXIF), made at most LONGEST_SIDE pixels on its
   longer side and saved again as a JPEG, so nothing of the uploaded file is kept: no EXIF data (a phone's photo can
   carry where it was taken), no other format. The page shrinks a large photo before sending it, so the upload fits
-  nginx's 1 MB limit on the API. The whole picture is kept; the card shows its middle (message_cards.render).
+  nginx's 1 MB limit on the API. The whole picture is kept, and shown when it is of the card's shape
+  (message_cards.card_size); otherwise the card shows its middle.
 - The files are data/card-pictures/<user id>/<random key>.jpg with a <random key>-thumbnail.webp
   (CARD_PICTURES_FOLDER overrides the folder), never in a database. As a card's background its id is "own-<key>".
 - A card kept on My cards is a finished picture of its own (saved_cards.py), so removing a picture here changes no

@@ -1177,7 +1177,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           email shows the same formatting. Under <em>Shape</em> choose <em>Portrait</em> (tall, to start) or{' '}
           <em>Landscape</em> (wide). When you are logged in, <em>Use your own picture</em>, under the backgrounds, puts
           a photo of your own behind the words: it is kept with the backgrounds for your next cards (up to 20, seen
-          only by you), the card shows the middle of it, and <em>Remove this picture</em> takes the one chosen away
+          only by you). The card shows the whole picture when it is tall and you choose <em>Portrait</em>, or wide and
+          you choose <em>Landscape</em>; otherwise, or when it is more than twice as long as it is wide, the card
+          shows the middle of it. <em>Remove this picture</em> takes the one chosen away
           again, without changing cards you already made. <em>Download the card</em> saves it. When you are
           logged in you can also send it: to someone on this site, chosen by name (they get it the way they chose on
           their account, by email, text or both), or to any email address you type. The email says it is from you,

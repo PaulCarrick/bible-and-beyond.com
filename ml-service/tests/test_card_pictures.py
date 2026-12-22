@@ -275,3 +275,52 @@ def test_a_landscape_card_is_sent_in_its_shape(outbox):
   assert answer.json()["card"]["orientation"] == "landscape"
   picture = next(part for part in outbox[0].walk() if part.get_content_type() == "image/jpeg")
   assert Image.open(io.BytesIO(picture.get_payload(decode=True))).size == (1350, 1080)
+
+
+def test_the_card_takes_the_proportions_of_ones_own_picture():
+  register("ruth")
+  # The picture's size, the shape chosen, and the card's size.
+  expected = [
+    ((1000, 1500), "portrait", (1080, 1620)),
+    ((900, 1200), "portrait", (1080, 1440)),
+    ((1500, 1000), "landscape", (1620, 1080)),
+    # A square is of either shape.
+    ((800, 800), "portrait", (1080, 1080)),
+    ((800, 800), "landscape", (1080, 1080)),
+    # Very long or wide: cut to twice as long as wide.
+    ((400, 2000), "portrait", (1080, 2160)),
+    ((2000, 400), "landscape", (2160, 1080)),
+    # Of the other shape: cut to the usual card.
+    ((1500, 1000), "portrait", (1080, 1350)),
+    ((1000, 1500), "landscape", (1350, 1080)),
+  ]
+  for size, orientation, card_size in expected:
+    picture = upload(photo(*size))
+    chosen = {**JOHN_3_16, "background": picture["id"], "orientation": orientation}
+    assert drawn(client.get("/day-card/custom", params=chosen)).size == card_size, (size, orientation)
+    client.delete(f"/card-pictures/{picture['id']}")
+
+
+def test_nothing_of_a_picture_of_the_cards_shape_is_cut_off(outbox):
+  register("ruth")
+  # Blue at the very top and bottom, which a card of the usual size would cut off.
+  picture = Image.new("RGB", (1000, 1500), RED)
+  picture.paste(BLUE, (0, 0, 1000, 60))
+  picture.paste(BLUE, (0, 1440, 1000, 1500))
+  chosen = {**JOHN_3_16, "background": upload(file_of(picture))["id"]}
+
+  def is_whole(card) -> bool:
+    return card.size == (1080, 1620) and all(is_mostly(card.getpixel((10, y)), BLUE) for y in (10, 1610))
+
+  assert is_whole(drawn(client.get("/day-card/custom", params=chosen)))
+  assert is_whole(drawn(client.post("/day-card/custom", json={**chosen, "message": "<p>Merry Christmas</p>"})))
+  kept = client.post("/saved-cards", json=chosen).json()["card"]
+  assert is_whole(Image.open(io.BytesIO(client.get(kept["image"]).content)).convert("RGB"))
+  assert Image.open(io.BytesIO(client.get(kept["thumbnail"]).content)).size == (240, 360)
+  # Emailed as drawn, and again as it was kept.
+  for card in (chosen, {"saved_card_id": kept["id"]}):
+    outbox.clear()
+    answer = client.post("/day-card/send", json={**card, "email": "someone@example.test"})
+    assert answer.status_code == 200, answer.text
+    sent = next(part for part in outbox[0].walk() if part.get_content_type() == "image/jpeg")
+    assert is_whole(Image.open(io.BytesIO(sent.get_payload(decode=True))).convert("RGB"))
