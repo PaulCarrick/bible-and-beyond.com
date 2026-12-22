@@ -6,12 +6,16 @@ import {
   fetchBibleContents,
   fetchYouVersionBibles,
   fetchCardBackgrounds,
+  fetchCardPictures,
   fetchCardRecipients,
   fetchCustomCard,
+  removeCardPicture,
+  saveCardPicture,
   saveCustomCard,
   sendCustomCard,
 } from './api'
-import type { CardBackground, CardToSend, CardVerse, DayCard, SavedCard } from './api'
+import { cardPicture } from './cardPicture'
+import type { CardBackground, CardOrientation, CardToSend, CardVerse, DayCard, SavedCard } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
@@ -46,6 +50,9 @@ const PLAIN = 'plain'
 // send it (saved_cards.py; the owner's request, 2026-11-26), and My cards opens it here again to edit it.
 // "Add my own message" (the owner's request, 2026-11-28), beside the verse: a rich text editor whose words take the
 // place of the verse's on the card (the reference stays under them); the server cleans the HTML.
+// "Use your own picture" and Portrait or Landscape (the owner's requests, 2026-12-22): a logged-in member's own photo
+// as the background (cardPicture.ts makes it small enough to send; card_pictures.py keeps it for that member only),
+// and the card's shape, portrait to start.
 function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading = true }: CustomCardMakerProps) {
   const { user, onNavigate } = useContext(AccountContext)
   const bibles = useMemo(() => translations.filter((translation) => translation.source === 'local'), [translations])
@@ -75,6 +82,13 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }
   const [backgrounds, setBackgrounds] = useState<CardBackground[]>([])
   const [background, setBackground] = useState(editing?.background ?? PLAIN)
+  const [orientation, setOrientation] = useState<CardOrientation>(editing?.orientation ?? 'portrait')
+  const orientationName = useId()
+  // The member's own pictures, shown before the site's; what is happening with them, and a problem with one.
+  const [ownPictures, setOwnPictures] = useState<CardBackground[]>([])
+  const [isChangingPictures, setIsChangingPictures] = useState(false)
+  const [pictureProblem, setPictureProblem] = useState('')
+  const pictureInputReference = useRef<HTMLInputElement>(null)
   // What happened to the card on My cards ("Kept on My cards."), and whether it is being saved.
   const [keptMessage, setKeptMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -117,6 +131,48 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
     // Once, when the maker opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (user) {
+      fetchCardPictures()
+        .then(setOwnPictures)
+        .catch(() => setOwnPictures([]))
+    }
+  }, [user])
+
+  async function addOwnPicture(file: File | undefined) {
+    if (!file) {
+      return
+    }
+    setPictureProblem('')
+    setIsChangingPictures(true)
+    try {
+      const added = await saveCardPicture(await cardPicture(file))
+      setOwnPictures((current) => [added, ...current])
+      setBackground(added.id)
+    } catch (error) {
+      setPictureProblem((error as Error).message)
+    } finally {
+      setIsChangingPictures(false)
+      // So the same file can be chosen again.
+      if (pictureInputReference.current) {
+        pictureInputReference.current.value = ''
+      }
+    }
+  }
+
+  async function removeOwnPicture() {
+    setPictureProblem('')
+    setIsChangingPictures(true)
+    try {
+      setOwnPictures(await removeCardPicture(background))
+      setBackground(backgrounds[0]?.id ?? PLAIN)
+    } catch (error) {
+      setPictureProblem((error as Error).message)
+    } finally {
+      setIsChangingPictures(false)
+    }
+  }
 
   // The books and chapters of the Bible chosen; a Bible without the book starts at its first.
   useEffect(() => {
@@ -168,7 +224,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -201,7 +257,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<boolean> {
@@ -242,7 +298,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {showHeading && <h2 id="custom-card-heading">{editing ? 'Edit your card' : 'Make your own card'}</h2>}
       <p>
         {editing
-          ? 'Change the Bible, the verse, your message or the background. Save changes, download or send it, and your card on My cards is changed to match.'
+          ? 'Change the Bible, the verse, your message, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match.'
           : 'Choose a Bible, a verse and a background, or write your own message in place of the verse. Then download the card, or send it to someone.'}
         {!editing && user && ' Save it to My cards to keep it; every card you download or send is kept there too.'}
       </p>
@@ -255,7 +311,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
 
       {card && (
         <figure className={isDrawing ? 'day-card is-loading' : 'day-card'}>
-          <img src={card.image} alt={`${card.words} ${card.caption}`.trim()} width={540} height={675} />
+          <img src={card.image} alt={`${card.words} ${card.caption}`.trim()} width={540} height={orientation === 'landscape' ? 432 : 675} />
           {card.caption && <figcaption>{card.caption}</figcaption>}
           {card.copyright && <p className="field-hint custom-card-copyright">{card.copyright}</p>}
         </figure>
@@ -432,10 +488,32 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
         </div>
       )}
 
+      <fieldset className="custom-card-shape">
+        <legend>Shape</legend>
+        <label>
+          <input
+            type="radio"
+            name={orientationName}
+            checked={orientation === 'portrait'}
+            onChange={() => setOrientation('portrait')}
+          />{' '}
+          Portrait
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={orientationName}
+            checked={orientation === 'landscape'}
+            onChange={() => setOrientation('landscape')}
+          />{' '}
+          Landscape
+        </label>
+      </fieldset>
+
       <fieldset className="custom-card-backgrounds">
         <legend>Background</legend>
         <div className="custom-card-thumbnails" role="radiogroup" aria-label="Background">
-          {backgrounds.map((entry) => (
+          {[...ownPictures, ...backgrounds].map((entry) => (
             <button
               key={entry.id}
               type="button"
@@ -453,6 +531,55 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             </button>
           ))}
         </div>
+        {user ? (
+          <div className="note-actions custom-card-own-picture">
+            <input
+              ref={pictureInputReference}
+              className="visually-hidden"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
+              aria-label="Your own picture"
+              tabIndex={-1}
+              disabled={isChangingPictures}
+              onChange={(event) => void addOwnPicture(event.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={isChangingPictures}
+              onClick={() => pictureInputReference.current?.click()}
+            >
+              {isChangingPictures ? 'One moment…' : 'Use your own picture…'}
+            </button>
+            {ownPictures.some((entry) => entry.id === background) && (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={isChangingPictures}
+                onClick={() => void removeOwnPicture()}
+              >
+                Remove this picture
+              </button>
+            )}
+            <p className="field-hint">
+              Your pictures are shown only to you, and to whoever you give a card made with one. The card shows the
+              middle of the picture.
+            </p>
+          </div>
+        ) : (
+          <p className="field-hint">
+            To use a picture of your own,{' '}
+            <button type="button" className="link-button" onClick={() => onNavigate('login')}>
+              log in
+            </button>
+            .
+          </p>
+        )}
+        {pictureProblem && (
+          <p className="error" role="alert">
+            {pictureProblem}
+          </p>
+        )}
       </fieldset>
 
       {card && (

@@ -3559,6 +3559,7 @@ div.welcome-lead > p {
   margin-top: 0;
 }
 
+.custom-card-shape,
 .custom-card-backgrounds,
 .custom-card-send {
   border: 1px solid var(--border);
@@ -3567,10 +3568,24 @@ div.welcome-lead > p {
   margin: 1rem 0;
 }
 
+.custom-card-shape legend,
 .custom-card-backgrounds legend,
 .custom-card-send legend {
   font-weight: 600;
   padding: 0 0.35rem;
+}
+
+.custom-card-shape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+/* The file input is hidden inside this box, so it never adds to the width of the page. */
+.custom-card-own-picture {
+  position: relative;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
 }
 
 .custom-card-thumbnails {

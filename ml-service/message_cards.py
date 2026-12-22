@@ -5,7 +5,7 @@ words written over one of the verse a day pictures (verse_images.py), chosen at 
 (Dancing Script, SIL Open Font License, fonts/) in white with a dark outline and a soft shadow, so they can be
 read over any picture. The picture goes inline in the email, and as an MMS with the text message.
 
-A card is a 1080 × 1350 JPEG (portrait, as phones show pictures; well under the 1 MB carriers allow for MMS).
+A card is a 1080 × 1350 JPEG (portrait, as phones show pictures; a member's own card may be 1350 × 1080, landscape; well under the 1 MB carriers allow for MMS).
 Telnyx fetches an MMS picture from a public address, so each card is saved in the message cards folder
 (MESSAGE_CARDS_FOLDER, ml-service/data/message-cards until set) under a random name and served at
 /message-card/<name>.jpg; it holds only the verse or reading, never anything about the member, and cards older
@@ -27,6 +27,9 @@ import verse_images
 logger = logging.getLogger("message_cards")
 
 WIDTH, HEIGHT = 1080, 1350
+# The shapes of a card (landscape added 2026-12-22 at the owner's request, for Make your own card; every other card is portrait).
+ORIENTATIONS = {"portrait": (WIDTH, HEIGHT), "landscape": (HEIGHT, WIDTH)}
+DEFAULT_ORIENTATION = "portrait"
 # A plain face for a Bible's copyright line (DejaVu Sans, fonts/DejaVu-LICENSE.txt: free to use and pass on), which has
 # the ® and © the notices use.
 NOTICE_FONT_PATH = Path(__file__).resolve().parent / "fonts" / "DejaVuSans.ttf"
@@ -169,7 +172,7 @@ def _draw_lines(card, lines: list[tuple[str, object, int]], top: int, align: str
   y = top
   placed = []
   for text, font, line_height in lines:
-    x = MARGIN if align == "left" else WIDTH - MARGIN - font.getlength(text) if align == "right" else (WIDTH - font.getlength(text)) / 2
+    x = MARGIN if align == "left" else card.width - MARGIN - font.getlength(text) if align == "right" else (card.width - font.getlength(text)) / 2
     placed.append((x, y, text, font))
     stroke = max(2, round(font.size / 16))
     shadow_draw.text((x + 4, y + 6), text, font=font, fill=255, stroke_width=stroke * 2)
@@ -197,22 +200,25 @@ def plain_background():
 
 
 def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = "",
-           face: str = DEFAULT_FACE, align: str = "center", message_html: str | None = None):
+           face: str = DEFAULT_FACE, align: str = "center", message_html: str | None = None,
+           orientation: str = DEFAULT_ORIENTATION):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
   the words run on as one paragraph. copyright: the Bible's copyright line (a YouVersion Bible's, verse_text.py),
   drawn small in a plain face above the site's name. face: the card's font (FACES; the script face unless chosen).
   align: how the words are lined up (ALIGNMENTS); the caption stays centred. message_html: a member's own message as
-  the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, face and align."""
+  the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, face and align.
+  orientation: the card's shape (ORIENTATIONS), portrait unless chosen."""
   from PIL import Image, ImageFont
 
+  width, height = ORIENTATIONS.get(orientation, ORIENTATIONS[DEFAULT_ORIENTATION])
   if isinstance(background, Image.Image):
-    card = _cover(background, WIDTH, HEIGHT)
+    card = _cover(background, width, height)
   else:
     with Image.open(background) as picture:
       picture.load()
-      card = _cover(picture, WIDTH, HEIGHT)
+      card = _cover(picture, width, height)
   # A gentle dark veil over the whole picture, so white words read on light pictures too.
   card = Image.blend(card, Image.new("RGB", card.size, (0, 0, 0)), 0.28)
 
@@ -222,36 +228,36 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   caption_height = round(64 * 1.6) if caption else 0
   # The copyright line, in a plain small face (a script face is hard to read that small), wrapped to the card.
   notice_font = ImageFont.truetype(str(NOTICE_FONT_PATH), NOTICE_SIZE) if copyright else None
-  notice_lines = _wrap(copyright.split(), notice_font, WIDTH - 2 * MARGIN)[:3] if copyright else []
+  notice_lines = _wrap(copyright.split(), notice_font, width - 2 * MARGIN)[:3] if copyright else []
   notice_height = len(notice_lines) * NOTICE_LINE + (12 if notice_lines else 0)
-  room = HEIGHT - 2 * MARGIN - caption_height - 80 - notice_height
+  room = height - 2 * MARGIN - caption_height - 80 - notice_height
   if message_html:
     import card_text
 
     blocks = card_text.parse(message_html)
-    _, message_lines = card_text.fit(blocks, WIDTH - 2 * MARGIN, room, LARGEST_SIZE, SMALLEST_MESSAGE_SIZE)
+    _, message_lines = card_text.fit(blocks, width - 2 * MARGIN, room, LARGEST_SIZE, SMALLEST_MESSAGE_SIZE)
     block = sum(line["height"] for line in message_lines) + caption_height
-    top = max(MARGIN, (HEIGHT - 80 - notice_height - block) // 2)
-    card, words_end = card_text.draw(card, message_lines, top, MARGIN, WIDTH - 2 * MARGIN)
+    top = max(MARGIN, (height - 80 - notice_height - block) // 2)
+    card, words_end = card_text.draw(card, message_lines, top, MARGIN, width - 2 * MARGIN)
     if caption:
       _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
     if notice_lines:
-      _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], HEIGHT - MARGIN - 40 - notice_height)
-    _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], HEIGHT - MARGIN + 10 - 40)
+      _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], height - MARGIN - 40 - notice_height)
+    _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], height - MARGIN + 10 - 40)
     return card
   size, lines = fit_text(
-    text, WIDTH - 2 * MARGIN, room, keep_line_breaks, face, SMALLEST_MESSAGE_SIZE if keep_line_breaks else SMALLEST_SIZE,
+    text, width - 2 * MARGIN, room, keep_line_breaks, face, SMALLEST_MESSAGE_SIZE if keep_line_breaks else SMALLEST_SIZE,
   )
   font = _font(size, face=face)
   line_height = round(size * LINE_SPACING)
   block = len(lines) * line_height + caption_height
-  top = max(MARGIN, (HEIGHT - 80 - notice_height - block) // 2)
+  top = max(MARGIN, (height - 80 - notice_height - block) // 2)
   words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top, align if align in ALIGNMENTS else "center")
   if caption:
     _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
   if notice_lines:
-    _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], HEIGHT - MARGIN - 40 - notice_height)
-  _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], HEIGHT - MARGIN + 10 - 40)
+    _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], height - MARGIN - 40 - notice_height)
+  _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], height - MARGIN + 10 - 40)
   return card
 
 

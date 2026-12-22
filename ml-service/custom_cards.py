@@ -14,6 +14,8 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
   editor, take the place of the verse's words on the card (the reference stays under them). Since 2026-12-04 the
   card shows it as the editor does (card_text.py: fonts, sizes, bold, italics, colours, alignment, lists...); the
   HTML is read and rebuilt there, keeping only what it understands, and the email shows it with inline styles.
+- "Use your own picture" (added 2026-12-22 at the owner's request): a logged-in member's uploaded picture as the
+  background (card_pictures.py). Only that member can use it, so the functions here take who is asking.
 """
 
 import base64
@@ -22,6 +24,7 @@ import logging
 import time
 from email.message import EmailMessage
 
+import card_pictures
 import message_cards
 import verse_text
 import saved_cards
@@ -82,7 +85,13 @@ def background_thumbnail(image_id: str):
   return path if path.is_file() else None
 
 
-def _background(background_id: str):
+def _background(background_id: str, user_id: int | None):
+  """The background to draw on; a member's own picture only for that member (user_id, None when logged out)."""
+  if card_pictures.is_own(background_id):
+    path = card_pictures.picture_file(user_id, background_id) if user_id is not None else None
+    if path is None:
+      raise CardProblem("That picture is no longer available. Choose another background.")
+    return path
   if background_id == PLAIN:
     return message_cards.plain_background()
   image = verse_images.get_image(background_id)
@@ -117,7 +126,8 @@ def _find(translation: str, book: int, chapter: int, verse: int, end_verse: int 
 
 
 def _draw(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
-          end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center"):
+          end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center",
+          user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION):
   """The verse (with "text" the words on the card: the member's own message when there is one, and "message_html"
   that message cleaned, else None) and the card drawn."""
   found = _find(translation, book, chapter, verse, end_verse)
@@ -133,18 +143,22 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
   if align not in message_cards.ALIGNMENTS:
     raise CardProblem("Choose how to line up the words from the list.")
   found["align"] = align
+  if orientation not in message_cards.ORIENTATIONS:
+    raise CardProblem("Choose portrait or landscape.")
+  found["orientation"] = orientation
   card = message_cards.render(
-    _background(background_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
-    face=face, align=align, message_html=found["message_html"],
+    _background(background_id, user_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
+    face=face, align=align, message_html=found["message_html"], orientation=orientation,
   )
   return found, card
 
 
 def preview(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
-            end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center") -> dict:
+            end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center",
+            user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION) -> dict:
   """The card as it will look, inline (a data: address), with its words (the verse's, or the member's own message)
-  and caption."""
-  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align)
+  and caption. user_id: the member asking, None when logged out."""
+  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align, user_id, orientation)
   buffer = io.BytesIO()
   card.save(buffer, "JPEG", quality=message_cards.JPEG_QUALITY, optimize=True, progressive=True)
   return {
@@ -258,11 +272,12 @@ def save(
   end_verse: int | None = None,
   face: str = message_cards.DEFAULT_FACE,
   align: str = "center",
+  orientation: str = message_cards.DEFAULT_ORIENTATION,
 ) -> dict:
   """Draws the card (with the member's own message when given) and keeps it on the member's My cards
   (saved_cards.py); card_id: the saved card being edited. The page calls it when a logged-in member downloads a
   card."""
-  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align)
+  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align, user_id, orientation)
   try:
     return saved_cards.keep(user_id, found, background_id, picture, card_id)
   except saved_cards.SavedCardProblem as problem:
@@ -284,6 +299,7 @@ def send(
   end_verse: int | None = None,
   face: str = message_cards.DEFAULT_FACE,
   align: str = "center",
+  orientation: str = message_cards.DEFAULT_ORIENTATION,
 ) -> dict:
   """Sends the card to a site user (recipient_id) or an email address: the one drawn from the verse and background
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
@@ -319,7 +335,7 @@ def send(
         found["text"] = ""
     picture = None
   else:
-    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align)
+    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align, sender["id"], orientation)
     card = message_cards.save_card(picture)
   try:
     settings = load_mail_settings()

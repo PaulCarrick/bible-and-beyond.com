@@ -103,7 +103,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
       <h1>My cards</h1>
       <p>
         The cards you save, download or send from <em>Make your own card</em> are kept here, newest first. Edit one to change
-        its verse or background.{' '}
+        its verse, shape or background.{' '}
         <button type="button" className="link-button" onClick={() => onNavigate('verseOfTheDay')}>
           Make a new card
         </button>
@@ -122,7 +122,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
               src={savedCardAddress(card.thumbnail)}
               alt={card.message_html ? card.words : `${card.words} ${card.caption}`}
               width={240}
-              height={300}
+              height={card.orientation === 'landscape' ? 192 : 300}
               loading="lazy"
             />
             <div className="my-card-details">

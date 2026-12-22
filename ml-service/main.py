@@ -35,6 +35,7 @@ from accounts import (
   verify_email,
 )
 import custom_cards
+import card_pictures
 import saved_cards
 import my_forms
 import team_songs
@@ -1006,8 +1007,57 @@ def card_background(image_id: str):
   )
 
 
+@app.get("/card-pictures")
+def card_pictures_list(request: Request):
+  """The logged-in member's own pictures for their cards (card_pictures.py), newest first."""
+  user = require_user(request, "Please log in to use your own pictures.")
+  return {"pictures": card_pictures.list_pictures(user["id"])}
+
+
+@app.post("/card-pictures")
+async def card_pictures_save(request: Request):
+  """Keeps a picture the logged-in member uploaded (the request's body is the picture)."""
+  user = await run_in_threadpool(require_user, request, "Please log in to use your own pictures.")
+  body = await request.body()
+  try:
+    return {"picture": await run_in_threadpool(card_pictures.save, user["id"], body)}
+  except card_pictures.CardPictureProblem as problem:
+    raise HTTPException(status_code=422, detail=str(problem))
+
+
+@app.get("/card-pictures/{picture_id}/thumbnail")
+def card_pictures_thumbnail(picture_id: str, request: Request):
+  """The thumbnail of one of the logged-in member's own pictures. Nobody else is ever sent it."""
+  user = require_user(request, "Please log in to use your own pictures.")
+  path = card_pictures.picture_file(user["id"], picture_id, thumbnail=True)
+  if path is None:
+    raise HTTPException(status_code=404, detail="There is no such picture.")
+  return FileResponse(
+    path, media_type="image/webp",
+    headers={"Cache-Control": "private, max-age=2592000", "X-Content-Type-Options": "nosniff"},
+  )
+
+
+@app.delete("/card-pictures/{picture_id}")
+def card_pictures_remove(picture_id: str, request: Request):
+  """Deletes one of the logged-in member's own pictures; the cards already made with it stay."""
+  user = require_user(request, "Please log in to use your own pictures.")
+  if not card_pictures.remove(user["id"], picture_id):
+    raise HTTPException(status_code=404, detail="There is no such picture.")
+  return {"pictures": card_pictures.list_pictures(user["id"])}
+
+
+def card_maker_id(request: Request, background: str) -> int | None:
+  """Who is making the card, asked only when its background is a member's own picture; None when logged out."""
+  if not card_pictures.is_own(background):
+    return None
+  user = user_for_token(request.cookies.get(SESSION_COOKIE))
+  return user["id"] if user else None
+
+
 @app.get("/day-card/custom")
 def day_card_custom(
+  request: Request,
   translation: str = Query(max_length=20),
   book: int = Query(ge=1, le=66),
   chapter: int = Query(ge=1, le=150),
@@ -1016,11 +1066,15 @@ def day_card_custom(
   end_verse: int | None = Query(default=None, ge=1, le=176),
   face: str = Query(default="script", max_length=12),
   align: str = Query(default="center", max_length=8),
+  orientation: str = Query(default="portrait", max_length=10),
 ):
   """The card of a verse (or a range, to end_verse) the visitor chose, on the background they chose, inline (a data:
   address). The Bible may be one of the site's or a YouVersion Bible (verse_text.py)."""
   try:
-    return custom_cards.preview(translation, book, chapter, verse, background, end_verse=end_verse, face=face, align=align)
+    return custom_cards.preview(
+      translation, book, chapter, verse, background, end_verse=end_verse, face=face, align=align, orientation=orientation,
+      user_id=card_maker_id(request, background),
+    )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
 
@@ -1040,17 +1094,20 @@ class CardPreviewRequest(BaseModel):
   face: str = Field(default="script", max_length=12)
   # How the words are lined up: "center" (the start), "left" or "right".
   align: str = Field(default="center", max_length=8)
+  # The card's shape: "portrait" (the start) or "landscape" (message_cards.ORIENTATIONS).
+  orientation: str = Field(default="portrait", max_length=10)
   background: str = Field(max_length=60)
   # "Add my own message": its words take the place of the verse's on the card.
   message: str | None = MESSAGE_FIELD
 
 
 @app.post("/day-card/custom")
-def day_card_custom_with_message(body: CardPreviewRequest):
+def day_card_custom_with_message(body: CardPreviewRequest, request: Request):
   """The card with the visitor's own message in place of the verse's words (too long for a query string)."""
   try:
     return custom_cards.preview(
       body.translation, body.book, body.chapter, body.verse, body.background, body.message, body.end_verse, body.face, body.align,
+      card_maker_id(request, body.background), body.orientation,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1073,6 +1130,8 @@ class CardSendRequest(BaseModel):
   face: str = Field(default="script", max_length=12)
   # How the words are lined up: "center" (the start), "left" or "right".
   align: str = Field(default="center", max_length=8)
+  # The card's shape: "portrait" (the start) or "landscape" (message_cards.ORIENTATIONS).
+  orientation: str = Field(default="portrait", max_length=10)
   background: str | None = Field(default=None, max_length=60)
   recipient_id: int | None = None
   email: str | None = Field(default=None, max_length=320)
@@ -1094,6 +1153,7 @@ def day_card_send(body: CardSendRequest, request: Request):
       user, body.translation, body.book, body.chapter, body.verse, body.background,
       recipient_id=body.recipient_id, email_address=body.email,
       saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message, end_verse=body.end_verse, face=body.face, align=body.align,
+      orientation=body.orientation,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1113,6 +1173,8 @@ class CardSaveRequest(BaseModel):
   face: str = Field(default="script", max_length=12)
   # How the words are lined up: "center" (the start), "left" or "right".
   align: str = Field(default="center", max_length=8)
+  # The card's shape: "portrait" (the start) or "landscape" (message_cards.ORIENTATIONS).
+  orientation: str = Field(default="portrait", max_length=10)
   background: str = Field(max_length=60)
   card_id: int | None = None
   message: str | None = MESSAGE_FIELD
@@ -1127,7 +1189,7 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
     return {
       "card": custom_cards.save(
         user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message,
-        body.end_verse, body.face, body.align,
+        body.end_verse, body.face, body.align, body.orientation,
       )
     }
   except custom_cards.CardProblem as problem:
