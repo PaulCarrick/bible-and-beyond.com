@@ -2126,6 +2126,14 @@ class BibleManager {
     return $sheet;
   }
 
+  /**
+   * How the sign-up sheet of these details will fall on its pages (signup_sheet.py, pages): {pages, split_dates,
+   * notes_alone, notes_split, too_long_for_one_page, portrait_fits}. Nothing is made or kept.
+   */
+  public function signUpSheetPages(array $details): array {
+    return $this->run(['sign-up-sheet-pages', ...$this->ownerArguments()], 'manage_tasks.py', $this->groupInput($details));
+  }
+
   public function addScheduledTasks(string $onDate, array $items): array {
     $input = $this->groupInput(['on_date' => $onDate, 'items' => $items, 'created_by_name' => $this->currentUser->getDisplayName()]);
     $schedules = $this->run(['add-schedules', '--by=' . (int) $this->currentUser->id(), ...$this->ownerArguments()], 'manage_tasks.py', $input)['schedules'];

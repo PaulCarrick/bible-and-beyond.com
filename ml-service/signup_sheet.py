@@ -16,6 +16,10 @@ The layout (letter landscape, the yellow Notes and blue Phone columns) is the on
 at the owner's request, the leader can choose portrait instead (orientation), the same sheet with narrower columns.
 Every Name, Notes, Email and Phone is a fillable field (the owner's request, the same day), with nothing of its own
 that prints: an empty one is only the line drawn on the page. What is typed prints, and changes that copy only.
+- Pages (2026-12-22, the owner's requests): a page with more dates after it says so at its foot (MORE_DATES), in the
+  bottom margin, so it takes no room from the rows. "Fit on one page" (fit_one_page) tightens the rows, no further than
+  TIGHTEST, when that is enough for one page; else the sheet is the usual one. pages() says how many pages a sheet
+  will have, and what splits, before it is made: it draws the sheet, so its answer is always the PDF's.
 """
 
 import base64
@@ -80,10 +84,24 @@ def _layout(orientation: str, hide_contact: bool) -> Layout:
 
 
 ORIENTATIONS = ("landscape", "portrait")
-ROW = 14.5
-TITLE_GAP = 30
-BLOCK_HEAD = 8
-BLOCK_FOOT = 19
+
+
+
+class Spacing(NamedTuple):
+  """The heights on the sheet, in points: a row, the title to the first date, a date heading to its first row, and a
+  date's last row to the next heading."""
+  row: float
+  title_gap: float
+  block_head: float
+  block_foot: float
+
+
+USUAL = Spacing(row=14.5, title_gap=30, block_head=8, block_foot=19)
+# As tight as Fit on one page goes: rows of about 4 mm, the least that can still be written on.
+TIGHTEST = Spacing(row=11.5, title_gap=24, block_head=6, block_foot=14)
+FIT_STEPS = 10
+MORE_DATES = "More dates are on the next page"
+MORE_DATES_BASE = 22  # in the bottom margin, under the lowest row
 MAX_DAYS = 366
 # How low the notes may go (the rows keep the half-inch margin).
 NOTES_BOTTOM = 0.3 * 72
@@ -381,47 +399,61 @@ def _fitted_heading(day: date, continued: bool, room: float) -> tuple[str, float
 
 
 class _Sheet:
-  def __init__(self, title: str, hide_contact: bool = False, orientation: str = "landscape"):
+  def __init__(self, title: str, hide_contact: bool = False, orientation: str = "landscape", spacing: Spacing = USUAL):
     self.layout = _layout(orientation, hide_contact)
     self.buffer = BytesIO()
     self.canvas = canvas.Canvas(self.buffer, pagesize=(self.layout.width, self.layout.height))
     self.canvas.setTitle(title)
     self.title = title
     self.hide_contact = hide_contact
+    self.spacing = spacing
     self.fields = 0
+    # What pages() tells the leader.
+    self.pages = 1
+    self.split_dates: list[date] = []
+    self.notes_alone = self.notes_split = False
     self.y = self._heading()
 
   def _heading(self) -> float:
     title, size = _shrink(self.title, "Helvetica-Bold", 16, 10, self.layout.width - 2 * MARGIN)
     self.canvas.setFont("Helvetica-Bold", size)
     self.canvas.drawString(MARGIN, self.layout.height - MARGIN - 6, title)
-    return self.layout.height - MARGIN - TITLE_GAP
+    return self.layout.height - MARGIN - self.spacing.title_gap
 
-  def new_page(self):
+  def new_page(self, more_dates: bool = False):
+    if more_dates:
+      self.canvas.setFillColor(black)
+      self.canvas.setFont("Helvetica-Bold", 10)
+      self.canvas.drawCentredString(self.layout.width / 2, MORE_DATES_BASE, MORE_DATES)
     self.canvas.showPage()
+    self.pages += 1
     self.y = self._heading()
 
   def block(self, day: date, rows: list[dict], blank: bool):
     """One date. A block that does not fit goes to the next page; one longer than a page runs on, its heading
     repeated with "(continued)"."""
-    room_on_new_page = self.layout.height - MARGIN - TITLE_GAP - MARGIN - BLOCK_HEAD - BLOCK_FOOT - 4
-    whole = ROW * len(rows) + BLOCK_HEAD + 4
+    spacing = self.spacing
+    room_on_new_page = self.layout.height - MARGIN - spacing.title_gap - MARGIN - spacing.block_head - spacing.block_foot - 4
+    whole = spacing.row * len(rows) + spacing.block_head + 4
     if self.y - whole < MARGIN and whole <= room_on_new_page:
-      self.new_page()
+      self.new_page(more_dates=True)
     continued = False
     while rows:
-      fits = max(1, int((self.y - MARGIN - BLOCK_HEAD - 4) // ROW))
+      fits = max(1, int((self.y - MARGIN - spacing.block_head - 4) // spacing.row))
       if fits < 2 and len(rows) > 1:
-        self.new_page()
+        self.new_page(more_dates=True)
         continue
       part, rows = rows[:fits], rows[fits:]
       self._part(day, part, blank, continued)
       continued = True
       if rows:
-        self.new_page()
+        if day not in self.split_dates:
+          self.split_dates.append(day)
+        self.new_page(more_dates=True)
 
   def _part(self, day: date, rows: list[dict], blank: bool, continued: bool):
     c, y = self.canvas, self.y
+    row_height = self.spacing.row
     columns, line_ends = self.layout.columns, self.layout.line_ends
     # The date heading ends before the Name column.
     heading, size = _fitted_heading(day, continued, columns["name"] - 12 - MARGIN)
@@ -434,8 +466,8 @@ class _Sheet:
     labels = {"name": "Name", "notes": "Notes", "email": "Email", "phone": "Phone (Text)"}
     for key in line_ends:
       c.drawString(columns[key], y, labels[key])
-    top = y - BLOCK_HEAD
-    bottom = top - ROW * len(rows) - 4
+    top = y - self.spacing.block_head
+    bottom = top - row_height * len(rows) - 4
     if self.hide_contact:
       c.setFillColor(YELLOW); c.rect(columns["notes"], bottom, columns["end"] - columns["notes"], top - bottom, stroke=0, fill=1)
     else:
@@ -443,7 +475,7 @@ class _Sheet:
       c.setFillColor(BLUE); c.rect(columns["phone"] - 6, bottom, columns["end"] - columns["phone"] + 6, top - bottom, stroke=0, fill=1)
     c.setFillColor(black)
     for index, row in enumerate(rows):
-      base = top - ROW * (index + 1)
+      base = top - row_height * (index + 1)
       label, size = _shrink(row["task"], "Helvetica-Bold", 9, 7, columns["name"] - columns["task"] - 8)
       c.setFont("Helvetica-Bold", size)
       c.drawString(columns["task"], base + 3, label)
@@ -460,7 +492,7 @@ class _Sheet:
         c.setFont("Helvetica-Oblique", 7); c.setFillColor(ORANGE)
         c.drawRightString(line_ends["name"] - 2, base + 3, "not confirmed")
         c.setFillColor(black)
-    self.y = bottom - BLOCK_FOOT
+    self.y = bottom - self.spacing.block_foot
 
   def _field(self, x: float, base: float, width: float, words: str, tooltip: str):
     """A fillable text field over a line of the sheet. It has no border, background or placeholder, so an empty one
@@ -468,9 +500,9 @@ class _Sheet:
     textfield, which cannot set the words on the line nor leave their size to the reader (0: as large as fits)."""
     form = self.canvas.acroForm
     font, font_name = form.makeFont("Helvetica")
-    height = ROW - 1.5
+    height = self.spacing.row - 1.5
     # As the sheet shows it, made smaller to fit; the field itself always holds every word.
-    shown, size = _shrink(words, "Helvetica", 9.5, 6.5, width - 4)
+    shown, size = _shrink(words, "Helvetica", min(9.5, height - 2.5), 6.5, width - 4)
     drawing = f"q 0 0 {width:.2f} {height:.2f} re W n BT /{font_name} {size:.2f} Tf 0 g 2 2.5 Td ({_pdf_text(shown)}) Tj ET Q" if shown else ""
     look = form.makeStream(width, height, f"/Tx BMC {drawing} EMC",
                            Resources=PDFDictionary({"Font": PDFDictionary({font_name: font})}))
@@ -493,11 +525,12 @@ class _Sheet:
     # Short notes may use some of the bottom margin, so that they stay on the page with the last date.
     bottom = NOTES_BOTTOM
     total = sum(paragraph.wrap(width, self.layout.height)[1] + paragraph.style.spaceAfter for paragraph in paragraphs)
-    room_on_new_page = self.layout.height - MARGIN - TITLE_GAP - bottom
+    room_on_new_page = self.layout.height - MARGIN - self.spacing.title_gap - bottom
     first = paragraphs[0].wrap(width, self.layout.height)[1]
     # Kept together: notes that fit on a page of their own but not here go to the next page whole.
     if self.y - first < bottom or (self.y - total < bottom and total <= room_on_new_page):
       self.new_page()
+      self.notes_alone = True
     self.canvas.setStrokeColor(LINE); self.canvas.setLineWidth(0.5)
     self.canvas.line(MARGIN, self.y + 6, self.layout.width - MARGIN, self.y + 6)
     story = list(paragraphs)
@@ -506,6 +539,7 @@ class _Sheet:
       frame.addFromList(story, self.canvas)
       if story:
         self.new_page()
+        self.notes_split = True
 
   def finish(self) -> bytes:
     self.canvas.save()
@@ -533,12 +567,30 @@ def day_sheet(group_id: int, day: date) -> tuple[str, bytes]:
   return made["file_name"], base64.b64decode(made["pdf"])
 
 
-def make(details: dict, owner_uid: int | None = None) -> dict:
-  """The sheet as {pdf (base64), file_name, dates, title}. details: group_id, start, end (YYYY-MM-DD), filled
-  (true for names), hide_contact (true leaves out the Email and Phone columns), orientation (landscape,
-  when left out, or portrait), notes ({html} or {text}), save_notes (true keeps the notes for this report and group next
-  time; an empty note then clears them), and optionally title (else the group's Description, else its name).
-  owner_uid: only that leader's groups (else any)."""
+def _drawn(title: str, dates: list, notes_html: str, blank: bool, hide_contact: bool, orientation: str,
+           spacing: Spacing = USUAL) -> _Sheet:
+  sheet = _Sheet(title, hide_contact, orientation, spacing)
+  for day, rows in dates:
+    sheet.block(day, rows, blank)
+  sheet.notes(notes_paragraphs(notes_html))
+  return sheet
+
+
+def _drawn_on_one_page(*sheet_of) -> _Sheet | None:
+  """The sheet on one page, its rows tightened only as much as that takes; None when even the tightest runs over."""
+  if _drawn(*sheet_of, TIGHTEST).pages > 1:
+    return None
+  for step in range(FIT_STEPS):
+    spacing = Spacing(*(usual + (tightest - usual) * step / FIT_STEPS for usual, tightest in zip(USUAL, TIGHTEST)))
+    sheet = _drawn(*sheet_of, spacing)
+    if sheet.pages == 1:
+      return sheet
+  return _drawn(*sheet_of, TIGHTEST)
+
+
+def _sheet(details: dict, owner_uid: int | None) -> dict:
+  """The sheet asked for, drawn (see make): {sheet, title, dates, start, end, filled, group_id, notes_html,
+  too_long_for_one_page, sheet_of}."""
   try:
     group_id = int(details.get("group_id"))
   except (TypeError, ValueError) as error:
@@ -571,22 +623,52 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
         raise SheetProblem(f"Every task of the group “{group['name']}” is hidden from the sign-up sheet. Untick Hide from sign-up sheet on a task’s Edit page (Tasks).")
       raise SheetProblem(f"No tasks belong to the group “{group['name']}” yet. Choose the group on each task’s Edit page (Tasks).")
     people = _people(connection, [task["id"] for task in tasks], start, end) if filled else None
-    if details.get("save_notes") is True:
-      connection.execute(
-        """INSERT INTO report_notes (report, group_id, notes_html) VALUES (%s, %s, %s)
-        ON CONFLICT (report, group_id) DO UPDATE SET notes_html = EXCLUDED.notes_html, updated_at = now()""",
-        (REPORT, group_id, notes["html"]),
-      )
   dates = sheet_dates(tasks, start, end, people)
   if not dates:
     raise SheetProblem("None of the group's tasks on the sign-up sheet fall in that period.")
-  sheet = _Sheet(title, hide_contact, orientation)
-  for day, rows in dates:
-    sheet.block(day, rows, not filled)
-  sheet.notes(notes_paragraphs(notes["html"]))
-  pdf = sheet.finish()
-  safe = re.sub(r"[^A-Za-z0-9 .,'()-]+", "", title).strip() or "Sign-up sheet"
+  sheet_of = (title, dates, notes["html"], not filled, hide_contact, orientation)
+  fitted = _drawn_on_one_page(*sheet_of) if details.get("fit_one_page") is True else None
+  return {
+    "sheet": fitted or _drawn(*sheet_of), "title": title, "dates": dates, "start": start, "end": end, "filled": filled,
+    "group_id": group_id, "notes_html": notes["html"], "orientation": orientation, "sheet_of": sheet_of,
+    "too_long_for_one_page": details.get("fit_one_page") is True and fitted is None,
+  }
+
+
+def pages(details: dict, owner_uid: int | None = None) -> dict:
+  """What the sheet of these details (see make) will be, nothing kept: {pages, split_dates (the dates cut in two, in
+  words), notes_alone (the notes start a page of their own), notes_split, too_long_for_one_page (Fit on one page was
+  asked for and cannot be done), portrait_fits (then, whether portrait would do it)}."""
+  made = _sheet(details, owner_uid)
+  sheet = made["sheet"]
+  return {
+    "pages": sheet.pages,
+    "split_dates": [f"{day:%A, %B} {day.day}" for day in sheet.split_dates],
+    "notes_alone": sheet.notes_alone,
+    "notes_split": sheet.notes_split,
+    "too_long_for_one_page": made["too_long_for_one_page"],
+    "portrait_fits": made["too_long_for_one_page"] and made["orientation"] == "landscape"
+                     and _drawn_on_one_page(*made["sheet_of"][:-1], "portrait") is not None,
+  }
+
+
+def make(details: dict, owner_uid: int | None = None) -> dict:
+  """The sheet as {pdf (base64), file_name, dates, title}. details: group_id, start, end (YYYY-MM-DD), filled
+  (true for names), hide_contact (true leaves out the Email and Phone columns), orientation (landscape,
+  when left out, or portrait), fit_one_page (true tightens the rows when that puts it all on one page), notes ({html}
+  or {text}), save_notes (true keeps the notes for this report and group next time; an empty note then clears them),
+  and optionally title (else the group's Description, else its name). owner_uid: only that leader's groups (else any)."""
+  made = _sheet(details, owner_uid)
+  if details.get("save_notes") is True:
+    with connect() as connection:
+      connection.execute(
+        """INSERT INTO report_notes (report, group_id, notes_html) VALUES (%s, %s, %s)
+        ON CONFLICT (report, group_id) DO UPDATE SET notes_html = EXCLUDED.notes_html, updated_at = now()""",
+        (REPORT, made["group_id"], made["notes_html"]),
+      )
+  safe = re.sub(r"[^A-Za-z0-9 .,'()-]+", "", made["title"]).strip() or "Sign-up sheet"
   if len(safe) > 80:
     safe = safe[:80].rsplit(" ", 1)[0].rstrip(" -,")
-  file_name = f"{safe} {start.isoformat()} to {end.isoformat()}{'' if filled else ' (blank)'}.pdf"
-  return {"pdf": base64.b64encode(pdf).decode(), "file_name": file_name, "dates": len(dates), "title": title}
+  file_name = f"{safe} {made['start'].isoformat()} to {made['end'].isoformat()}{'' if made['filled'] else ' (blank)'}.pdf"
+  return {"pdf": base64.b64encode(made["sheet"].finish()).decode(), "file_name": file_name,
+          "dates": len(made["dates"]), "title": made["title"]}

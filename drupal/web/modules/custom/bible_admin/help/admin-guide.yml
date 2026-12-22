@@ -935,7 +935,12 @@ sections:
       when they are not yet), then blank rows up to the number expected; unticked, the sheet is blank. Tick
       <strong>Hide emails and phones</strong> for a sheet that others will see: it then has no Email or Phone column,
       and the Notes run to the edge of the page. Under <strong>Page</strong> choose <strong>Landscape</strong> (wider
-      columns to write in) or <strong>Portrait</strong> (more dates on a page). The Name, Notes, Email and Phone of
+      columns to write in) or <strong>Portrait</strong> (more dates on a page). Above <em>Make the PDF</em> the page
+      says how many pages the sheet will have, and warns when a date will be split between two pages or the notes will
+      be on a page by themselves; it follows your choices, and <em>Check the pages again</em> brings it up to date after
+      you change the notes. Tick <strong>Fit on one page</strong> to have the rows put closer together when that is
+      enough to get everything on one page (the page says so when it is not). A page with more dates after it says
+      “More dates are on the next page” at its foot. The Name, Notes, Email and Phone of
       every row can also be typed in when the PDF is opened on a computer; what you type prints, an empty box prints as
       a blank line, and it changes only that copy, not the site. The title at the
       top of each page is the group's <strong>Description</strong> (set on the group's Edit page; its name when it has
