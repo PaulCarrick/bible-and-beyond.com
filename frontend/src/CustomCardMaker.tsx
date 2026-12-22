@@ -15,6 +15,8 @@ import {
   sendCustomCard,
 } from './api'
 import { cardPicture } from './cardPicture'
+import { cardFonts, cardSizes, cardTypes, defaultCardStyle } from './cardStyle'
+import type { CardStyle } from './cardStyle'
 import type { CardBackground, CardOrientation, CardToSend, CardVerse, DayCard, SavedCard } from './api'
 import { AccountContext } from './AccountContext'
 import RichTextEditor from './RichTextEditor'
@@ -53,6 +55,8 @@ const PLAIN = 'plain'
 // "Use your own picture" and Portrait or Landscape (the owner's requests, 2026-12-22): a logged-in member's own photo
 // as the background (cardPicture.ts makes it small enough to send; card_pictures.py keeps it for that member only),
 // and the card's shape, portrait to start.
+// Font, Style, Size and Color under the verse (the owner's request, the same day) change how the verse and its reference
+// are written; hidden, like the verse, with a message of one's own, whose editor has its own.
 function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading = true }: CustomCardMakerProps) {
   const { user, onNavigate } = useContext(AccountContext)
   const bibles = useMemo(() => translations.filter((translation) => translation.source === 'local'), [translations])
@@ -84,6 +88,14 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   const [background, setBackground] = useState(editing?.background ?? PLAIN)
   const [orientation, setOrientation] = useState<CardOrientation>(editing?.orientation ?? 'portrait')
   const orientationName = useId()
+  const [style, setStyle] = useState<CardStyle>({
+    face: editing?.face ?? defaultCardStyle.face,
+    bold: editing?.bold ?? defaultCardStyle.bold,
+    italic: editing?.italic ?? defaultCardStyle.italic,
+    size: editing?.size ?? defaultCardStyle.size,
+    color: editing?.color ?? defaultCardStyle.color,
+  })
+  const changeStyle = (changes: Partial<CardStyle>) => setStyle((current) => ({ ...current, ...changes }))
   // The member's own pictures, shown before the site's; what is happening with them, and a problem with one.
   const [ownPictures, setOwnPictures] = useState<CardBackground[]>([])
   const [isChangingPictures, setIsChangingPictures] = useState(false)
@@ -224,7 +236,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation, ...style }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -257,7 +269,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, style, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<boolean> {
@@ -298,7 +310,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {showHeading && <h2 id="custom-card-heading">{editing ? 'Edit your card' : 'Make your own card'}</h2>}
       <p>
         {editing
-          ? 'Change the Bible, the verse, your message, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match.'
+          ? 'Change the Bible, the verse and how it is written, your message, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match.'
           : 'Choose a Bible, a verse and a background, or write your own message in place of the verse. Then download the card, or send it to someone.'}
         {!editing && user && ' Save it to My cards to keep it; every card you download or send is kept there too.'}
       </p>
@@ -459,6 +471,54 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
           Add my own message
         </label>
       </div>
+
+      {!hasOwnMessage && (
+        <div className="custom-card-choices">
+          <label>
+            Font
+            <select value={style.face} onChange={(event) => changeStyle({ face: event.target.value })}>
+              {cardFonts.map((font) => (
+                <option key={font.value} value={font.value}>
+                  {font.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Style
+            <select
+              value={cardTypes.find((type) => type.bold === style.bold && type.italic === style.italic)?.value}
+              onChange={(event) => {
+                const type = cardTypes.find((entry) => entry.value === event.target.value)
+                if (type) {
+                  changeStyle({ bold: type.bold, italic: type.italic })
+                }
+              }}
+            >
+              {cardTypes.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Size
+            <select value={style.size} onChange={(event) => changeStyle({ size: event.target.value })}>
+              {cardSizes.map((size) => (
+                <option key={size.value} value={size.value}>
+                  {size.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Color
+            <input type="color" value={style.color} onChange={(event) => changeStyle({ color: event.target.value })} />
+          </label>
+          <p className="field-hint">A verse too long for the size you choose is written smaller, so it fits the card.</p>
+        </div>
+      )}
 
       {hasOwnMessage && (
         <div className="custom-card-message">

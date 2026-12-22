@@ -42,6 +42,7 @@ import type {
 } from './types'
 import type { ListItem, ListItemKind, ListItemTarget } from './listItems'
 import { siteBrand } from './siteBrand'
+import type { CardStyle } from './cardStyle'
 
 const mlServiceUrl = import.meta.env.VITE_ML_SERVICE_URL ?? 'http://localhost:8000'
 
@@ -723,16 +724,14 @@ export interface CardBackground {
   thumbnail: string | null
 }
 
-export interface CardVerse {
+export interface CardVerse extends Partial<CardStyle> {
   translation: string
   book: number
   chapter: number
   verse: number
   // The last verse of a range in the same chapter (added 2026-12-04); null or left out for one verse.
   end_verse?: number | null
-  // The card's font ('script', the start, 'serif' or 'plain') and how its words are lined up ('center', the start,
-  // 'left' or 'right'); added 2026-12-04.
-  face?: string
+  // How the words are lined up ('center', the start, 'left' or 'right').
   align?: string
   // The card's shape ('portrait', the start, or 'landscape'; the owner's request, 2026-12-22).
   orientation?: CardOrientation
@@ -780,36 +779,14 @@ export async function fetchCustomCard(
   signal: AbortSignal,
   message?: string,
 ): Promise<DayCard> {
-  if (message) {
-    const response = await fetch(`${mlServiceUrl}/day-card/custom`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...verse, background, message }),
-      signal,
-    })
-    return readJson<DayCard>(response)
-  }
-  const parameters = new URLSearchParams({
-    translation: verse.translation,
-    book: String(verse.book),
-    chapter: String(verse.chapter),
-    verse: String(verse.verse),
-    background,
+  const response = await fetch(`${mlServiceUrl}/day-card/custom`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...verse, background, message: message ?? null }),
+    signal,
   })
-  if (verse.end_verse) {
-    parameters.set('end_verse', String(verse.end_verse))
-  }
-  if (verse.face) {
-    parameters.set('face', verse.face)
-  }
-  if (verse.align) {
-    parameters.set('align', verse.align)
-  }
-  if (verse.orientation) {
-    parameters.set('orientation', verse.orientation)
-  }
-  return readJson<DayCard>(await fetch(`${mlServiceUrl}/day-card/custom?${parameters}`, { credentials: 'include', signal }))
+  return readJson<DayCard>(response)
 }
 
 export async function fetchCardRecipients(): Promise<{ id: number; name: string }[]> {

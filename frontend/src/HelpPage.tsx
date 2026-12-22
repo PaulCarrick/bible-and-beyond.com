@@ -1166,7 +1166,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           In Make your own card the card is shown at the top: choose a Bible (the site&rsquo;s own, or one of the
           Bibles <em>From YouVersion</em>, such as the NIV, whose copyright line is then printed small on the card), a
           verse, and <em>To verse</em> for a few verses together (up to 12), and a background (each shown as a small
-          picture) under it, and the card changes to match. To write your own words instead of the verse's,
+          picture) under it, and the card changes to match. Under the verse, <em>Font</em>, <em>Style</em> (regular, bold,
+          italic or both), <em>Size</em> and <em>Color</em> change how the verse and its reference are written; a verse
+          too long for the size you choose is written smaller, so it fits. To write your own words instead of the verse's,
           tick <em>Add my own message</em> and write in the box that opens; the Bible and verse choices are then
           hidden, as a card with your own message has no verse on it (no reference on the card, in the email or the
           text). The card shows your message just as the editor does: its toolbar has the font (the flowing script to
@@ -1186,7 +1188,7 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           and replies go to your own email address. You can send up to 20 cards a day. When you are logged in,
           <em>Save to My cards</em> keeps the card on <strong>My cards</strong>, and every card you download or send
           is kept there too (in the menu of the account icon at the top
-          right), where you can edit it (change its Bible, verse, message, shape or background), download it again, send it or
+          right), where you can edit it (change its Bible, verse, how the verse is written, message, shape or background), download it again, send it or
           delete it. The verse of the day picture itself is not kept there.
         </p>
         <Screenshot

@@ -12,6 +12,7 @@ from PIL import Image
 
 import accounts
 import card_text
+from card_text import VerseStyle
 import custom_cards
 import message_cards
 import sms
@@ -367,3 +368,31 @@ def test_every_font_of_the_editor_is_kept_and_drawn_in_its_own_face():
         assert font.getlength("Grace") > 0
     assert client.post("/day-card/custom", json=card(message=message)).status_code == 200
   assert 'ql-font-comic' not in custom_cards.clean_message('<p><span class="ql-font-comic">x</span></p>')["html"]
+
+
+def test_the_verse_is_written_in_the_style_chosen():
+  plain = client.get("/day-card/custom", params=card()).json()["image"]
+  # Nothing chosen: the card every verse had before.
+  assert client.post("/day-card/custom", json=card()).json()["image"] == plain
+  assert client.post("/day-card/custom", json=card(**VerseStyle().__dict__)).json()["image"] == plain
+  images = {plain}
+  for choice in ({"face": "cinzel"}, {"bold": False}, {"italic": True}, {"size": "small"}, {"color": "#ffd700"}):
+    images.add(client.post("/day-card/custom", json=card(**choice)).json()["image"])
+  assert len(images) == 6
+  for bad in ({"face": "comic"}, {"size": "gigantic"}, {"color": "gold"}, {"color": "#12345"}):
+    assert client.post("/day-card/custom", json=card(**bad)).status_code == 422
+  # A message of one's own has the formatting of its editor, not the verse's.
+  message = {"message": "<p>Grace</p>"}
+  assert (
+    client.post("/day-card/custom", json=card(**message)).json()["image"]
+    == client.post("/day-card/custom", json=card(**message, face="cinzel", color="#ffd700")).json()["image"]
+  )
+
+
+def test_a_long_verse_in_a_huge_wide_font_still_fits_whole():
+  words = " ".join(["Grace"] * 150)
+  for face in ("script", *card_text.FONTS):
+    blocks = card_text.verse_blocks(words, VerseStyle(face=face, size="huge"))
+    _, lines = card_text.fit(blocks, 900, 988, card_text.VERSE_SIZES["huge"], 26)
+    assert sum(piece.text == "Grace" for line in lines for _, piece in line["pieces"]) == 150
+    assert sum(line["height"] for line in lines) <= 988 and all(line["width"] <= 901 for line in lines)

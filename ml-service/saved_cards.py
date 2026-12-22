@@ -21,11 +21,12 @@ from pathlib import Path
 
 import message_cards
 import pii
+from card_text import VerseStyle
 from search import connect
 
 MAX_CARDS = 500
 THUMBNAIL = 240
-_FIELDS = "id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, created_at, message_html, end_verse, copyright, face, align, orientation"
+_FIELDS = "id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, created_at, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color"
 
 
 class SavedCardProblem(Exception):
@@ -69,8 +70,12 @@ def _describe(row) -> dict:
     # The last verse of a range (None for one verse), and the Bible's copyright line drawn on the card.
     "end_verse": row[12],
     "copyright": row[13],
-    # The font it was drawn in (message_cards.FACES).
+    # How its verse is written (card_text.VerseStyle).
     "face": row[14],
+    "bold": row[17],
+    "italic": row[18],
+    "size": row[19],
+    "color": row[20],
     # How its words are lined up (message_cards.ALIGNMENTS).
     "align": row[15],
     # Its shape (message_cards.ORIENTATIONS).
@@ -129,19 +134,20 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
         else:
           connection.execute("DELETE FROM saved_cards WHERE id = %s", (clash[0],))
         old_files.append(clash[1])
+      style = found.get("style") or VerseStyle()
       values = (*key, found["reference"], found["caption"], words, name, message_html, end_verse, found.get("copyright") or "",
-                found.get("face") or "script", found.get("align") or "center",
-                found.get("orientation") or message_cards.DEFAULT_ORIENTATION)
+                style.face, found.get("align") or "center", found.get("orientation") or message_cards.DEFAULT_ORIENTATION,
+                style.bold, style.italic, style.size, style.color)
       if card_id is None:
         row = connection.execute(
-          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright, face, align, orientation)
-              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
+          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color)
+              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
           (user_id, *values),
         ).fetchone()
       else:
         row = connection.execute(
           f"""UPDATE saved_cards SET translation = %s, book = %s, chapter = %s, verse = %s, background_id = %s,
-              reference = %s, caption = %s, words = %s, file_name = %s, message_html = %s, end_verse = %s, copyright = %s, face = %s, align = %s, orientation = %s, created_at = now()
+              reference = %s, caption = %s, words = %s, file_name = %s, message_html = %s, end_verse = %s, copyright = %s, face = %s, align = %s, orientation = %s, bold = %s, italic = %s, size = %s, color = %s, created_at = now()
               WHERE id = %s AND user_id = %s RETURNING {_FIELDS}""",
           (*values, card_id, user_id),
         ).fetchone()

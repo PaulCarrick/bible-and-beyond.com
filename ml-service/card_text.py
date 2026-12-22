@@ -61,6 +61,8 @@ SIZES = {"small": 0.75, "large": 1.5, "huge": 2.5}
 HEADINGS = {"h1": 2.0, "h2": 1.5, "h3": 1.17}
 ALIGNS = ("center", "right", "justify")
 LISTS = ("bullet", "ordered", "checked", "unchecked")
+# The largest size, in pixels, of each size a verse can be given (VerseStyle).
+VERSE_SIZES = {"automatic": 112, "small": 40, "medium": 58, "large": 80, "huge": 160}
 # How a slanted script word leans (Dancing Script has no italic of its own).
 SLANT = 0.22
 LINE_SPACING = 1.25
@@ -97,6 +99,29 @@ class Block:
 
   def text(self) -> str:
     return "".join(text for text, _ in self.runs)
+
+
+@dataclass(frozen=True)
+class VerseStyle:
+  """How the verse (and its reference) is written on a card: the choices beside the verse in the card maker (added
+  2026-12-22 at the owner's request). As it starts, the verse looks as it always did: the script face, bold, white, as
+  large as fits. A size is the largest the words are drawn; a verse too long for it is drawn smaller."""
+
+  face: str = "script"
+  bold: bool = True
+  italic: bool = False
+  size: str = "automatic"
+  color: str = "#ffffff"
+
+  def problem(self) -> str | None:
+    """What is wrong with the choices, fit for the visitor; None when they can be used."""
+    if self.face != "script" and self.face not in FONTS:
+      return "Choose a font from the list."
+    if self.size not in VERSE_SIZES:
+      return "Choose a size from the list."
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", self.color):
+      return "Choose a color."
+    return None
 
 
 def _colour(value: str | None) -> tuple | None:
@@ -615,6 +640,14 @@ def fit(blocks: list[Block], width: int, height: int, largest: int, smallest: in
     ellipsis = _piece("…", last["pieces"][-1][1].style if last["pieces"] else Style(), smallest, last["block"])
     last["pieces"].append([last["width"], ellipsis])
   return smallest, kept
+
+
+def verse_blocks(text: str, style: VerseStyle, align: str = "center") -> list[Block]:
+  """A verse (or its reference) in the style chosen, as blocks to fit and draw."""
+  run = Style(
+    bold=style.bold, italic=style.italic, color=_colour(style.color), font=None if style.face == "script" else style.face,
+  )
+  return [Block(align=align, runs=[(" ".join(text.split()), run)])]
 
 
 def _draw_text(draw, xy, piece: _Piece, outline: tuple, stroke: int) -> None:
