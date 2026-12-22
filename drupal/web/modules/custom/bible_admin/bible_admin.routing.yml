@@ -376,6 +376,16 @@ bible_admin.faq_built_in:
 # Several files at once (the drop area on the Christian music, Devotionals and Other books pages,
 # js/bulk-upload.js): the page sends one file a time to this route, which saves it as a new item named after
 # the file. POST only, with the CSRF header.
+# Where the editors' Image button sends a picture (bible_admin_editor_js_settings_alter() gives it this address).
+bible_admin.editor_image_upload:
+  path: '/admin/editor-images/upload'
+  defaults:
+    _controller: '\Drupal\bible_admin\Controller\EditorImageController::upload'
+  methods: [POST]
+  requirements:
+    _permission: 'use text format group_email'
+    _csrf_token: 'TRUE'
+
 bible_admin.bulk_upload:
   path: '/admin/{collection}/bulk-upload'
   defaults:

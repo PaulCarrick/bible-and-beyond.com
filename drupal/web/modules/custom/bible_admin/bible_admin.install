@@ -301,3 +301,22 @@ function bible_admin_update_11013(): string {
   $role->save();
   return 'Let the ' . $role->label() . ' role use the external API.';
 }
+
+/**
+ * Adds the Image button to the editor of messages, notices, signatures and tasks (2026-12-22, the owner's request).
+ */
+function bible_admin_update_11014(): string {
+  $editor = Editor::load('group_email');
+  if (!$editor) {
+    return 'Nothing to do.';
+  }
+  $file = __DIR__ . '/config/optional/editor.editor.group_email.yml';
+  $wanted = Yaml::decode((string) file_get_contents($file));
+  $settings = $editor->getSettings();
+  $settings['toolbar'] = $wanted['settings']['toolbar'];
+  $settings['plugins'] = $wanted['settings']['plugins'];
+  $editor->setSettings($settings);
+  $editor->setImageUploadSettings($wanted['image_upload']);
+  $editor->save();
+  return 'Added the Image button to the editor of messages, notices, signatures and tasks.';
+}

@@ -29,6 +29,7 @@ choose Database (the first two) and Files (the third and the music zips):
             files/voicemail/...              voicemail messages (voicemail.py), if any
             files/audio-books/...            audio books of the Other books and commentaries (audio_books.py), if any
             files/library-images/...         the pictures of PDF and Word uploads (document_import.py)
+            files/editor-images/...          the pictures put in notices and emails (editor_images.py), if any
             files/library-pages/...          the pages of PDFs kept with "Preserve original pages"
             files/maps/...                   the maps as uploaded and the copies the site shows (maps.py)
             files/verse-images/...           the verse a day pictures and their thumbnails (verse_images.py)
@@ -84,6 +85,7 @@ from pathlib import Path, PurePosixPath
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 import document_import
+import editor_images
 import maps
 import verse_images
 import head_shots
@@ -127,6 +129,7 @@ SAVED_CARDS = "files/saved-cards/"
 VOICEMAIL = "files/voicemail/"
 AUDIO_BOOKS = "files/audio-books/"
 LIBRARY_IMAGES = "files/library-images/"
+EDITOR_IMAGES = "files/editor-images/"
 LIBRARY_PAGES = "files/library-pages/"
 MAPS = "files/maps/"
 VERSE_IMAGES = "files/verse-images/"
@@ -637,6 +640,7 @@ def _build_files_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, rep
   counts["Voicemail messages"] = _add_folder(archive, voicemail.folder(), VOICEMAIL)
   counts["Audio books"] = _add_folder(archive, audio_books.folder(), AUDIO_BOOKS)
   counts["Pictures of uploaded documents"] = _add_folder(archive, document_import.images_folder(), LIBRARY_IMAGES)
+  counts["Pictures in notices and emails"] = _add_folder(archive, editor_images.folder(), EDITOR_IMAGES)
   counts["Original pages of PDFs"] = _add_folder(archive, document_import.pages_folder(), LIBRARY_PAGES)
   counts["Map files"] = _add_folder(archive, maps.maps_folder(), MAPS)
   counts["Verse a day picture files"] = _add_folder(archive, verse_images.images_folder(), VERSE_IMAGES)
@@ -836,6 +840,8 @@ def _restore_parts(sources: dict, scratch: Path, report):
     _extract_folder(archive, AUDIO_BOOKS, audio_books.folder())
     # Pictures are named by their contents, so those of the backup are added to any already here.
     _extract_folder(archive, LIBRARY_IMAGES, document_import.images_folder())
+    # Likewise the pictures put in notices and emails (older backups have none).
+    _extract_folder(archive, EDITOR_IMAGES, editor_images.folder())
     # Likewise the kept pages (each PDF's folder is named by its contents).
     _extract_folder(archive, LIBRARY_PAGES, document_import.pages_folder())
     # The maps as uploaded and the copies made from them (older backups have none).

@@ -4,7 +4,11 @@
 # (the owner's request), with Source to see and change the HTML. What is saved is cleaned on the server
 # (contact.FormattedCleaner): headings, bold, italic, underline, strikethrough, superscript, subscript, code, a
 # font, size, text colour and highlight from fixed lists (the Font buttons, bible_admin.ckeditor5.yml), links,
-# lists and quotations; anything else typed in Source is dropped there.
+# lists, quotations and pictures uploaded with the Image button; anything else typed in Source is dropped there.
+# The Image button (2026-12-22, the owner's request) is Drupal's own, but bible_admin_editor_js_settings_alter()
+# sends its uploads to the main site (EditorImageController), so the pictures show in emails and the admin site's
+# address never does. scheme and directory below are only there because Drupal's schema needs them: nothing is
+# saved there. The FAQ notes' editor has no Image button.
 langcode: en
 status: true
 dependencies:
@@ -39,6 +43,7 @@ settings:
       # A second row, so every button shows (CKEditor would hide the last ones behind a ⋮ button).
       - '-'
       - link
+      - drupalInsertImage
       - '|'
       - bulletedList
       - numberedList
@@ -54,6 +59,8 @@ settings:
         - heading2
         - heading3
         - heading4
+    ckeditor5_imageResize:
+      allow_resize: true
     ckeditor5_list:
       properties:
         reversed: false
@@ -63,4 +70,10 @@ settings:
     ckeditor5_sourceEditing:
       allowed_tags: {  }
 image_upload:
-  status: false
+  status: true
+  scheme: public
+  directory: inline-images
+  max_size: null
+  max_dimensions:
+    width: null
+    height: null

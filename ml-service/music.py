@@ -158,7 +158,8 @@ PARAGRAPH = re.compile(r"<p(?:\s[^>]*)?>(.*?)</p>", re.DOTALL)
 
 
 def _is_empty_paragraph(inner: str) -> bool:
-  return not re.sub(r"<br\s*/?>|&nbsp;|\u00a0|<[^>]+>", "", inner).strip()
+  """No words and no picture."""
+  return "<img" not in inner and not re.sub(r"<br\s*/?>|&nbsp;|\u00a0|<[^>]+>", "", inner).strip()
 
 
 def _lines_into_verses(html: str) -> str:
@@ -199,11 +200,14 @@ def clean_lyrics_html(html: str) -> tuple[str, str]:
 
   from contact import SITE_PATH, clean_message_html, message_to_text, safe_font_style
   from document_import import LIBRARY_TAGS, LibraryCleaner
+  import editor_images
 
   class SongWordsCleaner(LibraryCleaner):
     allowed_tags = LIBRARY_TAGS | {"span"}
 
     def opening(self, tag, attributes):
+      if tag == "img":  # One uploaded with the editor's Image button, or one from an imported document.
+        return editor_images.image_tag(attributes) or super().opening(tag, attributes)
       if tag == "span":
         style = safe_font_style(attributes.get("style") or "")
         return f'<span style="{escape(style, quote=True)}">' if style else None

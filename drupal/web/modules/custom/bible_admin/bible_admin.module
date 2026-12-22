@@ -17,6 +17,26 @@ function bible_admin_cron(): void {
 }
 
 /**
+ * Implements hook_editor_js_settings_alter().
+ *
+ * The Image button of the editors sends its pictures to the main site (EditorImageController) instead of Drupal's
+ * own files, so they show in emails and nobody sees the admin site's address (2026-12-22).
+ */
+function bible_admin_editor_js_settings_alter(array &$settings): void {
+  if (!isset($settings['editor']['formats']['group_email']['editorSettings']['config']['drupalImageUpload'])) {
+    return;
+  }
+  $config = &$settings['editor']['formats']['group_email']['editorSettings']['config'];
+  // The address needs its token now, as these settings are drawn only when the page is. Drupal's Image plugin does
+  // the same (DynamicPluginConfigWithCsrfTokenUrlTrait).
+  $address = \Drupal\Core\Url::fromRoute('bible_admin.editor_image_upload')->toString(TRUE);
+  $placeholder = ['#plain_text' => $address->getGeneratedUrl()];
+  $address->applyTo($placeholder);
+  $config['drupalImageUpload']['uploadUrl'] = (string) \Drupal::service('renderer')->renderInIsolation($placeholder);
+  $config['image']['upload']['types'] = ['jpeg', 'png', 'gif', 'webp'];
+}
+
+/**
  * Implements hook_menu_links_discovered_alter().
  *
  * Puts Drupal's own Appearance, Configuration, Extend, People, Reports, Structure and Announcements under this

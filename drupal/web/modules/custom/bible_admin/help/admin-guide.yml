@@ -208,6 +208,25 @@ sections:
       also its name on the list; change it with Edit). A large photo pasted as PNG can be bigger than the file it came
       from, so a field's size limit may refuse it: save the picture as a file and choose it instead.</p>
 
+  - id: editor-pictures
+    title: Pictures in messages, notices and signatures
+    permissions: ['administer bibles', 'administer site users', 'administer site settings', 'lead groups', 'administer groups', 'keep signatures and tasks', 'administer signatures and tasks']
+    body: |
+      <p>The editor of group messages, notices, messages to one person, signatures, tasks and the site's own texts has a
+      button to <strong>upload a picture</strong> (beside the link button). Choose a JPEG, PNG, GIF or WebP file of up to
+      25 MB and it goes in where the cursor is. Drag a corner to make it smaller, and use the button under it to write its
+      <em>alternative text</em>: a few words saying what it shows, for people who cannot see it.</p>
+      <ul>
+        <li>It shows in banners, on My messages and in emails. Text messages get your words, with
+        <em>[Picture: its alternative text]</em> in its place. Some mail programs hide pictures until the reader asks for
+        them, so write anything important as words too.</li>
+        <li>A picture you do not resize is shown up to 600 pixels wide, which suits emails. Where and with what a
+        photograph was taken is removed from it.</li>
+        <li><strong>Only pictures uploaded with the button are kept.</strong> A picture from another website, put in with
+        <em>Source</em> or pasted, is dropped when you save: save it to your computer and upload it.</li>
+        <li>Anyone with a picture's address can open it, so do not use it for anything private.</li>
+      </ul>
+
   - id: verse-pictures
     title: Verse a day pictures
     permissions: ['administer bibles']
