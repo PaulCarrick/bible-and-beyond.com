@@ -15,7 +15,8 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
   card shows it as the editor does (card_text.py: fonts, sizes, bold, italics, colours, alignment, lists...); the
   HTML is read and rebuilt there, keeping only what it understands, and the email shows it with inline styles.
 - "Use your own picture" (added 2026-12-22 at the owner's request): a logged-in member's uploaded picture as the
-  background (card_pictures.py). Only that member can use it, so the functions here take who is asking.
+  background (card_pictures.py). Only that member can use it, so the functions here take who is asking. The card
+  takes such a picture's proportions, so none of it is cut off (message_cards.card_size).
 """
 
 import base64
@@ -149,6 +150,7 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
   card = message_cards.render(
     _background(background_id, user_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
     face=face, align=align, message_html=found["message_html"], orientation=orientation,
+    shows_whole_picture=card_pictures.is_own(background_id),
   )
   return found, card
 

@@ -30,6 +30,9 @@ WIDTH, HEIGHT = 1080, 1350
 # The shapes of a card (landscape added 2026-12-22 at the owner's request, for Make your own card; every other card is portrait).
 ORIENTATIONS = {"portrait": (WIDTH, HEIGHT), "landscape": (HEIGHT, WIDTH)}
 DEFAULT_ORIENTATION = "portrait"
+# A card on a member's own picture takes the picture's proportions (card_size), its longer side up to this many times
+# its shorter side.
+LONGEST_SHAPE = 2
 # A plain face for a Bible's copyright line (DejaVu Sans, fonts/DejaVu-LICENSE.txt: free to use and pass on), which has
 # the ® and © the notices use.
 NOTICE_FONT_PATH = Path(__file__).resolve().parent / "fonts" / "DejaVuSans.ttf"
@@ -154,6 +157,18 @@ def fit_text(text: str, width: int, height: int, keep_line_breaks: bool = False,
   return smallest, _wrap(words[:low] + ["…"], font, width)
 
 
+def card_size(picture, orientation: str) -> tuple[int, int]:
+  """The size of a card that shows the whole picture (the owner's request, 2026-12-22): the picture's own proportions
+  when it is of the card's shape (a square picture is of either), the shorter side as on every card. A picture longer
+  than LONGEST_SHAPE is cut to that; one of the other shape is cut to the usual size."""
+  width, height = ORIENTATIONS[orientation]
+  if (picture.width > picture.height) if orientation == "portrait" else (picture.width < picture.height):
+    return width, height
+  shorter, longer = sorted((picture.width, picture.height))
+  length = round(WIDTH * min(longer / shorter, LONGEST_SHAPE))
+  return (WIDTH, length) if orientation == "portrait" else (length, WIDTH)
+
+
 def _cover(picture, width: int, height: int):
   """The picture scaled to cover the card and cut to it, around its middle."""
   from PIL import Image, ImageOps
@@ -201,7 +216,7 @@ def plain_background():
 
 def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = "",
            face: str = DEFAULT_FACE, align: str = "center", message_html: str | None = None,
-           orientation: str = DEFAULT_ORIENTATION):
+           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
@@ -209,15 +224,20 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   drawn small in a plain face above the site's name. face: the card's font (FACES; the script face unless chosen).
   align: how the words are lined up (ALIGNMENTS); the caption stays centred. message_html: a member's own message as
   the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, face and align.
-  orientation: the card's shape (ORIENTATIONS), portrait unless chosen."""
+  orientation: the card's shape (ORIENTATIONS), portrait unless chosen. shows_whole_picture: the card takes the
+  proportions of its background when they are of that shape (card_size), so nothing is cut off: a member's own
+  picture."""
   from PIL import Image, ImageFont
 
-  width, height = ORIENTATIONS.get(orientation, ORIENTATIONS[DEFAULT_ORIENTATION])
+  orientation = orientation if orientation in ORIENTATIONS else DEFAULT_ORIENTATION
+  width, height = ORIENTATIONS[orientation]
   if isinstance(background, Image.Image):
     card = _cover(background, width, height)
   else:
     with Image.open(background) as picture:
       picture.load()
+      if shows_whole_picture:
+        width, height = card_size(picture, orientation)
       card = _cover(picture, width, height)
   # A gentle dark veil over the whole picture, so white words read on light pictures too.
   card = Image.blend(card, Image.new("RGB", card.size, (0, 0, 0)), 0.28)

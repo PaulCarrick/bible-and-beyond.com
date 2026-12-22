@@ -562,8 +562,9 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
               </button>
             )}
             <p className="field-hint">
-              Your pictures are shown only to you, and to whoever you give a card made with one. The card shows the
-              middle of the picture.
+              Your pictures are shown only to you, and to whoever you give a card made with one. The card
+              shows the whole picture when it is tall and you choose Portrait, or wide and you choose Landscape;
+              otherwise it shows the middle.
             </p>
           </div>
         ) : (
