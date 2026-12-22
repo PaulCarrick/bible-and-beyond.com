@@ -148,7 +148,7 @@ class SignUpSheetForm extends FormBase {
       (string) $group['sheet_notes_html'],
       6,
       FALSE,
-      (string) $this->t('Shown at the foot of the sheet with no heading; leave empty for none.'),
+      (string) $this->t('Shown at the foot of the sheet with no heading; leave empty for none. They are left off when the sheet runs over with them and fits on one page without them.'),
     );
     // Saved only when asked (2026-11-27, the owner's request), for this report and group (report_notes).
     $form['group_box']['save_notes'] = [
@@ -237,7 +237,10 @@ class SignUpSheetForm extends FormBase {
     if ($sheet['split_dates']) {
       $warnings[] = $this->t('Split between two pages: @dates.', ['@dates' => implode('; ', $sheet['split_dates'])]);
     }
-    if ($sheet['notes_alone']) {
+    if ($sheet['notes_left_out']) {
+      $warnings[] = $this->t('The notes will be left off, because the sheet fits on one page without them.');
+    }
+    elseif ($sheet['notes_alone']) {
       $warnings[] = $this->t('The notes will be on a page by themselves.');
     }
     elseif ($sheet['notes_split']) {
