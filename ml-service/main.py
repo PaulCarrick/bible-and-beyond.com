@@ -1146,7 +1146,8 @@ def card_video_file(key: str, file: Literal["file", "picture"]):
     raise HTTPException(status_code=404, detail="That video is no longer here.")
   return FileResponse(
     path, media_type="video/mp4" if file == "file" else "image/jpeg",
-    headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex"},
+    # Asked for again each time: a new video of the same card takes this address over.
+    headers={"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex"},
   )
 
 

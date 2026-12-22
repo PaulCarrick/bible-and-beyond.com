@@ -1204,7 +1204,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           minutes). Your own songs, up to 10, are kept for your next videos, seen only by you, until you press{' '}
           <em>Remove this song</em>; use only music you have the right to share. Then choose how much of the song to use
           and press <em>Make the video</em>. When it is ready it plays on the page, and <em>Download the video</em> saves
-          it. It is also kept on My cards, under <em>My videos</em>, for a month. A song from the Christian media is named in small letters on the video. You
+          it. It is also kept on My cards, under <em>My videos</em>, for a month. Another
+          video of the same card replaces it, also in emails and notices that have it. A song from the Christian media is named in small letters on the video. You
           can make up to 20 videos a day.
         </p>
         <Screenshot
