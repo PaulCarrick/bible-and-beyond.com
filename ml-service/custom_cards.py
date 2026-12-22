@@ -14,6 +14,10 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
   editor, take the place of the verse's words on the card (the reference stays under them). Since 2026-12-04 the
   card shows it as the editor does (card_text.py: fonts, sizes, bold, italics, colours, alignment, lists...); the
   HTML is read and rebuilt there, keeping only what it understands, and the email shows it with inline styles.
+- Font, style, size and color of the verse and its reference (added 2026-12-22 at the owner's request;
+  card_text.VerseStyle), starting as every card was before. An own message keeps the formatting of its editor instead.
+- Position (the same day, the owner's request): the words at the top, the middle or the bottom of the card, a verse or an
+  own message alike.
 - "Use your own picture" (added 2026-12-22 at the owner's request): a logged-in member's uploaded picture as the
   background (card_pictures.py). Only that member can use it, so the functions here take who is asking. The card
   takes such a picture's proportions, so none of it is cut off (message_cards.card_size).
@@ -33,6 +37,7 @@ import sms
 import verse_images
 from accounts import site_link
 import card_text
+from card_text import VerseStyle
 from contact import EMAIL_LIMIT, EMAIL_PATTERN, MailUnavailable, load_mail_settings, send_email
 import pii
 from search import connect
@@ -127,8 +132,9 @@ def _find(translation: str, book: int, chapter: int, verse: int, end_verse: int 
 
 
 def _draw(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
-          end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center",
-          user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION):
+          end_verse: int | None = None, style: VerseStyle = VerseStyle(), align: str = "center",
+          user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION,
+            position: str = message_cards.DEFAULT_POSITION):
   """The verse (with "text" the words on the card: the member's own message when there is one, and "message_html"
   that message cleaned, else None) and the card drawn."""
   found = _find(translation, book, chapter, verse, end_verse)
@@ -138,29 +144,36 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
     # A card with the member's own message carries nothing of the verse (the owner's rule, 2026-11-28): no caption
     # on the card, in the email or the text. The verse is still kept (the saved card's place), never shown.
     found.update(text=message["text"], message_html=message["html"], caption="", copyright="")
-  if face not in message_cards.FACES:
-    raise CardProblem("Choose a font from the list.")
-  found["face"] = face
+  if message:
+    # The message has the formatting of its editor, not the verse's.
+    style = VerseStyle()
+  if style.problem():
+    raise CardProblem(style.problem())
+  found["style"] = style
   if align not in message_cards.ALIGNMENTS:
     raise CardProblem("Choose how to line up the words from the list.")
   found["align"] = align
   if orientation not in message_cards.ORIENTATIONS:
     raise CardProblem("Choose portrait or landscape.")
   found["orientation"] = orientation
+  if position not in message_cards.POSITIONS:
+    raise CardProblem("Choose top, middle or bottom.")
+  found["position"] = position
   card = message_cards.render(
     _background(background_id, user_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
-    face=face, align=align, message_html=found["message_html"], orientation=orientation,
-    shows_whole_picture=card_pictures.is_own(background_id),
+    style=style, align=align, message_html=found["message_html"], orientation=orientation,
+    shows_whole_picture=card_pictures.is_own(background_id), position=position,
   )
   return found, card
 
 
 def preview(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
-            end_verse: int | None = None, face: str = message_cards.DEFAULT_FACE, align: str = "center",
-            user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION) -> dict:
+            end_verse: int | None = None, style: VerseStyle = VerseStyle(), align: str = "center",
+            user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION,
+            position: str = message_cards.DEFAULT_POSITION) -> dict:
   """The card as it will look, inline (a data: address), with its words (the verse's, or the member's own message)
   and caption. user_id: the member asking, None when logged out."""
-  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align, user_id, orientation)
+  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position)
   buffer = io.BytesIO()
   card.save(buffer, "JPEG", quality=message_cards.JPEG_QUALITY, optimize=True, progressive=True)
   return {
@@ -272,14 +285,15 @@ def save(
   card_id: int | None = None,
   message_html: str | None = None,
   end_verse: int | None = None,
-  face: str = message_cards.DEFAULT_FACE,
+  style: VerseStyle = VerseStyle(),
   align: str = "center",
   orientation: str = message_cards.DEFAULT_ORIENTATION,
+  position: str = message_cards.DEFAULT_POSITION,
 ) -> dict:
   """Draws the card (with the member's own message when given) and keeps it on the member's My cards
   (saved_cards.py); card_id: the saved card being edited. The page calls it when a logged-in member downloads a
   card."""
-  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align, user_id, orientation)
+  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position)
   try:
     return saved_cards.keep(user_id, found, background_id, picture, card_id)
   except saved_cards.SavedCardProblem as problem:
@@ -299,9 +313,10 @@ def send(
   editing_card_id: int | None = None,
   message_html: str | None = None,
   end_verse: int | None = None,
-  face: str = message_cards.DEFAULT_FACE,
+  style: VerseStyle = VerseStyle(),
   align: str = "center",
   orientation: str = message_cards.DEFAULT_ORIENTATION,
+  position: str = message_cards.DEFAULT_POSITION,
 ) -> dict:
   """Sends the card to a site user (recipient_id) or an email address: the one drawn from the verse and background
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
@@ -337,7 +352,7 @@ def send(
         found["text"] = ""
     picture = None
   else:
-    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, face, align, sender["id"], orientation)
+    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, sender["id"], orientation, position)
     card = message_cards.save_card(picture)
   try:
     settings = load_mail_settings()

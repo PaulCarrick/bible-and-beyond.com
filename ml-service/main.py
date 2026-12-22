@@ -36,6 +36,7 @@ from accounts import (
 )
 import custom_cards
 import card_pictures
+from card_text import VerseStyle
 import saved_cards
 import my_forms
 import team_songs
@@ -1065,7 +1066,6 @@ def day_card_custom(
   verse: int = Query(ge=1, le=176),
   background: str = Query(max_length=60),
   end_verse: int | None = Query(default=None, ge=1, le=176),
-  face: str = Query(default="script", max_length=12),
   align: str = Query(default="center", max_length=8),
   orientation: str = Query(default="portrait", max_length=10),
 ):
@@ -1073,7 +1073,7 @@ def day_card_custom(
   address). The Bible may be one of the site's or a YouVersion Bible (verse_text.py)."""
   try:
     return custom_cards.preview(
-      translation, book, chapter, verse, background, end_verse=end_verse, face=face, align=align, orientation=orientation,
+      translation, book, chapter, verse, background, end_verse=end_verse, align=align, orientation=orientation,
       user_id=card_maker_id(request, background),
     )
   except custom_cards.CardProblem as problem:
@@ -1084,15 +1084,28 @@ def day_card_custom(
 MESSAGE_FIELD = Field(default=None, max_length=2 * custom_cards.MESSAGE_HTML_LIMIT)
 
 
-class CardPreviewRequest(BaseModel):
+class CardStyleRequest(BaseModel):
+  """How the verse is written on the card (card_text.VerseStyle), as every card was before unless chosen."""
+
+  face: str = Field(default="script", max_length=12)
+  bold: bool = True
+  italic: bool = False
+  size: str = Field(default="automatic", max_length=10)
+  color: str = Field(default="#ffffff", max_length=7)
+  # Where the words stand, a verse or an own message: "top", "middle" (the start) or "bottom" (message_cards.POSITIONS).
+  position: str = Field(default="middle", max_length=10)
+
+  def verse_style(self) -> VerseStyle:
+    return VerseStyle(self.face, self.bold, self.italic, self.size, self.color)
+
+
+class CardPreviewRequest(CardStyleRequest):
   translation: str = Field(max_length=20)
   book: int = Field(ge=1, le=66)
   chapter: int = Field(ge=1, le=150)
   verse: int = Field(ge=1, le=176)
   # The last verse of a range (in the same chapter); None for one verse.
   end_verse: int | None = Field(default=None, ge=1, le=176)
-  # The card's font: "script" (the start), "serif" or "plain" (message_cards.FACES).
-  face: str = Field(default="script", max_length=12)
   # How the words are lined up: "center" (the start), "left" or "right".
   align: str = Field(default="center", max_length=8)
   # The card's shape: "portrait" (the start) or "landscape" (message_cards.ORIENTATIONS).
@@ -1104,11 +1117,12 @@ class CardPreviewRequest(BaseModel):
 
 @app.post("/day-card/custom")
 def day_card_custom_with_message(body: CardPreviewRequest, request: Request):
-  """The card with the visitor's own message in place of the verse's words (too long for a query string)."""
+  """The card as the card maker asks for it: with the verse's font, style, size and color, or with the visitor's own
+  message in place of the verse's words (too long for a query string)."""
   try:
     return custom_cards.preview(
-      body.translation, body.book, body.chapter, body.verse, body.background, body.message, body.end_verse, body.face, body.align,
-      card_maker_id(request, body.background), body.orientation,
+      body.translation, body.book, body.chapter, body.verse, body.background, body.message, body.end_verse, body.verse_style(), body.align,
+      card_maker_id(request, body.background), body.orientation, body.position,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1121,14 +1135,13 @@ def card_recipients(request: Request):
   return {"recipients": custom_cards.recipients(user["id"])}
 
 
-class CardSendRequest(BaseModel):
+class CardSendRequest(CardStyleRequest):
   # The card drawn from a verse and background, or saved_card_id: one of the member's saved cards as it was kept.
   translation: str | None = Field(default=None, max_length=20)
   book: int | None = Field(default=None, ge=1, le=66)
   chapter: int | None = Field(default=None, ge=1, le=150)
   verse: int | None = Field(default=None, ge=1, le=176)
   end_verse: int | None = Field(default=None, ge=1, le=176)
-  face: str = Field(default="script", max_length=12)
   # How the words are lined up: "center" (the start), "left" or "right".
   align: str = Field(default="center", max_length=8)
   # The card's shape: "portrait" (the start) or "landscape" (message_cards.ORIENTATIONS).
@@ -1153,8 +1166,8 @@ def day_card_send(body: CardSendRequest, request: Request):
     return custom_cards.send(
       user, body.translation, body.book, body.chapter, body.verse, body.background,
       recipient_id=body.recipient_id, email_address=body.email,
-      saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message, end_verse=body.end_verse, face=body.face, align=body.align,
-      orientation=body.orientation,
+      saved_card_id=body.saved_card_id, editing_card_id=body.card_id, message_html=body.message, end_verse=body.end_verse, style=body.verse_style(), align=body.align,
+      orientation=body.orientation, position=body.position,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1163,15 +1176,13 @@ def day_card_send(body: CardSendRequest, request: Request):
 # --- My cards (saved_cards.py, added 2026-11-26) ---------------------------------------------------------------
 
 
-class CardSaveRequest(BaseModel):
+class CardSaveRequest(CardStyleRequest):
   translation: str = Field(max_length=20)
   book: int = Field(ge=1, le=66)
   chapter: int = Field(ge=1, le=150)
   verse: int = Field(ge=1, le=176)
   # The last verse of a range (in the same chapter); None for one verse.
   end_verse: int | None = Field(default=None, ge=1, le=176)
-  # The card's font: "script" (the start), "serif" or "plain" (message_cards.FACES).
-  face: str = Field(default="script", max_length=12)
   # How the words are lined up: "center" (the start), "left" or "right".
   align: str = Field(default="center", max_length=8)
   # The card's shape: "portrait" (the start) or "landscape" (message_cards.ORIENTATIONS).
@@ -1190,7 +1201,7 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
     return {
       "card": custom_cards.save(
         user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message,
-        body.end_verse, body.face, body.align, body.orientation,
+        body.end_verse, body.verse_style(), body.align, body.orientation, body.position,
       )
     }
   except custom_cards.CardProblem as problem:

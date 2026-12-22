@@ -3542,6 +3542,17 @@ div.welcome-lead > p {
   min-width: 0;
 }
 
+.custom-card-choices input[type='color'] {
+  width: 4rem;
+  height: 2.2rem;
+  padding: 0.15rem;
+  cursor: pointer;
+}
+
+.custom-card-choices .field-hint {
+  margin: 0;
+}
+
 /* "Add my own message", beside the verse: the box and its words on one line, level with the selects. */
 .custom-card-choices label.custom-card-own-message {
   flex-direction: row;

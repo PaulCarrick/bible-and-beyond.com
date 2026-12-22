@@ -267,3 +267,15 @@ def test_the_tool_never_takes_the_cards_account_from_its_caller():
     capture_output=True, text=True,
   )
   assert json.loads(answer.stdout)["ok"] is False
+
+
+def test_a_card_keeps_how_its_verse_is_written(outbox):
+  register("ann")
+  style = {"face": "lora", "bold": False, "italic": True, "size": "large", "color": "#ffd700", "position": "bottom"}
+  before = client.post("/saved-cards", json=JOHN_3_16).json()["card"]
+  assert {key: before[key] for key in style} == {"face": "script", "bold": True, "italic": False, "size": "automatic", "color": "#ffffff", "position": "middle"}
+  changed = client.post("/saved-cards", json={**JOHN_3_16, **style, "card_id": before["id"]}).json()["card"]
+  assert changed["id"] == before["id"] and {key: changed[key] for key in style} == style
+  sent = client.post("/day-card/send", json={**JOHN_3_16, **style, "email": f"friend@{DOMAIN}"})
+  assert sent.status_code == 200 and {key: sent.json()["card"][key] for key in style} == style
+  assert {key: client.get("/saved-cards").json()["cards"][0][key] for key in style} == style

@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import card_text
 from site_settings import get_public_settings
 import verse_images
 
@@ -71,35 +72,26 @@ def card_file(name: str) -> Path | None:
   return path if path.is_file() else None
 
 
-# The faces a card can be written in (the card maker's Font choice, the owner's request, 2026-12-04): the script face
-# (Dancing Script, a variable font, the one every card had before and still the default), a serif and a plain face
-# (DejaVu, fonts/DejaVu-LICENSE.txt). Each: (bold file, regular file; None for a variable font).
-FONTS_FOLDER = Path(__file__).resolve().parent / "fonts"
-FACES = {
-  "script": ("DancingScript.ttf", None),
-  "serif": ("DejaVuSerif-Bold.ttf", "DejaVuSerif.ttf"),
-  "plain": ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf"),
-}
-DEFAULT_FACE = "script"
 # How a card's words are lined up (the card maker's Alignment, the owner's request the same day); the reference under
 # them and the site's name stay centred.
 ALIGNMENTS = ("center", "left", "right")
+# Where the words stand on the card (the owner's request, 2026-12-22, so they can keep clear of what is in the picture):
+# "bottom" ends just above the Bible's copyright line and the site's name.
+POSITIONS = ("top", "middle", "bottom")
+DEFAULT_POSITION = "middle"
 # A member's own message may be long (custom_cards.MESSAGE_TEXT_LIMIT), so it may be drawn smaller than a verse.
 SMALLEST_MESSAGE_SIZE = 26
 
 
-def _font(size: int, bold: bool = True, face: str = DEFAULT_FACE):
+def _font(size: int, bold: bool = True):
   from PIL import ImageFont
 
-  bold_file, regular_file = FACES.get(face, FACES[DEFAULT_FACE])
-  if regular_file is None:
-    font = ImageFont.truetype(str(FONTS_FOLDER / bold_file), size)
-    try:
-      font.set_variation_by_axes([700 if bold else 500])
-    except (OSError, AttributeError):  # a FreeType without variable fonts: the font's own weight
-      pass
-    return font
-  return ImageFont.truetype(str(FONTS_FOLDER / (bold_file if bold else regular_file)), size)
+  font = ImageFont.truetype(str(FONT_PATH), size)
+  try:
+    font.set_variation_by_axes([700 if bold else 500])
+  except (OSError, AttributeError):  # a FreeType without variable fonts: the font's own weight
+    pass
+  return font
 
 
 def _wrap(words: list[str], font, width: int) -> list[str]:
@@ -133,17 +125,17 @@ def _words(text: str, keep_line_breaks: bool = False) -> list[str]:
   return words
 
 
-def fit_text(text: str, width: int, height: int, keep_line_breaks: bool = False, face: str = DEFAULT_FACE,
+def fit_text(text: str, width: int, height: int, keep_line_breaks: bool = False,
              smallest: int = SMALLEST_SIZE) -> tuple[int, list[str]]:
   """The largest size (and its lines) at which the words fit the box; at the smallest size, as many words as fit
   followed by "…". keep_line_breaks: the text's own lines start new lines on the card (a member's own message)."""
   words = _words(text, keep_line_breaks)
   for size in range(LARGEST_SIZE, smallest - 1, -2 if smallest < SMALLEST_SIZE else -4):
-    font = _font(size, face=face)
+    font = _font(size)
     lines = _wrap(words, font, width)
     if len(lines) * size * LINE_SPACING <= height and all(font.getlength(line) <= width for line in lines):
       return size, lines
-  font = _font(smallest, face=face)
+  font = _font(smallest)
   room = max(1, int(height // (smallest * LINE_SPACING)))
   # The most words that fit with "…" after them (a binary search: a long reading has thousands of words).
   fits = lambda count: len(_wrap(words[:count] + ["…"], font, width)) <= room
@@ -215,18 +207,18 @@ def plain_background():
 
 
 def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = "",
-           face: str = DEFAULT_FACE, align: str = "center", message_html: str | None = None,
-           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False):
+           style: card_text.VerseStyle = card_text.VerseStyle(), align: str = "center", message_html: str | None = None,
+           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False, position: str = DEFAULT_POSITION):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
   the words run on as one paragraph. copyright: the Bible's copyright line (a YouVersion Bible's, verse_text.py),
-  drawn small in a plain face above the site's name. face: the card's font (FACES; the script face unless chosen).
+  drawn small in a plain face above the site's name. style: how the verse and its reference are written (VerseStyle).
   align: how the words are lined up (ALIGNMENTS); the caption stays centred. message_html: a member's own message as
-  the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, face and align.
+  the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, style and align.
   orientation: the card's shape (ORIENTATIONS), portrait unless chosen. shows_whole_picture: the card takes the
   proportions of its background when they are of that shape (card_size), so nothing is cut off: a member's own
-  picture."""
+  picture. position: where the words and the caption stand (POSITIONS)."""
   from PIL import Image, ImageFont
 
   orientation = orientation if orientation in ORIENTATIONS else DEFAULT_ORIENTATION
@@ -242,37 +234,50 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   # A gentle dark veil over the whole picture, so white words read on light pictures too.
   card = Image.blend(card, Image.new("RGB", card.size, (0, 0, 0)), 0.28)
 
-  face = face if face in FACES else DEFAULT_FACE
-  caption_font = _font(64, face=face)
-  footer_font = _font(40, bold=False, face=face)
+  caption_font = _font(64)
+  footer_font = _font(40, bold=False)
   caption_height = round(64 * 1.6) if caption else 0
   # The copyright line, in a plain small face (a script face is hard to read that small), wrapped to the card.
   notice_font = ImageFont.truetype(str(NOTICE_FONT_PATH), NOTICE_SIZE) if copyright else None
   notice_lines = _wrap(copyright.split(), notice_font, width - 2 * MARGIN)[:3] if copyright else []
   notice_height = len(notice_lines) * NOTICE_LINE + (12 if notice_lines else 0)
   room = height - 2 * MARGIN - caption_height - 80 - notice_height
-  if message_html:
-    import card_text
 
-    blocks = card_text.parse(message_html)
-    _, message_lines = card_text.fit(blocks, width - 2 * MARGIN, room, LARGEST_SIZE, SMALLEST_MESSAGE_SIZE)
+  def top_of(block: float) -> int:
+    """Where the words start, for a block of that height (with the caption)."""
+    if position == "top":
+      return MARGIN
+    if position == "bottom":
+      return max(MARGIN, int(height - MARGIN - 80 - notice_height - block))
+    return max(MARGIN, int((height - 80 - notice_height - block) // 2))
+
+  is_styled = style != card_text.VerseStyle()
+  if message_html or is_styled:
+    if message_html:
+      blocks, largest = card_text.parse(message_html), LARGEST_SIZE
+    else:
+      blocks, largest = card_text.verse_blocks(text, style, align), card_text.VERSE_SIZES[style.size]
+    message_size, message_lines = card_text.fit(blocks, width - 2 * MARGIN, room, largest, SMALLEST_MESSAGE_SIZE)
     block = sum(line["height"] for line in message_lines) + caption_height
-    top = max(MARGIN, (height - 80 - notice_height - block) // 2)
-    card, words_end = card_text.draw(card, message_lines, top, MARGIN, width - 2 * MARGIN)
+    card, words_end = card_text.draw(card, message_lines, top_of(block), MARGIN, width - 2 * MARGIN)
     if caption:
-      _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
+      # The reference in the verse's style, on one line (a wide font is drawn smaller to keep it there), never larger
+      # than the verse.
+      _, caption_lines = card_text.fit(
+        card_text.verse_blocks(caption, style), width - 2 * MARGIN, round(64 * card_text.LINE_SPACING), min(64, message_size), SMALLEST_MESSAGE_SIZE,
+      )
+      card, _ = card_text.draw(card, caption_lines, words_end + round(64 * 0.35), MARGIN, width - 2 * MARGIN)
     if notice_lines:
       _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], height - MARGIN - 40 - notice_height)
     _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], height - MARGIN + 10 - 40)
     return card
   size, lines = fit_text(
-    text, width - 2 * MARGIN, room, keep_line_breaks, face, SMALLEST_MESSAGE_SIZE if keep_line_breaks else SMALLEST_SIZE,
+    text, width - 2 * MARGIN, room, keep_line_breaks, SMALLEST_MESSAGE_SIZE if keep_line_breaks else SMALLEST_SIZE,
   )
-  font = _font(size, face=face)
+  font = _font(size)
   line_height = round(size * LINE_SPACING)
   block = len(lines) * line_height + caption_height
-  top = max(MARGIN, (height - 80 - notice_height - block) // 2)
-  words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top, align if align in ALIGNMENTS else "center")
+  words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top_of(block), align if align in ALIGNMENTS else "center")
   if caption:
     _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
   if notice_lines:
