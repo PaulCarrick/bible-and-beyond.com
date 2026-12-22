@@ -129,7 +129,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           <strong>Your own songs for card videos,</strong> if you add any: the sound of each and its name, heard only by
           you and by whoever you give a video made with one. Each is deleted when you remove it or when your account is
           deleted. The videos you make are kept on our server for a month (or a month after one is last sent in an
-          email or notice), then deleted. Each has an address that cannot be guessed: only you see it until you send it,
+          email, text or notice), then deleted. Each has an address that cannot be guessed: only you see it until you send it,
           and then anyone who has the link can play the video.
         </li>
         <li>

@@ -800,10 +800,10 @@ export async function fetchCardRecipients(): Promise<{ id: number; name: string 
 
 // The card to send: one drawn from a verse and background (cardId: the saved card being edited, which it then
 // replaces; message: the member's own message in place of the verse's words), or one of the member's saved cards as
-// it was kept.
+// it was kept (sendsVideo: the video made of it, in place of the picture).
 export type CardToSend =
   | { verse: CardVerse; background: string; cardId?: number; message?: string }
-  | { savedCardId: number }
+  | { savedCardId: number; sendsVideo?: boolean }
 
 // sendAt: when to send it, or null for now. The answer's scheduled says when a later card goes, in words.
 export async function sendCustomCard(
@@ -817,7 +817,7 @@ export async function sendCustomCard(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...('savedCardId' in card
-        ? { saved_card_id: card.savedCardId }
+        ? { saved_card_id: card.savedCardId, send_video: card.sendsVideo ?? false }
         : { ...card.verse, background: card.background, card_id: card.cardId ?? null, message: card.message ?? null }),
       ...('recipientId' in to ? { recipient_id: to.recipientId } : { email: to.email }),
       ...(sendAt ? { send_at: sendAt.toISOString(), timezone: ownTimeZone() } : {}),
@@ -836,6 +836,8 @@ export interface ScheduledCard {
   state: 'waiting' | 'sent' | 'failed'
   sent_by: string | null
   problem: string | null
+  // It goes (or went) as the card's video, not its picture.
+  is_video: boolean
 }
 
 export async function fetchScheduledCards(): Promise<ScheduledCard[]> {
@@ -2308,6 +2310,8 @@ export interface SavedCardVideo {
   song: string
   created_at: string
   keep_until: string
+  // The saved card it was made of; null when that card is gone, or for a video made before this was kept.
+  card_id: number | null
 }
 
 export async function fetchCardVideos(): Promise<SavedCardVideo[]> {

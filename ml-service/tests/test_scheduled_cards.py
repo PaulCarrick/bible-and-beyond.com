@@ -219,3 +219,23 @@ def test_scheduling_counts_toward_the_cards_a_day_and_so_many_can_wait(monkeypat
   monkeypatch.setattr(custom_cards, "SENDS_PER_DAY", 20)
   monkeypatch.setattr(scheduled_cards, "MOST_WAITING", 2)
   assert send(ahead(hours=3)).status_code == 409
+
+
+def test_someone_a_card_cannot_reach_is_refused_when_it_is_scheduled(outbox):
+  ruth = register("ruth")
+  register("ann")
+
+  def change(columns):
+    with connect() as connection:
+      connection.execute(f"UPDATE users SET {columns} WHERE id = %s", (ruth["id"],))
+
+  change("email_verified_at = NULL")
+  for send_at in (None, ahead(hours=1)):
+    answer = send(send_at, email=None, recipient_id=ruth["id"])
+    assert answer.status_code == 422 and "cannot reach Ruth Member" in answer.json()["detail"]
+    assert "@" not in answer.json()["detail"]
+  assert listed() == [] and outbox["emails"] == []
+  # Their address typed in works, and so does the account once it is confirmed.
+  assert send(ahead(hours=1)).status_code == 200
+  change("email_verified_at = now()")
+  assert send(ahead(hours=1), email=None, recipient_id=ruth["id"]).status_code == 200

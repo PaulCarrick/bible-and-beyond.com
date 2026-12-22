@@ -17,7 +17,7 @@ import {
 import { cardPicture } from './cardPicture'
 import { cardFonts, cardSizes, cardTypes, defaultCardStyle } from './cardStyle'
 import type { CardStyle } from './cardStyle'
-import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, SavedCard } from './api'
+import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, SavedCard, SavedCardVideo } from './api'
 import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
 import { ownTimeZone } from './timeZones'
@@ -711,6 +711,8 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
 interface SendCardProps {
   card: CardToSend
   caption: string
+  // The video made of this saved card, when there is one: it can go instead of the picture.
+  video?: SavedCardVideo
   // The card as kept on My cards after it went or was scheduled (null when it could not be kept).
   onSent?: (card: SavedCard | null) => void
 }
@@ -726,7 +728,7 @@ function dateAndTime(moment: Date): { date: string; time: string } {
 
 // Send the card: to a site user chosen by name (they get it the way they chose on My account: email, text or
 // both), or to an email address typed in; now, or at a date and time chosen (the owner's request, 2026-12-22).
-export function SendCard({ card, caption, onSent }: SendCardProps) {
+export function SendCard({ card, caption, video, onSent }: SendCardProps) {
   const { user } = useContext(AccountContext)
   const hasEmail = Boolean(user?.email)
   const [mode, setMode] = useState<'member' | 'email'>('member')
@@ -740,6 +742,9 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
   // The boxes show the time now until they are changed; unchanged, the card goes at once.
   const [now, setNow] = useState(() => new Date())
   const [chosenTime, setChosenTime] = useState<{ date: string; time: string } | null>(null)
+  // A card that has a video goes as the video unless the picture is chosen.
+  const [choosesPicture, setChoosesPicture] = useState(false)
+  const sendsVideo = Boolean(video) && !choosesPicture
   const radioName = useId()
   const { date, time } = chosenTime ?? dateAndTime(now)
 
@@ -776,8 +781,10 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
     }
     setIsSending(true)
     try {
-      const sent = await sendCustomCard(card, mode === 'member' ? { recipientId } : { email: email.trim() }, sendAt)
-      const name = caption ? `The card of ${caption}` : 'Your card'
+      const toSend = 'savedCardId' in card ? { ...card, sendsVideo } : card
+      const sent = await sendCustomCard(toSend, mode === 'member' ? { recipientId } : { email: email.trim() }, sendAt)
+      const kind = sendsVideo ? 'video' : 'card'
+      const name = caption ? `The ${kind} of ${caption}` : `Your ${kind}`
       if (sent.scheduled) {
         setMessage(`${name} will be sent to ${sent.sent_to} on ${sent.scheduled}. It is listed on My cards, where you can cancel it.`)
       } else {
@@ -796,6 +803,34 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
   return (
     <fieldset className="custom-card-send">
       <legend>Send the card</legend>
+      {video && (
+        <div className="custom-card-send-to">
+          <label>
+            <input
+              type="radio"
+              name={`${radioName}-kind`}
+              checked={sendsVideo}
+              onChange={() => setChoosesPicture(false)}
+            />{' '}
+            The video with music ({video.song})
+          </label>
+          <label>
+            <input
+              type="radio"
+              name={`${radioName}-kind`}
+              checked={!sendsVideo}
+              onChange={() => setChoosesPicture(true)}
+            />{' '}
+            The picture only
+          </label>
+          {sendsVideo && (
+            <p className="field-hint">
+              They get its picture with a play button; a click opens the video on this site. Anyone with the link can
+              play it, and it is kept for a month after it goes.
+            </p>
+          )}
+        </div>
+      )}
       <div className="custom-card-send-to">
         <label>
           <input type="radio" name={radioName} checked={mode === 'member'} onChange={() => setMode('member')} /> To
@@ -876,7 +911,13 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
       </p>
       <div className="note-actions">
         <button type="button" className="primary-button" onClick={() => void send()} disabled={isSending}>
-          {chosenTime ? (isSending ? 'Scheduling…' : 'Schedule the card') : isSending ? 'Sending…' : 'Send the card'}
+          {chosenTime
+            ? isSending
+              ? 'Scheduling…'
+              : `Schedule the ${sendsVideo ? 'video' : 'card'}`
+            : isSending
+              ? 'Sending…'
+              : `Send the ${sendsVideo ? 'video' : 'card'}`}
         </button>
       </div>
       {message && (

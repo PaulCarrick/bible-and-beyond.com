@@ -16,13 +16,16 @@ from fastapi.testclient import TestClient
 import accounts
 import card_songs
 import card_videos
+import custom_cards
 import group_schedules
 import groups
 import member_messages
 import music
 import pii_sql
 import saved_cards
+import scheduled_cards
 import site_users
+import sms
 from main import app
 from search import connect
 
@@ -463,3 +466,59 @@ def test_a_notice_plays_its_video_until_it_is_deleted(group):
   card_videos.delete(saved_cards.account_for_admin(7777, ADMIN["email"])["id"], key)
   [waiting] = member_messages.list_notices("group", group["id"])
   assert waiting["saved_video_id"] is None
+
+
+def test_a_cards_video_is_sent_now_or_later_in_place_of_its_picture(tmp_path, monkeypatch):
+  emails, texts = [], []
+  monkeypatch.setattr(custom_cards, "load_mail_settings", lambda: {"from_address": "site@example.test"})
+  monkeypatch.setattr(custom_cards, "send_email", lambda settings, email, recipients=None: emails.append(email))
+  monkeypatch.setenv("SITE_URL", "https://site.example")
+  custom_cards._sends.clear()
+  ann = register("ann")
+  site_song(tmp_path, SITE_SONG, True)
+  card, other = saved_card(), saved_card(verse=17)
+  body = {"saved_card_id": card["id"], "email": "friend@example.test", "send_video": True}
+
+  # A card with no video, and one that is not on My cards, are refused.
+  assert "no video yet" in client.post("/day-card/send", json=body).json()["detail"]
+  key = make(card["id"], SITE_SONG)["id"]
+  assert client.post("/day-card/send", json={**body, "saved_card_id": other["id"]}).status_code == 422
+  assert client.get("/card-videos").json()["videos"][0]["card_id"] == card["id"]
+  link = f"https://site.example/api/card-video/{key}"
+
+  def check(email):
+    text = email.get_body(("plain",)).get_content()
+    html = email.get_body(("html",)).get_content()
+    assert f"Watch the video: {link}" in text
+    assert f'<a href="{link}"><img src="cid:' in html
+    assert "read=BSB" in html.split("</p>")[1]
+    assert list(email.iter_attachments()) == []
+
+  assert client.post("/day-card/send", json=body).status_code == 200
+  check(emails.pop())
+
+  # Later: listed as the video, kept while it waits and for a month after it goes.
+  send_at = datetime.now(timezone.utc) + timedelta(days=60)
+  assert client.post("/day-card/send", json={**body, "send_at": send_at.isoformat()}).status_code == 200
+  assert client.get("/scheduled-cards").json()["cards"][0]["is_video"]
+  with connect() as connection:
+    assert connection.execute("SELECT keep_until FROM card_videos WHERE key = %s", (key,)).fetchone()[0] > send_at + timedelta(days=27)
+    connection.execute("UPDATE card_videos SET keep_until = now() - interval '1 day' WHERE key = %s", (key,))
+  card_videos.remove_old()
+  assert scheduled_cards.send_due(send_at)["sent"] == 1
+  check(emails.pop())
+
+  # Deleted while a card waits for it: the picture goes, with its verse link as before.
+  assert client.post("/day-card/send", json={**body, "send_at": send_at.isoformat()}).status_code == 200
+  card_videos.delete(ann["id"], key)
+  assert scheduled_cards.send_due(send_at)["sent"] == 1
+  assert "Watch the video" not in emails[0].get_body(("plain",)).get_content()
+
+  # A text carries the video's link and its picture.
+  make(card["id"], SITE_SONG)
+  key = client.get("/card-videos").json()["videos"][0]["id"]
+  monkeypatch.setattr(custom_cards, "recipient_name", lambda sender, recipient: "Ben")
+  monkeypatch.setattr(sms, "can_reach", lambda recipient: True)
+  monkeypatch.setattr(sms, "deliver", lambda *arguments: texts.append(arguments) or {"text": True})
+  assert client.post("/day-card/send", json={"saved_card_id": card["id"], "recipient_id": ann["id"], "send_video": True}).status_code == 200
+  assert texts[0][3] == texts[0][4].link == f"https://site.example/api/card-video/{key}"

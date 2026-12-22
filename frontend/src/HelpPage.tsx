@@ -1205,7 +1205,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <em>Remove this song</em>; use only music you have the right to share. Then choose how much of the song to use
           and press <em>Make the video</em>. When it is ready it plays on the page, and <em>Download the video</em> saves
           it. It is also kept on My cards, under <em>My videos</em>, for a month. Another
-          video of the same card replaces it, also in emails and notices that have it. A song from the Christian media is named in small letters on the video. You
+          video of the same card replaces it, also in emails and notices that have it. To send the
+          video to someone, press <em>Send</em> beside its card on My cards and choose <em>The video with music</em>, now or for
+          a date and time: they get its picture with a play button, which opens the video on this site. A song from the Christian media is named in small letters on the video. You
           can make up to 20 videos a day.
         </p>
         <Screenshot

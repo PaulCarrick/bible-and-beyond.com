@@ -242,12 +242,15 @@ def list_videos(user_id: int) -> list[dict]:
   _adopt(user_id)
   with connect() as connection:
     rows = connection.execute(
-      "SELECT id, key, title, song_title, created_at, keep_until FROM card_videos WHERE user_id = %s ORDER BY created_at DESC, id DESC",
+      "SELECT id, key, title, song_title, created_at, keep_until, card_id FROM card_videos WHERE user_id = %s ORDER BY created_at DESC, id DESC",
       (user_id,),
     ).fetchall()
   return [
-    {"id": key, "number": number, "title": title, "song": song, "created_at": created.isoformat(), "keep_until": keep_until.isoformat()}
-    for number, key, title, song, created, keep_until in rows
+    {
+      "id": key, "number": number, "title": title, "song": song, "created_at": created.isoformat(),
+      "keep_until": keep_until.isoformat(), "card_id": card_id,
+    }
+    for number, key, title, song, created, keep_until, card_id in rows
     if _path(user_id, key).is_file()
   ]
 
@@ -266,12 +269,13 @@ def delete(user_id: int, key: str) -> None:
 
 
 def remove_old() -> int:
-  """Deletes the videos past their month, except one a scheduled email has still to send. Returns how many."""
+  """Deletes the videos past their month, except one a scheduled email or card has still to send. Returns how many."""
   with connect() as connection:
     rows = connection.execute(
       """
       DELETE FROM card_videos v WHERE keep_until < now()
         AND NOT EXISTS (SELECT 1 FROM group_schedules s WHERE s.saved_video_id = v.id AND s.next_run_at IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM scheduled_cards c WHERE c.video_id = v.id AND c.finished_at IS NULL)
       RETURNING user_id, key
       """
     ).fetchall()
@@ -389,6 +393,15 @@ def chosen(details: dict, user_id: int | None = None) -> tuple[int, int] | None:
   if row is None or not _path(user_id, row[0]).is_file():
     raise CardVideoProblem("That video could not be found. It may have been deleted.", 404)
   return user_id, video_id
+
+
+def of_card(user_id: int, card_id: int | None) -> int:
+  """The number of the video made of one of the member's saved cards, to send in place of its picture."""
+  with connect() as connection:
+    row = connection.execute("SELECT id, key FROM card_videos WHERE user_id = %s AND card_id = %s", (user_id, card_id)).fetchone()
+  if row is None or not _path(user_id, row[1]).with_suffix(".jpg").is_file():
+    raise CardVideoProblem("That card has no video yet. Make one with Video with music on My cards first.")
+  return row[0]
 
 
 def message_card(user_id: int, video_id: int) -> message_cards.MessageCard:

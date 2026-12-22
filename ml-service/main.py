@@ -1274,6 +1274,8 @@ class CardSendRequest(CardStyleRequest):
   recipient_id: int | None = None
   email: str | None = Field(default=None, max_length=320)
   saved_card_id: int | None = None
+  # With saved_card_id: the video made of that card goes instead of its picture.
+  send_video: bool = False
   # The saved card being edited (My cards' Edit): the card sent replaces it.
   card_id: int | None = None
   # "Add my own message": its words take the place of the verse's on the card.
@@ -1296,6 +1298,7 @@ def day_card_send(body: CardSendRequest, request: Request):
       "background_id": body.background, "recipient_id": body.recipient_id, "email_address": body.email,
       "saved_card_id": body.saved_card_id, "editing_card_id": body.card_id, "message_html": body.message,
       "style": body.verse_style(), "align": body.align, "orientation": body.orientation, "position": body.position,
+      "send_video": body.send_video,
     }
     later = scheduled_cards.later_moment(body.send_at)
     if later is not None:
