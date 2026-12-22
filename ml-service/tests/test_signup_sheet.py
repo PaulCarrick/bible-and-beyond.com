@@ -16,6 +16,7 @@ import signup_sheet
 import pii
 from search import connect
 import pii_sql
+from pdf_words import field_widgets, pdf_words
 
 LEADER = 990501
 DOMAIN = "sign-up-sheet-test.example"
@@ -138,9 +139,7 @@ def test_the_pdf_is_made_and_the_title_and_notes_are_kept(setup):
   blank = signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31", "filled": False, "title": "Sheet", "notes": {"html": ""}})
   # Hide emails and phones: neither column, nor anyone's address or number, is on the sheet.
   def words(made):
-    from pypdf import PdfReader
-    from io import BytesIO
-    return " ".join(page.extract_text() for page in PdfReader(BytesIO(base64.b64decode(made["pdf"]))).pages)
+    return pdf_words(base64.b64decode(made["pdf"]))
   shown = words(signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31", "notes": {"html": ""}}))
   hidden = words(signup_sheet.make({"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-31", "hide_contact": True, "notes": {"html": ""}}))
   assert "Email" in shown and "Phone (Text)" in shown and "@" in shown
@@ -176,9 +175,32 @@ def test_the_sheet_is_landscape_unless_portrait_is_chosen(setup):
         words = page.extract_text()
         assert words.count("Name\n") == words.count("CleanUp") and "CONTINUED" not in words
   # An address is shown whole in the narrower columns.
-  assert f"ruth@{DOMAIN}" in pages(orientation="portrait")[0].extract_text()
+  portrait = base64.b64decode(signup_sheet.make({**period, "orientation": "portrait"})["pdf"])
+  (address,) = {widget["/AP"]["/N"].get_object().get_data() for widget in field_widgets(portrait) if widget["/V"] == f"ruth@{DOMAIN}"}
+  assert "".join(f"\\{byte:03o}" for byte in f"ruth@{DOMAIN}".encode()).encode() in address
   with pytest.raises(signup_sheet.SheetProblem, match="Portrait or Landscape"):
     pages(orientation="sideways")
+
+
+@pytest.mark.parametrize("orientation", ["landscape", "portrait"])
+def test_every_name_note_email_and_phone_can_be_filled_in_and_an_empty_one_prints_nothing(setup, orientation):
+  def widgets(**details):
+    period = {"group_id": setup["group"], "start": "2026-12-01", "end": "2026-12-14", "orientation": orientation, "notes": {"html": ""}}
+    return field_widgets(base64.b64decode(signup_sheet.make({**period, **details})["pdf"]))
+
+  blank = widgets(filled=False)
+  assert len(blank) == 2 * 4 * 4  # two Sundays of four rows, each with a Name, Notes, Email and Phone
+  assert len({widget["/T"] for widget in blank}) == len(blank)  # the same name would copy what is typed to both
+  for widget in blank:
+    assert widget["/FT"] == "/Tx" and widget["/F"] == 4 and widget["/V"] == ""  # 4: what is typed prints
+    # No border, background or placeholder of its own.
+    assert "/MK" not in widget and "/BS" not in widget and "/DV" not in widget
+    assert widget["/AP"]["/N"].get_object().get_data().split() == [b"/Tx", b"BMC", b"EMC"]
+  filled = widgets()
+  assert len(filled) == len(blank) + 4  # one more person signed up than expected, so one more row
+  assert {"Ruth Sample", "cookies", f"ruth@{DOMAIN}"} <= {widget["/V"] for widget in filled}
+  hidden = widgets(hide_contact=True)
+  assert len(hidden) == len(filled) // 2 and "Ruth Sample" in {widget["/V"] for widget in hidden}
 
 
 def test_refusals_and_the_tool(setup):

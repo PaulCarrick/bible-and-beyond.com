@@ -15,6 +15,7 @@ import signatures
 from admin_tasks import TaskProblem, next_date
 import pii
 import pii_sql
+from pdf_words import pdf_words
 from search import connect
 from signatures import SignatureProblem
 
@@ -928,9 +929,7 @@ def test_a_reminder_can_carry_the_days_sign_up_sheet_without_emails_or_phones(si
     attachments = list(mailbox[0].iter_attachments())
     assert len(attachments) == 1 and attachments[0].get_content_type() == "application/pdf"
     assert attachments[0].get_filename() == "Thank you for serving 2026-11-29 to 2026-11-29.pdf"
-    from io import BytesIO
-    from pypdf import PdfReader
-    words = " ".join(page.extract_text() for page in PdfReader(BytesIO(attachments[0].get_content())).pages)
+    words = pdf_words(attachments[0].get_content())
     assert "Greeter" in words and "Bring the cards" in words
     assert "Email" not in words and "Phone" not in words and "@" not in words
     assert mailbox[0].get_body(("plain",)).get_content().startswith("You are the greeter next week.")
@@ -945,8 +944,6 @@ def test_a_reminder_can_carry_the_days_sign_up_sheet_without_emails_or_phones(si
 
 def test_a_message_of_a_day_can_carry_the_days_sign_up_sheet(site_users, monkeypatch):
   import day_messages
-  from io import BytesIO
-  from pypdf import PdfReader
 
   open_id, _ = site_users
   with connect() as connection:
@@ -981,7 +978,7 @@ def test_a_message_of_a_day_can_carry_the_days_sign_up_sheet(site_users, monkeyp
     assert by_address["sheet-ann@example.org"] == []  # her only task has no group
     (sheet,) = [attachments for address, attachments in by_address.items() if address != "sheet-ann@example.org"][0]
     assert sheet.get_content_type() == "application/pdf" and sheet.get_filename() == "Thank you for serving 2026-11-29 to 2026-11-29.pdf"
-    words = " ".join(page.extract_text() for page in PdfReader(BytesIO(sheet.get_content())).pages)
+    words = pdf_words(sheet.get_content())
     assert "Greeter" in words and "Bring the cards" in words
     assert "Email" not in words and "Phone" not in words and "@" not in words
   finally:
