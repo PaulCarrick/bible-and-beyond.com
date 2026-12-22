@@ -1,3 +1,4 @@
+import { ownTimeZone } from './timeZones'
 import type {
   BibleChapter,
   ParallelTranslation,
@@ -804,10 +805,12 @@ export type CardToSend =
   | { verse: CardVerse; background: string; cardId?: number; message?: string }
   | { savedCardId: number }
 
+// sendAt: when to send it, or null for now. The answer's scheduled says when a later card goes, in words.
 export async function sendCustomCard(
   card: CardToSend,
   to: { recipientId: number } | { email: string },
-): Promise<{ sent_to: string; ways: string[]; card: SavedCard | null }> {
+  sendAt: Date | null = null,
+): Promise<{ sent_to: string; ways: string[]; scheduled?: string; card: SavedCard | null }> {
   const response = await fetch(`${mlServiceUrl}/day-card/send`, {
     method: 'POST',
     credentials: 'include',
@@ -817,9 +820,33 @@ export async function sendCustomCard(
         ? { saved_card_id: card.savedCardId }
         : { ...card.verse, background: card.background, card_id: card.cardId ?? null, message: card.message ?? null }),
       ...('recipientId' in to ? { recipient_id: to.recipientId } : { email: to.email }),
+      ...(sendAt ? { send_at: sendAt.toISOString(), timezone: ownTimeZone() } : {}),
     }),
   })
   return readJson(response)
+}
+
+// The cards the member chose to send later (scheduled_cards.py), and those that went or failed in the last week.
+export interface ScheduledCard {
+  id: number
+  to: string
+  when: string
+  title: string
+  thumbnail: string
+  state: 'waiting' | 'sent' | 'failed'
+  sent_by: string | null
+  problem: string | null
+}
+
+export async function fetchScheduledCards(): Promise<ScheduledCard[]> {
+  const response = await fetch(`${mlServiceUrl}/scheduled-cards`, { credentials: 'include' })
+  return (await readJson<{ cards: ScheduledCard[] }>(response)).cards
+}
+
+// Cancels a waiting card, or takes one that went or failed off the list. Answers the list.
+export async function cancelScheduledCard(id: number): Promise<ScheduledCard[]> {
+  const response = await fetch(`${mlServiceUrl}/scheduled-cards/${id}`, { method: 'DELETE', credentials: 'include' })
+  return (await readJson<{ cards: ScheduledCard[] }>(response)).cards
 }
 
 // My cards (saved_cards.py): every card a logged-in member downloads or sends is kept there.

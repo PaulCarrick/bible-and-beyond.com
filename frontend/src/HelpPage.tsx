@@ -1187,7 +1187,10 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           again, without changing cards you already made. <em>Download the card</em> saves it. When you are
           logged in you can also send it: to someone on this site, chosen by name (they get it the way they chose on
           their account, by email, text or both), or to any email address you type. The email says it is from you,
-          and replies go to your own email address. You can send up to 20 cards a day. When you are logged in,
+          and replies go to your own email address. The <em>Date</em> and <em>Time</em> are now to start; choose a later
+          one and <em>Schedule the card</em> sends it then (within about five minutes), as it was when you scheduled it.
+          Cards waiting to go are listed at the top of My cards, where <em>Cancel sending</em> stops one. You can send
+          or schedule up to 20 cards a day. When you are logged in,
           <em>Save to My cards</em> keeps the card on <strong>My cards</strong>, and every card you download or send
           is kept there too (in the menu of the account icon at the top
           right), where you can edit it (change its Bible, verse, how the verse is written, message, position, shape or background), download it again, send it or

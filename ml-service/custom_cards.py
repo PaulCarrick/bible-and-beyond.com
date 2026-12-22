@@ -8,6 +8,7 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
 - A card goes to a site user chosen by name (the way they chose on My account: email, text or both, the text as a
   picture message), or to an email address typed in. Its email names the sender, has Reply-To their address when
   they have one, and ends with the "Created by" line. Addresses are never shown to the sender or logged.
+- A date and time to send it later (added 2026-12-22 at the owner's request) is scheduled_cards.py.
 - The card is saved like a picture message's (message_cards.save_card: a random name, deleted after a week), as
   an email carries it inline and a text fetches it from its address.
 - "Add my own message" (added 2026-11-28 at the owner's request): the member's own words, written in the rich text
@@ -210,7 +211,7 @@ def _sender_name(sender: dict) -> str:
   return name or "A member"
 
 
-def _check_limit(sender_id: int, now: float | None = None) -> None:
+def check_limit(sender_id: int, now: float | None = None) -> None:
   """Refuses a member who has sent SENDS_PER_DAY cards in the last day. Only cards that went are counted."""
   now = now or time.time()
   recent = [moment for moment in _sends.get(sender_id, []) if now - moment < 24 * 60 * 60]
@@ -219,7 +220,7 @@ def _check_limit(sender_id: int, now: float | None = None) -> None:
     raise CardProblem(f"You have sent {SENDS_PER_DAY} cards today, the most for one day. Please try again tomorrow.", 429)
 
 
-def _count_send(sender_id: int) -> None:
+def count_send(sender_id: int) -> None:
   _sends.setdefault(sender_id, []).append(time.time())
 
 
@@ -322,38 +323,82 @@ def send(
   (with the member's own message when given, and then kept on the sender's My cards, replacing editing_card_id when
   given), or the sender's saved card saved_card_id as it was kept. Returns {"sent_to": a name or the address typed, "ways": [...], "card": the saved
   card}."""
+  email_address = check_recipient(sender["id"], recipient_id, email_address)
+  check_limit(sender["id"])
+  found, picture = prepare(sender["id"], translation, book, chapter, verse, background_id, saved_card_id, message_html, end_verse, style, align, orientation, position)
+  sent = deliver(sender, found, message_cards.save_card(picture), recipient_id, email_address)
+  count_send(sender["id"])
+  return {**sent, "card": keep_sent(sender, found, background_id, picture, editing_card_id, saved_card_id)}
+
+
+def check_recipient(sender_id: int, recipient_id: int | None, email_address: str | None) -> str:
+  """Checks who a card is for: a site user offered to the sender, or an email address typed in. Returns the address,
+  trimmed ("" for a site user)."""
   email_address = (email_address or "").strip()
   if (recipient_id is None) == (not email_address):
     raise CardProblem("Choose a site user or type an email address, not both.")
   if email_address and (len(email_address) > EMAIL_LIMIT or not EMAIL_PATTERN.match(email_address)):
     raise CardProblem("That email address does not look right.")
-  recipient = None
   if recipient_id is not None:
-    recipient = next((person for person in recipients(sender["id"]) if person["id"] == recipient_id), None)
-    if recipient is None:
-      raise CardProblem("That site user cannot be sent a card.")
-  _check_limit(sender["id"])
-  if saved_card_id is not None:
+    recipient_name(sender_id, recipient_id)
+  return email_address
+
+
+def recipient_name(sender_id: int, recipient_id: int) -> str:
+  for person in recipients(sender_id):
+    if person["id"] == recipient_id:
+      return person["name"]
+  raise CardProblem("That site user cannot be sent a card.")
+
+
+def prepare(
+  sender_id: int,
+  translation: str | None,
+  book: int | None,
+  chapter: int | None,
+  verse: int | None,
+  background_id: str | None,
+  saved_card_id: int | None = None,
+  message_html: str | None = None,
+  end_verse: int | None = None,
+  style: VerseStyle = VerseStyle(),
+  align: str = "center",
+  orientation: str = message_cards.DEFAULT_ORIENTATION,
+  position: str = message_cards.DEFAULT_POSITION,
+) -> tuple[dict, object]:
+  """The words (as _find gives them) and the picture of the card to send: the sender's saved card saved_card_id as it
+  was kept, else the one drawn from the choices."""
+  if saved_card_id is None:
+    return _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, sender_id, orientation, position)
+  try:
+    kept = saved_cards.get_card(sender_id, saved_card_id)
+    picture = saved_cards.open_picture(saved_cards.card_file(sender_id, saved_card_id))
+  except saved_cards.SavedCardProblem as problem:
+    raise CardProblem(str(problem), problem.status_code)
+  return kept_words(kept), picture
+
+
+def kept_words(kept: dict) -> dict:
+  """What a kept card (saved_cards, scheduled_cards) says, as _find gives it."""
+  found = {
+    "text": kept["words"], "caption": kept["caption"], "reference": kept["reference"], "copyright": kept["copyright"],
+    "verse": {key: kept[key] for key in ("translation", "book", "chapter", "verse", "end_verse")},
+    "message_html": kept["message_html"],
+  }
+  if not found["text"] and not found["message_html"]:
+    # A YouVersion card keeps no words (only its picture): they are fetched again for the email and the text.
     try:
-      kept = saved_cards.get_card(sender["id"], saved_card_id)
-      card = saved_cards.card_for_sending(sender["id"], saved_card_id)
-    except saved_cards.SavedCardProblem as problem:
-      raise CardProblem(str(problem), problem.status_code)
-    found = {
-      "text": kept["words"], "caption": kept["caption"], "reference": kept["reference"], "copyright": kept["copyright"],
-      "verse": {key: kept[key] for key in ("translation", "book", "chapter", "verse", "end_verse")},
-      "message_html": kept["message_html"],
-    }
-    if not found["text"] and not found["message_html"]:
-      # A YouVersion card keeps no words (only its picture): they are fetched again for the email and the text.
-      try:
-        found["text"] = _find(kept["translation"], kept["book"], kept["chapter"], kept["verse"], kept["end_verse"])["text"]
-      except CardProblem:
-        found["text"] = ""
-    picture = None
-  else:
-    found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, sender["id"], orientation, position)
-    card = message_cards.save_card(picture)
+      found["text"] = _find(kept["translation"], kept["book"], kept["chapter"], kept["verse"], kept["end_verse"])["text"]
+    except CardProblem:
+      found["text"] = ""
+  return found
+
+
+def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_address: str) -> dict:
+  """Sends the card (a message_cards.MessageCard) to a site user, the way they chose, or to an email address. Returns
+  {"sent_to": a name or the address, "ways": ["email", "text"]}; raises CardProblem when it reached them no way (with
+  a status of 500 or more when trying again later may help)."""
+  name = recipient_name(sender["id"], recipient_id) if recipient_id is not None else ""
   try:
     settings = load_mail_settings()
   except MailUnavailable:
@@ -367,9 +412,8 @@ def send(
     except MailUnavailable as problem:
       logger.error("Verse card not emailed: %s", problem)
       raise CardProblem("The card could not be sent. Please try again later.", 502)
-    _count_send(sender["id"])
     logger.info("Member %s emailed a verse card to an address", sender["id"])
-    return {"sent_to": email_address, "ways": ["email"], "card": _keep_sent(sender, found, background_id, picture, editing_card_id, saved_card_id)}
+    return {"sent_to": email_address, "ways": ["email"]}
 
   with connect() as connection:
     row = connection.execute(
@@ -386,20 +430,20 @@ def send(
     words, link = f"{_sender_name(sender)} sent you a card: {found['text']}", ""
   else:
     words, link = f"{_sender_name(sender)} sent you a verse: {found['caption']}: {found['text']}", verse_link(found["verse"])
+  not_sent = f"The card could not be sent to {name}. They may not have a confirmed email address or a number for texts."
   try:
     sent = sms.deliver(recipient_id, send_the_email, words, link, card)
   except Exception as problem:
     logger.error("Verse card to member %s not sent: %s", recipient_id, type(problem).__name__)
-    raise CardProblem(f"The card could not be sent to {recipient['name']}. They may not have a confirmed email address or a number for texts.", 502)
+    raise CardProblem(not_sent, 502)
   ways = [way for way in ("email", "text") if sent.get(way)]
   if not ways:
-    raise CardProblem(f"The card could not be sent to {recipient['name']}. They may not have a confirmed email address or a number for texts.", 502)
-  _count_send(sender["id"])
+    raise CardProblem(not_sent, 502)
   logger.info("Member %s sent a verse card to member %s (%s)", sender["id"], recipient_id, ", ".join(ways))
-  return {"sent_to": recipient["name"], "ways": ways, "card": _keep_sent(sender, found, background_id, picture, editing_card_id, saved_card_id)}
+  return {"sent_to": name, "ways": ways}
 
 
-def _keep_sent(sender: dict, found: dict, background_id, picture, editing_card_id, saved_card_id) -> dict | None:
+def keep_sent(sender: dict, found: dict, background_id, picture, editing_card_id, saved_card_id) -> dict | None:
   """A card that went is kept on the sender's My cards (a saved card sent again is already there). A failure to
   keep it never undoes the send."""
   try:
