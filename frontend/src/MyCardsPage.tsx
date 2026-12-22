@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import { deleteSavedCard, fetchSavedCards, savedCardAddress, savedCardPicture } from './api'
 import type { SavedCard } from './api'
 import { AccountContext } from './AccountContext'
+import CardVideoMaker from './CardVideoMaker'
 import CustomCardMaker, { SendCard } from './CustomCardMaker'
 import type { Translation } from './types'
 import type { View } from './views'
@@ -11,16 +12,22 @@ interface MyCardsPageProps {
   onNavigate: (view: View) => void
 }
 
+// The name of a downloaded card or video, without its ending.
+function fileName(card: SavedCard): string {
+  return card.caption ? card.caption.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : 'my-card'
+}
+
 // My cards (in the account icon's menu, after My lists; the owner's request, 2026-11-26): every verse card the
 // member downloaded or sent from Make your own card (saved_cards.py), newest first, each with Edit (the card maker
-// opens on it; saving changes that card), Download, Send and Delete, as in the maker.
+// opens on it; saving changes that card), Download, Send, Video (the card with music) and Delete, as in the maker.
 function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
   const { user } = useContext(AccountContext)
   const [cards, setCards] = useState<SavedCard[] | null>(null)
   const [problem, setProblem] = useState('')
   const [editing, setEditing] = useState<SavedCard | null>(null)
-  // The card whose Send box is open, and the one asked "delete it?".
+  // The card whose Send box is open, the one whose video box is open, and the one asked "delete it?".
   const [sendingId, setSendingId] = useState(0)
+  const [videoId, setVideoId] = useState(0)
   const [confirmingId, setConfirmingId] = useState(0)
 
   function load() {
@@ -44,9 +51,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
       const address = URL.createObjectURL(picture)
       const link = document.createElement('a')
       link.href = address
-      link.download = card.caption
-        ? `${card.caption.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.jpg`
-        : 'my-card.jpg'
+      link.download = `${fileName(card)}.jpg`
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -152,6 +157,14 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
                 >
                   Send
                 </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  aria-expanded={videoId === card.id}
+                  onClick={() => setVideoId(videoId === card.id ? 0 : card.id)}
+                >
+                  Video with music
+                </button>
                 <button type="button" className="secondary-button" onClick={() => setConfirmingId(card.id)}>
                   Delete
                 </button>
@@ -168,6 +181,9 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
                 </p>
               )}
               {sendingId === card.id && <SendCard card={{ savedCardId: card.id }} caption={card.caption} />}
+              {videoId === card.id && (
+                <CardVideoMaker getCardId={() => Promise.resolve(card.id)} fileName={fileName(card)} />
+              )}
             </div>
           </li>
         ))}

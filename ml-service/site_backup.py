@@ -27,6 +27,7 @@ choose Database (the first two) and Files (the third and the music zips):
             files/head-shots/...             members' head shots (head_shots.py), if any
             files/saved-cards/...            members' saved verse cards (saved_cards.py), if any
             files/card-pictures/...          members' own pictures for verse cards (card_pictures.py), if any
+            files/card-songs/...             members' own songs for card videos (card_songs.py), if any
             files/voicemail/...              voicemail messages (voicemail.py), if any
             files/audio-books/...            audio books of the Other books and commentaries (audio_books.py), if any
             files/library-images/...         the pictures of PDF and Word uploads (document_import.py)
@@ -90,6 +91,7 @@ import editor_images
 import maps
 import verse_images
 import card_pictures
+import card_songs
 import head_shots
 import saved_cards
 import voicemail
@@ -129,6 +131,7 @@ KINDLE_COVERS = "files/kindle-covers/"
 HEAD_SHOTS = "files/head-shots/"
 SAVED_CARDS = "files/saved-cards/"
 CARD_PICTURES = "files/card-pictures/"
+CARD_SONGS = "files/card-songs/"
 VOICEMAIL = "files/voicemail/"
 AUDIO_BOOKS = "files/audio-books/"
 LIBRARY_IMAGES = "files/library-images/"
@@ -641,6 +644,7 @@ def _build_files_part(archive: zipfile.ZipFile, scratch: Path, counts: dict, rep
   counts["Head shots"] = _add_folder(archive, head_shots.folder(), HEAD_SHOTS)
   counts["Saved cards"] = _add_folder(archive, saved_cards.folder(), SAVED_CARDS)
   counts["Card pictures"] = _add_folder(archive, card_pictures.folder(), CARD_PICTURES)
+  counts["Card songs"] = _add_folder(archive, card_songs.folder(), CARD_SONGS)
   counts["Voicemail messages"] = _add_folder(archive, voicemail.folder(), VOICEMAIL)
   counts["Audio books"] = _add_folder(archive, audio_books.folder(), AUDIO_BOOKS)
   counts["Pictures of uploaded documents"] = _add_folder(archive, document_import.images_folder(), LIBRARY_IMAGES)
@@ -840,6 +844,7 @@ def _restore_parts(sources: dict, scratch: Path, report):
     _extract_folder(archive, SAVED_CARDS, saved_cards.folder())
     # Members' own pictures for verse cards (older backups have none).
     _extract_folder(archive, CARD_PICTURES, card_pictures.folder())
+    _extract_folder(archive, CARD_SONGS, card_songs.folder())
     # Voicemail messages, named as their rows in the database part say (older backups have none).
     _extract_folder(archive, VOICEMAIL, voicemail.folder())
     # Audio books, named as their rows in the database part say (older backups have none).

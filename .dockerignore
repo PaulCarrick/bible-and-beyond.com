@@ -12,6 +12,8 @@ ml-service/data/kindle-covers/
 ml-service/data/head-shots/
 ml-service/data/saved-cards/
 ml-service/data/card-pictures/
+ml-service/data/card-songs/
+ml-service/data/card-videos/
 ml-service/data/message-files/
 ml-service/data/appointment-files/
 ml-service/data/api-forms/

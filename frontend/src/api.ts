@@ -2190,20 +2190,96 @@ export async function checkAppointmentAvailability(appointment: NewAppointment):
 }
 
 // The site takes at most 1 MB in one request, so a file is sent in parts (the server's UPLOAD_PART_BYTES).
-const appointmentUploadPartBytes = 900_000
+const uploadPartBytes = 900_000
+const uploadPartAttempts = 10
 
-export async function uploadAppointmentFile(file: File): Promise<{ upload: string; name: string }> {
+export function uploadAppointmentFile(file: File): Promise<{ upload: string; name: string }> {
+  return uploadInParts('appointment-uploads', file)
+}
+
+async function uploadInParts(path: string, file: File): Promise<{ upload: string; name: string }> {
   let upload = ''
   let part = 0
-  for (let start = 0; start < file.size || part === 0; start += appointmentUploadPartBytes) {
-    const response = await fetch(
-      `${mlServiceUrl}/appointment-uploads?part=${part}${upload ? `&upload=${encodeURIComponent(upload)}` : ''}`,
-      { method: 'POST', credentials: 'include', body: file.slice(start, start + appointmentUploadPartBytes) },
-    )
+  for (let start = 0; start < file.size || part === 0; start += uploadPartBytes) {
+    const sendPart = () =>
+      fetch(`${mlServiceUrl}/${path}?part=${part}${upload ? `&upload=${encodeURIComponent(upload)}` : ''}`, {
+        method: 'POST',
+        credentials: 'include',
+        body: file.slice(start, start + uploadPartBytes),
+      })
+    let response = await sendPart()
+    // A large file on a fast connection sends its parts faster than the web server's limit of requests a second
+    // allows: a refused part never reached the site, so it is sent again after a moment.
+    for (let attempt = 0; response.status === 429 && attempt < uploadPartAttempts; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000))
+      response = await sendPart()
+    }
     upload = (await readJson<{ upload: string }>(response)).upload
     part += 1
   }
   return { upload, name: file.name }
+}
+
+// Verse cards with music (card_songs.py and card_videos.py): the member's own songs, and the published songs of the
+// Christian media.
+export interface CardSong {
+  id: string
+  title: string
+  author: string
+}
+
+export interface CardSongs {
+  own: CardSong[]
+  site: CardSong[]
+}
+
+export interface CardVideo {
+  id: string
+  state: 'making' | 'ready' | 'failed'
+  problem?: string
+}
+
+export async function fetchCardSongs(): Promise<CardSongs> {
+  return readJson(await fetch(`${mlServiceUrl}/card-songs`, { credentials: 'include' }))
+}
+
+export async function uploadCardSong(file: File): Promise<CardSong> {
+  const uploaded = await uploadInParts('card-song-uploads', file)
+  const response = await fetch(`${mlServiceUrl}/card-songs`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(uploaded),
+  })
+  return (await readJson<{ song: CardSong }>(response)).song
+}
+
+export async function removeCardSong(songId: string): Promise<CardSongs> {
+  return readJson(
+    await fetch(`${mlServiceUrl}/card-songs/${encodeURIComponent(songId)}`, { method: 'DELETE', credentials: 'include' }),
+  )
+}
+
+export async function startCardVideo(cardId: number, songId: string, seconds: number): Promise<CardVideo> {
+  const response = await fetch(`${mlServiceUrl}/card-videos`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ card_id: cardId, song_id: songId, seconds }),
+  })
+  return readJson(response)
+}
+
+export async function fetchCardVideo(videoId: string): Promise<CardVideo> {
+  return readJson(await fetch(`${mlServiceUrl}/card-videos/${videoId}`, { credentials: 'include', cache: 'no-store' }))
+}
+
+export async function cardVideoFile(videoId: string): Promise<Blob> {
+  const response = await fetch(`${mlServiceUrl}/card-videos/${videoId}/file`, { credentials: 'include' })
+  if (!response.ok) {
+    throw new Error('The video could not be fetched. Please make it again.')
+  }
+  return response.blob()
 }
 
 // The appointment as a calendar file (.ics: Apple Calendar, desktop Outlook and others).
