@@ -47,6 +47,7 @@ const addresses: Record<View, string> = {
   publicLists: '/public-lists',
   conversations: '/conversations',
   prayerWall: '/prayer-wall',
+  prayerChain: '/prayer-chain',
   register: '/register',
   login: '/login',
   forgot: '/forgot-password',

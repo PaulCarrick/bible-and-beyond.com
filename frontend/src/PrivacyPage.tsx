@@ -243,6 +243,11 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           with your name unless it is anonymous, to everyone who signed up for the weekly prayer list email.
         </li>
         <li>
+          <strong>Prayer Chain requests.</strong> A request sent to the church&rsquo;s Prayer Chain through its Planning
+          Center is shown here, with the name on the profile it was filed under, only to logged-in members of that Prayer
+          Chain whom an administrator has allowed. This site reads it from Planning Center each time and does not store it.
+        </li>
+        <li>
           <strong>The site administrators</strong> can see account details, and can read and remove posts, so
           they can run and protect the site. Their pages show how many notes, pins and routes you have on the maps,
           not what they say.

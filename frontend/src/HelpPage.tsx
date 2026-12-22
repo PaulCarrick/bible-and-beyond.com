@@ -1514,6 +1514,12 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           alt="Email me the prayer list each week, open, with a day of the week, a time of day, a time zone and an Email it to me each week button"
           caption="Choosing a day and time to receive the prayer list each week."
         />
+        <p>
+          <strong>The Prayer Chain:</strong> members of the church’s Prayer Chain may also see <em>Prayer Chain</em> under
+          Members, with the requests sent to the Prayer Chain through the church’s Planning Center. It shows only for
+          someone who is on the Prayer Chain there, whose account is connected to Planning Center and whom an
+          administrator has allowed to see private requests. You can only read them here.
+        </p>
       </section>
 
       <section id="help-contact" tabIndex={-1} className="help-section">

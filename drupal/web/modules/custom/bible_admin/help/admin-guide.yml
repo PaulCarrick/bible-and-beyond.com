@@ -1061,7 +1061,11 @@ sections:
         different email addresses. Their saved verse cards (My cards) are then offered on a group's Send a message.
         With none chosen, an admin account is matched to the site account with its email address.</li>
         <li><em>Gets private prayer requests</em>: for the site's own administrators, whose weekly prayer list email
-        then holds the private requests too.</li>
+        then holds the private requests too.<!--pc--> It is also one of the conditions for the site's <em>Prayer
+        Chain</em> page (under Members), which shows the Prayer Chain's requests from Planning Center. All of them must
+        be true: this box is ticked, the account is connected to Planning Center, and the person is active there with
+        <em>Subscribed</em> set to Yes on the Prayer Chain tab of their profile. The box alone does not open the page,
+        nor does being on the Prayer Chain alone, and there is no exception for administrators or leaders.<!--/pc--></li>
         <li>A password, twice (8 to 128 characters). Left empty when editing, it stays as it is; a new one logs them
         out everywhere. The site cannot email it: tell them privately.</li>
       </ul>
