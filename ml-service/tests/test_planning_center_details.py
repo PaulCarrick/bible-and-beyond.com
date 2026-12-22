@@ -220,6 +220,28 @@ def test_a_sync_keeps_the_membership_encrypted_for_site_users_only(syncing):
   assert site_users.get_user(user_id)["membership"] == "Member"
 
 
+def test_a_sync_keeps_when_the_person_was_added_to_planning_center(syncing):
+  # An account connected before the date was kept, whose record has not changed since the last sync.
+  user_id = account("own", planning_center_person_id="991000001", planning_center_org_id="77")
+  syncing.append({**person(1, emails=[f"own@{DOMAIN}"]), "key": "same"})
+  planning_center_sync.run(now=NOW)
+  assert site_users.get_user(user_id)["planning_center_created_at"] is None
+  syncing[0]["created_at"] = "2019-03-04T18:22:11Z"
+  result = planning_center_sync.run(now=NOW)
+  assert not result["full"]
+  kept = site_users.get_user(user_id)["planning_center_created_at"]
+  assert datetime.fromisoformat(kept) == datetime(2019, 3, 4, 18, 22, 11, tzinfo=timezone.utc)
+  # An answer without a date leaves it; connecting the same person again too; someone else, or no one, clears it.
+  planning_center_details.keep_created_at(user_id, "")
+  planning_center_login.connect_account(user_id, "991000001", "77")
+  assert site_users.get_user(user_id)["planning_center_created_at"] == kept
+  planning_center_login.connect_account(user_id, "991000002", "77")
+  assert site_users.get_user(user_id)["planning_center_created_at"] is None
+  planning_center_details.keep_created_at(user_id, "2019-03-04T18:22:11Z")
+  planning_center_login.disconnect_account(user_id)
+  assert site_users.get_user(user_id)["planning_center_created_at"] is None
+
+
 def test_from_person_takes_the_membership_on_one_line():
   assert planning_center_details.from_person({"membership": "  Regular\nAttender "}, [])["membership"] == "Regular Attender"
   assert planning_center_details.from_person({}, [])["membership"] == ""

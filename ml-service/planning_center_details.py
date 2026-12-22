@@ -20,7 +20,7 @@ sync keeps it current like the others; it is never typed in by hand, and only th
 
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 
 import pii
 import planning_center
@@ -130,6 +130,22 @@ def update(user_id: int, wanted: dict, from_planning_center: bool = True) -> lis
     if from_planning_center:
       connection.execute("UPDATE users SET planning_center_details_at = now() WHERE id = %s", (user_id,))
   return changed
+
+
+def keep_created_at(user_id: int, created_at) -> None:
+  """When the connected person was added to Planning Center (People's created_at; the owner's request, 2026-12-22),
+  for "Planning Center Setup Date" on the Site users page. The sync gives it for every connected account, unchanged
+  ones too, so those connected before it was kept get it at the next sync. Written only when it differs."""
+  try:
+    moment = datetime.fromisoformat(str(created_at or ""))
+  except ValueError:
+    return
+  with connect() as connection:
+    connection.execute(
+      """UPDATE users SET planning_center_created_at = %s
+      WHERE id = %s AND planning_center_created_at IS DISTINCT FROM %s""",
+      (moment, user_id, moment),
+    )
 
 
 def _checked_date(label: str, text: str, today: date) -> str:

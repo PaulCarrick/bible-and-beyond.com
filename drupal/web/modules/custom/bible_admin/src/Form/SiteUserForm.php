@@ -67,12 +67,17 @@ class SiteUserForm extends FormBase {
       // The account's picture at the top (PersonPicture::portrait; not editable here).
       $form['picture'] = PersonPicture::portrait($this->manager, (int) $user['id'], trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')));
 
-      $facts = [
-        $this->t('Set up: @date', ['@date' => $this->formatDate($user['created_at'])]),
+      $facts = [$this->t('Set up: @date', ['@date' => $this->formatDate($user['created_at'])])];
+      // When the person was added to Planning Center (2026-12-22, the owner's request): connected accounts only.
+      if (PlanningCenterAccess::isSetUp() && !empty($user['planning_center']) && !empty($user['planning_center_created_at'])) {
+        $facts[] = $this->t('Planning Center Setup Date: @date', ['@date' => $this->formatDate($user['planning_center_created_at'])]);
+      }
+      array_push(
+        $facts,
         $user['last_login_at'] ? $this->t('Last login: @date', ['@date' => $this->formatDate($user['last_login_at'])]) : $this->t('Never logged in'),
         $this->formatPlural((int) $user['note_count'], 'One note', '@count notes'),
         $this->formatPlural((int) $user['subscription_count'], 'One daily devotional email', '@count daily devotional emails'),
-      ];
+      );
       if (!empty($user['shares_login'])) {
         $facts[] = $this->t('Shares its email address or phone with another account, so it logs in with its username, @username.', ['@username' => $user['username']]);
       }
