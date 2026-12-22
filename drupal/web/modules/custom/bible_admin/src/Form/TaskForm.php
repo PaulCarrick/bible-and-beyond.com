@@ -342,6 +342,12 @@ class TaskForm extends FormBase {
       '#default_value' => (int) ($task['sheet_order'] ?? 0),
       '#description' => $this->t('Where the task comes within each date on the sheet: lowest first (1, 2, 3 …); tasks with the same number go by name.'),
     ];
+    $form['sheet']['hide_from_sign_up_sheet'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Hide from sign-up sheet'),
+      '#default_value' => (bool) ($task['hide_from_sign_up_sheet'] ?? FALSE),
+      '#description' => $this->t('While it is ticked, the task is on none of its group’s sign-up sheets, those sent with reminders and Message a day included. Members can still sign up for it on My schedule, and its reminders still go.'),
+    ];
 
     if ($teams) {
       $form['sheet']['planning_center_team'] = [
@@ -451,6 +457,7 @@ class TaskForm extends FormBase {
         'second_notice_sheet' => (bool) $form_state->getValue('second_notice_sheet'),
         'expected_occurrences' => (int) $form_state->getValue('expected_occurrences'),
         'sheet_order' => (int) $form_state->getValue('sheet_order'),
+        'hide_from_sign_up_sheet' => (bool) $form_state->getValue('hide_from_sign_up_sheet'),
         'group_id' => $form_state->getValue('group_id') !== '' ? (int) $form_state->getValue('group_id') : NULL,
       ] + (isset($form['sheet']['planning_center_team']) ? [
         'team_position_id' => $this->chosenTeamPosition($form_state),

@@ -50,7 +50,7 @@ COLUMNS = """
   owner_uid, owner_name, created_at, updated_at, first_notice_days, second_notice_days, timezone, owner_email,
   interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
   first_notice_sheet, second_notice_sheet, team_position_id, first_notice_on, second_notice_on,
-  expected_occurrences_locked
+  expected_occurrences_locked, hide_from_sign_up_sheet
 """
 
 
@@ -173,6 +173,8 @@ def _describe(row, today: date | None = None) -> dict:
     "second_notice_on": row[32],
     # "Don't sync with Planning Center" (migration 163): no sync changes expected_occurrences while it is on.
     "expected_occurrences_locked": row[33],
+    # "Hide from sign-up sheet" (migration 164): on none of its group's sheets while it is on.
+    "hide_from_sign_up_sheet": row[34],
   }
   task["how_often"] = describe(task)
   task["next_date"] = next_date(task, today or date.today()).isoformat()
@@ -276,6 +278,14 @@ def _expected_lock(details: dict, expected: int, team_position_id: int | None, c
     expected = kept
   is_locked = team_position_id is not None and (ticked or (is_changed and not was_locked))
   return expected, is_locked
+
+
+def _hide_from_sheet(details: dict, current: dict | None = None) -> bool:
+  """"Hide from sign-up sheet" (2026-12-22, the owner's request); off to start. Left out of the details, a change
+  keeps it."""
+  if "hide_from_sign_up_sheet" not in details:
+    return bool(current and current["hide_from_sign_up_sheet"])
+  return _switch(details["hide_from_sign_up_sheet"])
 
 
 def _group(details: dict, current: dict | None = None) -> int | None:
@@ -442,10 +452,12 @@ def create_task(details: dict, owner_uid: int, owner_name: str) -> dict:
         first_notification_html, first_notification_text, second_notification_html, second_notification_text,
         first_notice_days, second_notice_days, interval_count, weekdays, weeks_of_month,
         first_notice_on, second_notice_on, owner_uid, owner_name, timezone, owner_email, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
-        first_notice_sheet, second_notice_sheet, team_position_id, expected_occurrences_locked
-      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
+        first_notice_sheet, second_notice_sheet, team_position_id, expected_occurrences_locked,
+        hide_from_sign_up_sheet
+      ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {COLUMNS}""",
       (*_parameters(values), owner_uid, " ".join((owner_name or "").split())[:NAME_LIMIT], values["timezone"] or "UTC", pii.encrypt(values["owner_email"] or ""), signature_id,
-       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, is_expected_locked),
+       details.get("show_sent_by", True) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, is_expected_locked,
+       _hide_from_sheet(details)),
     ).fetchone()
     email_copies.keep(connection, "task_id", row[0], details)
   return _describe(row)
@@ -489,10 +501,11 @@ def update_task(task_id: int, details: dict) -> dict:
         first_notice_on = %s, second_notice_on = %s, timezone = COALESCE(%s, timezone), owner_email = COALESCE(%s, owner_email), signature_id = %s,
         show_sent_by = %s, expected_occurrences = %s, sheet_order = %s, group_id = %s,
         first_notice_sheet = %s, second_notice_sheet = %s, team_position_id = %s,
-        expected_occurrences_locked = %s, updated_at = now()
+        expected_occurrences_locked = %s, hide_from_sign_up_sheet = %s, updated_at = now()
       WHERE id = %s RETURNING {COLUMNS}""",
       (*_parameters(values), values["timezone"], pii.encrypt(values["owner_email"]), signature_id,
-       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, is_expected_locked, task_id),
+       details.get("show_sent_by", task["show_sent_by"]) is not False, expected, order, group_id, first_sheet, second_sheet, team_position_id, is_expected_locked,
+       _hide_from_sheet(details, task), task_id),
     ).fetchone()
     if row is not None:
       email_copies.keep(connection, "task_id", task_id, details)
