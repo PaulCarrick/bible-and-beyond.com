@@ -3663,9 +3663,10 @@ div.welcome-lead > p {
   margin-bottom: 0.5rem;
 }
 
-/* No margins of their own, so Date and Time line up. */
-.custom-card-send-time label {
-  margin: 0;
+/* One height for both, so Date and Time line up (the browser draws the time box taller). */
+.custom-card-send-time input {
+  box-sizing: border-box;
+  height: 1.75rem;
 }
 
 .my-card img.my-scheduled-card-picture {
