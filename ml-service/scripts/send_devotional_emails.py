@@ -1,6 +1,6 @@
 """Send the daily devotional emails, the prayer list emails, the verses a day, the groups' scheduled messages
-(group_schedules.py), the task reminders (scheduled_tasks.py) and the appointment reminders
-(appointments.py) that are due, and starts the Planning Center sync when its schedule says
+(group_schedules.py), the task reminders (scheduled_tasks.py), the appointment reminders
+(appointments.py) and the verse cards members scheduled (scheduled_cards.py) that are due, and starts the Planning Center sync when its schedule says
 (planning_center_sync_schedule.py). It also deletes the card videos past their month (card_videos.py). A systemd timer runs this every few minutes.
 
     .venv/bin/python scripts/send_devotional_emails.py
@@ -24,6 +24,7 @@ import card_videos  # noqa: E402
 import group_schedules  # noqa: E402
 import planning_center_sync_schedule  # noqa: E402
 import prayer_list  # noqa: E402
+import scheduled_cards  # noqa: E402
 import scheduled_tasks  # noqa: E402
 import verse_a_day  # noqa: E402
 from subscriptions import send_due  # noqa: E402
@@ -43,6 +44,8 @@ def main() -> int:
   print(f"task reminders: sent {reminders['sent']}, failed {reminders['failed']}, skipped {reminders['skipped']}" + (" (another run was sending)" if reminders["already_running"] else ""))
   appointment_reminders = appointments.send_due()
   print(f"appointment reminders: sent {appointment_reminders['sent']}, failed {appointment_reminders['failed']}, skipped {appointment_reminders['skipped']}" + (" (another run was sending)" if appointment_reminders["already_running"] else ""))
+  cards = scheduled_cards.send_due()
+  print(f"scheduled cards: sent {cards['sent']}, failed {cards['failed']}, to try again {cards['waiting']}" + (" (another run was sending)" if cards["already_running"] else ""))
   # After the scheduled emails, which keep the videos they send for another month.
   videos = card_videos.remove_old()
   if videos:
@@ -50,7 +53,7 @@ def main() -> int:
   sync = planning_center_sync_schedule.start_due()
   if sync["started"] or sync["skipped"]:
     print("planning center sync: " + ("started" if sync["started"] else f"skipped, {sync['reason']}"))
-  return 1 if result["failed"] or prayers["failed"] or verses["failed"] or scheduled["failed"] or reminders["failed"] or appointment_reminders["failed"] else 0
+  return 1 if result["failed"] or prayers["failed"] or verses["failed"] or scheduled["failed"] or reminders["failed"] or appointment_reminders["failed"] or cards["failed"] else 0
 
 
 if __name__ == "__main__":

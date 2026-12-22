@@ -1,9 +1,10 @@
 import { useContext, useEffect, useState } from 'react'
-import { deleteSavedCard, fetchCardVideos, fetchSavedCards, savedCardAddress, savedCardPicture } from './api'
-import type { SavedCard, SavedCardVideo } from './api'
+import { deleteSavedCard, fetchCardVideos, fetchSavedCards, fetchScheduledCards, savedCardAddress, savedCardPicture } from './api'
+import type { SavedCard, SavedCardVideo, ScheduledCard } from './api'
 import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
 import MyCardVideos from './MyCardVideos'
+import MyScheduledCards from './MyScheduledCards'
 import CustomCardMaker, { SendCard } from './CustomCardMaker'
 import type { Translation } from './types'
 import type { View } from './views'
@@ -25,6 +26,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
   const { user } = useContext(AccountContext)
   const [cards, setCards] = useState<SavedCard[] | null>(null)
   const [videos, setVideos] = useState<SavedCardVideo[]>([])
+  const [scheduled, setScheduled] = useState<ScheduledCard[]>([])
   const [problem, setProblem] = useState('')
   const [editing, setEditing] = useState<SavedCard | null>(null)
   // The card whose Send box is open, the one whose video box is open, and the one asked "delete it?".
@@ -47,10 +49,17 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
       .catch((error: Error) => setProblem(error.message))
   }
 
+  function loadScheduled() {
+    fetchScheduledCards()
+      .then(setScheduled)
+      .catch((error: Error) => setProblem(error.message))
+  }
+
   useEffect(() => {
     if (user) {
       load()
       loadVideos()
+      loadScheduled()
     }
   }, [user])
 
@@ -107,6 +116,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
             setEditing(null)
             load()
             loadVideos()
+            loadScheduled()
           }}
         />
       </div>
@@ -128,6 +138,8 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
           {problem}
         </p>
       )}
+      {scheduled.length > 0 && <MyScheduledCards cards={scheduled} onChange={setScheduled} />}
+      {scheduled.length > 0 && <h2>Your cards</h2>}
       {cards === null && !problem && <p>Loading…</p>}
       {cards?.length === 0 && <p>You have no cards yet.</p>}
       <ul className="my-cards-list">
@@ -190,7 +202,9 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
                   </button>
                 </p>
               )}
-              {sendingId === card.id && <SendCard card={{ savedCardId: card.id }} caption={card.caption} />}
+              {sendingId === card.id && (
+                <SendCard card={{ savedCardId: card.id }} caption={card.caption} onSent={loadScheduled} />
+              )}
               {videoId === card.id && (
                 <CardVideoMaker getCardId={() => Promise.resolve(card.id)} fileName={fileName(card)} onMade={loadVideos} />
               )}

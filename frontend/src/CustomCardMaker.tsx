@@ -20,6 +20,7 @@ import type { CardStyle } from './cardStyle'
 import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, SavedCard } from './api'
 import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
+import { ownTimeZone } from './timeZones'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
 import type { BibleContents, BibleVerse, ReaderTranslation, Translation } from './types'
@@ -710,12 +711,21 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
 interface SendCardProps {
   card: CardToSend
   caption: string
-  // The card as kept on My cards after it went (null when it could not be kept).
+  // The card as kept on My cards after it went or was scheduled (null when it could not be kept).
   onSent?: (card: SavedCard | null) => void
 }
 
+// A moment as the values of a date box and a time box, on the visitor's own clock.
+function dateAndTime(moment: Date): { date: string; time: string } {
+  const twoDigits = (value: number) => String(value).padStart(2, '0')
+  return {
+    date: `${moment.getFullYear()}-${twoDigits(moment.getMonth() + 1)}-${twoDigits(moment.getDate())}`,
+    time: `${twoDigits(moment.getHours())}:${twoDigits(moment.getMinutes())}`,
+  }
+}
+
 // Send the card: to a site user chosen by name (they get it the way they chose on My account: email, text or
-// both), or to an email address typed in.
+// both), or to an email address typed in; now, or at a date and time chosen (the owner's request, 2026-12-22).
 export function SendCard({ card, caption, onSent }: SendCardProps) {
   const { user } = useContext(AccountContext)
   const hasEmail = Boolean(user?.email)
@@ -727,7 +737,16 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
   const [isSending, setIsSending] = useState(false)
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState('')
+  // The boxes show the time now until they are changed; unchanged, the card goes at once.
+  const [now, setNow] = useState(() => new Date())
+  const [chosenTime, setChosenTime] = useState<{ date: string; time: string } | null>(null)
   const radioName = useId()
+  const { date, time } = chosenTime ?? dateAndTime(now)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 15000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     fetchCardRecipients()
@@ -750,13 +769,22 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
       setProblem('Type the email address to send it to.')
       return
     }
+    const sendAt = chosenTime ? new Date(`${date}T${time}`) : null
+    if (sendAt && Number.isNaN(sendAt.getTime())) {
+      setProblem('Choose the date and the time to send it.')
+      return
+    }
     setIsSending(true)
     try {
-      const sent = await sendCustomCard(card, mode === 'member' ? { recipientId } : { email: email.trim() })
-      const how = sent.ways.length === 2 ? 'by email and text' : `by ${sent.ways[0]}`
-      setMessage(
-        caption ? `The card of ${caption} was sent to ${sent.sent_to} ${how}.` : `Your card was sent to ${sent.sent_to} ${how}.`,
-      )
+      const sent = await sendCustomCard(card, mode === 'member' ? { recipientId } : { email: email.trim() }, sendAt)
+      const name = caption ? `The card of ${caption}` : 'Your card'
+      if (sent.scheduled) {
+        setMessage(`${name} will be sent to ${sent.sent_to} on ${sent.scheduled}. It is listed on My cards, where you can cancel it.`)
+      } else {
+        const how = sent.ways.length === 2 ? 'by email and text' : `by ${sent.ways[0]}`
+        setMessage(`${name} was sent to ${sent.sent_to} ${how}.`)
+      }
+      setChosenTime(null)
       onSent?.(sent.card)
     } catch (error) {
       setProblem((error as Error).message)
@@ -818,12 +846,37 @@ export function SendCard({ card, caption, onSent }: SendCardProps) {
           </label>
         </div>
       )}
+      <div className="custom-card-send-fields custom-card-send-time">
+        <label>
+          Date
+          <input
+            type="date"
+            value={date}
+            min={dateAndTime(now).date}
+            onChange={(event) => setChosenTime({ date: event.target.value, time })}
+          />
+        </label>
+        <label>
+          Time
+          <input type="time" value={time} onChange={(event) => setChosenTime({ date, time: event.target.value })} />
+        </label>
+        {chosenTime && (
+          <button type="button" className="secondary-button" onClick={() => setChosenTime(null)}>
+            Send it now instead
+          </button>
+        )}
+      </div>
+      <p className="field-hint">
+        {chosenTime
+          ? `It goes within about five minutes after this time, on your own clock (${ownTimeZone()}).`
+          : 'It goes now. To send it later, change the date or the time.'}
+      </p>
       <p className="field-hint">
         It says it is from you{hasEmail ? ', and replies to the email go to your own address' : ''}.
       </p>
       <div className="note-actions">
         <button type="button" className="primary-button" onClick={() => void send()} disabled={isSending}>
-          {isSending ? 'Sending…' : 'Send the card'}
+          {chosenTime ? (isSending ? 'Scheduling…' : 'Schedule the card') : isSending ? 'Sending…' : 'Send the card'}
         </button>
       </div>
       {message && (

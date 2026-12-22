@@ -3658,6 +3658,20 @@ div.welcome-lead > p {
   min-width: min(22rem, 100%);
 }
 
+.custom-card-send-time {
+  margin-top: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+/* No margins of their own, so Date and Time line up. */
+.custom-card-send-time label {
+  margin: 0;
+}
+
+.my-card img.my-scheduled-card-picture {
+  width: 80px;
+}
+
 .card-video-song {
   min-width: min(22rem, 100%);
 }
