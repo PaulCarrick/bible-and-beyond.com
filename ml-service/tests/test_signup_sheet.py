@@ -270,19 +270,26 @@ def test_the_notes_are_left_off_only_when_the_sheet_is_one_page_without_them(set
   # It fits with them: they stay.
   told, words = told_and_words(notes=short)
   assert (told["pages"], told["notes_left_out"]) == (1, False) and note in words[0]
-  # One page without them: left off, ticked or not (no tightening is enough here), and still saved for next time.
-  for fit_one_page in (False, True):
-    told, words = told_and_words(notes=long, fit_one_page=fit_one_page, save_notes=True)
-    assert (told["pages"], told["notes_left_out"], told["notes_alone"], told["too_long_for_one_page"]) == (1, True, False, False)
-    assert note not in words[0]
+  # One page without them: left off, and still saved for next time.
+  told, words = told_and_words(notes=long, save_notes=True)
+  assert (told["pages"], told["notes_left_out"], told["notes_alone"]) == (1, True, False) and note not in words[0]
   assert note in signup_sheet.groups(LEADER)[0]["sheet_notes_html"]
-  # Fit on one page closes up the rows before it gives up the notes.
-  lines = next(count for count in range(1, 22) if signup_sheet.pages({**details, "notes": {"html": f"<p>{note}</p>" * count}})["notes_left_out"])
-  told, words = told_and_words(notes={"html": f"<p>{note}</p>" * lines}, fit_one_page=True)
-  assert (told["pages"], told["notes_left_out"]) == (1, False) and note in words[0]
   # More than one page anyway: they stay.
   told, words = told_and_words(notes=short, end="2027-03-31")
   assert told["pages"] > 1 and told["notes_left_out"] is False and note in words[-1]
+
+
+def test_fit_on_one_page_never_prints_the_notes(setup):
+  note = "Bring a dish to share."
+  details = {"group_id": setup["group"], "start": "2026-12-01", "filled": False, "fit_one_page": True, "notes": {"html": f"<p>{note}</p>"}}
+  # Where they would fit, and where the sheet needs more pages anyway.
+  for end, too_long in (("2026-12-14", False), ("2027-03-31", True)):
+    asked = {**details, "end": end, "save_notes": True}
+    told = signup_sheet.pages(asked)
+    assert told["notes_left_out"] and told["too_long_for_one_page"] is too_long and (told["pages"] > 1) is too_long
+    words = _page_words(asked)
+    assert len(words) == told["pages"] and not any(note in page for page in words)
+  assert note in signup_sheet.groups(LEADER)[0]["sheet_notes_html"]
 
 
 def test_a_date_longer_than_a_page_is_named_and_its_page_says_more_follows(setup):

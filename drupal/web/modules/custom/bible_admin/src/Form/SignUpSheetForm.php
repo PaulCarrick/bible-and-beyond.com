@@ -127,7 +127,7 @@ class SignUpSheetForm extends FormBase {
       '#type' => 'checkbox',
       '#title' => $this->t('Fit on one page'),
       '#default_value' => FALSE,
-      '#description' => $this->t('Ticked: the rows are put closer together when that is enough to get everything on one page. Unticked: a sheet that runs over says “More dates are on the next page” at the foot of the page before.'),
+      '#description' => $this->t('Ticked: the notes are left off, and the rows are put closer together when that is enough to get everything on one page. Unticked: a sheet that runs over says “More dates are on the next page” at the foot of the page before.'),
     ];
 
     // The title and the notes saved for this group.
@@ -148,7 +148,7 @@ class SignUpSheetForm extends FormBase {
       (string) $group['sheet_notes_html'],
       6,
       FALSE,
-      (string) $this->t('Shown at the foot of the sheet with no heading; leave empty for none. They are left off when the sheet runs over with them and fits on one page without them.'),
+      (string) $this->t('Shown at the foot of the sheet with no heading; leave empty for none. They are left off when Fit on one page is ticked, or when the sheet runs over with them and fits on one page without them.'),
     );
     // Saved only when asked (2026-11-27, the owner's request), for this report and group (report_notes).
     $form['group_box']['save_notes'] = [
@@ -238,7 +238,9 @@ class SignUpSheetForm extends FormBase {
       $warnings[] = $this->t('Split between two pages: @dates.', ['@dates' => implode('; ', $sheet['split_dates'])]);
     }
     if ($sheet['notes_left_out']) {
-      $warnings[] = $this->t('The notes will be left off, because the sheet fits on one page without them.');
+      $warnings[] = $details['fit_one_page']
+        ? $this->t('The notes will be left off, because Fit on one page is ticked.')
+        : $this->t('The notes will be left off, because the sheet fits on one page without them.');
     }
     elseif ($sheet['notes_alone']) {
       $warnings[] = $this->t('The notes will be on a page by themselves.');
