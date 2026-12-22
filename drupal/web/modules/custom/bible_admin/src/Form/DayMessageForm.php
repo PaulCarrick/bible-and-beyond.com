@@ -7,6 +7,7 @@ namespace Drupal\bible_admin\Form;
 use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
+use Drupal\bible_admin\SendMeACopy;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -152,6 +153,8 @@ class DayMessageForm extends FormBase {
       '#description' => $this->t('Ticked: each email carries the sign-up sheet for this day of the group of each task the person has that day, as a PDF, filled in, with emails and phones hidden and the group’s saved notes. Tasks with no group have no sheet. A text cannot carry it, so people who get texts only do not get it.'),
     ];
 
+    $form['send_copy'] = SendMeACopy::element(FALSE, $this->t('One copy, however many people it goes to.'));
+
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Send'), '#button_type' => 'primary'];
     $form['actions']['cancel'] = [
@@ -222,6 +225,7 @@ class DayMessageForm extends FormBase {
         $this->attachments(),
         (bool) $form_state->getValue('show_sent_by'),
         (bool) $form_state->getValue('send_sheet'),
+        (bool) $form_state->getValue('send_copy'),
       );
     }
     catch (BibleManagerException $exception) {
@@ -234,6 +238,7 @@ class DayMessageForm extends FormBase {
         '@people' => implode('; ', array_map(fn ($sent) => $sent['label'] . ' (' . $sent['how'] . ')', $result['sent'])),
       ]));
     }
+    SendMeACopy::report($result);
     foreach ($result['not_sent'] as $missed) {
       $this->messenger()->addWarning($this->t('Not sent to @person: @why', ['@person' => $missed['label'], '@why' => $missed['why']]));
     }

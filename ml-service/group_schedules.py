@@ -22,6 +22,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import email_copies
 import groups
 from groups import GroupProblem
 import pii
@@ -290,6 +291,7 @@ def add_schedule(group_id: int, details: dict, created_by: str, now: datetime | 
       f"INSERT INTO group_schedules (group_id, created_by, {', '.join(FIELDS)}) VALUES (%s, %s, {', '.join(['%s'] * len(FIELDS))}) RETURNING id",
       (group_id, created_by, *[schedule[name] for name in FIELDS]),
     ).fetchone()[0]
+    email_copies.keep(connection, "schedule_id", schedule_id, details)
   return _public(_get(schedule_id, group_id))
 
 
@@ -314,6 +316,7 @@ def update_schedule(group_id: int, schedule_id: int, details: dict, now: datetim
       f"UPDATE group_schedules SET {', '.join(f'{name} = %s' for name in FIELDS)}, updated_at = now() WHERE id = %s",
       (*[schedule[name] for name in FIELDS], schedule_id),
     )
+    email_copies.keep(connection, "schedule_id", schedule_id, details)
   return _public(_get(schedule_id, group_id))
 
 
@@ -352,6 +355,7 @@ def schedule_member_email(group_id: int, member_id: int, details: dict, created_
       f"INSERT INTO group_schedules (group_id, created_by, member_id, {', '.join(FIELDS)}) VALUES (%s, %s, %s, {', '.join(['%s'] * len(FIELDS))}) RETURNING id",
       (group_id, created_by, member_id, *[schedule[name] for name in FIELDS]),
     ).fetchone()[0]
+    email_copies.keep(connection, "schedule_id", schedule_id, details)
   return _public(_get(schedule_id, group_id))
 
 
@@ -363,7 +367,10 @@ def remove_schedule(group_id: int, schedule_id: int) -> dict:
 
 
 def get_schedule(group_id: int, schedule_id: int) -> dict:
-  return _public(_get(schedule_id, group_id))
+  schedule = _public(_get(schedule_id, group_id))
+  with connect() as connection:
+    # The Drupal users who ticked "Send me a copy" (email_copies.py).
+    return schedule | {"copy_uids": email_copies.kept_uids(connection, "schedule_id", schedule_id)}
 
 
 # --- sending -------------------------------------------------------------------------------------------------
@@ -433,12 +440,16 @@ def send_due(now: datetime | None = None, pause: float = groups.PAUSE_BETWEEN_ME
         result["late"] += 1
       else:
         try:
+          with connect() as connection:
+            # A whole group's email already has a copy for the group's leader, so not another one.
+            leader_uid = None if schedule["member_id"] is not None else groups.get_group(schedule["group_id"])["owner_uid"]
+            copy_to = email_copies.kept_addresses(connection, "schedule_id", schedule["id"], leave_out_uid=leader_uid)
           if schedule["member_id"] is not None:
             # A message to one member: the same email as Send on their box (groups.email_member).
             member = groups.email_member(
               schedule["group_id"], schedule["member_id"], schedule["text"], f"schedule ({schedule['created_by']})",
               html=schedule["html"], subject=schedule["subject"], signature=groups.signature_words(schedule["signature_id"]),
-              card=groups._saved_card(_details_of_kind(schedule)),
+              card=groups._saved_card(_details_of_kind(schedule)), copy_to=copy_to,
             )
             outcome = f"Emailed to {member['name'] or 'the member'}"
             result["sent"] += 1
@@ -448,6 +459,7 @@ def send_due(now: datetime | None = None, pause: float = groups.PAUSE_BETWEEN_ME
           counts = groups.send(
             schedule["group_id"], schedule["kind"], _details_for(schedule), f"schedule ({schedule['created_by']})", pause=pause,
             schedule={"id": schedule["id"], "label": label(schedule), "signature": groups.signature_words(schedule["signature_id"])},
+            copy_to=copy_to,
           )
           outcome = f"{counts['emailed']} emailed, {counts['texted']} texted" + (f", {counts['skipped']} skipped" if counts["skipped"] else "") + (f", {counts['failed']} failed" if counts["failed"] else "")
           result["sent"] += 1

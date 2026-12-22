@@ -72,11 +72,12 @@ def schedule(
   background_id: str | None,
   saved_card_id: int | None,
   send_video: bool = False,
+  send_copy: bool = False,
   **choices,
 ) -> dict:
   """Keeps a card to be sent at send_at (from later_moment). background_id, saved_card_id and choices are
   custom_cards.prepare's; send_video:
-  the video made of saved_card_id goes. Returns {"sent_to", "ways": [], "scheduled": when in words, "card": as kept on My cards}."""
+  the video made of saved_card_id goes; send_copy: a copy goes to the sender when it is sent. Returns {"sent_to", "ways": [], "scheduled": when in words, "card": as kept on My cards}."""
   try:
     ZoneInfo(timezone_name or "")
   except Exception:
@@ -100,11 +101,11 @@ def schedule(
     with connect() as connection:
       connection.execute(
         """INSERT INTO scheduled_cards (user_id, recipient_id, email, send_at, timezone, translation, book, chapter, verse,
-             end_verse, reference, caption, words, copyright, message_html, file_name, video_id)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+             end_verse, reference, caption, words, copyright, message_html, file_name, video_id, send_copy)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (sender["id"], recipient_id, pii.encrypt(email_address) if email_address else None, send_at, timezone_name,
          verse["translation"], verse["book"], verse["chapter"], verse["verse"], verse.get("end_verse"),
-         found["reference"], found["caption"], words, found.get("copyright") or "", message_html, file_name, video_id),
+         found["reference"], found["caption"], words, found.get("copyright") or "", message_html, file_name, video_id, send_copy),
       )
       card_videos.keep_for_message(connection, video_id, send_at)
   except Exception:
@@ -223,7 +224,7 @@ def _send_one(scheduled_id: int, now: datetime) -> str | None:
   """Claims and sends one card; returns "sent", "failed", "waiting" (to be tried again), or None when it was canceled
   meanwhile."""
   fields = ("user_id", "recipient_id", "email", "translation", "book", "chapter", "verse", "end_verse", "reference",
-            "caption", "words", "copyright", "message_html", "file_name", "video_id", "attempts")
+            "caption", "words", "copyright", "message_html", "file_name", "video_id", "send_copy", "attempts")
   with connect() as connection:
     row = connection.execute(
       f"""UPDATE scheduled_cards SET claimed_at = %s, attempts = attempts + 1
@@ -253,13 +254,13 @@ def _send_one(scheduled_id: int, now: datetime) -> str | None:
 def _deliver(card: dict) -> list[str]:
   with connect() as connection:
     row = connection.execute(
-      "SELECT first_name, last_name, email FROM users WHERE id = %s AND disabled_at IS NULL AND login", (card["user_id"],)
+      "SELECT first_name, last_name, email, email_verified_at IS NOT NULL FROM users WHERE id = %s AND disabled_at IS NULL AND login", (card["user_id"],)
     ).fetchone()
   if row is None:
     raise CardProblem("The sender's account is closed.")
   if card["recipient_id"] is None and not card["email"]:
     raise CardProblem("The person it was for no longer has an account.")
-  sender = {"id": card["user_id"], "first_name": row[0], "last_name": row[1], "email": pii.decrypt(row[2]) if row[2] else None}
+  sender = {"id": card["user_id"], "first_name": row[0], "last_name": row[1], "email": pii.decrypt(row[2]) if row[2] else None, "email_verified": row[3]}
   picture = None
   if card["video_id"]:
     try:
@@ -269,7 +270,7 @@ def _deliver(card: dict) -> list[str]:
   if picture is None:
     picture = message_cards.save_card(saved_cards.open_picture(saved_cards.picture_path(card["file_name"])))
   address = pii.decrypt(card["email"]) if card["email"] else ""
-  return custom_cards.deliver(sender, custom_cards.kept_words(card), picture, card["recipient_id"], address)["ways"]
+  return custom_cards.deliver(sender, custom_cards.kept_words(card), picture, card["recipient_id"], address, card["send_copy"])["ways"]
 
 
 def _finish(scheduled_id: int, now: datetime, sent_by: str | None = None, problem: str | None = None) -> None:

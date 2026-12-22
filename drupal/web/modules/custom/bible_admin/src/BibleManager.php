@@ -1657,7 +1657,7 @@ class BibleManager {
     // $message: html (from the editor; the ML service cleans it) or text (the plain box).
     // subject: the box's Subject (the ML service checks it, and uses its own wording when it is empty).
     // signature_id: one of the leader's signatures, or '' for none (the ML service checks it is the leader's).
-    $details = $this->withCardSender(array_intersect_key($message, ['html' => TRUE, 'text' => TRUE, 'subject' => TRUE, 'signature_id' => TRUE, 'saved_card' => TRUE, 'saved_video' => TRUE]));
+    $details = $this->withCardSender(array_intersect_key($message, ['html' => TRUE, 'text' => TRUE, 'subject' => TRUE, 'signature_id' => TRUE, 'saved_card' => TRUE, 'saved_video' => TRUE, 'send_copy' => TRUE]));
     $details['sent_by'] = $this->currentUser->getAccountName();
     if ($sendAt !== NULL) {
       $details += array_intersect_key($sendAt, ['on_date' => TRUE, 'send_time' => TRUE, 'timezone' => TRUE]);
@@ -1805,7 +1805,13 @@ class BibleManager {
     return $details;
   }
 
+  /**
+   * The details as the tool reads them; with "Send me a copy" (SendMeACopy) on the form, who the copy is for.
+   */
   private function groupInput(array $details): string {
+    if (isset($details['send_copy'])) {
+      $details['copy_to'] = ['uid' => (int) $this->currentUser->id(), 'email' => (string) $this->currentUser->getEmail()];
+    }
     return json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
   }
 
@@ -2006,7 +2012,7 @@ class BibleManager {
   /**
    * Returns sent ([label, how]) and not_sent ([label, why]). The log names the date and how many, never who.
    */
-  public function sendDayMessage(string $onDate, array $userIds, string $subject, array $message, string $signatureId, array $files = [], bool $showSentBy = TRUE, bool $sendSheet = FALSE): array {
+  public function sendDayMessage(string $onDate, array $userIds, string $subject, array $message, string $signatureId, array $files = [], bool $showSentBy = TRUE, bool $sendSheet = FALSE, bool $sendCopy = FALSE): array {
     $input = $this->groupInput([
       'on_date' => $onDate,
       'user_ids' => array_values($userIds),
@@ -2017,6 +2023,7 @@ class BibleManager {
       'sender_email' => (string) $this->currentUser->getEmail(),
       'show_sent_by' => $showSentBy,
       'send_sheet' => $sendSheet,
+      'send_copy' => $sendCopy,
     ]);
     // The attachments wait in the private upload folder only while the tool reads them (it keeps its own copies).
     $arguments = ['send-day-message', '--by=' . (int) $this->currentUser->id(), ...$this->ownerArguments()];

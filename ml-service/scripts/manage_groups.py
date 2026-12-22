@@ -51,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import email_copies  # noqa: E402
 import group_schedules  # noqa: E402
 import groups  # noqa: E402
 import planning_center_groups  # noqa: E402
@@ -172,6 +173,7 @@ def run(arguments) -> dict:
       arguments.group, arguments.member, str(details.get("text", "")), str(details.get("sent_by", "")),
       html=str(html) if html is not None else None, subject=str(details.get("subject") or ""),
       signature=groups.signature_words(signature_id), card=groups._saved_card(details),
+      copy_to=[address for address in [email_copies.wanted(details)] if address],
     )
     return {"ok": True, "member": member}
   if command == "all-notes":
@@ -245,7 +247,12 @@ def run(arguments) -> dict:
   if command == "preview-picture":
     return {"ok": True, "preview": groups.preview_picture(str(read_input().get("text", "")))}
   details = read_input()
-  counts = groups.send(arguments.group, arguments.kind, details, str(details.get("sent_by", "")))
+  # "Send me a copy", unless the sender leads the group: the leader has a copy already.
+  is_leader = str((details.get("copy_to") or {}).get("uid") or "") == str(groups.get_group(arguments.group)["owner_uid"])
+  copy_address = "" if is_leader else email_copies.wanted(details)
+  counts = groups.send(
+    arguments.group, arguments.kind, details, str(details.get("sent_by", "")), copy_to=[copy_address] if copy_address else None,
+  )
   return {"ok": True, "counts": counts}
 
 

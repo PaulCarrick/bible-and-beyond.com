@@ -32,6 +32,7 @@ from html import escape
 from zoneinfo import ZoneInfo
 
 import admin_tasks
+import email_copies
 import groups
 import led_schedule
 import planning_center
@@ -603,6 +604,8 @@ def send_due(now: datetime | None = None) -> dict:
   settings = None
   # The sign-up sheets made in this run, by group and day (each made once, however many reminders carry it).
   sheets: dict = {}
+  # The reminders that went in this run, by task, day and notice, for "Send me a copy" (one copy for each).
+  went_out: dict = {}
   with connect() as lock_connection:
     if not lock_connection.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_NUMBER,)).fetchone()[0]:
       result["already_running"] = True
@@ -616,7 +619,7 @@ def send_due(now: datetime | None = None) -> dict:
                t.first_notification_html, t.first_notification_text, t.second_notification_html, t.second_notification_text,
                u.email, (u.email_verified_at IS NOT NULL), u.disabled_at IS NOT NULL,
                s.user_id, u.first_name, u.last_name, s.note_html, s.note_text, sg.html, sg.text, t.show_sent_by,
-               t.group_id, t.first_notice_sheet, t.second_notice_sheet
+               t.group_id, t.first_notice_sheet, t.second_notice_sheet, t.id
         FROM admin_scheduled_tasks s JOIN admin_tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
         LEFT JOIN admin_signatures sg ON sg.id = t.signature_id
         WHERE s.on_date >= %s
@@ -630,7 +633,7 @@ def send_due(now: datetime | None = None) -> dict:
       (scheduled_id, on_date, first_open, second_open, task_name, zone_name, owner_name, owner_email,
        first_days, second_days, first_html, first_text, second_html, second_text, address, confirmed, closed,
        user_id, first_name, last_name, note_html, note_text, signature_html, signature_text, show_sent_by,
-       group_id, first_sheet, second_sheet) = row
+       group_id, first_sheet, second_sheet, task_id) = row
       owner_email, address = pii.decrypt(owner_email), pii.decrypt(address)
       zone = ZoneInfo(zone_name or "UTC")
       notices = {
@@ -726,6 +729,7 @@ def send_due(now: datetime | None = None) -> dict:
           if problem is None:
             _finish(scheduled_id, which, "Sent by email (the text could not be sent).")
             result["sent"] += 1
+            went_out.setdefault((task_id, on_date, which), []).append(reminder)
             continue
           failures.append(problem)
       if went:
@@ -734,7 +738,29 @@ def send_due(now: datetime | None = None) -> dict:
           outcome += "; not sent: " + "; ".join(failures)
         _finish(scheduled_id, which, outcome + ".")
         result["sent"] += 1
+        went_out.setdefault((task_id, on_date, which), []).append(reminder)
       else:
         _finish(scheduled_id, which, "Not sent: " + "; ".join(failures) + ".")
         result["failed"] += 1
+    for (task_id, _, _), reminders in went_out.items():
+      _send_copies(task_id, reminders, settings)
   return result
+
+
+def _send_copies(task_id: int, reminders: list[dict], settings: dict | None) -> None:
+  """One copy of a task's reminder (the first person's, saying everyone it went to) to each administrator who ticked
+  "Send me a copy" on the task (email_copies.py)."""
+  with connect() as connection:
+    addresses = email_copies.kept_addresses(connection, "task_id", task_id)
+  if not addresses:
+    return
+  people = [" ".join(filter(None, (reminder["first_name"], reminder["last_name"]))) or reminder["address"] or "a member with no name" for reminder in reminders]
+  note = f"This is your copy, as it went to {people[0]}."
+  if len(people) > 1:
+    note += f" The reminder went to {email_copies.names(people)}."
+  try:
+    settings = settings or load_mail_settings()
+    for address in addresses:
+      email_copies.send(send_email, settings, compose_reminder(settings, {**reminders[0], "address": address}), address, note)
+  except Exception as problem:  # never stop the run
+    logger.error("Copies of the reminders of task %s not sent: %s", task_id, type(problem).__name__)

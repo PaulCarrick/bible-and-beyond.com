@@ -39,6 +39,7 @@ import time
 from email.message import EmailMessage
 
 import day_cards
+import email_copies
 import message_cards
 import pii
 import sms
@@ -901,7 +902,7 @@ def preview_picture(text: str) -> dict:
 def compose_email(
   settings: dict, group: dict, token: str | None, subject: str, text: str, verse: dict | None, card, reached: int = 0,
   personal: bool = False, html: str | None = None, schedule: dict | None = None, to_address: str | None = None,
-  signature: dict | None = None, show_sent_by: bool = True, card_attachment: bool = False,
+  signature: dict | None = None, show_sent_by: bool = True, card_attachment: bool = False, copy_for: str | None = None,
 ) -> EmailMessage:
   """One copy of a group email. show_sent_by: False leaves out the "Sent by … through …" line of the foot
   ("Add the “Sent by …” line", 2026-11-23); the member's stop links stay. Its To is the leader, never the member: send it with send_email(..., [member's
@@ -917,13 +918,15 @@ def compose_email(
   and its one-click header stops this scheduled email only. Neither takes the member out of the group.
   signature ({html, text}): the signature chosen for a scheduled email (2026-11-19, the owner's request: "Each
   schedule can have a different signature"), after the words and before the foot. card_attachment: the card is the
-  leader's saved verse card attached to a message (2026-11-26): shown in the email and attached as a JPEG."""
+  leader's saved verse card attached to a message (2026-11-26): shown in the email and attached as a JPEG.
+  copy_for: the address of a sender who is not the leader and ticked "Send me a copy" (email_copies.py), with no token:
+  their copy, like the leader's own."""
   title = get_public_settings()["title"]
   site = site_link("").rstrip("?")
   email = EmailMessage()
   email["Subject"] = subject
   email["From"] = settings["from_address"]
-  email["To"] = to_address if personal and to_address else (group["owner_email"] or settings["from_address"])
+  email["To"] = copy_for or (to_address if personal and to_address else (group["owner_email"] or settings["from_address"]))
   if group["owner_email"]:
     email["Reply-To"] = group["owner_email"]
   if personal:
@@ -967,7 +970,8 @@ def compose_email(
     links.append(site_link("unsubscribe=" + token))
     lines.append(f"To stop all messages from this group, open: {links[-1]}" if schedule else f"To stop messages from this group, open: {links[-1]}")
   else:
-    lines.append(f"This is your copy as the group's leader: it went to {reached} member{'s' if reached != 1 else ''}, each as a hidden recipient.")
+    whose = "This is your copy" if copy_for else "This is your copy as the group's leader"
+    lines.append(f"{whose}: it went to {reached} member{'s' if reached != 1 else ''}, each as a hidden recipient.")
   email.set_content("\n".join(lines) + "\n")
   if html is not None:
     foot = "".join(f"<p>{escape(line)}</p>" for line in lines[len(lines) - lines[::-1].index("--"):])
@@ -1103,13 +1107,16 @@ def _saved_card(details: dict):
 
 
 def send(
-  group_id: int, kind: str, details: dict, sent_by: str, pause: float = PAUSE_BETWEEN_MEMBERS, schedule: dict | None = None
+  group_id: int, kind: str, details: dict, sent_by: str, pause: float = PAUSE_BETWEEN_MEMBERS, schedule: dict | None = None,
+  copy_to: list[str] | None = None,
 ) -> dict:
   """Sends one message to every member who has not stopped them. details: subject and text (message, picture),
   card (verse, picture: the name from the preview) and verse (verse: translation, book, chapter, verse).
   schedule ({id, label}): sent by a scheduled email, which also skips the members who stopped it or all the
   group's scheduled emails, and gives the others its own stop links (compose_email).
-  Returns how many were emailed, texted, skipped (not confirmed yet, or stopped) and failed."""
+  copy_to: who else gets a copy ("Send me a copy", email_copies.py); the leader always has one.
+  Returns how many were emailed, texted, skipped (not confirmed yet, or stopped) and failed, and with copy_to whether
+  the copies went (copied)."""
   # "Add the “Sent by …” line" (2026-11-23): on unless the leader unticked it.
   show_sent_by = details.get("show_sent_by", True) is not False
   group = get_group(group_id)
@@ -1179,6 +1186,17 @@ def send(
       leader_copy = True
     except Exception as problem:
       logger.error("Group %s leader's copy not sent: %s", group_id, type(problem).__name__)
+
+  if copy_to:
+    counts["copied"] = reached > 0
+    for address in copy_to if reached else []:
+      try:
+        if settings is None:
+          settings = load_mail_settings()
+        send_email(settings, compose_email(settings, group, None, subject, text, verse, card, reached, html=html, signature=signature, show_sent_by=show_sent_by, card_attachment=card_attachment, copy_for=address))
+      except Exception as problem:
+        logger.error("Group %s sender's copy not sent: %s", group_id, type(problem).__name__)
+        counts["copied"] = False
 
   with connect() as connection:
     message_id = connection.execute(
@@ -1257,7 +1275,7 @@ def signature_words(signature_id: int | None) -> dict | None:
 
 def email_member(
   group_id: int, member_id: int, text: str, sent_by: str, html: str | None = None, subject: str | None = None,
-  signature: dict | None = None, card=None,
+  signature: dict | None = None, card=None, copy_to: list[str] | None = None,
 ) -> dict:
   """A message from the leader to **one member** (the Email link in the group's member list; added 2026-11-17 at
   the owner's request). By email only, to that member alone: From the site, **To the member's own address** (no
@@ -1268,7 +1286,8 @@ def email_member(
   html (from the Drupal box's editor, CKEditor 5) is cleaned like the contact form's messages
   (contact.check_rich_text: only its allowed tags, links only http(s) or mailto, no attributes) and sent as HTML
   with a plain-text copy; without it, text is sent as plain text. card: the leader's saved verse card (a
-  message_cards.MessageCard; 2026-11-26), shown in the email and attached. Returns the member (id, name)."""
+  message_cards.MessageCard; 2026-11-26), shown in the email and attached. copy_to: who asked for a copy ("Send me a
+  copy", email_copies.py). Returns the member (id, name), and with copy_to whether the copies went (copied)."""
   text, html = member_message(text, html)
   if card is not None and card.link:
     text, html = _with_video_link(card, text, html)
@@ -1278,7 +1297,8 @@ def email_member(
   try:
     settings = load_mail_settings()
     # To the member openly (their address is the To, not a hidden recipient); replies go to the leader.
-    send_email(settings, compose_email(settings, group, token, subject, text, None, card, personal=True, html=html, to_address=address, signature=signature))
+    email = compose_email(settings, group, token, subject, text, None, card, personal=True, html=html, to_address=address, signature=signature)
+    send_email(settings, email)
   except MailUnavailable as problem:
     raise GroupProblem(f"The email could not be sent: {problem}") from problem
   except Exception as problem:
@@ -1292,7 +1312,11 @@ def email_member(
     copy = compose_email(settings, group, STOP_CODE_PLACEHOLDER, subject, text, None, card, personal=True, html=html, to_address=address, signature=signature)
     keep_copy(connection, message_id, copy, [], False)
   member = next(member for member in group["members"] if member["id"] == member_id)
-  return {"id": member["id"], "name": member["name"]}
+  answer = {"id": member["id"], "name": member["name"]}
+  if copy_to:
+    note = f"This is your copy of the message sent to {member['name'] or address}."
+    answer["copied"] = all([email_copies.send(send_email, settings, email, copy_address, note) for copy_address in copy_to])
+  return answer
 
 
 def member_message(text: str, html: str | None) -> tuple[str, str | None]:
@@ -1347,13 +1371,14 @@ def member_recipient(group_id: int, member_id: int) -> tuple[str, str]:
 
 def send_prayer_request(
   group_id: int, share_with: str, author_id: int, author_name: str, author_email: str, title: str, text: str,
-  pause: float = PAUSE_BETWEEN_MEMBERS,
+  pause: float = PAUSE_BETWEEN_MEMBERS, copy_to_author: bool = False,
 ) -> dict:
   """A Prayer Wall request its author chose to email to their group ("Email <group>": every member but the author,
   each the way they chose, as a group message) or to its leader ("Email <group> leader": the leader's address
   only). Sent at once; the request is private on the site. Reply-To is the author, so answers go to them; the To
   shows the leader and members are hidden recipients, as for every group email. Recorded in the group's Sent
-  table (the subject only: the request is private). Returns the counts."""
+  table (the subject only: the request is private). copy_to_author: "Send me a copy" (email_copies.py), once it reached
+  someone. Returns the counts."""
   group = get_group(group_id)
   title_line = get_public_settings()["title"]
   site = site_link("").rstrip("?")
@@ -1447,6 +1472,13 @@ def send_prayer_request(
         leader_copy = True
       except Exception as problem:
         logger.error("Prayer request: group %s leader's copy not sent: %s", group_id, type(problem).__name__)
+
+  if copy_to_author and author_email and counts["emailed"] + counts["texted"]:
+    went_to = f"the group “{group['name']}”" if share_with == "group" else f"the leader of “{group['name']}”"
+    try:
+      email_copies.send(send_email, mail_settings(), compose(mail_settings(), None), author_email, f"This is your copy of what went to {went_to}.")
+    except MailUnavailable as problem:
+      logger.error("Prayer request: the author's copy not sent: %s", type(problem).__name__)
 
   with connect() as connection:
     message_id = connection.execute(

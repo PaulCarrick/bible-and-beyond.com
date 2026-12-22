@@ -317,7 +317,9 @@ sections:
       your own time zone) and press <em>Send</em> to have it go then. A message waiting to go is in the group's
       <em>Scheduled</em> list as "Message to … only", where <em>Remove</em> stops it before its time; to change it,
       remove it and write it again. <strong>Signature</strong> adds one of your signatures (from the Signatures page)
-      after your message, sent now or at its Send at time; it starts as "No signature".</p>
+      after your message, sent now or at its Send at time; it starts as "No signature". Tick <strong>Send me a
+      copy</strong> to get the same email at your own address, with a line saying who it went to: the leader gets no
+      copy of a message to one member otherwise.</p>
       <p><strong>Notes on a member</strong> (in each member's Operations, and in the Call box of a member): your own
       notes on that person in this group, for example while you talk to them on the phone. Type a note and click
       <em>Save note</em> (or press Ctrl+Enter, Cmd+Enter on a Mac): it is added at the top with the date, time and
@@ -394,6 +396,9 @@ sections:
         picture. Click <em>Make the picture</em> to see it first, <em>Make another picture</em> for a different one, then
         send.</li>
       </ul>
+      <p><strong>Send me a copy</strong> (unticked to start) emails you one copy, however many members it goes to, saying
+      how many it reached. It is on these three and on scheduled emails (a copy each time one goes), but not when you
+      lead the group or team, as the leader always gets a copy. The copy goes to the address of your Drupal account.</p>
       <figure><img data-guide="group-send-message" alt="Send a message: the subject, the message in the editor with bold, a red word, a line in Georgia in dark blue and a list, and the Font, Size, Colour and Highlight buttons"><figcaption>Send a message. The button says how many it goes to.</figcaption></figure>
       <figure><img data-guide="group-send-verse" alt="Send a verse card: the card shown, with Pick another verse and Send"><figcaption>Send a verse card.</figcaption></figure>
       <figure><img data-guide="group-send-picture" alt="Send a picture message: subject, words, the picture made, Make another picture and Send"><figcaption>Send a picture message, after Make the picture.</figcaption></figure>
@@ -897,7 +902,9 @@ sections:
       (email, text or both), and replies come to your email address. Tick <strong>Send the sign-up sheet</strong> (unticked
       to start, and not kept for next time) to attach that day's sign-up sheet to each email, as a task's reminder does:
       for each person, the sheet of the group of each task they have that day, filled in, with emails and phones hidden
-      (a task with no group has none, and a text cannot carry it). The page then says who it reached, and why anyone was not.</p>
+      (a task with no group has none, and a text cannot carry it). Tick <strong>Send me a copy</strong> to get one copy
+      yourself, the first person's email with a line saying everyone it went to; the same box on a task gives you one
+      copy of each reminder that goes for a date. The page then says who it reached, and why anyone was not.</p>
       <figure><img data-guide="day-message" alt="Message a day: the date with three people, each ticked with their task, the subject About Sunday, December 6, the message in the editor with Hi [FIRST_NAME], Attachments with Paste a picture, the Signature Formal, the Sent by tick box and Send the sign-up sheet"><figcaption>Message a day.</figcaption></figure>
       <p>The <strong>Scheduled Task Report</strong> (the button beside Schedule tasks) lists them day by day, like a
       sign-up sheet: choose <em>From</em>, <em>To</em> and, if you like, a <em>Group</em> (one group's tasks, or the

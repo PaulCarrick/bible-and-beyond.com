@@ -86,7 +86,7 @@ def test_a_post_to_a_group_is_seen_and_told_only_to_its_members(mailbox):
   choir = make_group("Choir", [paul, ruth, quiet], stopped=[quiet])
   other = make_group("Ushers", [ruth])
   log_in("paul")
-  assert {"id": choir, "name": "Group posts test Choir", "kind": "group"} in client.get("/my-groups").json()["groups"]
+  assert {"id": choir, "name": "Group posts test Choir", "kind": "group", "is_leader": False} in client.get("/my-groups").json()["groups"]
   # Only a group the author is in; not to one member and a group at once.
   assert client.post("/conversations", json={"title": "No", "body": "<p>x</p>", "to_group_id": other}).status_code == 422
   assert client.post("/conversations", json={"title": "No", "body": "<p>x</p>", "to_group_id": choir, "recipient_id": ruth}).status_code == 422
