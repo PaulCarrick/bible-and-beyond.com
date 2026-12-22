@@ -193,7 +193,9 @@ class SiteUserForm extends FormBase {
       '#type' => 'checkbox',
       '#title' => $this->t('Gets private prayer requests'),
       '#default_value' => $user['see_private_prayers'] ?? FALSE,
-      '#description' => $this->t('For the site\'s own administrators: when this visitor gets the weekly prayer list email, it also holds the week\'s private Prayer Wall requests. Off unless turned on here.'),
+      '#description' => $this->t('When this visitor gets the weekly prayer list email, it also holds the week\'s private Prayer Wall requests.')
+        . (PlanningCenterAccess::isSetUp() ? ' ' . $this->t('It is also needed for the Prayer Chain page, but does not open it alone: they must also be on the Prayer Chain in Planning Center, with this account connected to their profile there.') : '')
+        . ' ' . $this->t('Off unless turned on here.'),
     ];
     // Login (added 2026-12-03): only administrators see it; the member never does. Unticked, the account cannot
     // log in (it is logged out everywhere), but still gets its emails and texts.

@@ -165,6 +165,7 @@ import planning_center_login
 import planning_center_auto_connect
 import planning_center_group_events
 import planning_center_details
+import planning_center_prayers
 import planning_center_schedule
 import message_files
 import kindle_books
@@ -2052,6 +2053,26 @@ def my_forms_working_on_done(submission_id: int, done: DoneForm, request: Reques
   except api_forms.FormProblem as problem:
     raise HTTPException(status_code=404 if problem.not_found else 422, detail=str(problem))
   return {"done": done.done}
+
+
+@app.get("/prayer-chain")
+def prayer_chain(request: Request, response: Response):
+  """The Prayer Chain's requests, read from Planning Center (2026-12-22): only for a member it confirms is on the
+  Prayer Chain and whose account's prayer flag is on (planning_center_prayers.py). Kept nowhere, browsers included."""
+  response.headers["Cache-Control"] = "no-store"
+  user = require_user(request, "Please log in to see the Prayer Chain's requests.")
+  try:
+    return {"requests": planning_center_prayers.requests(user["id"])}
+  except planning_center_prayers.PrayerProblem as problem:
+    raise HTTPException(status_code=problem.status, detail=str(problem), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/prayer-chain/access")
+def prayer_chain_access(request: Request, response: Response):
+  """Whether to offer the Prayer Chain page to this member (its sidebar entry); the page checks again."""
+  response.headers["Cache-Control"] = "no-store"
+  user = require_user(request, "Please log in to see the Prayer Chain's requests.")
+  return {"may_see": planning_center_prayers.may_see(user["id"])}
 
 
 @app.get("/team-songs")

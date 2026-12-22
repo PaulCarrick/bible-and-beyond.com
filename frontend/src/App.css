@@ -1972,6 +1972,13 @@ div.welcome-lead > p {
   font-size: 0.8rem;
 }
 
+/* A Prayer Chain request from Planning Center is plain text: its own line breaks are kept. */
+.prayer-chain-text {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* A note holds whatever was pasted into the editor: a code block, text joined by non-breaking spaces or a long
    word must still wrap inside the page (a pasted lexicon entry once ran off the right edge of My notes). */
 .note-body {

@@ -17,6 +17,7 @@ import {
   fetchTranslations,
   logOut,
   resendVerification,
+  fetchMaySeePrayerChain,
   fetchMyForms,
 } from './api'
 import type { ExternalSite, KindleBook, MapInfo, MusicSong } from './api'
@@ -30,6 +31,7 @@ import MyListsPage from './MyListsPage'
 import MyCardsPage from './MyCardsPage'
 import MyTasksPage from './MyTasksPage'
 import MyFormsPage from './MyFormsPage'
+import PrayerChainPage from './PrayerChainPage'
 import TeamSongsPage from './TeamSongsPage'
 import SiteHelpChat from './SiteHelpChat'
 import AppointmentsPage, { INVITATION_FOCUS_KEY } from './AppointmentsPage'
@@ -228,6 +230,26 @@ function App() {
       isCurrent = false
     }
   }, [user?.id])
+  // The Prayer Chain in the sidebar (PrayerChainPage.tsx): only once the server has said this member may see it.
+  const [prayerChainAccount, setPrayerChainAccount] = useState(0)
+  const hasPrayerChain = Boolean(user) && prayerChainAccount === user?.id
+  useEffect(() => {
+    if (!user?.planning_center) {
+      return
+    }
+    let isCurrent = true
+    const accountId = user.id
+    fetchMaySeePrayerChain()
+      .then((maySee) => {
+        if (isCurrent) {
+          setPrayerChainAccount(maySee ? accountId : 0)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      isCurrent = false
+    }
+  }, [user?.id, user?.planning_center])
   const [resendMessage, setResendMessage] = useState('')
   // Where a note's link asked a reader to open, with a new id each time.
   const [destination, setDestination] = useState<Destination | null>(verseLink ?? bookLink)
@@ -651,6 +673,8 @@ function App() {
       entries: [
         { view: 'conversations' as View, label: 'Conversations' },
         { view: 'prayerWall' as View, label: 'Prayer Wall' },
+        // Planning Center's Prayer Chain requests: only for the members of the Prayer Chain.
+        ...(hasPrayerChain ? [{ view: 'prayerChain' as View, label: 'Prayer Chain' }] : []),
         // Lists members shared from My lists (accounts allowed share_lists); everyone may read them.
         { view: 'publicLists' as View, label: 'Public lists' },
         // The members' scheduler (AppointmentsPage): only for a logged-in member.
@@ -859,6 +883,7 @@ function App() {
                 navigate('planSongs')
               }} />}
               {activeView === 'forms' && <MyFormsPage key={`forms-${user?.id ?? 'logged-out'}`} onNavigate={navigate} />}
+              {activeView === 'prayerChain' && <PrayerChainPage key={`prayer-chain-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'teamSongs' && <TeamSongsPage key={`team-songs-${user?.id ?? 'logged-out'}`} />}
               {activeView === 'planSongs' && (planSongsId ? (
                 <TeamSongsPage key={`plan-songs-${user?.id ?? 'logged-out'}-${planSongsId}`} planId={planSongsId} onBack={() => navigate('tasks')} />
