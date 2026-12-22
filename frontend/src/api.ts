@@ -846,9 +846,25 @@ export interface ScheduledCard {
   is_video: boolean
 }
 
-export async function fetchScheduledCards(): Promise<ScheduledCard[]> {
+// A card that a scheduled message of one of the member's groups or teams will carry (group_cards.py). Only shown: it is
+// changed on the group's page of the admin site.
+export interface ScheduledGroupCard {
+  id: number
+  group: string
+  to_one_member: boolean
+  subject: string
+  title: string
+  when: string
+  // How often it goes, in words; null when it goes once.
+  repeats: string | null
+  is_video: boolean
+  // null for a verse card, whose verse is chosen when it goes.
+  thumbnail: string | null
+}
+
+export async function fetchScheduledCards(): Promise<{ cards: ScheduledCard[]; group_cards: ScheduledGroupCard[] }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-cards`, { credentials: 'include' })
-  return (await readJson<{ cards: ScheduledCard[] }>(response)).cards
+  return readJson(response)
 }
 
 // Cancels a waiting card, or takes one that went or failed off the list. Answers the list.
