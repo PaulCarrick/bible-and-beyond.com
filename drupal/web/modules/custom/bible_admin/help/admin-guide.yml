@@ -811,7 +811,9 @@ sections:
       members can ask for it on the site (with no group it is on no sheet and offered to no one; the Tasks list has a
       Group column). <strong>Expected occurrences</strong> is how many people the task needs on each date (2 gives "Baked Goods 1" and
       "Baked Goods 2" on the sheet, and members cannot ask for a date that already has that many), and
-      <strong>Order on the sign-up sheet</strong> is where it comes within a date (lowest first).</p>
+      <strong>Order on the sign-up sheet</strong> is where it comes within a date (lowest first).
+      Tick <strong>Hide from sign-up sheet</strong> to leave the task off every sign-up sheet (such as the task of
+      preparing the sheet itself); members can still ask for it on the site, and its reminders still go.</p>
       <!--pc--><p><strong>Planning Center team</strong> and <strong>Position</strong> (shown once a team is tied to Planning
       Center; both empty to start): choose the team, then the position in it that this task stands for. Members
       choose nothing: the task carries it, and everyone scheduled for it, here or by a member on My schedule, is put

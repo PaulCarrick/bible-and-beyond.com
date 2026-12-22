@@ -129,8 +129,11 @@ def groups(owner_uid: int | None = None) -> list[dict]:
 
 
 def _tasks(connection, group_id: int) -> list[dict]:
+  """The group's tasks in the sheet's order, without those ticked "Hide from sign-up sheet" (migration 164). Every
+  sheet, the ones sent with reminders and Message a day too, takes its tasks from here."""
   ids = [row[0] for row in connection.execute(
-    "SELECT id FROM admin_tasks WHERE group_id = %s ORDER BY sheet_order, lower(name), id", (group_id,)
+    "SELECT id FROM admin_tasks WHERE group_id = %s AND NOT hide_from_sign_up_sheet ORDER BY sheet_order, lower(name), id",
+    (group_id,),
   ).fetchall()]
   tasks = [admin_tasks.get_task(task_id) for task_id in ids]
   for task in tasks:
@@ -564,6 +567,8 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
       raise SheetProblem(str(problem)) from problem
     tasks = _tasks(connection, group_id)
     if not tasks:
+      if connection.execute("SELECT 1 FROM admin_tasks WHERE group_id = %s LIMIT 1", (group_id,)).fetchone():
+        raise SheetProblem(f"Every task of the group “{group['name']}” is hidden from the sign-up sheet. Untick Hide from sign-up sheet on a task’s Edit page (Tasks).")
       raise SheetProblem(f"No tasks belong to the group “{group['name']}” yet. Choose the group on each task’s Edit page (Tasks).")
     people = _people(connection, [task["id"] for task in tasks], start, end) if filled else None
     if details.get("save_notes") is True:
@@ -574,7 +579,7 @@ def make(details: dict, owner_uid: int | None = None) -> dict:
       )
   dates = sheet_dates(tasks, start, end, people)
   if not dates:
-    raise SheetProblem("None of the group's tasks fall in that period.")
+    raise SheetProblem("None of the group's tasks on the sign-up sheet fall in that period.")
   sheet = _Sheet(title, hide_contact, orientation)
   for day, rows in dates:
     sheet.block(day, rows, not filled)

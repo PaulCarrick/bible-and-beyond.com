@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 
 import admin_tasks
+import member_task_requests
+import scheduled_tasks
 import signup_sheet
 import pii
 from search import connect
@@ -66,7 +68,6 @@ def test_a_task_keeps_its_group(setup):
   baked = admin_tasks.get_task(setup["baked"]["id"])
   assert baked["group_id"] == setup["group"]
   # Each scheduled task carries its task's group (the Scheduled Task Report's Group filter).
-  import scheduled_tasks
   groups_of_baked = {each["group_id"] for each in scheduled_tasks.list_scheduled(LEADER) if each["task_id"] == baked["id"]}
   assert groups_of_baked == {setup["group"]}
   assert admin_tasks.update_task(baked["id"], {**SUNDAY, "name": "Baked Goods"})["group_id"] == setup["group"]
@@ -201,6 +202,37 @@ def test_every_name_note_email_and_phone_can_be_filled_in_and_an_empty_one_print
   assert {"Ruth Sample", "cookies", f"ruth@{DOMAIN}"} <= {widget["/V"] for widget in filled}
   hidden = widgets(hide_contact=True)
   assert len(hidden) == len(filled) // 2 and "Ruth Sample" in {widget["/V"] for widget in hidden}
+
+
+def test_a_task_hidden_from_the_sign_up_sheet_is_on_no_sheet_and_nothing_else_changes(setup):
+  coffee = setup["coffee"]
+  change = {**SUNDAY, "name": "Coffee"}
+  assert coffee["hide_from_sign_up_sheet"] is False
+  scheduled = [each for each in scheduled_tasks.list_scheduled(LEADER) if each["task_id"] == coffee["id"]]
+  assert admin_tasks.update_task(coffee["id"], {**change, "hide_from_sign_up_sheet": True})["hide_from_sign_up_sheet"] is True
+  # Left out of a change, it stays.
+  assert admin_tasks.update_task(coffee["id"], change)["hide_from_sign_up_sheet"] is True
+  period = {"group_id": setup["group"], "start": "2026-12-06", "end": "2026-12-06"}
+  sheets = [base64.b64decode(signup_sheet.make({**period, "filled": filled})["pdf"]) for filled in (True, False)]
+  sheets.append(signup_sheet.day_sheet(setup["group"], date(2026, 12, 6))[1])
+  for sheet in sheets:
+    words = pdf_words(sheet)
+    assert "Baked Goods 1" in words and "CleanUp" in words
+    assert "Coffee" not in words and "Daniel" not in words and "Grace" not in words
+  # The people on it, and its being offered to the group's members, are as before.
+  assert [each for each in scheduled_tasks.list_scheduled(LEADER) if each["task_id"] == coffee["id"]] == scheduled
+  with connect() as connection:
+    ruth = pii_sql.user_ids(connection, f"ruth@{DOMAIN}")[0]
+    connection.execute("UPDATE member_groups SET owner_email = %s WHERE id = %s", (pii.encrypt(f"leader@{DOMAIN}"), setup["group"]))
+    connection.execute("INSERT INTO group_members (group_id, user_id, stop_token) VALUES (%s, %s, 'hidden-task-test')", (setup["group"], ruth))
+  assert "Coffee" in [task["name"] for task in member_task_requests.offered(ruth)["tasks"]]
+  # With every task hidden the message says so; unticked, the task is back.
+  with connect() as connection:
+    connection.execute("UPDATE admin_tasks SET hide_from_sign_up_sheet = true WHERE group_id = %s", (setup["group"],))
+  with pytest.raises(signup_sheet.SheetProblem, match="hidden from the sign-up sheet"):
+    signup_sheet.make(period)
+  assert admin_tasks.update_task(coffee["id"], {**change, "hide_from_sign_up_sheet": False})["hide_from_sign_up_sheet"] is False
+  assert "Coffee" in pdf_words(base64.b64decode(signup_sheet.make(period)["pdf"]))
 
 
 def test_refusals_and_the_tool(setup):
