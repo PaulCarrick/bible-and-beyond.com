@@ -157,6 +157,7 @@ import document_import
 import editor_images
 import direct_posts
 import accounts
+import group_cards
 import head_shots
 import two_step
 import planning_center
@@ -1831,9 +1832,23 @@ def saved_cards_delete(card_id: int, request: Request):
 
 @app.get("/scheduled-cards")
 def scheduled_cards_list(request: Request):
-  """The member's cards waiting to be sent, and those that went or failed lately (scheduled_cards.py)."""
+  """The member's cards waiting to be sent, and those that went or failed lately (scheduled_cards.py), and the cards
+  their groups' scheduled messages will carry (group_cards.py)."""
   user = require_user(request, "Please log in to see your cards.")
-  return {"cards": scheduled_cards.list_scheduled(user["id"])}
+  return {"cards": scheduled_cards.list_scheduled(user["id"]), "group_cards": group_cards.list_scheduled(user["id"])}
+
+
+@app.get("/scheduled-group-cards/{schedule_id}/thumbnail")
+def scheduled_group_cards_thumbnail(schedule_id: int, request: Request):
+  user = require_user(request, "Please log in to see your cards.")
+  try:
+    path = group_cards.thumbnail(user["id"], schedule_id)
+  except custom_cards.CardProblem as problem:
+    raise HTTPException(status_code=problem.status_code, detail=str(problem))
+  return FileResponse(
+    path, media_type="image/jpeg",
+    headers={"Cache-Control": "private, max-age=31536000", "X-Content-Type-Options": "nosniff"},
+  )
 
 
 @app.get("/scheduled-cards/{scheduled_id}/thumbnail")

@@ -1,9 +1,10 @@
 import { useContext, useEffect, useState } from 'react'
 import { deleteSavedCard, fetchCardVideos, fetchSavedCards, fetchScheduledCards, savedCardAddress, savedCardPicture } from './api'
-import type { SavedCard, SavedCardVideo, ScheduledCard } from './api'
+import type { SavedCard, SavedCardVideo, ScheduledCard, ScheduledGroupCard } from './api'
 import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
 import MyCardVideos from './MyCardVideos'
+import MyGroupCards from './MyGroupCards'
 import MyScheduledCards from './MyScheduledCards'
 import RetryingPicture from './RetryingPicture'
 import CustomCardMaker, { SendCard } from './CustomCardMaker'
@@ -28,6 +29,7 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
   const [cards, setCards] = useState<SavedCard[] | null>(null)
   const [videos, setVideos] = useState<SavedCardVideo[]>([])
   const [scheduled, setScheduled] = useState<ScheduledCard[]>([])
+  const [groupCards, setGroupCards] = useState<ScheduledGroupCard[]>([])
   const [problem, setProblem] = useState('')
   const [editing, setEditing] = useState<SavedCard | null>(null)
   // The card whose Send box is open, the one whose video box is open, and the one asked "delete it?".
@@ -52,7 +54,10 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
 
   function loadScheduled() {
     fetchScheduledCards()
-      .then(setScheduled)
+      .then((found) => {
+        setScheduled(found.cards)
+        setGroupCards(found.group_cards)
+      })
       .catch((error: Error) => setProblem(error.message))
   }
 
@@ -140,7 +145,8 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
         </p>
       )}
       {scheduled.length > 0 && <MyScheduledCards cards={scheduled} onChange={setScheduled} />}
-      {scheduled.length > 0 && <h2>Your cards</h2>}
+      {groupCards.length > 0 && <MyGroupCards cards={groupCards} />}
+      {(scheduled.length > 0 || groupCards.length > 0) && <h2>Your cards</h2>}
       {cards === null && !problem && <p>Loading…</p>}
       {cards?.length === 0 && <p>You have no cards yet.</p>}
       <ul className="my-cards-list">

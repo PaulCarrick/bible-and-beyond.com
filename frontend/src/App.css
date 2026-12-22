@@ -3673,6 +3673,10 @@ div.welcome-lead > p {
   width: 80px;
 }
 
+.my-card-group {
+  font-weight: 700;
+}
+
 .card-video-song {
   min-width: min(22rem, 100%);
 }
