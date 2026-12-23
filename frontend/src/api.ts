@@ -742,8 +742,12 @@ export interface CardVerse extends Partial<CardStyle> {
   orientation?: CardOrientation
   // Where the words stand on the card ('middle' to start; the owner's request, 2026-12-22).
   position?: CardPosition
+  // "Retain verse" (the owner's request, 2026-12-23): where the member's own message stands when the card keeps the
+  // verse too; null for the message (or the verse) alone.
+  message_place?: MessagePlace | null
 }
 
+export type MessagePlace = 'above' | 'below'
 export type CardOrientation = 'portrait' | 'landscape'
 export type CardPosition = 'top' | 'middle' | 'bottom'
 

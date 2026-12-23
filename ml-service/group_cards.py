@@ -57,7 +57,7 @@ def _describe(row) -> dict:
   elif video_key:
     title = video_title
   else:
-    # A card with the member's own message has nothing of the verse: its words instead.
+    # A card with the member's own message is named by the message.
     title = words if message_html else caption
   return {
     "id": schedule_id,

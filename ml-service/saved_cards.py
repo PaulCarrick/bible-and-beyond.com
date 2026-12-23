@@ -26,7 +26,7 @@ from search import connect
 
 MAX_CARDS = 500
 THUMBNAIL = 240
-_FIELDS = "id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, created_at, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color, position"
+_FIELDS = "id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, created_at, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color, position, message_place"
 
 
 class SavedCardProblem(Exception):
@@ -59,14 +59,16 @@ def _describe(row) -> dict:
     "verse": row[4],
     "background": row[5],
     "reference": row[6],
-    # A card with the member's own message has no caption (nothing of the verse is shown on it).
-    "caption": "" if row[11] else row[7],
+    # A card with only the member's own message has no caption (nothing of the verse is shown on it).
+    "caption": "" if row[11] and not row[22] else row[7],
     "words": row[8],
     "image": f"/saved-cards/{row[0]}/image?v={version}",
     "thumbnail": f"/saved-cards/{row[0]}/thumbnail?v={version}",
     "created_at": row[10].isoformat(),
     # The member's own message as cleaned HTML (it is the card's words), or None for the verse's own words.
     "message_html": row[11],
+    # Where that message stands when the card keeps the verse too ("above" or "below" it), or None.
+    "message_place": row[22],
     # The last verse of a range (None for one verse), and the Bible's copyright line drawn on the card.
     "end_verse": row[12],
     "copyright": row[13],
@@ -140,17 +142,17 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
       values = (*key, found["reference"], found["caption"], words, name, message_html, end_verse, found.get("copyright") or "",
                 style.face, found.get("align") or "center", found.get("orientation") or message_cards.DEFAULT_ORIENTATION,
                 style.bold, style.italic, style.size, style.color,
-                found.get("position") or message_cards.DEFAULT_POSITION)
+                found.get("position") or message_cards.DEFAULT_POSITION, found.get("message_place"))
       if card_id is None:
         row = connection.execute(
-          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color, position)
-              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
+          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color, position, message_place)
+              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
           (user_id, *values),
         ).fetchone()
       else:
         row = connection.execute(
           f"""UPDATE saved_cards SET translation = %s, book = %s, chapter = %s, verse = %s, background_id = %s,
-              reference = %s, caption = %s, words = %s, file_name = %s, message_html = %s, end_verse = %s, copyright = %s, face = %s, align = %s, orientation = %s, bold = %s, italic = %s, size = %s, color = %s, position = %s, created_at = now()
+              reference = %s, caption = %s, words = %s, file_name = %s, message_html = %s, end_verse = %s, copyright = %s, face = %s, align = %s, orientation = %s, bold = %s, italic = %s, size = %s, color = %s, position = %s, message_place = %s, created_at = now()
               WHERE id = %s AND user_id = %s RETURNING {_FIELDS}""",
           (*values, card_id, user_id),
         ).fetchone()

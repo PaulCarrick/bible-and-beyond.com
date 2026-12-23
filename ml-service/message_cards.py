@@ -83,6 +83,10 @@ POSITIONS = ("top", "middle", "bottom")
 DEFAULT_POSITION = "middle"
 # A member's own message may be long (custom_cards.MESSAGE_TEXT_LIMIT), so it may be drawn smaller than a verse.
 SMALLEST_MESSAGE_SIZE = 26
+# Where a member's own message stands when the card keeps its verse too ("Retain verse", the owner's request,
+# 2026-12-23): at the very top or the very bottom of the card. Both share the card, so together they may be drawn smaller still.
+MESSAGE_PLACES = ("above", "below")
+SMALLEST_SHARED_SIZE = 16
 
 
 def _font(size: int, bold: bool = True):
@@ -208,9 +212,43 @@ def plain_background():
   return column.resize((WIDTH, HEIGHT))
 
 
+def _height_of(lines: list[dict]) -> float:
+  return sum(line["height"] for line in lines)
+
+
+def _fit_message_and_verse(message_html: str, text: str, caption: str, style: card_text.VerseStyle,
+                           width: int, height: int) -> tuple[list[dict], dict, list[dict]]:
+  """The lines of a card with both a member's own message and its verse: the message's, the empty line that keeps the
+  two apart, and the verse's with its reference under it, both as large as fit together (the verse no larger than its
+  style's size). A message too long even at the smallest size is cut, never the verse."""
+  message_blocks = card_text.parse(message_html)
+  largest_verse = card_text.VERSE_SIZES[style.size]
+
+  def verse_lines(size: int) -> list[dict]:
+    verse_size = min(size, largest_verse)
+    lines = card_text.layout(card_text.verse_blocks(text, style), verse_size, width)
+    # The reference on one line, never larger than the verse.
+    _, caption_lines = card_text.fit(
+      card_text.verse_blocks(caption, style), width, round(64 * card_text.LINE_SPACING), min(64, verse_size), SMALLEST_SHARED_SIZE,
+    )
+    return lines + caption_lines
+
+  for size in range(max(LARGEST_SIZE, largest_verse), SMALLEST_SHARED_SIZE - 1, -2):
+    gap = card_text.layout([card_text.Block()], round(min(size, LARGEST_SIZE) * 0.6), width)[0]
+    verse = verse_lines(size)
+    message = card_text.layout(message_blocks, min(size, LARGEST_SIZE), width)
+    if _height_of([*message, gap, *verse]) <= height:
+      break
+  else:
+    room = max(0, int(height - _height_of([gap, *verse])))
+    _, message = card_text.fit(message_blocks, width, room, SMALLEST_SHARED_SIZE, SMALLEST_SHARED_SIZE)
+  return message, gap, verse
+
+
 def render(background, text: str, caption: str = "", keep_line_breaks: bool = False, copyright: str = "",
            style: card_text.VerseStyle = card_text.VerseStyle(), align: str = "center", message_html: str | None = None,
-           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False, position: str = DEFAULT_POSITION):
+           orientation: str = DEFAULT_ORIENTATION, shows_whole_picture: bool = False, position: str = DEFAULT_POSITION,
+           message_place: str | None = None):
   """The card as a Pillow picture: the background (a file's path, or a Pillow picture) covering it, darkened a
   little, the words as large as fit, the caption (a reference) under them, and the site's name at the foot.
   keep_line_breaks: the text's own lines and blank lines are kept (a member's own message, custom_cards.py); otherwise
@@ -220,7 +258,9 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   the card maker's editor wrote it, drawn with its own formatting (card_text.py) in place of text, style and align.
   orientation: the card's shape (ORIENTATIONS), portrait unless chosen. shows_whole_picture: the card takes the
   proportions of its background when they are of that shape (card_size), so nothing is cut off: a member's own
-  picture. position: where the words and the caption stand (POSITIONS)."""
+  picture. position: where the words and the caption stand (POSITIONS). message_place: with message_html, the card keeps
+  the verse too (text, caption and style): "above" puts the message at the very top of the card and "below" at the very
+  bottom (MESSAGE_PLACES; the owner's rule), and position then places the verse in the room that is left."""
   from PIL import Image, ImageFont
 
   orientation = orientation if orientation in ORIENTATIONS else DEFAULT_ORIENTATION
@@ -253,6 +293,29 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
       return max(MARGIN, int(height - MARGIN - 80 - notice_height - block))
     return max(MARGIN, int((height - 80 - notice_height - block) // 2))
 
+  def draw_foot(card) -> None:
+    """The Bible's copyright line and the site's name."""
+    if notice_lines:
+      _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], height - MARGIN - 40 - notice_height)
+    _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], height - MARGIN + 10 - 40)
+
+  if message_html and message_place:
+    whole_room = room + caption_height
+    message, gap, verse = _fit_message_and_verse(message_html, text, caption, style, width - 2 * MARGIN, whole_room)
+    message_height, verse_height = _height_of(message), _height_of(verse)
+    # The verse where its position asks, but clear of the message.
+    if message_place == "above":
+      verse_top = max(top_of(verse_height), MARGIN + message_height + gap["height"])
+      gap["height"] = verse_top - MARGIN - message_height
+      lines, top = [*message, gap, *verse], MARGIN
+    else:
+      message_top = MARGIN + whole_room - message_height
+      top = max(MARGIN, min(top_of(verse_height), message_top - gap["height"] - verse_height))
+      gap["height"] = message_top - top - verse_height
+      lines = [*verse, gap, *message]
+    card, _ = card_text.draw(card, lines, top, MARGIN, width - 2 * MARGIN)
+    draw_foot(card)
+    return card
   is_styled = style != card_text.VerseStyle()
   if message_html or is_styled:
     if message_html:
@@ -269,9 +332,7 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
         card_text.verse_blocks(caption, style), width - 2 * MARGIN, round(64 * card_text.LINE_SPACING), min(64, message_size), SMALLEST_MESSAGE_SIZE,
       )
       card, _ = card_text.draw(card, caption_lines, words_end + round(64 * 0.35), MARGIN, width - 2 * MARGIN)
-    if notice_lines:
-      _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], height - MARGIN - 40 - notice_height)
-    _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], height - MARGIN + 10 - 40)
+    draw_foot(card)
     return card
   size, lines = fit_text(
     text, width - 2 * MARGIN, room, keep_line_breaks, SMALLEST_MESSAGE_SIZE if keep_line_breaks else SMALLEST_SIZE,
@@ -282,9 +343,7 @@ def render(background, text: str, caption: str = "", keep_line_breaks: bool = Fa
   words_end = _draw_lines(card, [(line, font, line_height) for line in lines], top_of(block), align if align in ALIGNMENTS else "center")
   if caption:
     _draw_lines(card, [(caption, caption_font, 64)], words_end + round(64 * 0.6))
-  if notice_lines:
-    _draw_lines(card, [(line, notice_font, NOTICE_LINE) for line in notice_lines], height - MARGIN - 40 - notice_height)
-  _draw_lines(card, [(get_public_settings()["title"], footer_font, 40)], height - MARGIN + 10 - 40)
+  draw_foot(card)
   return card
 
 
@@ -412,6 +471,17 @@ def paragraphs_html(text: str) -> str:
   return "\n".join(html_parts)
 
 
+def linked_lines_html(lines: list[str], link: str | None) -> str:
+  """A verse and its reference as links to the verse on the site."""
+  from html import escape
+
+  return "".join(
+    f'<p style="margin:0 0 4px;font-size:18px;"><a href="{escape(link)}" style="color:#1d3f8a;">{escape(line)}</a></p>'
+    for line in lines
+    if line.strip() and link
+  )
+
+
 def attach_to_email(
   email,
   card: MessageCard | None,
@@ -440,11 +510,7 @@ def attach_to_email(
       picture = f'<a href="{escape(card.link or link)}">{picture}</a>'
     picture = f"<p>{picture}</p>"
   if lead_html is None:
-    lead_html = "".join(
-      f'<p style="margin:0 0 4px;font-size:18px;"><a href="{escape(link)}" style="color:#1d3f8a;">{escape(line)}</a></p>'
-      for line in lead
-      if line.strip() and link
-    )
+    lead_html = linked_lines_html(lead, link)
   email.add_alternative(
     f"""<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Georgia,serif;">
 {picture}{lead_html}<div style="max-width:640px;">{paragraphs_html(rest)}</div>

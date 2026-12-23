@@ -161,13 +161,14 @@ function MyCardsPage({ translations, onNavigate }: MyCardsPageProps) {
               loading="lazy"
             />
             <div className="my-card-details">
-              {/* A card with your own message has nothing of the verse: the start of its words instead. */}
+              {/* A card with your own message is named by the start of its words, then its reference when it keeps the verse. */}
               <p className="my-card-caption">
                 {card.message_html
                   ? card.words.length > 60
                     ? `${card.words.slice(0, 60).trimEnd()}…`
                     : card.words
                   : card.caption}
+                {card.message_place && ` · ${card.caption}`}
               </p>
               <p className="field-hint">
                 {new Date(card.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}

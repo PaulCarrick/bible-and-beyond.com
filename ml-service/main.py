@@ -1221,6 +1221,10 @@ class CardStyleRequest(BaseModel):
   # Where the words stand, a verse or an own message: "top", "middle" (the start) or "bottom" (message_cards.POSITIONS).
   position: str = Field(default="middle", max_length=10)
 
+  # "Retain verse": with an own message, the card keeps the verse too, the message "above" or "below" it
+  # (message_cards.MESSAGE_PLACES); None for the message alone.
+  message_place: str | None = Field(default=None, max_length=5)
+
   def verse_style(self) -> VerseStyle:
     return VerseStyle(self.face, self.bold, self.italic, self.size, self.color)
 
@@ -1248,7 +1252,7 @@ def day_card_custom_with_message(body: CardPreviewRequest, request: Request):
   try:
     return custom_cards.preview(
       body.translation, body.book, body.chapter, body.verse, body.background, body.message, body.end_verse, body.verse_style(), body.align,
-      card_maker_id(request, body.background), body.orientation, body.position,
+      card_maker_id(request, body.background), body.orientation, body.position, body.message_place,
     )
   except custom_cards.CardProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
@@ -1301,7 +1305,7 @@ def day_card_send(body: CardSendRequest, request: Request):
       "translation": body.translation, "book": body.book, "chapter": body.chapter, "verse": body.verse, "end_verse": body.end_verse,
       "background_id": body.background, "recipient_id": body.recipient_id, "email_address": body.email,
       "saved_card_id": body.saved_card_id, "editing_card_id": body.card_id, "message_html": body.message,
-      "style": body.verse_style(), "align": body.align, "orientation": body.orientation, "position": body.position,
+      "style": body.verse_style(), "align": body.align, "orientation": body.orientation, "position": body.position, "message_place": body.message_place,
       "send_video": body.send_video, "send_copy": body.send_copy,
     }
     later = scheduled_cards.later_moment(body.send_at)
@@ -1340,7 +1344,7 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
     return {
       "card": custom_cards.save(
         user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message,
-        body.end_verse, body.verse_style(), body.align, body.orientation, body.position,
+        body.end_verse, body.verse_style(), body.align, body.orientation, body.position, body.message_place,
       )
     }
   except custom_cards.CardProblem as problem:

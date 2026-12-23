@@ -17,7 +17,7 @@ import {
 import { cardPicture } from './cardPicture'
 import { cardFonts, cardSizes, cardTypes, defaultCardStyle } from './cardStyle'
 import type { CardStyle } from './cardStyle'
-import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, SavedCard, SavedCardVideo } from './api'
+import type { CardBackground, CardOrientation, CardPosition, CardToSend, CardVerse, DayCard, MessagePlace, SavedCard, SavedCardVideo } from './api'
 import { AccountContext } from './AccountContext'
 import CardVideoMaker from './CardVideoMaker'
 import { ownTimeZone } from './timeZones'
@@ -60,6 +60,8 @@ const cardPositions: { value: CardPosition; label: string }[] = [
 // send it (saved_cards.py; the owner's request, 2026-11-26), and My cards opens it here again to edit it.
 // "Add my own message" (the owner's request, 2026-11-28), beside the verse: a rich text editor whose words take the
 // place of the verse's on the card (the reference stays under them); the server cleans the HTML.
+// "Retain verse" (the owner's request, 2026-12-23), beside it: the card keeps the verse and its reference too, with the
+// message at the very top (Above Verse) or the very bottom (Below Verse), and Position then moving the verse; the verse's choices then stay on the page.
 // "Use your own picture" and Portrait or Landscape (the owner's requests, 2026-12-22): a logged-in member's own photo
 // as the background (cardPicture.ts makes it small enough to send; card_pictures.py keeps it for that member only),
 // and the card's shape, portrait to start.
@@ -120,6 +122,10 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   const [problem, setProblem] = useState('')
   // "Add my own message": whether it is ticked, and the message as HTML from the editor ('' while it is empty).
   const [hasOwnMessage, setHasOwnMessage] = useState(Boolean(editing?.message_html))
+  // "Retain verse": whether the card keeps the verse beside the message, and where the message stands.
+  const [retainsVerse, setRetainsVerse] = useState(Boolean(editing?.message_place))
+  const [messagePlace, setMessagePlace] = useState<MessagePlace>(editing?.message_place ?? 'above')
+  const showsVerse = !hasOwnMessage || retainsVerse
   const [messageHtml, setMessageHtml] = useState(editing?.message_html ?? '')
   const messageEditorReference = useRef<RichTextEditorHandle>(null)
   const messageLabelId = useId()
@@ -247,7 +253,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }, [translation, book, chapter])
 
   const chosen: CardVerse | null = translation && verses.some((entry) => entry.verse === verse)
-    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation, position, ...style }
+    ? { translation, book, chapter, verse, end_verse: endVerse > verse ? endVerse : null, orientation, position, message_place: ownMessage && retainsVerse ? messagePlace : null, ...style }
     : null
 
   // The preview, drawn again whenever a choice changes (a moment later, so quick changes make one picture; a little
@@ -280,7 +286,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, orientation, position, style, background, ownMessage])
+  }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, chosen?.message_place, orientation, position, style, background, ownMessage])
 
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<SavedCard | null> {
@@ -306,7 +312,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
   }
   const books = contents?.books ?? []
   const chapters = books.find((entry) => entry.number === book)?.chapters ?? []
-  // A card with the member's own message has no caption (nothing of the verse is on it): "my-card.jpg".
+  // A card with only the member's own message has no caption (nothing of the verse is on it): "my-card.jpg".
   const fileName = card?.caption
     ? `${card.caption.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.jpg`
     : card
@@ -394,8 +400,8 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       )}
 
       <div className="custom-card-choices">
-        {/* With "Add my own message" the card has nothing of the verse, so its choosers are hidden. */}
-        <label hidden={hasOwnMessage}>
+        {/* A message of one's own without "Retain verse" leaves nothing of the verse, so its choosers are hidden. */}
+        <label hidden={!showsVerse}>
           Bible
           <select value={translation} onChange={(event) => setTranslation(event.target.value)}>
             {bibles.map((bible) => (
@@ -414,7 +420,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             )}
           </select>
         </label>
-        <label hidden={hasOwnMessage}>
+        <label hidden={!showsVerse}>
           Book
           <select
             value={book}
@@ -433,7 +439,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             ))}
           </select>
         </label>
-        <label hidden={hasOwnMessage}>
+        <label hidden={!showsVerse}>
           Chapter
           <select
             value={chapter}
@@ -450,7 +456,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             ))}
           </select>
         </label>
-        <label className="custom-card-verse" hidden={hasOwnMessage}>
+        <label className="custom-card-verse" hidden={!showsVerse}>
           Verse
           <select value={verse} onChange={(event) => chooseVerse(Number(event.target.value))}>
             {verses.map((entry) => (
@@ -460,7 +466,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             ))}
           </select>
         </label>
-        <label hidden={hasOwnMessage}>
+        <label hidden={!showsVerse}>
           To verse
           <select value={endVerse > verse ? endVerse : 0} onChange={(event) => setEndVerse(Number(event.target.value))}>
             <option value={0}>Just this verse</option>
@@ -481,9 +487,24 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
           />{' '}
           Add my own message
         </label>
+        {hasOwnMessage && (
+          <label className="custom-card-own-message">
+            <input type="checkbox" checked={retainsVerse} onChange={(event) => setRetainsVerse(event.target.checked)} />{' '}
+            Retain verse
+          </label>
+        )}
+        {hasOwnMessage && retainsVerse && (
+          <label className="custom-card-own-message">
+            My message:
+            <select value={messagePlace} onChange={(event) => setMessagePlace(event.target.value as MessagePlace)}>
+              <option value="above">Above Verse</option>
+              <option value="below">Below Verse</option>
+            </select>
+          </label>
+        )}
       </div>
 
-      {!hasOwnMessage && (
+      {showsVerse && (
         <div className="custom-card-choices">
           <label>
             Font
@@ -527,14 +548,20 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
             Color
             <input type="color" value={style.color} onChange={(event) => changeStyle({ color: event.target.value })} />
           </label>
-          <p className="field-hint">A verse too long for the size you choose is written smaller, so it fits the card.</p>
+          <p className="field-hint">
+            {hasOwnMessage && 'These are for the verse; your message has its own in its editor. '}A verse too long for the
+            size you choose is written smaller, so it fits the card.
+          </p>
         </div>
       )}
 
       {hasOwnMessage && (
         <div className="custom-card-message">
           <p id={messageLabelId} className="field-hint">
-            Your message takes the place of the verse on the card (nothing of the verse is shown). Up to {MESSAGE_LIMIT.toLocaleString()}{' '}
+            {retainsVerse
+              ? `Your message goes ${messagePlace} the verse, at the very ${messagePlace === 'above' ? 'top' : 'bottom'} of the card.`
+              : 'Your message takes the place of the verse on the card (nothing of the verse is shown).'}{' '}
+            Up to {MESSAGE_LIMIT.toLocaleString()}{' '}
             characters ({messageLength.toLocaleString()} now); a long one is written smaller. The card shows it as the
             editor does: its fonts, sizes, bold and italics, colours, alignment, lists and new lines.
           </p>
@@ -560,7 +587,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       )}
 
       <fieldset className="custom-card-shape">
-        <legend>Position of the words</legend>
+        <legend>{hasOwnMessage && retainsVerse ? 'Position of the verse' : 'Position of the words'}</legend>
         {cardPositions.map((entry) => (
           <label key={entry.value}>
             <input
@@ -573,7 +600,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
           </label>
         ))}
         <p className="field-hint">
-          Words that fill the card have no room to move: {hasOwnMessage ? 'make them shorter' : 'choose a smaller size'}{' '}
+          Words that fill the card have no room to move: {showsVerse ? 'choose a smaller size' : 'make them shorter'}{' '}
           to see the difference.
         </p>
       </fieldset>
