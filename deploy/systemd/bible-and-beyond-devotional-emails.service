@@ -8,3 +8,6 @@ Type=oneshot
 WorkingDirectory=%h/bible-and-beyond.com/ml-service
 ExecStart=%h/bible-and-beyond.com/ml-service/.venv/bin/python scripts/send_devotional_emails.py
 Environment=PYTHONUNBUFFERED=1
+# This job also starts the scheduled Planning Center sync, which goes on for many minutes after it. Without this,
+# systemd stops everything the job started as soon as the job itself ends, the sync included.
+KillMode=process
