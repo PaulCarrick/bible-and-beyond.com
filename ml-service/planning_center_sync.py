@@ -20,7 +20,7 @@ run() takes the next batch of people in Planning Center People, in the order of 
    2026-12-21: only a record that matches exactly, the name too, is left out, and of two people who share one the
    church member logs in with it (_login_for), also when it is the login of an account the sync made earlier that
    nobody has logged in with. A random password (they set their own with Forgot password, which works for an account
-   that has never logged in). Email and phone are not marked verified; texts are off (no welcome text); OpenAI questions,
+   that has never logged in). The phone is not marked verified (the email address is, see 5); texts are off (no welcome text); OpenAI questions,
    Conversations, maps, sharing lists and Login are on. Connected in the church's organization, and
    users.planning_center_sync_created_at says the sync made it. Nobody is emailed about it (not the person, not
    the administrators: a thousand New account emails would bury them).
@@ -34,6 +34,9 @@ run() takes the next batch of people in Planning Center People, in the order of 
    for every account (planning_center_details.update: only what differs is written, a value removed there is
    removed here), and, for an account the sync made, its email address and phone (_update_contact). Each change is
    counted.
+
+5. Marks the email address of every connected account as confirmed (_confirm_emails; the owner's request, 2026-12-23,
+   which replaces "Don't set email verified" above: Planning Center is taken to have confirmed it).
 
 Left out, and counted: inactive people, children (Planning Center's child), people with no email address, no cell
 phone and no name, people who match another account exactly (the same name with the same address or phone, or with
@@ -93,6 +96,7 @@ import planning_center_schedule
 import planning_center_signups
 import planning_center_songs
 import planning_center_workflows
+from groups import claim_contacts
 from site_users import UserProblem, create_user, full_name, get_user, update_user, username_for
 from sms import texting_number
 from search import connect
@@ -551,7 +555,7 @@ def _own_login(user_id: int, person: dict, people_by_id: dict, counts: dict) -> 
 def _update_contact(user_id: int, person: dict, counts: dict) -> None:
   """An existing account's email address and phone, brought in line with Planning Center (the owner's request,
   2026-12-05: "also emails and phones"). The account's address is kept while it is still one of the person's in
-  Planning Center; otherwise it becomes their first address no other account has (marked not confirmed), and is
+  Planning Center; otherwise it becomes their first address no other account has (confirmed at the end of the sync, _confirm_emails), and is
   kept when there is none, so nobody loses the address they log in with. The phone likewise: kept while it is one of
   theirs, else their first number, else cleared (the site's own rules then apply: texts to the old number stop).
   An account that logs in with its phone (no email address) keeps its phone, so it is never locked out. Only for
@@ -587,6 +591,21 @@ def _update_contact(user_id: int, person: dict, counts: dict) -> None:
       return
     except UserProblem:
       continue
+
+
+def _confirm_emails(counts: dict) -> None:
+  """Marks the email address of every account connected to Planning Center as confirmed (the owner's request,
+  2026-12-23: "Let's assume that planning center has confirmed the email"), people skipped as unchanged included,
+  and also when the account's address is not one Planning Center has for the person. As wherever an address becomes
+  confirmed, a group's contact with it becomes the account (groups.claim_contacts). Nobody is told."""
+  with connect() as connection:
+    confirmed = connection.execute(
+      """UPDATE users SET email_verified_at = now()
+      WHERE planning_center_person_id IS NOT NULL AND email IS NOT NULL AND email_verified_at IS NULL RETURNING id"""
+    ).fetchall()
+    for (user_id,) in confirmed:
+      claim_contacts(connection, user_id)
+  counts["emails_confirmed"] += len(confirmed)
 
 
 def _import(user_id: int, now: datetime, counts: dict, wanted=("schedule", "events"), groups=None, events_by_group=None) -> set:
@@ -684,6 +703,8 @@ COUNTS = (
   "schedule_added", "schedule_removed", "events_added", "events_removed", "import_failed",
   "birthday_changed", "anniversary_changed", "address_changed", "email_changed", "phone_changed",
   "membership_changed", "unchanged", "deleted",
+  # Connected accounts whose email address was marked confirmed (_confirm_emails).
+  "emails_confirmed",
   # The groups imported at the end of a finished sync (planning_center_groups.py).
   "groups_created", "group_members_added", "teams_created", "team_members_added",
   # The open People workflow cards assigned to connected accounts (planning_center_workflows.py).
@@ -884,6 +905,8 @@ def _run(dry_run: bool, fixed_now: datetime | None, result: dict) -> None:
         _save(last_done, started_at, False, result, len(people), done)
   else:
     result["finished"] = True
+  if not dry_run:
+    _confirm_emails(counts)
   if result["finished"] and not dry_run:
     _import_groups(result)
     _import_teams(result)
@@ -1014,6 +1037,7 @@ def summary(result: dict, show_names: bool = False) -> str:
     lines.append(
       f"Schedules: {counts['schedule_added']} added, {counts['schedule_removed']} removed. Group events: "
       f"{counts['events_added']} added, {counts['events_removed']} removed. Imports that failed: {counts['import_failed']}. "
+      f"Email addresses marked confirmed: {counts['emails_confirmed']}. "
       f"Pictures added from Planning Center: {counts['pictures_added']}. Workflow cards: "
       f"{counts['workflow_cards_added']} added, {counts['workflow_cards_updated']} brought up to date, "
       f"{counts['workflow_cards_removed']} removed. Team sign-ups: {counts['signups_sent']} put on a plan, "

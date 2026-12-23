@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import pii
 import pii_sql
 import planning_center
 import planning_center_group_events
@@ -94,8 +95,6 @@ def account_of(person_id):
     ).fetchone()
   if not row:
     return None
-  import pii
-
   names = ("id", "first_name", "last_name", "email", "login_phone", "email_verified_at", "phone_verified_at",
            "open_ai_queries", "use_conversations", "use_maps", "share_lists", "login", "send_via_sms", "sms_number",
            "created_by_sync")
@@ -109,7 +108,7 @@ def test_a_person_with_no_account_gets_one_connected_and_filled_in(faked):
   result = planning_center_sync.run(now=NOW)
   made = account_of("990000001")
   assert made and made["first_name"] == "Ruth" and made["last_name"] == "Moab" and made["email"] == f"ruth@{DOMAIN}"
-  assert made["email_verified_at"] is None and made["phone_verified_at"] is None
+  assert made["email_verified_at"] is not None and made["phone_verified_at"] is None
   assert made["open_ai_queries"] and made["use_conversations"] and made["use_maps"] and made["share_lists"] and made["login"]
   assert not made["send_via_sms"] and made["sms_number"] is None
   assert made["created_by_sync"] is not None
@@ -325,6 +324,43 @@ def test_inactive_people_and_children_are_left_out(faked):
   result = planning_center_sync.run(now=NOW)
   assert account_of("990000001") is None and account_of("990000002") is None
   assert result["counts"]["inactive"] == 1 and result["counts"]["child"] == 1 and result["finished"]
+
+
+def test_every_connected_accounts_email_is_confirmed_and_no_others(faked):
+  faked["people"] = [{**person(1, "Ruth", emails=[f"ruth@{DOMAIN}"]), "key": "same"}, person(2, "Boaz", phones=["206-555-0104"])]
+  first = planning_center_sync.run(now=NOW)
+  assert first["counts"]["emails_confirmed"] == 1
+  assert account_of("990000002")["email_verified_at"] is None
+  with connect() as connection:
+    connection.execute("UPDATE users SET email_verified_at = NULL WHERE planning_center_person_id = '990000001'")
+    # Connected, with an address Planning Center does not have for the person.
+    pii_sql.insert_user(connection, email=f"naomi@{DOMAIN}", password_hash="x", planning_center_person_id="990000003")
+    alone = pii_sql.insert_user(connection, email=f"alone@{DOMAIN}", password_hash="x")
+    group_id = connection.execute(
+      "INSERT INTO member_groups (owner_uid, owner_name, name) VALUES (990001, 'Leader', 'Confirm test') RETURNING id"
+    ).fetchone()[0]
+  try:
+    with connect() as connection:
+      # In a group as a contact, from before the account was connected.
+      connection.execute(
+        "INSERT INTO group_members (group_id, name, email, email_lookup, stop_token) VALUES (%s, 'Naomi', %s, %s, 'confirm-test')",
+        (group_id, pii.encrypt(f"naomi@{DOMAIN}"), pii.email_lookup(f"naomi@{DOMAIN}")),
+      )
+    faked["people"].append(person(3, "Naomi", emails=[f"another@{DOMAIN}"]))
+    dry = planning_center_sync.run(now=NOW, dry_run=True)
+    assert dry["counts"]["emails_confirmed"] == 0 and account_of("990000001")["email_verified_at"] is None
+    again = planning_center_sync.run(now=NOW + timedelta(days=1))
+    # Ruth's record is unchanged, so the sync skipped her; her address is confirmed all the same.
+    assert again["counts"]["unchanged"] == 1 and again["counts"]["emails_confirmed"] == 2
+    assert account_of("990000001")["email_verified_at"] and account_of("990000003")["email_verified_at"]
+    assert not get_user(alone)["email_verified"]
+    with connect() as connection:
+      joined = connection.execute("SELECT user_id FROM group_members WHERE group_id = %s", (group_id,)).fetchall()
+    assert joined == [(account_of("990000003")["id"],)]
+    assert planning_center_sync.run(now=NOW + timedelta(days=2))["counts"]["emails_confirmed"] == 0
+  finally:
+    with connect() as connection:
+      connection.execute("DELETE FROM member_groups WHERE id = %s", (group_id,))
 
 
 def test_a_closed_account_is_not_reopened_or_doubled(faked):

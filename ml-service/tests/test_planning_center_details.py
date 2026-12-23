@@ -254,7 +254,7 @@ def test_a_sync_made_account_follows_a_new_email_and_phone(syncing):
   result = planning_center_sync.run(now=NOW)
   assert result["counts"]["email_changed"] == 1 and result["counts"]["phone_changed"] == 1
   made = made_account("991000001")
-  assert made["email"] == f"ruth.new@{DOMAIN}" and "555-0122" in made["phone"] and not made["verified"]
+  assert made["email"] == f"ruth.new@{DOMAIN}" and "555-0122" in made["phone"] and made["verified"]
   again = planning_center_sync.run(now=NOW)
   assert again["counts"]["email_changed"] == 0 and again["counts"]["phone_changed"] == 0
 

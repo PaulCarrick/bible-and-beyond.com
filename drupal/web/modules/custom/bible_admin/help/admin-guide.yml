@@ -1038,7 +1038,8 @@ sections:
         username)"; <em>Forgot your password?</em> cannot reach it, so set its password here or add an email address
         or cell phone.</li>
         <li><em>Email address confirmed</em>: the daily emails and texts go only to a confirmed address. Tick it only
-        if you know the address is theirs.</li>
+        if you know the address is theirs.<!--pc--> A sync with Planning Center ticks it for every account connected to
+        Planning Center.<!--/pc--></li>
         <li><em>Phone number confirmed</em> (shown when there is no email address): the same for an account that
         logs in with its phone. Texts go only to a confirmed number. Tick it only if you know the number is
         theirs.</li>
@@ -1120,14 +1121,15 @@ sections:
       password?</em>. When someone else already logs in with their only email address or phone, or they have neither,
       they log in with a username made of their name, such as TomTredwell. Of two people who share one, a church
       member gets the email or phone login and the other the username. Someone with neither cannot use <em>Forgot your
-      password?</em>: set their password on Site users, or add an email address or cell phone there. Their email and phone are not marked confirmed, no texts are sent, and OpenAI questions,
+      password?</em>: set their password on Site users, or add an email address or cell phone there. Their phone is not marked confirmed, no texts are sent, and OpenAI questions,
       Conversations, maps, sharing lists and Login are on. Nobody is emailed. An account that already has their
       email address or phone is connected instead of a second one being made. Every account is connected to Planning
       Center and gets their schedule (My schedule), group events (My appointments), birthday, anniversary and address.
       Each Sync compares what an account holds with Planning Center and writes only what changed (a value removed
       there is removed here too). For accounts the sync made, the email address and phone follow Planning Center as
-      well (a new address is marked not confirmed; an address that is still one of theirs is kept); members' own
-      accounts keep the email and phone they chose. Inactive people and children
+      well (an address that is still one of theirs is kept); members' own
+      accounts keep the email and phone they chose. Each Sync marks the email address of every account connected to
+      Planning Center as confirmed, so group messages and the other emails reach it. Inactive people and children
       are left out, and <em>Not synced</em> lists who else was left out and why (mostly a record that matches another
       account exactly: the same name with the same email address or phone, or with neither). If it stops part way, <em>Sync</em> carries on from there.</p>
       <p>After the first time, a sync does only what changed in Planning Center since the last one: people whose
