@@ -33,7 +33,7 @@ interface CustomCardMakerProps {
   editing?: SavedCard
   // A card was kept on My cards (downloaded, sent or saved).
   onSaved?: (card: SavedCard) => void
-  // Edit only: back to the list (Cancel, or after Save changes).
+  // Edit only: back to the list (Cancel, or after Save changes or Save a Copy).
   onClose?: () => void
   // False inside the Verse of the day page's sections, whose heading button already says "Make your own card".
   showHeading?: boolean
@@ -288,6 +288,23 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen?.translation, chosen?.book, chosen?.chapter, chosen?.verse, chosen?.end_verse, chosen?.message_place, orientation, position, style, background, ownMessage])
 
+  // Save a Copy (the owner's request, 2026-12-23): keeps the card shown as a new card, the one being edited left as it
+  // was, and goes back to the list, where the copy is first.
+  async function saveCopy() {
+    if (!chosen) {
+      return
+    }
+    setIsSaving(true)
+    try {
+      await saveCustomCard(chosen, background, undefined, ownMessage, true)
+      onClose?.()
+    } catch (error) {
+      setKeptMessage(`The copy could not be saved: ${(error as Error).message}`)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   // Keeps the card shown on My cards (downloading it, or Save changes when editing).
   async function keepCard(): Promise<SavedCard | null> {
     if (!user || !chosen) {
@@ -327,7 +344,7 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
       {showHeading && <h2 id="custom-card-heading">{editing ? 'Edit your card' : 'Make your own card'}</h2>}
       <p>
         {editing
-          ? 'Change the Bible, the verse and how it is written, your message, the position, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match.'
+          ? 'Change the Bible, the verse and how it is written, your message, the position, the shape or the background. Save changes, download or send it, and your card on My cards is changed to match. Save a Copy keeps it as a new card and leaves this one as it was.'
           : 'Choose a Bible, a verse and a background, or write your own message in place of the verse. Then download the card, or send it to someone.'}
         {!editing && user && ' Save it to My cards to keep it; every card you download or send is kept there too.'}
       </p>
@@ -364,6 +381,16 @@ function CustomCardMaker({ translations, editing, onSaved, onClose, showHeading 
                 }}
               >
                 {isSaving ? 'Saving…' : 'Save changes'}
+              </button>
+            )}
+            {editing && (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={isSaving || isDrawing}
+                onClick={() => void saveCopy()}
+              >
+                Save a Copy
               </button>
             )}
             {!editing && user && (

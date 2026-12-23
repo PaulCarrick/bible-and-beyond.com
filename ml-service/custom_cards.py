@@ -334,13 +334,14 @@ def save(
   orientation: str = message_cards.DEFAULT_ORIENTATION,
   position: str = message_cards.DEFAULT_POSITION,
   message_place: str | None = None,
+  as_copy: bool = False,
 ) -> dict:
   """Draws the card (with the member's own message when given) and keeps it on the member's My cards
-  (saved_cards.py); card_id: the saved card being edited. The page calls it when a logged-in member downloads a
-  card."""
+  (saved_cards.py); card_id: the saved card being edited; as_copy: "Save a Copy", a new card beside the others. The
+  page calls it when a logged-in member downloads a card."""
   found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position, message_place)
   try:
-    return saved_cards.keep(user_id, found, background_id, picture, card_id)
+    return saved_cards.keep(user_id, found, background_id, picture, card_id, as_copy)
   except saved_cards.SavedCardProblem as problem:
     raise CardProblem(str(problem), problem.status_code)
 
