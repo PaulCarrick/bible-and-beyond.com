@@ -901,12 +901,14 @@ export async function saveCustomCard(
   background: string,
   cardId?: number,
   message?: string,
+  // "Save a Copy": a new card, the others left as they are.
+  asCopy = false,
 ): Promise<SavedCard> {
   const response = await fetch(`${mlServiceUrl}/saved-cards`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...verse, background, card_id: cardId ?? null, message: message ?? null }),
+    body: JSON.stringify({ ...verse, background, card_id: cardId ?? null, message: message ?? null, as_copy: asCopy }),
   })
   return (await readJson<{ card: SavedCard }>(response)).card
 }

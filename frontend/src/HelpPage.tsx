@@ -1198,7 +1198,8 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           <em>Save to My cards</em> keeps the card on <strong>My cards</strong>, and every card you download or send
           is kept there too (in the menu of the account icon at the top
           right), where you can edit it (change its Bible, verse, how the verse is written, message, position, shape or background), download it again, send it or
-          delete it. The verse of the day picture itself is not kept there.
+          delete it. While editing, <em>Save changes</em> changes that card, and <em>Save a Copy</em> beside it keeps
+          what you made as a new card and leaves the first as it was. The verse of the day picture itself is not kept there.
         </p>
         <p>
           <strong>Make a video with music</strong> puts a card and a song together as a video (an MP4) you can play on a

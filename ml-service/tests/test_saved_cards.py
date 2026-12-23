@@ -279,3 +279,37 @@ def test_a_card_keeps_how_its_verse_is_written(outbox):
   sent = client.post("/day-card/send", json={**JOHN_3_16, **style, "email": f"friend@{DOMAIN}"})
   assert sent.status_code == 200 and {key: sent.json()["card"][key] for key in style} == style
   assert {key: client.get("/saved-cards").json()["cards"][0][key] for key in style} == style
+
+
+def test_saving_changes_the_card_and_a_copy_is_a_card_of_its_own():
+  register("ann")
+
+  def cards():
+    return {card["id"]: card for card in client.get("/saved-cards").json()["cards"]}
+
+  original = client.post("/saved-cards", json=JOHN_3_16).json()["card"]
+  # Save changes: the same card.
+  assert client.post("/saved-cards", json={**JOHN_3_16, "size": "large", "card_id": original["id"]}).json()["card"]["id"] == original["id"]
+  before = cards()
+  # Save a Copy without a change: a second card, the first exactly as it was; and another copy.
+  copy = client.post("/saved-cards", json={**JOHN_3_16, "size": "large", "card_id": original["id"], "as_copy": True}).json()["card"]
+  second = client.post("/saved-cards", json={**JOHN_3_16, "as_copy": True}).json()["card"]
+  assert set(cards()) == {original["id"], copy["id"], second["id"]} and cards()[original["id"]] == before[original["id"]]
+  # Changing the copy, the original, or saving the same verse again leaves the others.
+  client.post("/saved-cards", json={**JOHN_3_16, "size": "small", "card_id": copy["id"]})
+  client.post("/saved-cards", json={**JOHN_3_16, "italic": True, "card_id": original["id"]})
+  assert client.post("/saved-cards", json=JOHN_3_16).json()["card"]["id"] == original["id"]
+  kept = cards()
+  assert len(kept) == 3 and kept[copy["id"]]["size"] == "small" and kept[second["id"]] == second
+  assert all(client.get(card["image"]).status_code == 200 for card in kept.values())
+
+
+def test_the_card_migrations_run_again_when_there_are_copies():
+  register("ann")
+  client.post("/saved-cards", json=JOHN_3_16)
+  client.post("/saved-cards", json={**JOHN_3_16, "as_copy": True})
+  folder = Path(__file__).resolve().parent.parent / "database" / "migrations"
+  with connect() as connection:
+    for name in ("071_add_saved_cards", "078_add_card_messages", "096_add_card_verse_ranges", "166_add_card_copies"):
+      connection.execute((folder / f"{name}.sql").read_text())
+  assert len(client.get("/saved-cards").json()["cards"]) == 2

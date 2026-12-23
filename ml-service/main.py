@@ -1333,18 +1333,21 @@ class CardSaveRequest(CardStyleRequest):
   background: str = Field(max_length=60)
   card_id: int | None = None
   message: str | None = MESSAGE_FIELD
+  # "Save a Copy": a new card, the others left as they are (card_id is then not used).
+  as_copy: bool = False
 
 
 @app.post("/saved-cards")
 def saved_cards_save(body: CardSaveRequest, request: Request):
   """Keeps a card on the member's My cards (the page calls it when they download one); card_id replaces that
-  saved card (Edit)."""
+  saved card (Edit), and as_copy makes a new one beside it."""
   user = require_user(request, "Please log in to keep your cards.")
   try:
     return {
       "card": custom_cards.save(
         user["id"], body.translation, body.book, body.chapter, body.verse, body.background, body.card_id, body.message,
         body.end_verse, body.verse_style(), body.align, body.orientation, body.position, body.message_place,
+        body.as_copy,
       )
     }
   except custom_cards.CardProblem as problem:

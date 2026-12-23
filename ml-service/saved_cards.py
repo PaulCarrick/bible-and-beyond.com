@@ -5,7 +5,8 @@ their own saved cards to a group's Send a message in the Drupal admin (groups.py
 
 - One card per member for each verse, background and own message (saving the same again moves it to the top; a
   card with the member's own message, message_html, is another card from the verse alone); MAX_CARDS a member, the
-  oldest dropped past that.
+  oldest dropped past that. A card made with "Save a Copy" (is_copy; the owner's request, 2026-12-23) is left out of
+  that rule: it stays a card of its own even when it is the same as another, and neither ever replaces the other.
 - The picture is kept as drawn (data/saved-cards/<random>.jpg, SAVED_CARDS_FOLDER overrides the folder), with a
   THUMBNAIL-wide copy, so a card still shows after its background is taken out of use. They are served only to the
   member's own session (GET /saved-cards/{id}/image), never in a database, and deleted with the card or the account.
@@ -106,10 +107,11 @@ def remove_files(file_name: str) -> None:
   thumbnail_path(file_name).unlink(missing_ok=True)
 
 
-def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | None = None) -> dict:
+def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | None = None, as_copy: bool = False) -> dict:
   """Keeps a drawn card (found: custom_cards' verse, with message_html when the member wrote their own message;
   picture: the Pillow card) for the member. card_id: the saved card being edited, which this replaces; otherwise the
-  member's card of that verse, background and message is replaced, or a new one made. Returns the card."""
+  member's card of that verse, background and message is replaced, or a new one made. as_copy: always a new card,
+  and every other card stays as it is. Returns the card."""
   verse = found["verse"]
   message_html = found.get("message_html")
   key = (verse["translation"], verse["book"], verse["chapter"], verse["verse"], background_id)
@@ -118,18 +120,22 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
   words = "" if found.get("is_youversion") and not message_html else found["text"]
   name = write_files(picture)
   old_files = []
+  is_copy = as_copy
+  if as_copy:
+    card_id = None
   try:
     with connect() as connection:
       if card_id is not None:
-        row = connection.execute("SELECT file_name FROM saved_cards WHERE id = %s AND user_id = %s", (card_id, user_id)).fetchone()
+        row = connection.execute("SELECT file_name, is_copy FROM saved_cards WHERE id = %s AND user_id = %s", (card_id, user_id)).fetchone()
         if row is None:
           raise SavedCardProblem("That card is not one of yours.")
         old_files.append(row[0])
-      # Another card of the same verse, background and message goes: the member keeps one of each.
-      clash = connection.execute(
+        is_copy = row[1]
+      # Another card of the same verse, background and message goes: the member keeps one of each, copies aside.
+      clash = None if is_copy else connection.execute(
         """SELECT id, file_name FROM saved_cards WHERE user_id = %s AND translation = %s AND book = %s AND chapter = %s
            AND verse = %s AND background_id = %s AND message_html IS NOT DISTINCT FROM %s
-           AND coalesce(end_verse, verse) = coalesce(%s, verse)""",
+           AND coalesce(end_verse, verse) = coalesce(%s, verse) AND NOT is_copy""",
         (user_id, *key, message_html, end_verse),
       ).fetchone()
       if clash and clash[0] != card_id:
@@ -145,9 +151,9 @@ def keep(user_id: int, found: dict, background_id: str, picture, card_id: int | 
                 found.get("position") or message_cards.DEFAULT_POSITION, found.get("message_place"))
       if card_id is None:
         row = connection.execute(
-          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color, position, message_place)
-              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
-          (user_id, *values),
+          f"""INSERT INTO saved_cards (user_id, translation, book, chapter, verse, background_id, reference, caption, words, file_name, message_html, end_verse, copyright, face, align, orientation, bold, italic, size, color, position, message_place, is_copy)
+              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING {_FIELDS}""",
+          (user_id, *values, is_copy),
         ).fetchone()
       else:
         row = connection.execute(
