@@ -15,6 +15,7 @@ import card_text
 from card_text import VerseStyle
 import custom_cards
 import message_cards
+import pii
 import sms
 import verse_a_day
 import verse_images
@@ -420,3 +421,113 @@ def test_the_words_can_stand_at_the_top_the_middle_or_the_bottom():
   assert client.post("/day-card/custom", json=card(position="middle")).json()["image"] == start
   assert client.post("/day-card/custom", json=card(position="top")).json()["image"] != start
   assert client.post("/day-card/custom", json=card(position="left")).status_code == 422
+
+
+# --- "Retain verse" (added 2026-12-23) ------------------------------------------------------------------------
+
+
+def rows_of_words(picture):
+  """The first and last rows of the picture that hold white words, leaving out the site's name at the foot."""
+  grey = picture.convert("L").crop((0, 0, picture.width, picture.height - message_cards.MARGIN - 45))
+  box = grey.point(lambda value: 255 if value > 240 else 0).getbbox()
+  return box[1], box[3]
+
+
+def test_the_message_stands_at_the_very_top_or_bottom_and_position_moves_the_verse():
+  small = VerseStyle(size="small")
+
+  def drawn(place, position, message="<p>Happy birthday</p>"):
+    return message_cards.render(
+      message_cards.plain_background(), "Jesus wept.", "John 11:35 (BSB)", message_html=message, style=small,
+      position=position, message_place=place,
+    )
+
+  for position in message_cards.POSITIONS:
+    first, _ = rows_of_words(drawn("above", position))
+    assert first < message_cards.MARGIN + 60, position
+    _, last = rows_of_words(drawn("below", position))
+    assert last > message_cards.HEIGHT - message_cards.MARGIN - 80 - 90, position
+  # The message above: the verse goes down with its position.
+  ends = [rows_of_words(drawn("above", position))[1] for position in message_cards.POSITIONS]
+  assert ends[0] < ends[1] < ends[2]
+  starts = [rows_of_words(drawn("below", position))[0] for position in message_cards.POSITIONS]
+  assert starts[0] < starts[1] < starts[2]
+
+
+def test_a_long_message_and_a_long_passage_fit_the_card_whole():
+  words = " ".join(["blessing"] * 110)
+  passage = " ".join(["everlasting"] * 150)
+  blocks = card_text.parse(f"<p>{words}</p>")
+  for width, height in message_cards.ORIENTATIONS.values():
+    room = height - 2 * message_cards.MARGIN - 80
+    message, gap, verse = message_cards._fit_message_and_verse(
+      card_text.editor_html(blocks), passage, "Psalms 1:1–6 (BSB)", VerseStyle(), width - 2 * message_cards.MARGIN, room,
+    )
+    assert sum(line["height"] for line in [*message, gap, *verse]) <= room
+    written = "".join(piece.text for line in message + verse for _, piece in line["pieces"])
+    assert written.count("blessing") == 110 and written.count("everlasting") == 150 and "…" not in written
+
+
+def test_a_retained_verse_is_previewed_kept_and_edited():
+  assert client.post("/day-card/custom", json=card(message="<p>Hi</p>", message_place="beside")).status_code == 422
+  above = client.post("/day-card/custom", json=card(message="<p>Happy birthday</p>", message_place="above")).json()
+  assert above["caption"] == "John 3:16 (BSB)"
+  assert above["words"].startswith("Happy birthday\nFor God so loved")
+  below = client.post("/day-card/custom", json=card(message="<p>Happy birthday</p>", message_place="below")).json()
+  assert below["words"].startswith("For God so loved") and below["words"].endswith("Happy birthday")
+  # Without a message there is nothing to place.
+  assert client.post("/day-card/custom", json=card(message_place="above")).json()["words"].startswith("For God so loved")
+  register("ann", first_name="Ann")
+  save = lambda **extra: client.post("/saved-cards", json=card(message="<p>Happy birthday</p>", **extra)).json()["card"]
+  kept = save(message_place="below", face="lora")
+  assert (kept["message_place"], kept["caption"], kept["words"], kept["face"]) == ("below", "John 3:16 (BSB)", "Happy birthday", "lora")
+  alone = save(card_id=kept["id"])
+  assert alone["id"] == kept["id"] and alone["message_place"] is None and alone["caption"] == ""
+
+
+def test_a_retained_verse_is_in_the_email_and_the_text_with_its_link(outbox):
+  ruth = register("ruth", first_name="Ruth", last_name="Jones")
+  register("ann", first_name="Ann", last_name="Smith")
+  answer = client.post("/day-card/send", json=card(recipient_id=ruth["id"], message=MESSAGE, message_place="below"))
+  assert answer.status_code == 200, answer.text
+  # The saved card, sent again, says the same: the verse's words are looked up again.
+  assert client.post("/day-card/send", json={"saved_card_id": answer.json()["card"]["id"], "email": "friend@example.test"}).status_code == 200
+  for email in outbox["emails"]:
+    assert email["Subject"] == "Ann Smith sent you a card"
+    plain = email.get_body(("plain",)).get_content()
+    html = email.get_body(("html",)).get_content()
+    first_line = MESSAGE_TEXT.split("\n")[0]
+    for text in (plain, html):
+      assert text.index("For God so loved") < text.index("John 3:16 (BSB)")
+      assert "read=BSB&book=43&chapter=3&verse=16" in text.replace("&amp;", "&")
+    assert plain.index("John 3:16 (BSB)") < plain.index(first_line)
+    assert html.index("John 3:16 (BSB)</a>") < html.index("<strong>birthday</strong>")
+    assert plain.count(first_line) == 1 and html.count("made this card for you") == 1
+  number = "+13605550123"
+  with connect() as connection:
+    connection.execute(
+      """UPDATE users SET sms_number = %s, sms_number_lookup = %s, sms_opt_in = true, phone_is_cell = true,
+           send_via_sms = true, send_via_email = false WHERE id = %s""",
+      (pii.encrypt(number), pii.phone_lookup(number), ruth["id"]),
+    )
+  sent = client.post("/day-card/send", json=card(recipient_id=ruth["id"], message="<p>Thinking of you</p>", message_place="below"))
+  assert sent.status_code == 200, sent.text
+  text = outbox["texts"][-1][1]
+  assert "Ann Smith sent you a card: Thinking of you John 3:16 (BSB)" in text and "read=BSB" in text
+
+
+def test_a_youversion_verse_beside_a_message_keeps_its_copyright_and_is_never_stored(outbox, monkeypatch):
+  passage = {
+    "text": "Licensed words", "caption": "John 3:16 (NIV)", "reference": "John 3:16", "copyright": "Copyright line",
+    "copyright_notice": "Copyright line", "is_youversion": True,
+    "verse": {"translation": "YV-111", "book": 43, "chapter": 3, "verse": 16, "end_verse": None},
+  }
+  monkeypatch.setattr(custom_cards.verse_text, "passage", lambda *arguments: dict(passage))
+  register("ann", first_name="Ann")
+  answer = client.post("/day-card/send", json={**card(email="friend@example.test", message="<p>Hi</p>", message_place="above"), "translation": "YV-111"})
+  assert answer.status_code == 200, answer.text
+  plain = outbox["emails"][0].get_body(("plain",)).get_content()
+  assert plain.startswith("Hi\n\nLicensed words\nJohn 3:16 (NIV)\nCopyright line\n")
+  with connect() as connection:
+    row = connection.execute("SELECT saved_cards::text FROM saved_cards WHERE id = %s", (answer.json()["card"]["id"],)).fetchone()[0]
+  assert "Licensed words" not in row and "Copyright line" in row

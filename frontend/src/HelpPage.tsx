@@ -1171,7 +1171,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           too long for the size you choose is written smaller, so it fits. To write your own words instead of the verse's,
           tick <em>Add my own message</em> and write in the box that opens; the Bible and verse choices are then
           hidden, as a card with your own message has no verse on it (no reference on the card, in the email or the
-          text). The card shows your message just as the editor does: its toolbar has the font (the flowing script to
+          text). To keep the verse too, tick <em>Retain verse</em> beside it and choose whether your message goes{' '}
+          <em>Above Verse</em> (at the very top of the card) or <em>Below Verse</em> (at the very bottom); the position
+          then moves the verse. The card shows your message just as the editor does: its toolbar has the font (the flowing script to
           start, serif, sans serif, monospace, Great Vibes, Pacifico, Caveat, Playfair Display, Lora, Montserrat,
           Cinzel or Lobster), size, headings, bold, italics, underline, strikethrough, text and
           highlight colours, raised and lowered text, quotes, code, numbered, bulleted and check lists, indents,

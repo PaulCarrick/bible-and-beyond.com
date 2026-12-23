@@ -67,7 +67,7 @@ final class SavedCardChoice {
         ];
       }
       foreach ($found['cards'] ?? [] as $card) {
-        // A card with the member's own message has no caption: it is named by the start of its words.
+        // A card with only the member's own message has no caption: it is named by the start of its words.
         $name = $card['caption'] !== '' ? $card['caption'] : Unicode::truncate((string) $card['words'], 40, TRUE, TRUE);
         $options[(string) $card['id']] = self::option($card, trim($card['words'] . ' ' . $card['caption']), $name);
       }

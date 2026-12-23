@@ -239,3 +239,15 @@ def test_someone_a_card_cannot_reach_is_refused_when_it_is_scheduled(outbox):
   assert send(ahead(hours=1)).status_code == 200
   change("email_verified_at = now()")
   assert send(ahead(hours=1), email=None, recipient_id=ruth["id"]).status_code == 200
+
+
+def test_a_scheduled_card_keeps_its_verse_beside_the_message(outbox):
+  register("ann")
+  send_at = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+  answer = client.post("/day-card/send", json={
+    **JOHN_3_16, "message": "<p>Happy birthday!</p>", "message_place": "above", "email": "friend@example.test", "send_at": send_at,
+  })
+  assert answer.status_code == 200, answer.text
+  scheduled_cards.send_due(datetime.now(timezone.utc) + timedelta(hours=3))
+  text = outbox["emails"][0].get_body(("plain",)).get_content()
+  assert text.startswith("Happy birthday!\n\nFor God so loved") and "John 3:16 (BSB)" in text

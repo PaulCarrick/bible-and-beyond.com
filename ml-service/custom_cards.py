@@ -15,6 +15,8 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
   editor, take the place of the verse's words on the card (the reference stays under them). Since 2026-12-04 the
   card shows it as the editor does (card_text.py: fonts, sizes, bold, italics, colours, alignment, lists...); the
   HTML is read and rebuilt there, keeping only what it understands, and the email shows it with inline styles.
+- "Retain verse" (added 2026-12-23 at the owner's request), beside it: the card keeps the verse and its reference, with
+  the message above or below them (message_place), and so do the email and the text.
 - Font, style, size and color of the verse and its reference (added 2026-12-22 at the owner's request;
   card_text.VerseStyle), starting as every card was before. An own message keeps the formatting of its editor instead.
 - Position (the same day, the owner's request): the words at the top, the middle or the bottom of the card, a verse or an
@@ -25,6 +27,7 @@ thumbnails, or the plain deep blue), sees the card, and downloads it or sends it
 """
 
 import base64
+import html
 import io
 import logging
 import time
@@ -137,17 +140,21 @@ def _find(translation: str, book: int, chapter: int, verse: int, end_verse: int 
 def _draw(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
           end_verse: int | None = None, style: VerseStyle = VerseStyle(), align: str = "center",
           user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION,
-            position: str = message_cards.DEFAULT_POSITION):
+          position: str = message_cards.DEFAULT_POSITION, message_place: str | None = None):
   """The verse (with "text" the words on the card: the member's own message when there is one, and "message_html"
-  that message cleaned, else None) and the card drawn."""
+  that message cleaned, else None) and the card drawn. message_place: with a message, the verse is kept too, the
+  message "above" or "below" it; "verse_text" then has the verse's words."""
   found = _find(translation, book, chapter, verse, end_verse)
   message = clean_message(message_html)
-  found = {**found, "message_html": None}
-  if message:
+  if message_place is not None and message_place not in message_cards.MESSAGE_PLACES:
+    raise CardProblem("Choose Above Verse or Below Verse.")
+  found = {**found, "message_html": None, "message_place": message_place if message else None}
+  if message and message_place:
+    found.update(text=message["text"], message_html=message["html"], verse_text=found["text"])
+  elif message:
     # A card with the member's own message carries nothing of the verse (the owner's rule, 2026-11-28): no caption
     # on the card, in the email or the text. The verse is still kept (the saved card's place), never shown.
     found.update(text=message["text"], message_html=message["html"], caption="", copyright="")
-  if message:
     # The message has the formatting of its editor, not the verse's.
     style = VerseStyle()
   if style.problem():
@@ -163,9 +170,9 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
     raise CardProblem("Choose top, middle or bottom.")
   found["position"] = position
   card = message_cards.render(
-    _background(background_id, user_id), found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
+    _background(background_id, user_id), found.get("verse_text") or found["text"], found["caption"], keep_line_breaks=bool(message), copyright=found["copyright"],
     style=style, align=align, message_html=found["message_html"], orientation=orientation,
-    shows_whole_picture=card_pictures.is_own(background_id), position=position,
+    shows_whole_picture=card_pictures.is_own(background_id), position=position, message_place=found["message_place"],
   )
   return found, card
 
@@ -173,19 +180,27 @@ def _draw(translation: str, book: int, chapter: int, verse: int, background_id: 
 def preview(translation: str, book: int, chapter: int, verse: int, background_id: str, message_html: str | None = None,
             end_verse: int | None = None, style: VerseStyle = VerseStyle(), align: str = "center",
             user_id: int | None = None, orientation: str = message_cards.DEFAULT_ORIENTATION,
-            position: str = message_cards.DEFAULT_POSITION) -> dict:
+            position: str = message_cards.DEFAULT_POSITION, message_place: str | None = None) -> dict:
   """The card as it will look, inline (a data: address), with its words (the verse's, or the member's own message)
   and caption. user_id: the member asking, None when logged out."""
-  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position)
+  found, card = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position, message_place)
   buffer = io.BytesIO()
   card.save(buffer, "JPEG", quality=message_cards.JPEG_QUALITY, optimize=True, progressive=True)
   return {
-    "words": found["text"],
+    "words": "\n".join(words_in_order(found)),
     "caption": found["caption"],
     "copyright": found["copyright"],
     "image": "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode(),
     "verse": found["verse"],
   }
+
+
+def words_in_order(found: dict) -> list[str]:
+  """The words of a card from the top, without the reference: the message and the verse when it has both."""
+  if not found.get("message_place"):
+    return [found["text"]]
+  both = [found["text"], found["verse_text"]]
+  return both if found["message_place"] == "above" else both[::-1]
 
 
 # --- who a card can go to -----------------------------------------------------------------------------------
@@ -236,7 +251,8 @@ def verse_link(verse: dict) -> str:
 def compose_email(settings: dict, address: str, found: dict, card, sender: dict) -> EmailMessage:
   """The card's email: the verse and its reference, which link to the verse, the card inline, and the Created by
   line. A card with the member's own message has nothing of the verse: the message (with its formatting in the
-  HTML version), no reference and no link to the verse. A video (card.link) is its picture with a play mark, linked
+  HTML version), no reference and no link to the verse; one that keeps the verse has both, as they stand on the card.
+  A video (card.link) is its picture with a play mark, linked
   to the video's page on the site, with a link under the words; nothing is attached."""
   name = _sender_name(sender)
   title = get_public_settings()["title"]
@@ -250,6 +266,28 @@ def compose_email(settings: dict, address: str, found: dict, card, sender: dict)
   email["To"] = address
   if sender.get("email"):
     email["Reply-To"] = sender["email"]
+  if found.get("message_place"):
+    message_div = f'<div style="max-width:640px;font-size:18px;line-height:1.5;margin:0 0 16px;">{card_text.email_html(found["message_html"])}</div>'
+    link = verse_link(found["verse"])
+    verse_lines = [line for line in (found["verse_text"], found["caption"]) if line]
+    notice = [found["copyright"]] if found.get("copyright") else []
+    verse_div = '<div style="margin:0 0 16px;">' + message_cards.linked_lines_html(verse_lines, link) + "".join(
+      f'<p style="margin:0;font-size:13px;color:#666;">{html.escape(line)}</p>' for line in notice
+    ) + "</div>"
+    parts = [(found["text"], message_div), ("\n".join(verse_lines + notice), verse_div)]
+    if found["message_place"] == "below":
+      parts.reverse()
+    lead = "\n\n".join(text for text, _ in parts)
+    email.set_content(
+      "\n".join([
+        lead, *watch, "", f"{name} made this card for you on {title}.", "", f"Read it in context: {link}", "", "--", message_cards.created_by(),
+      ]) + "\n"
+    )
+    message_cards.attach_to_email(
+      email, card, " ".join([*words_in_order(found), found["caption"]]), link=link, linked_lines=len(lead.split("\n")),
+      lead_html="".join(part for _, part in parts),
+    )
+    return email
   if found.get("message_html"):
     email.set_content(
       "\n".join([found["text"], *watch, "", f"{name} made this card for you on {title}.", "", "--", message_cards.created_by()]) + "\n"
@@ -295,11 +333,12 @@ def save(
   align: str = "center",
   orientation: str = message_cards.DEFAULT_ORIENTATION,
   position: str = message_cards.DEFAULT_POSITION,
+  message_place: str | None = None,
 ) -> dict:
   """Draws the card (with the member's own message when given) and keeps it on the member's My cards
   (saved_cards.py); card_id: the saved card being edited. The page calls it when a logged-in member downloads a
   card."""
-  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position)
+  found, picture = _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, user_id, orientation, position, message_place)
   try:
     return saved_cards.keep(user_id, found, background_id, picture, card_id)
   except saved_cards.SavedCardProblem as problem:
@@ -323,6 +362,7 @@ def send(
   align: str = "center",
   orientation: str = message_cards.DEFAULT_ORIENTATION,
   position: str = message_cards.DEFAULT_POSITION,
+  message_place: str | None = None,
   send_video: bool = False,
   send_copy: bool = False,
 ) -> dict:
@@ -332,7 +372,7 @@ def send(
   Returns {"sent_to": a name or the address typed, "ways": [...], "copied": whether a copy went, "card": the saved card}."""
   email_address = check_recipient(sender["id"], recipient_id, email_address)
   check_limit(sender["id"])
-  found, picture = prepare(sender["id"], translation, book, chapter, verse, background_id, saved_card_id, message_html, end_verse, style, align, orientation, position)
+  found, picture = prepare(sender["id"], translation, book, chapter, verse, background_id, saved_card_id, message_html, end_verse, style, align, orientation, position, message_place)
   card = video_card(sender["id"], video_of(sender["id"], saved_card_id)) if send_video else message_cards.save_card(picture)
   sent = deliver(sender, found, card, recipient_id, email_address, send_copy)
   count_send(sender["id"])
@@ -392,11 +432,12 @@ def prepare(
   align: str = "center",
   orientation: str = message_cards.DEFAULT_ORIENTATION,
   position: str = message_cards.DEFAULT_POSITION,
+  message_place: str | None = None,
 ) -> tuple[dict, object]:
   """The words (as _find gives them) and the picture of the card to send: the sender's saved card saved_card_id as it
   was kept, else the one drawn from the choices."""
   if saved_card_id is None:
-    return _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, sender_id, orientation, position)
+    return _draw(translation, book, chapter, verse, background_id, message_html, end_verse, style, align, sender_id, orientation, position, message_place)
   try:
     kept = saved_cards.get_card(sender_id, saved_card_id)
     picture = saved_cards.open_picture(saved_cards.card_file(sender_id, saved_card_id))
@@ -410,14 +451,16 @@ def kept_words(kept: dict) -> dict:
   found = {
     "text": kept["words"], "caption": kept["caption"], "reference": kept["reference"], "copyright": kept["copyright"],
     "verse": {key: kept[key] for key in ("translation", "book", "chapter", "verse", "end_verse")},
-    "message_html": kept["message_html"],
+    "message_html": kept["message_html"], "message_place": kept["message_place"],
   }
-  if not found["text"] and not found["message_html"]:
-    # A YouVersion card keeps no words (only its picture): they are fetched again for the email and the text.
+  # A YouVersion card keeps no words (only its picture), nor does any card the verse beside its message: they are
+  # fetched again for the email and the text.
+  missing = "verse_text" if found["message_place"] else "text"
+  if not found.get(missing):
     try:
-      found["text"] = _find(kept["translation"], kept["book"], kept["chapter"], kept["verse"], kept["end_verse"])["text"]
+      found[missing] = _find(kept["translation"], kept["book"], kept["chapter"], kept["verse"], kept["end_verse"])["text"]
     except CardProblem:
-      found["text"] = ""
+      found[missing] = ""
   return found
 
 
@@ -460,7 +503,11 @@ def deliver(sender: dict, found: dict, card, recipient_id: int | None, email_add
       raise MailUnavailable("no confirmed address or no email here")
     send_email(settings, compose_email(settings, address, found, card, sender))
 
-  if found.get("message_html"):
+  if found.get("message_place"):
+    # The message first, wherever it stands on the card: a text is cut to fit, and the link opens the verse.
+    words = f"{_sender_name(sender)} sent you a card: {found['text']} {found['caption']}: {found['verse_text']}"
+    link = verse_link(found["verse"])
+  elif found.get("message_html"):
     words, link = f"{_sender_name(sender)} sent you a card: {found['text']}", ""
   else:
     words, link = f"{_sender_name(sender)} sent you a verse: {found['caption']}: {found['text']}", verse_link(found["verse"])

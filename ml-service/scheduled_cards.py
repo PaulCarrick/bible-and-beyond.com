@@ -101,11 +101,11 @@ def schedule(
     with connect() as connection:
       connection.execute(
         """INSERT INTO scheduled_cards (user_id, recipient_id, email, send_at, timezone, translation, book, chapter, verse,
-             end_verse, reference, caption, words, copyright, message_html, file_name, video_id, send_copy)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+             end_verse, reference, caption, words, copyright, message_html, file_name, video_id, send_copy, message_place)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (sender["id"], recipient_id, pii.encrypt(email_address) if email_address else None, send_at, timezone_name,
          verse["translation"], verse["book"], verse["chapter"], verse["verse"], verse.get("end_verse"),
-         found["reference"], found["caption"], words, found.get("copyright") or "", message_html, file_name, video_id, send_copy),
+         found["reference"], found["caption"], words, found.get("copyright") or "", message_html, file_name, video_id, send_copy, found.get("message_place")),
       )
       card_videos.keep_for_message(connection, video_id, send_at)
   except Exception:
@@ -138,7 +138,7 @@ def list_scheduled(user_id: int) -> list[dict]:
       "id": row[0],
       "to": pii.decrypt(row[1]) if row[1] else row[2] or "someone who no longer has an account",
       "when": when_label(row[3], row[4]),
-      # A card with the member's own message has nothing of the verse: its words instead.
+      # A card with the member's own message is named by the message.
       "title": row[6] if row[7] else row[5],
       "thumbnail": f"/scheduled-cards/{row[0]}/thumbnail?v={Path(row[8]).stem[:8]}",
       "state": "waiting" if row[9] is None else "failed" if row[11] else "sent",
@@ -224,7 +224,8 @@ def _send_one(scheduled_id: int, now: datetime) -> str | None:
   """Claims and sends one card; returns "sent", "failed", "waiting" (to be tried again), or None when it was canceled
   meanwhile."""
   fields = ("user_id", "recipient_id", "email", "translation", "book", "chapter", "verse", "end_verse", "reference",
-            "caption", "words", "copyright", "message_html", "file_name", "video_id", "send_copy", "attempts")
+            "caption", "words", "copyright", "message_html", "file_name", "video_id", "send_copy", "attempts",
+            "message_place")
   with connect() as connection:
     row = connection.execute(
       f"""UPDATE scheduled_cards SET claimed_at = %s, attempts = attempts + 1
