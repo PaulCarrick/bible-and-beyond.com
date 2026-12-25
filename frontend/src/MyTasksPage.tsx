@@ -8,7 +8,7 @@ import type { View } from './views'
 
 interface MyTasksPageProps {
   onNavigate: (view: View) => void
-  // The site has its Planning Center token (Site settings), so Import from Planning Center can run.
+  // The site has its Planning Center token (Site settings), so Import schedules can run.
   offersPlanningCenter: boolean
   // Opens the songs of a Planning Center plan (the Songs button on an item of a team that may view songs).
   onShowPlanSongs?: (planId: string) => void
@@ -166,15 +166,12 @@ function TaskItem({ task, onRemove, onSaveNote, isBrief = false, onShowPlanSongs
           </div>
           <p className="my-task-date">
             {dayLabel(task.on_date)}
-            {task.owner_name && <span className="my-task-owner"> · set by {task.owner_name}</span>}
+            {task.owner_name && task.source !== 'planning_center' && <span className="my-task-owner"> · set by {task.owner_name}</span>}
           </p>
-          {task.planning_center && <p className="my-task-planning-center">{task.planning_center}</p>}
           {/* Both are cleaned on the server (formatted_text.clean), like the other editor text the site shows. */}
           {task.description_html && <div className="my-task-text" dangerouslySetInnerHTML={{ __html: task.description_html }} />}
         </>
       )}
-      {/* Kept under the heading too (the owner, 2026-12-18: "You can leave the warning"). */}
-      {isBrief && task.planning_center && <p className="my-task-planning-center">{task.planning_center}</p>}
       {task.note_html && !isEditing && (
         <div className="my-task-note">
           {!isBrief && <strong>A note for you</strong>}
@@ -623,30 +620,34 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
   const [message, setMessage] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
+  // How the last import went, shown beside its button at the foot of the page.
+  const [importMessage, setImportMessage] = useState('')
+  const [importProblem, setImportProblem] = useState('')
   // The person in a leader's section whose details are shown in a window, if any.
   const [pickedPerson, setPickedPerson] = useState<PickedPerson | null>(null)
   const closePerson = useCallback(() => setPickedPerson(null), [])
 
-  // Import from Planning Center (planning_center_schedule.py; the owner's request, 2026-12-05): every coming item of
+  // Import schedules (planning_center_schedule.py; the owner's request, 2026-12-05; at the foot of the page, and
+  // called Import from Planning Center, until 2026-12-25): every coming item of
   // the member's Planning Center schedule is added, except those already here (by Planning Center's schedule id) and
   // the ones they declined. Running it again adds only what is new, and takes off coming items Planning Center no
   // longer lists (the owner's request, 2026-12-05).
   async function importFromPlanningCenter() {
     setIsImporting(true)
-    setMessage('')
-    setProblem('')
+    setImportMessage('')
+    setImportProblem('')
     try {
-      const { added, skipped, declined, removed, upcoming, past, workflow_cards } = await importPlanningCenterSchedule()
-      setTasks({ upcoming, past, workflow_cards })
+      const { added, skipped, declined, removed, upcoming, past, workflow_cards, led_days } = await importPlanningCenterSchedule()
+      setTasks({ upcoming, past, workflow_cards, led_days })
       const parts = [
         added === 0 ? 'No new items' : `Imported ${added} new ${added === 1 ? 'item' : 'items'}`,
         ...(skipped > 0 ? [`skipped ${skipped} already in My schedule`] : []),
         ...(declined > 0 ? [`left out ${declined} you declined`] : []),
         ...(removed > 0 ? [`removed ${removed} no longer in your Planning Center schedule`] : []),
       ]
-      setMessage(`${parts.join(', ')}.`)
+      setImportMessage(`${parts.join(', ')}.`)
     } catch (error) {
-      setProblem((error as Error).message)
+      setImportProblem((error as Error).message)
     } finally {
       setIsImporting(false)
     }
@@ -770,33 +771,19 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
         the note on a coming one.
         {user.in_a_group && ' You can ask for tasks with Add a task, or take yourself off one with Remove; your group leader is emailed either way.'}
         {(tasks?.led_days ?? []).length > 0 && ' At the foot of each date, a closed section for each group you lead shows who is on each of its tasks that day.'}
-        {user.planning_center && offersPlanningCenter && ' Import from Planning Center adds your coming Planning Center schedule; items already here are skipped, and ones no longer on it there are taken off. Remove on one of those takes you off the plan in Planning Center too; change anything else there.'}
       </p>
-      {((user.in_a_group && !isAdding) || (user.planning_center && offersPlanningCenter)) && (
+      {user.in_a_group && !isAdding && (
         <p className="my-tasks-buttons">
-          {user.in_a_group && !isAdding && (
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => {
-                setIsAdding(true)
-                setMessage('')
-              }}
-            >
-              Add a task
-            </button>
-          )}
-          {user.planning_center && offersPlanningCenter && (
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={isImporting}
-              title="Adds the coming items of your Planning Center schedule. Items already here are skipped; ones no longer there are taken off."
-              onClick={importFromPlanningCenter}
-            >
-              {isImporting ? 'Importing…' : 'Import from Planning Center'}
-            </button>
-          )}
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              setIsAdding(true)
+              setMessage('')
+            }}
+          >
+            Add a task
+          </button>
         </p>
       )}
       {isAdding && (
@@ -834,6 +821,21 @@ function MyTasksPage({ onNavigate, offersPlanningCenter, onShowPlanSongs }: MyTa
             </details>
           )}
         </>
+      )}
+      {(tasks || problem) && user.planning_center && offersPlanningCenter && (
+        <div className="my-tasks-import">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={isImporting}
+            title="Adds the coming items of your Planning Center schedule. Items already here are skipped; ones no longer there are taken off."
+            onClick={importFromPlanningCenter}
+          >
+            {isImporting ? 'Importing…' : 'Import schedules'}
+          </button>
+          {importMessage && <p className="success" role="status">{importMessage}</p>}
+          {importProblem && <p className="error" role="alert">{importProblem}</p>}
+        </div>
       )}
       {pickedPerson && <LedPersonWindow person={pickedPerson} onClose={closePerson} />}
     </div>

@@ -928,7 +928,7 @@ export interface MemberScheduledTask {
   source?: 'planning_center'
   // Where its sign-up stands in Planning Center (planning_center_signups.describe), when its task stands for a
   // Planning Center team position: "On the Planning Center plan", "Waiting for Planning Center to have a plan on
-  // that date" and the like. Absent or null otherwise.
+  // that date" and the like. Absent or null otherwise. Not shown on My schedule since 2026-12-25 (the owner's request).
   planning_center?: string | null
   // The shown name of the task's group or team ('' for a task with no group; for a Planning Center item its site
   // team, else "Planning Center"). My schedule puts each group's tasks under its own heading.
@@ -997,7 +997,7 @@ export interface MemberWorkflowCard {
   address: string
 }
 
-// Import from Planning Center: copies the member's coming Planning Center schedule into My schedule, skipping items
+// Import schedules on My schedule: copies the member's coming Planning Center schedule into My schedule, skipping items
 // already there, and removing coming ones Planning Center no longer lists. Answers how many were added, skipped
 // (already there), left out (declined) and removed, and the tasks again.
 export async function importPlanningCenterSchedule(): Promise<{
@@ -1009,6 +1009,7 @@ export async function importPlanningCenterSchedule(): Promise<{
   upcoming: MemberScheduledTask[]
   past: MemberScheduledTask[]
   workflow_cards?: MemberWorkflowCard[]
+  led_days?: LedDay[]
 }> {
   const response = await fetch(`${mlServiceUrl}/scheduled-tasks/mine/planning-center`, { method: 'POST', credentials: 'include' })
   return readJson(response)
