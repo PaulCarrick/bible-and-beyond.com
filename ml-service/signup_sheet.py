@@ -137,13 +137,14 @@ def groups(owner_uid: int | None = None) -> list[dict]:
 
   with connect() as connection:
     rows = connection.execute(
-      f"""SELECT id, {shown_name("g")}, owner_uid, owner_name, headline, {_SAVED_NOTES}, kind FROM member_groups g
+      f"""SELECT id, {shown_name("g")}, owner_uid, owner_name, headline, {_SAVED_NOTES}, kind, hide_from_tasks FROM member_groups g
       WHERE %(owner)s::int IS NULL OR owner_uid = %(owner)s ORDER BY lower(name), id""",
       {"owner": owner_uid},
     ).fetchall()
   # title: the group's Description (headline; migration 076), else its name. kind: 'group' or 'team'.
+  # hide_from_tasks: a team the task form leaves out (migration 167).
   return [{"id": row[0], "name": row[1], "owner_uid": row[2], "owner_name": row[3], "title": row[4] or row[1],
-           "sheet_notes_html": row[5], "kind": row[6]} for row in rows]
+           "sheet_notes_html": row[5], "kind": row[6], "hide_from_tasks": row[7]} for row in rows]
 
 
 def _tasks(connection, group_id: int) -> list[dict]:

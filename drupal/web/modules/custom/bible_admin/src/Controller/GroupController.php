@@ -435,6 +435,12 @@ class GroupController extends ControllerBase {
         '#tag' => 'p',
         '#value' => $this->t('Its members can view the Planning Center songs (Team songs in their account menu).'),
       ],
+      // Hide from tasks (Change the team; 2026-12-25).
+      'hide_from_tasks' => empty($group['hide_from_tasks']) ? [] : [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('It is hidden from tasks: its tasks are not on the Tasks list or offered to members. Untick “Hide from tasks” on Change the team to bring them back.'),
+      ],
       // Birthday Reminders (Change the group; 2026-12-22).
       'birthday_reminders' => empty($group['birthday_reminders']) ? [] : [
         '#type' => 'html_tag',

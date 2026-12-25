@@ -136,6 +136,15 @@ class GroupForm extends FormBase {
         ? $this->t('Email the leader of the team 3 days before each member’s birthday, with the member’s name and the date. Members with no birthday on their site account are left out.')
         : $this->t('Email the leader of the group 3 days before each member’s birthday, with the member’s name and the date. Members with no birthday on their site account are left out.'),
     ];
+    // Hide from tasks (2026-12-25, the owner's request), for a team; with or without Planning Center.
+    if ($isTeam) {
+      $form['hide_from_tasks'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Hide from tasks'),
+        '#default_value' => !empty($group['hide_from_tasks']),
+        '#description' => $this->t('While it is ticked, the team is not offered when a task is added or changed, its tasks are left out of the Tasks list, and members are not offered them under Add a task on My schedule. Nothing is deleted: people already scheduled keep their places and reminders. Untick it to bring everything back.'),
+      ];
+    }
     // Can View Songs (2026-12-20, the owner's request): a team's members may view the Planning Center songs on the
     // site (Team songs in their account menu), never download them. Not synced with Planning Center.
     if ($isTeam && PlanningCenterAccess::isSetUp()) {
@@ -192,7 +201,8 @@ class GroupForm extends FormBase {
         $kind,
         $form_state->hasValue('linked_planning_center_team_id') ? (string) $form_state->getValue('linked_planning_center_team_id') : NULL,
         $form_state->hasValue('can_view_songs') ? (bool) $form_state->getValue('can_view_songs') : NULL,
-        (bool) $form_state->getValue('birthday_reminders'));
+        (bool) $form_state->getValue('birthday_reminders'),
+        $form_state->hasValue('hide_from_tasks') ? (bool) $form_state->getValue('hide_from_tasks') : NULL);
     }
     catch (BibleManagerException $exception) {
       $this->messenger()->addError($exception->getMessage());

@@ -7,7 +7,7 @@ tool's standard input as JSON, never as arguments, so they never show in the ser
     manage_groups.py list [--owner=UID] [--kind=group|team]   every group (and team), or one leader's; only groups or teams
     manage_groups.py get --group=ID                    a group with its members and latest messages
     manage_groups.py sent-copy --group=ID --message=ID the copy kept of one sent email (to, bcc, subject, html, text)
-    manage_groups.py save [--group=ID] --owner=UID [--set-owner]   input {name, description, owner_name, owner_email, birthday_reminders, leader_timezone, ...}
+    manage_groups.py save [--group=ID] --owner=UID [--set-owner]   input {name, description, owner_name, owner_email, birthday_reminders, hide_from_tasks, leader_timezone, ...}
                                                        (--set-owner: the group moves to that leader)
     manage_groups.py delete --group=ID
     manage_groups.py add-member --group=ID             input {email, name, phone}

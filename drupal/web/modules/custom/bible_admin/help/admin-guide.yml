@@ -489,6 +489,11 @@ sections:
       notices on the Tasks page.</p>
       <p><strong>Birthday Reminders</strong> (a checkbox on <em>Change the team</em>, unticked to start) emails the
       team's leader 3 days before each member's birthday, as for a group.</p>
+      <!--/pc--><p><strong>Hide from tasks</strong> (a checkbox on <em>Change the team</em>, unticked to start): while it is
+      ticked, the team is not offered when a task is added or changed, its tasks are left out of the Tasks list, and
+      members are not offered them under <em>Add a task</em> on My schedule. Nothing is deleted: people already scheduled
+      keep their places and reminders, and Scheduled tasks and the sign-up sheets are as before. Untick it to bring
+      everything back.</p><!--pc-->
       <p><strong>Can View Songs</strong> (a checkbox on <em>Change the team</em>, unticked to start): tick it and the
       team's members with a site account get <em>Team songs</em> in their account menu, where they can view the
       Planning Center songs (every song's arrangements with their lyrics, chord charts and attachments, and the files
@@ -804,7 +809,8 @@ sections:
       a first and a second notification. Only you see your tasks; a Website administrator sees everyone's, with an
       Owner column. The list shows how often each comes round and its next date. The box above it keeps the tasks
       whose name, group, owner or description has every word typed (a team or a position, such as "Usher"), as you
-      type; a click on Name, Group or Next sorts the list.</p>
+      type; a click on Name, Group or Next sorts the list. Tasks of a team ticked
+      <em>Hide from tasks</em> (see Teams) are not listed; a line above the list says how many.</p>
       <figure><img data-guide="tasks" alt="Tasks: Add a task, and a table of Communion (every month on the first Sunday), Greeter (every week on Sunday) and Set up the room (every two weeks on Thursday), each with its next date, and Schedule, Edit and Delete"><figcaption>Tasks.</figcaption></figure>
       <p><strong>Add a task</strong> (or Edit) and choose how often (below). Under <em>Group and sign-up sheet</em>,
       <strong>Group</strong> is the group the task is for: only that group's sign-up sheet lists it, and only its
