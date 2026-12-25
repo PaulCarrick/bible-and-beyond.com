@@ -1211,7 +1211,7 @@ class BibleManager {
    * administer all groups, moves the group to that Drupal user (who must be able to lead groups): its emails'
    * Reply-To becomes their address.
    */
-  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL, ?bool $canViewSongs = NULL, ?bool $birthdayReminders = NULL): array {
+  public function saveGroup(?int $groupId, string $name, string|array $description, ?AccountInterface $leader = NULL, ?string $headline = NULL, ?string $linkedPlanningCenterGroupId = NULL, string $kind = 'group', ?string $linkedPlanningCenterTeamId = NULL, ?bool $canViewSongs = NULL, ?bool $birthdayReminders = NULL, ?bool $hideFromTasks = NULL): array {
     $owner = $this->currentUser;
     $previous = NULL;
     if ($groupId !== NULL) {
@@ -1267,6 +1267,8 @@ class BibleManager {
       'can_view_songs' => $canViewSongs,
       // Birthday Reminders (2026-12-22): its leader is emailed 3 days before each member's birthday. NULL keeps it.
       'birthday_reminders' => $birthdayReminders,
+      // Hide from tasks (2026-12-25, a team only). NULL keeps it.
+      'hide_from_tasks' => $hideFromTasks,
       'leader_timezone' => $leaderTimezone,
       'owner_name' => $ownerName,
       'owner_email' => $ownerEmail,

@@ -107,7 +107,7 @@ def test_only_the_team_positions_from_planning_center_are_offered_and_kept(setup
   choices = planning_center_signups.position_choices()
   assert {
     "id": setup["position"], "team": "Hospitality", "position": "Greeter", "team_id": setup["team"],
-    "label": "Hospitality – Greeter",
+    "label": "Hospitality – Greeter", "hide_from_tasks": False,
   } in choices
   assert setup["task"]["team_position_id"] == setup["position"]
   # Left out of a change, it stays; "" clears it; one not offered is refused.

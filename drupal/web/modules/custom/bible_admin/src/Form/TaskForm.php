@@ -255,6 +255,10 @@ class TaskForm extends FormBase {
     $groupOptions = [];
     try {
       foreach ($this->manager->signUpSheetGroups() as $group) {
+        // A team ticked "Hide from tasks" (2026-12-25) is left out, unless it is this task's own.
+        if (!empty($group['hide_from_tasks']) && (int) $group['id'] !== (int) ($task['group_id'] ?? 0)) {
+          continue;
+        }
         // A team (2026-12-18) is offered too, marked, so a task can belong to it.
         $groupOptions[(int) $group['id']] = $group['name'] . (($group['kind'] ?? 'group') === 'team' ? ' ' . $this->t('(team)') : '');
       }
@@ -279,13 +283,20 @@ class TaskForm extends FormBase {
     // positions for each team, shown by #states for the team chosen, so no AJAX is needed. Members choose nothing:
     // the task carries it. Shown only when Planning Center is set up (the owner's rule, 2026-12-19) and some team is
     // tied to it.
+    $currentPosition = !empty($task['team_position_id']) ? (int) $task['team_position_id'] : NULL;
     $teams = [];
     $positionsByTeam = [];
     try {
       if (!PlanningCenterAccess::isSetUp()) {
         throw new BibleManagerException('Planning Center is not set up.');
       }
-      foreach ($this->manager->taskTeamPositions() as $position) {
+      $choices = $this->manager->taskTeamPositions();
+      // A team ticked "Hide from tasks" is left out here too, unless this task stands for one of its positions.
+      $ownTeam = array_column($choices, 'team_id', 'id')[$currentPosition ?? 0] ?? NULL;
+      foreach ($choices as $position) {
+        if (!empty($position['hide_from_tasks']) && $position['team_id'] !== $ownTeam) {
+          continue;
+        }
         $teamKey = (string) $position['team_id'];
         $teams[$teamKey] = $position['team'];
         $positionsByTeam[$teamKey][(int) $position['id']] = $position['position'];
@@ -293,7 +304,6 @@ class TaskForm extends FormBase {
     }
     catch (BibleManagerException) {
     }
-    $currentPosition = !empty($task['team_position_id']) ? (int) $task['team_position_id'] : NULL;
     $currentTeam = '';
     foreach ($positionsByTeam as $teamKey => $positions) {
       if ($currentPosition !== NULL && isset($positions[$currentPosition])) {

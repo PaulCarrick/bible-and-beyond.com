@@ -50,7 +50,13 @@ COLUMNS = """
   owner_uid, owner_name, created_at, updated_at, first_notice_days, second_notice_days, timezone, owner_email,
   interval_count, weekdays, weeks_of_month, signature_id, show_sent_by, expected_occurrences, sheet_order, group_id,
   first_notice_sheet, second_notice_sheet, team_position_id, first_notice_on, second_notice_on,
-  expected_occurrences_locked, hide_from_sign_up_sheet
+  expected_occurrences_locked, hide_from_sign_up_sheet,
+  EXISTS (
+    SELECT 1 FROM member_groups g WHERE g.hide_from_tasks AND (
+      g.id = admin_tasks.group_id
+      OR g.id = (SELECT p.group_id FROM team_positions p WHERE p.id = admin_tasks.team_position_id)
+    )
+  )
 """
 
 
@@ -175,6 +181,9 @@ def _describe(row, today: date | None = None) -> dict:
     "expected_occurrences_locked": row[33],
     # "Hide from sign-up sheet" (migration 164): on none of its group's sheets while it is on.
     "hide_from_sign_up_sheet": row[34],
+    # Whether its team (its group, or the team of its position) is ticked "Hide from tasks" (migration 167): the
+    # admin Tasks list and My schedule's Add a task leave it out. Everything already scheduled goes on.
+    "is_team_hidden": row[35],
   }
   task["how_often"] = describe(task)
   task["next_date"] = next_date(task, today or date.today()).isoformat()

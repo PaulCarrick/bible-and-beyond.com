@@ -141,11 +141,12 @@ def _open_dates(connection, user_id: int, task: dict, today: date) -> list[date]
 
 
 def _offered_tasks(connection, user_id: int, groups: list[dict]) -> list[dict]:
-  """The tasks of the member's groups (admin_tasks.group_id); a task with no group is offered to nobody."""
+  """The tasks of the member's groups (admin_tasks.group_id); a task with no group is offered to nobody, nor
+  is one whose team is ticked "Hide from tasks"."""
   group_ids = {group["id"] for group in groups}
   if not group_ids:
     return []
-  return [task for task in admin_tasks.list_tasks() if task["group_id"] in group_ids]
+  return [task for task in admin_tasks.list_tasks() if task["group_id"] in group_ids and not task["is_team_hidden"]]
 
 
 def offered(user_id: int, today: date | None = None) -> dict:

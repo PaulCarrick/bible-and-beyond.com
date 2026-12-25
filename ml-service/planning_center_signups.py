@@ -64,18 +64,20 @@ def describe(state: str | None, message: str = "") -> str | None:
 
 def position_choices() -> list[dict]:
   """The team positions a task may stand for: those that came from Planning Center, of teams tied to a Planning
-  Center team (imported, or linked on Change the team), by team then position."""
+  Center team (imported, or linked on Change the team), by team then position. hide_from_tasks
+  marks a team the task form leaves out ("Hide from tasks"), unless the task has it already."""
   from groups import shown_name
 
   with connect() as connection:
     rows = connection.execute(
-      f"""SELECT p.id, {shown_name("g")}, p.name, g.id FROM team_positions p JOIN member_groups g ON g.id = p.group_id
+      f"""SELECT p.id, {shown_name("g")}, p.name, g.id, g.hide_from_tasks FROM team_positions p JOIN member_groups g ON g.id = p.group_id
       WHERE g.kind = 'team' AND p.planning_center_position_id IS NOT NULL
         AND COALESCE(g.planning_center_team_id, g.linked_planning_center_team_id) IS NOT NULL
       ORDER BY lower(g.name), g.id, p.sequence, lower(p.name), p.id"""
     ).fetchall()
   return [
-    {"id": row[0], "team": row[1], "position": row[2], "team_id": row[3], "label": f"{row[1]} – {row[2]}"}
+    {"id": row[0], "team": row[1], "position": row[2], "team_id": row[3], "label": f"{row[1]} – {row[2]}",
+     "hide_from_tasks": row[4]}
     for row in rows
   ]
 

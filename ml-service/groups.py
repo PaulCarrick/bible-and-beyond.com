@@ -137,6 +137,8 @@ def _describe_group(row) -> dict:
     "can_view_songs": row[19],
     # Whether its leader is emailed 3 days before each member's birthday (birthday_reminders.py; migration 162).
     "birthday_reminders": row[20],
+    # "Hide from tasks" (migration 167; teams only): the team and its tasks are left out of the task lists.
+    "hide_from_tasks": row[21],
   }
 
 
@@ -148,7 +150,8 @@ GROUP_COLUMNS = """
   (SELECT p.name FROM member_groups p WHERE p.planning_center_group_id = g.linked_planning_center_group_id),
   g.kind, g.planning_center_team_id, g.linked_planning_center_team_id,
   (SELECT {linked} FROM member_groups p WHERE p.planning_center_team_id = g.linked_planning_center_team_id),
-  {shown}, g.planning_center_service_type, g.can_view_songs, g.birthday_reminders
+  {shown}, g.planning_center_service_type, g.can_view_songs, g.birthday_reminders,
+  g.hide_from_tasks
 """
 
 GROUP_COLUMNS = GROUP_COLUMNS.format(linked=shown_name("p"), shown=shown_name("g"))
@@ -212,6 +215,10 @@ def save_group(
   can_view_songs = details.get("can_view_songs")
   if can_view_songs is not None:
     can_view_songs = can_view_songs is True or str(can_view_songs).lower() in ("1", "true", "yes")
+  # Hide from tasks (teams only; 2026-12-25). None (left out) keeps it.
+  hide_from_tasks = details.get("hide_from_tasks")
+  if hide_from_tasks is not None:
+    hide_from_tasks = hide_from_tasks is True or str(hide_from_tasks).lower() in ("1", "true", "yes")
   # Birthday Reminders (2026-12-22), with its leader's time zone. None (left out) keeps each.
   birthday_reminders = details.get("birthday_reminders")
   if birthday_reminders is not None:
@@ -279,6 +286,10 @@ def save_group(
       if can_view_songs and kind != "team":
         raise GroupProblem("Only a team can let its members view the songs.")
       connection.execute("UPDATE member_groups SET can_view_songs = %s WHERE id = %s", (can_view_songs, group_id))
+    if hide_from_tasks is not None:
+      if hide_from_tasks and kind != "team":
+        raise GroupProblem("Only a team can be hidden from tasks.")
+      connection.execute("UPDATE member_groups SET hide_from_tasks = %s WHERE id = %s", (hide_from_tasks, group_id))
     connection.execute(
       """UPDATE member_groups SET birthday_reminders = COALESCE(%s, birthday_reminders),
            birthday_reminders_timezone = COALESCE(%s, birthday_reminders_timezone) WHERE id = %s""",

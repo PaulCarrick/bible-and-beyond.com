@@ -44,6 +44,17 @@ class TaskListController extends ControllerBase {
       $this->messenger()->addError($exception->getMessage());
       return $build;
     }
+    // The tasks of a team ticked "Hide from tasks" (Change the team; 2026-12-25) are left out, and counted.
+    $shown = array_filter($tasks, fn (array $task) => empty($task['is_team_hidden']));
+    $hiddenCount = count($tasks) - count($shown);
+    $tasks = $shown;
+    if ($hiddenCount) {
+      $build['hidden'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->formatPlural($hiddenCount, '1 task is not listed because its team is hidden from tasks. To bring it back, untick “Hide from tasks” on that team’s Change the team page.', '@count tasks are not listed because their teams are hidden from tasks. To bring them back, untick “Hide from tasks” on each team’s Change the team page.'),
+      ];
+    }
     // A box that filters the list as you type, and headers that sort it (2026-12-19, the owner's request: "search for
     // a specific team or position"; a generated task's name is "Team (service type) – Position", so the name and the
     // Group column find both).
