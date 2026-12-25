@@ -3839,12 +3839,6 @@ div.welcome-lead > p {
   opacity: 0.8;
 }
 
-.my-task-planning-center {
-  margin: 0.2rem 0 0;
-  font-size: 0.9em;
-  opacity: 0.8;
-}
-
 .my-task-text,
 .my-task-note {
   margin-top: 0.6rem;
@@ -3913,6 +3907,10 @@ div.welcome-lead > p {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
+}
+
+.my-tasks-import {
+  margin-top: 1.5rem;
 }
 
 /* Import from Planning Center on My appointments: a group event's description is plain text; keep its lines. */
