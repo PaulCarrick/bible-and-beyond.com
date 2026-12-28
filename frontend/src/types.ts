@@ -345,14 +345,18 @@ export interface ReaderTranslation {
 
 // A message from the site's administrators to the logged-in member (member_messages.py): cleaned HTML.
 export interface MemberMessage {
-  id: number
+  // A number, or for a notice of the member's own day "today-…".
+  id: number | string
   html: string
   sent_by: string
-  created_at: string
+  // null for a notice of the member's own day.
+  created_at: string | null
   read_at: string | null
   level: 'notification' | 'warning' | 'important'
   // The key of its video, or null.
   video: string | null
+  // Only on a notice of the member's own day (day_notices.py): the page that has the appointment or task.
+  page?: 'appointments' | 'tasks'
 }
 
 export interface BibleContents {

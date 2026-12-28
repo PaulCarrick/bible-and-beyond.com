@@ -268,6 +268,21 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   task_name, on_date, confirmed, owner_name (who set the task), description_html (the task's description),
   note_html (the note for them on that date) and group (the shown name of the task's group, or ''), with the name fields filled in with the member's name."""
   today = today or date.today()
+  tasks = own_tasks(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
+  upcoming = [task for task in tasks if task["on_date"] >= today.isoformat()]
+  past = [task for task in tasks if task["on_date"] < today.isoformat()]
+  past.reverse()
+  # The open Planning Center workflow cards assigned to them (planning_center_workflows.py), read only.
+  workflow_cards = planning_center_workflows.member_cards(user_id) if planning_center.is_configured() else []
+  # For a group or team leader, each coming date with something scheduled in the groups they lead, with who is on
+  # each task (led_schedule.py; the owner's request, 2026-12-19). [] for everyone else.
+  return {"upcoming": upcoming, "past": past, "workflow_cards": workflow_cards,
+          "led_days": led_schedule.led_days(user_id, today)}
+
+
+def own_tasks(user_id: int, since: date) -> list[dict]:
+  """The member's scheduled tasks and imported Planning Center places from since on, by date (member_tasks says what
+  each has)."""
   with connect() as connection:
     rows = connection.execute(
       f"""SELECT s.id, t.name, s.on_date, s.confirmed, t.owner_name, t.description_html, s.note_html,
@@ -278,14 +293,13 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
         LEFT JOIN member_groups g ON g.id = t.group_id
       WHERE s.user_id = %s AND s.on_date >= %s
       ORDER BY s.on_date, lower(t.name), s.id""",
-      (user_id, today - timedelta(days=MEMBER_PAST_DAYS)),
+      (user_id, since),
     ).fetchall()
     sent_places = planning_center_signups.sent_places(connection, user_id)
   has_planning_center = planning_center.is_configured()
   # The items the member imported from Planning Center (planning_center_schedule.py), in the same lists; the page
   # tells them apart by "source". Sorted by date, the administrators' tasks first on a day.
-  imported = (planning_center_schedule.member_items(user_id, today - timedelta(days=MEMBER_PAST_DAYS))
-              if has_planning_center else [])
+  imported = planning_center_schedule.member_items(user_id, since) if has_planning_center else []
   # Planning Center's own confirmed status of each imported place, by (date, team id, position id).
   imported_confirmed = {(item["on_date"], str(item.get("planning_center_team_id") or ""),
                          str(item.get("planning_center_position_id") or "")): bool(item["confirmed"])
@@ -318,16 +332,7 @@ def member_tasks(user_id: int, today: date | None = None) -> dict:
   # task (matched by date and Planning Center's team and position ids).
   imported = [item for item in imported if (item["on_date"], str(item.get("planning_center_team_id") or ""),
                                             str(item.get("planning_center_position_id") or "")) not in sent_places]
-  tasks = sorted(tasks + imported, key=lambda task: (task["on_date"], task.get("source") == "planning_center"))
-  upcoming = [task for task in tasks if task["on_date"] >= today.isoformat()]
-  past = [task for task in tasks if task["on_date"] < today.isoformat()]
-  past.reverse()
-  # The open Planning Center workflow cards assigned to them (planning_center_workflows.py), read only.
-  workflow_cards = planning_center_workflows.member_cards(user_id) if has_planning_center else []
-  # For a group or team leader, each coming date with something scheduled in the groups they lead, with who is on
-  # each task (led_schedule.py; the owner's request, 2026-12-19). [] for everyone else.
-  return {"upcoming": upcoming, "past": past, "workflow_cards": workflow_cards,
-          "led_days": led_schedule.led_days(user_id, today)}
+  return sorted(tasks + imported, key=lambda task: (task["on_date"], task.get("source") == "planning_center"))
 
 
 def _shown_confirmed(row, has_planning_center: bool, imported_confirmed: dict) -> bool:

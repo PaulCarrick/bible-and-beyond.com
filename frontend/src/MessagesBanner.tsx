@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchUnreadMessages } from './api'
+import MessageDetails from './MessageDetails'
 import MessageVideo from './MessageVideo'
 import type { MemberMessage } from './types'
 
 interface MessagesBannerProps {
   userId: number
   onShowAll: () => void
+  onOpenPage: (page: 'appointments' | 'tasks') => void
 }
 
 // The banner at the top of the Welcome page with a logged-in member's unread messages from the administrators (added
@@ -13,8 +15,8 @@ interface MessagesBannerProps {
 // asked for it in the Welcome page instead). It is mounted only while the Welcome page is shown and asks once; the
 // server marks the messages read as it hands them over, so each is shown once. All unread ones are shown together, newest
 // first, each coloured by its level (notification green, warning yellow, important red). Show all opens My messages;
-// × closes the banner.
-function MessagesBanner({ userId, onShowAll }: MessagesBannerProps) {
+// × closes the banner. Today's appointments and scheduled tasks (day_notices.py) come first, in yellow, once each too.
+function MessagesBanner({ userId, onShowAll, onOpenPage }: MessagesBannerProps) {
   const [messages, setMessages] = useState<MemberMessage[]>([])
   const [isClosed, setIsClosed] = useState(false)
   // Asked once per account: in development React runs effects twice, and a second ask would get nothing (the first
@@ -45,10 +47,7 @@ function MessagesBanner({ userId, onShowAll }: MessagesBannerProps) {
         <div key={message.id} className={`member-message member-message-${message.level}`}>
           <div className="member-message-text" dangerouslySetInnerHTML={{ __html: message.html }} />
           {message.video && <MessageVideo video={message.video} />}
-          <p className="member-message-meta">
-            {message.sent_by ? `From ${message.sent_by}, ` : ''}
-            {new Date(message.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-          </p>
+          <MessageDetails message={message} onOpenPage={onOpenPage} />
         </div>
       ))}
       <div className="messages-banner-actions">

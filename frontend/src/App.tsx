@@ -758,7 +758,7 @@ function App() {
               {/* The administrators' messages to this member, once each, at the top of the Welcome page (the owner's
                   choice, 2026-12-03): asked for only while that page is shown, as showing them marks them read. */}
               {activeView === 'welcome' && user && (
-                <MessagesBanner key={user.id} userId={user.id} onShowAll={() => navigate('messages')} />
+                <MessagesBanner key={user.id} userId={user.id} onShowAll={() => navigate('messages')} onOpenPage={navigate} />
               )}
               {activeView === 'welcome' && (
                 <WelcomePage
@@ -851,7 +851,7 @@ function App() {
                     navigate('music')
                   }}
                 />}
-              {activeView === 'messages' && <MyMessagesPage key={`messages-${user?.id ?? 'logged-out'}`} />}
+              {activeView === 'messages' && <MyMessagesPage key={`messages-${user?.id ?? 'logged-out'}`} onOpenPage={navigate} />}
               {activeView === 'appointments' && <AppointmentsPage key={`appointments-${user?.id ?? 'logged-out'}`} offersPlanningCenter={siteSettings.planning_center_schedule === true} />}
               {activeView === 'tasks' && <MyTasksPage key={`tasks-${user?.id ?? 'logged-out'}`} onNavigate={navigate} offersPlanningCenter={siteSettings.planning_center_schedule === true} onShowPlanSongs={(planId) => {
                 sessionStorage.setItem(PLAN_SONGS_KEY, planId)
