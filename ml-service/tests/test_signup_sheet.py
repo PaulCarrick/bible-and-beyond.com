@@ -192,7 +192,10 @@ def test_every_name_note_email_and_phone_can_be_filled_in_and_an_empty_one_print
     return field_widgets(base64.b64decode(signup_sheet.make({**period, **details})["pdf"]))
 
   blank = widgets(filled=False)
-  assert len(blank) == 2 * 4 * 4  # two Sundays of four rows, each with a Name, Notes, Email and Phone
+  assert len(blank) == 2 * 4 * 4  # two Sundays of four rows, each with a Name, Email, Phone and Notes
+  # Across each row, in the order the owner asked for (2026-12-28), none over the next.
+  assert [widget["/TU"].split(":")[0] for widget in blank[:4]] == ["Name", "Email", "Phone (Text)", "Notes"]
+  assert all(left["/Rect"][2] < right["/Rect"][0] for left, right in zip(blank[:3], blank[1:4]))
   assert len({widget["/T"] for widget in blank}) == len(blank)  # the same name would copy what is typed to both
   for widget in blank:
     assert widget["/FT"] == "/Tx" and widget["/F"] == 4 and widget["/V"] == ""  # 4: what is typed prints
