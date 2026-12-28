@@ -359,7 +359,10 @@ sections:
       <p><strong>When a notice shows.</strong> Set
       <strong>Effective on</strong> to have it start on a later day (it is today to begin with; today or empty shows it
       at once) and <strong>Expires on</strong> for its last day (empty: it never expires). After that day it is not
-      shown any more, even to someone who has not seen it yet. The days are in the site's time zone. <em>Message user</em> has the same two dates.</p>
+      shown any more, even to someone who has not seen it yet. The days are in the site's time zone. <em>Message user</em> has the same two dates.
+      Someone who is sent the same words more than once within a week (as a member of two groups, say) is shown them
+      only once. Members also see their own appointments and scheduled tasks for the day there, in yellow, until the
+      day is over; nobody has to send those.</p>
       <p><strong>All users.</strong> Above the groups on the Groups page, administrators have <em>All users</em> with
       <em>Send a notice</em>: the same box, for everyone with an account that is not closed. Accounts set up later do
       not get it, and it is not in a group's Sent table.</p>

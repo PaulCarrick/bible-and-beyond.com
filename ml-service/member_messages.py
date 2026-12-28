@@ -17,13 +17,20 @@ changes its words, level and dates for everyone who got it, and delete_notice ta
 never marks a copy unread, so someone who has seen it finds the new version on My messages, not in the banner.
 
 A notice may carry one of the sender's card videos (saved_video_id; card_videos.py, 2026-12-22), which plays under its
-words until the video is deleted, a month after the notice takes effect."""
+words until the video is deleted, a month after the notice takes effect.
 
+The same message is shown to a member once (2026-12-28, the owner's request, after two "Merry Christmas" ones): when it
+reached them twice, such as to a group and to all users, only the newest shows (_without_duplicates). The copies are
+kept, so each notice's count of who has it and who has seen it stays true. The notices of the member's own day
+(day_notices.py) are shown with these."""
+
+import re
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import formatted_text
 from card_videos import CardVideoProblem, chosen, keep_for_message
+from contact import message_to_text
 from search import connect
 
 MAX_MESSAGES_PER_USER = 1000
@@ -33,6 +40,9 @@ SENDER_LIMIT = 200
 # Who a notice went to: one account, a group or team, or every open account.
 AUDIENCES = ("user", "group", "all")
 MOST_NOTICES_LISTED = 100
+# The same message is a duplicate when it comes this soon before or after the other. A week or more later it is sent
+# again on purpose ("Meeting tonight" each week), so it shows.
+DUPLICATE_WITHIN = timedelta(days=6)
 
 
 class MessageProblem(Exception):
@@ -328,8 +338,32 @@ def delete_notice(notice_id: int, audience: str, target_id: int | None = None) -
   return notice
 
 
+def _sameness(message: dict) -> tuple:
+  """What two messages share when a reader would take them for the same: the words (in any case, whatever the
+  punctuation and formatting), the links and pictures, and the video."""
+  text = message_to_text(message["html"])
+  words = " ".join(re.findall(r"\w+", text.casefold())) or text
+  return words, tuple(re.findall(r'(?:href|src)="([^"]*)"', message["html"])), message["video"]
+
+
+def _is_duplicate(message: dict, other: dict) -> bool:
+  apart = datetime.fromisoformat(message["created_at"]) - datetime.fromisoformat(other["created_at"])
+  return abs(apart) <= DUPLICATE_WITHIN and _sameness(message) == _sameness(other)
+
+
+def _without_duplicates(messages: list[dict]) -> list[dict]:
+  """The messages, newest first as given, each one only once (the newest)."""
+  kept = []
+  for message in messages:
+    if not any(_is_duplicate(message, other) for other in kept):
+      kept.append(message)
+  return kept
+
+
 def take_unread(user_id: int) -> list[dict]:
-  """The member's unread messages that are effective and not expired, newest first, marked read as they are handed over (they are about to be shown)."""
+  """The member's unread messages that are effective and not expired, newest first, marked read as they are handed over
+  (they are about to be shown). A duplicate is marked read but not handed over: the same message among them, or one the
+  member has seen already."""
   with connect() as connection:
     rows = connection.execute(
       f"""
@@ -339,11 +373,24 @@ def take_unread(user_id: int) -> list[dict]:
       """,
       (user_id,),
     ).fetchall()
-  return sorted((_describe(row) for row in rows), key=lambda message: (message["created_at"], message["id"]), reverse=True)
+    messages = _without_duplicates(
+      sorted((_describe(row) for row in rows), key=lambda message: (message["created_at"], message["id"]), reverse=True)
+    )
+    if not messages:
+      return []
+    seen = [
+      _describe(row)
+      for row in connection.execute(
+        f"SELECT {COLUMNS} FROM member_messages WHERE user_id = %s AND id <> ALL (%s) AND {IS_EFFECTIVE} AND read_at IS NOT NULL AND {SHOWN_FROM} >= %s",
+        (user_id, [row[0] for row in rows], min(row[3] for row in rows) - DUPLICATE_WITHIN),
+      ).fetchall()
+    ]
+  return [message for message in messages if not any(_is_duplicate(message, other) for other in seen)]
 
 
 def all_messages(user_id: int) -> list[dict]:
-  """Every message the member was sent, newest first, but not one still to come, nor one that expired unread."""
+  """Every message the member was sent, newest first, but not one still to come, nor one that expired unread, and a
+  duplicate only once (the newest)."""
   with connect() as connection:
     rows = connection.execute(
       f"""
@@ -353,4 +400,4 @@ def all_messages(user_id: int) -> list[dict]:
       """,
       (user_id,),
     ).fetchall()
-  return [_describe(row) for row in rows]
+  return _without_duplicates([_describe(row) for row in rows])

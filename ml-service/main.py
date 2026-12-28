@@ -57,6 +57,7 @@ import message_cards
 import saved_lists
 import sms
 import voice
+import day_notices
 import member_messages
 import new_account_emails
 import service_settings
@@ -1355,18 +1356,19 @@ def saved_cards_save(body: CardSaveRequest, request: Request):
 
 
 @app.get("/messages/unread")
-def unread_messages(request: Request):
+def unread_messages(request: Request, timezone: str = ""):
   """The logged-in member's unread messages from the administrators (member_messages.py), newest first, marked read
-  as they are handed over: the banner shows them once."""
+  as they are handed over: the banner shows them once. First come the notices of their own day in timezone (the
+  browser's), their appointments and scheduled tasks (day_notices.py)."""
   user = require_user(request, "Please log in to see your messages.")
-  return {"messages": member_messages.take_unread(user["id"])}
+  return {"messages": day_notices.take_unseen(user["id"], timezone) + member_messages.take_unread(user["id"])}
 
 
 @app.get("/messages")
-def my_messages(request: Request):
-  """Every message the logged-in member was sent (My messages)."""
+def my_messages(request: Request, timezone: str = ""):
+  """The notices of the logged-in member's own day, then every message they were sent (My messages)."""
   user = require_user(request, "Please log in to see your messages.")
-  return {"messages": member_messages.all_messages(user["id"])}
+  return {"messages": day_notices.all_of_today(user["id"], timezone) + member_messages.all_messages(user["id"])}
 
 
 @app.get("/scheduled-tasks/mine")

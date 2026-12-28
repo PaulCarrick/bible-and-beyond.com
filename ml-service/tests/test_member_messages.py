@@ -308,3 +308,46 @@ def test_notices_from_before_are_matched_only_when_it_is_certain():
   finally:
     with connect() as connection:
       connection.execute("DELETE FROM member_groups WHERE owner_uid = 990077")
+
+
+def shown(client):
+  return [message["html"] for message in client.get("/messages/unread").json()["messages"]]
+
+
+def test_the_same_message_twice_is_shown_once_and_both_are_read():
+  ruth = member("ruth")
+  client = logged_in("ruth")
+  member_messages.send(ruth["id"], {"html": "<p>Merry Christmas!</p>"}, "Paul (Hospitality)")
+  member_messages.send(ruth["id"], {"html": "<p><strong>merry  christmas</strong></p>"}, "Paul", "important")
+  assert shown(client) == ["<p><strong>merry  christmas</strong></p>"]
+  assert shown(client) == []
+  everything = client.get("/messages").json()["messages"]
+  assert [message["sent_by"] for message in everything] == ["Paul"]
+  # A copy that comes after it was seen is not shown either, but both copies are kept, read.
+  member_messages.send(ruth["id"], {"text": "Merry Christmas"}, "Paul")
+  assert shown(client) == []
+  with connect() as connection:
+    counts = connection.execute(
+      "SELECT count(*), count(read_at) FROM member_messages WHERE user_id = %s", (ruth["id"],)
+    ).fetchone()
+  assert counts == (3, 3)
+
+
+def test_messages_that_differ_or_are_repeated_a_week_later_both_show():
+  ruth = member("ruth")
+  client = logged_in("ruth")
+  member_messages.send(ruth["id"], {"html": '<p><a href="https://example.test/a">Sign up</a></p>'}, "Paul")
+  member_messages.send(ruth["id"], {"html": '<p><a href="https://example.test/b">Sign up</a></p>'}, "Paul")
+  member_messages.send(ruth["id"], {"text": "!!!"}, "Paul")
+  member_messages.send(ruth["id"], {"text": "???"}, "Paul")
+  assert len(shown(client)) == 4
+  member_messages.send(ruth["id"], {"text": "Meeting tonight"}, "Paul")
+  assert len(shown(client)) == 1
+  with connect() as connection:
+    connection.execute(
+      "UPDATE member_messages SET created_at = created_at - interval '7 days', effective_at = effective_at - interval '7 days' WHERE user_id = %s",
+      (ruth["id"],),
+    )
+  member_messages.send(ruth["id"], {"text": "Meeting tonight"}, "Paul")
+  assert shown(client) == ["<p>Meeting tonight</p>"]
+  assert len(client.get("/messages").json()["messages"]) == 6
