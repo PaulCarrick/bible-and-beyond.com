@@ -14,7 +14,8 @@ The title is the group's Description (member_groups.headline, migration 076), el
 next time only when "Save this note" is ticked (save_notes), for this report and group (report_notes, migration 077).
 The layout (letter landscape, the yellow Notes and blue Phone columns) is the one the owner approved; since 2026-12-22,
 at the owner's request, the leader can choose portrait instead (orientation), the same sheet with narrower columns.
-Every Name, Notes, Email and Phone is a fillable field (the owner's request, the same day), with nothing of its own
+The columns are Name, Email, Phone (Text), Notes (2026-12-28, the owner's request; Notes came after Name before).
+Every Name, Email, Phone and Notes is a fillable field (the owner's request, the same day), with nothing of its own
 that prints: an empty one is only the line drawn on the page. What is typed prints, and changes that copy only.
 - Pages (2026-12-22, the owner's requests): a page with more dates after it says so at its foot (MORE_DATES), in the
   bottom margin, so it takes no room from the rows. "Fit on one page" (fit_one_page) never prints the notes and
@@ -67,19 +68,20 @@ def _layout(orientation: str, hide_contact: bool) -> Layout:
     if hide_contact:
       columns["notes"] = MARGIN + 290
       return Layout(width, height, columns, {"name": columns["notes"] - 12, "notes": end - 4})
-    columns |= {"notes": MARGIN + 252, "email": MARGIN + 340, "phone": MARGIN + 452}
-    gaps = {"notes": 8, "email": 14, "phone": 10}
+    columns |= {"email": MARGIN + 252, "phone": MARGIN + 364, "notes": MARGIN + 462}
+    gaps = {"email": 8, "phone": 10, "notes": 14}
   else:
     width, height = landscape(letter)
     end = width - MARGIN
-    columns = {"task": MARGIN + 24, "name": MARGIN + 160, "notes": MARGIN + 305, "end": end}
+    columns = {"task": MARGIN + 24, "name": MARGIN + 160, "end": end}
     if hide_contact:
+      columns["notes"] = MARGIN + 305
       return Layout(width, height, columns, {"name": columns["notes"] - 12, "notes": end - 4})
-    columns |= {"email": MARGIN + 440, "phone": MARGIN + 590}
-    gaps = {"notes": 12, "email": 26, "phone": 14}
+    columns |= {"email": MARGIN + 305, "phone": MARGIN + 455, "notes": MARGIN + 590}
+    gaps = {"email": 12, "phone": 26, "notes": 14}
   return Layout(width, height, columns, {
-    "name": columns["notes"] - gaps["notes"], "notes": columns["email"] - gaps["email"],
-    "email": columns["phone"] - gaps["phone"], "phone": end - 4,
+    "name": columns["email"] - gaps["email"], "email": columns["phone"] - gaps["phone"],
+    "phone": columns["notes"] - gaps["notes"], "notes": end - 4,
   })
 
 
@@ -469,11 +471,9 @@ class _Sheet:
       c.drawString(columns[key], y, labels[key])
     top = y - self.spacing.block_head
     bottom = top - row_height * len(rows) - 4
-    if self.hide_contact:
-      c.setFillColor(YELLOW); c.rect(columns["notes"], bottom, columns["end"] - columns["notes"], top - bottom, stroke=0, fill=1)
-    else:
-      c.setFillColor(YELLOW); c.rect(columns["notes"], bottom, line_ends["notes"] + 6 - columns["notes"], top - bottom, stroke=0, fill=1)
-      c.setFillColor(BLUE); c.rect(columns["phone"] - 6, bottom, columns["end"] - columns["phone"] + 6, top - bottom, stroke=0, fill=1)
+    c.setFillColor(YELLOW); c.rect(columns["notes"] - 4, bottom, columns["end"] - columns["notes"] + 4, top - bottom, stroke=0, fill=1)
+    if not self.hide_contact:
+      c.setFillColor(BLUE); c.rect(columns["phone"] - 6, bottom, line_ends["phone"] - columns["phone"] + 10, top - bottom, stroke=0, fill=1)
     c.setFillColor(black)
     for index, row in enumerate(rows):
       base = top - row_height * (index + 1)
