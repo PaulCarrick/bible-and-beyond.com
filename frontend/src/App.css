@@ -6219,3 +6219,149 @@ div.welcome-lead > p {
 .team-songs-more {
   margin-top: 0.75rem;
 }
+
+/* My groups/teams (the owner's request, 2026-12-29): the member's groups and teams, and, for a leader, a window over
+   the page with the group's members in columns. The list scrolls inside the window, under its headings. */
+.my-groups-page h2:has(+ .my-groups-list) {
+  margin-top: 1.2rem;
+}
+
+.my-groups-list {
+  margin: 0.4rem 0 1.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.my-groups-list li {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-h);
+}
+
+.my-groups-list .link-button {
+  font-size: inherit;
+  text-align: left;
+}
+
+.my-group-window {
+  display: flex;
+  flex-direction: column;
+  width: min(70rem, 100%);
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem 1.25rem 1.25rem;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-h);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  text-align: left;
+}
+
+.my-group-scroll {
+  min-height: 0;
+  margin-top: 0.6rem;
+  overflow: auto;
+}
+
+.my-group-members {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.my-group-members th,
+.my-group-members td {
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.my-group-members thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+.my-group-members tbody th {
+  font-weight: 600;
+}
+
+.my-group-members .is-short {
+  white-space: nowrap;
+}
+
+.my-group-picture {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #1a6ebd;
+  overflow: hidden;
+}
+
+button.my-group-picture {
+  cursor: pointer;
+}
+
+.my-group-picture img,
+.my-group-picture svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-color-scheme: dark) {
+  .my-group-picture {
+    color: #7db8f0;
+  }
+}
+
+/* On a phone each member is a block, with the column's name before each value. */
+@media (max-width: 700px) {
+  .my-group-members,
+  .my-group-members tbody,
+  .my-group-members tr,
+  .my-group-members td,
+  .my-group-members tbody th {
+    display: block;
+  }
+
+  .my-group-members thead {
+    display: none;
+  }
+
+  .my-group-members tr {
+    position: relative;
+    min-height: 2.5rem;
+    padding: 0.7rem 0 0.7rem 3.3rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .my-group-members th,
+  .my-group-members td {
+    padding: 0.05rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .my-group-members td:first-child {
+    position: absolute;
+    top: 0.7rem;
+    left: 0;
+  }
+
+  .my-group-members td:empty {
+    display: none;
+  }
+
+  .my-group-members td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--text);
+  }
+}

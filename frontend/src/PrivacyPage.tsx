@@ -77,7 +77,7 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
   return (
     <div className="welcome privacy-page">
       <h1>Privacy and security</h1>
-      <p className="privacy-updated">Last updated: December 28, 2026</p>
+      <p className="privacy-updated">Last updated: December 29, 2026</p>
       <p>
         {siteTitle} is a non-commercial website. This page explains what we collect, who can see it, and what
         we send to other services.
@@ -143,7 +143,9 @@ function PrivacyPage({ onNavigate, siteTitle }: PrivacyPageProps) {
           address and phone and how you chose to get messages, and their messages reach you that way. If you do not,
           we keep the name, address and phone they typed, and send you their messages by email only. We keep what was
           sent and how many it reached, not to whom. Each of you gets your own copy, addressed to the leader: your
-          address is never shown to the others in the group. Every group email has a link to stop that group&rsquo;s
+          address is never shown to the others in the group. The leader of a group or team can also open a list of its
+          members on this site, with each one&rsquo;s name, picture, email address, phone, birthday and anniversary
+          (with the year); nobody else in the group can. Every group email has a link to stop that group&rsquo;s
           messages, and replies go to the leader. The leader can also be reminded by email of your birthday (the month and
           day, never the year), if your account has one. A leader can also schedule messages to go on a date or every week or
           month. If you choose to email a prayer request to your group or its leader, it goes to them with your name

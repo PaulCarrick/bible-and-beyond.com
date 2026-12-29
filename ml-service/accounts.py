@@ -25,6 +25,7 @@ import planning_center_details
 from contact import CONTROL_CHARACTERS, EMAIL_LIMIT, EMAIL_PATTERN, MailUnavailable, send_plain_message
 import sms
 from sms import SmsProblem, check_choices, format_phone, texting_number
+from group_leaders import LEADS_GROUP
 from head_shots import address as head_shot_address
 from search import connect
 from site_settings import get_public_settings
@@ -126,7 +127,7 @@ def check_profile(first_name: str, last_name: str, phone: str) -> tuple[str, str
 
 
 # What the site is told about a logged-in account. The columns are read in this order.
-_USER_COLUMNS = """
+_USER_COLUMNS = f"""
   users.id, users.email, users.email_verified_at IS NOT NULL, users.open_ai_queries,
   COALESCE(users.first_name, ''), COALESCE(users.last_name, ''), users.phone, users.use_conversations,
   users.phone_is_cell, users.sms_opt_in, users.sms_stopped_at IS NOT NULL, users.use_maps,
@@ -138,6 +139,7 @@ _USER_COLUMNS = """
   EXISTS (SELECT 1 FROM api_form_templates aft WHERE users.id = ANY(aft.notify_user_ids)),
   EXISTS (SELECT 1 FROM group_members tm JOIN member_groups tg ON tg.id = tm.group_id
     WHERE tm.user_id = users.id AND tg.kind = 'team' AND tg.can_view_songs),
+  EXISTS (SELECT 1 FROM member_groups led_group WHERE {LEADS_GROUP}),
   users.shares_login
 """
 
@@ -202,6 +204,9 @@ def _describe_user(row) -> dict:
     # In a team whose Can View Songs box is ticked (team_songs.py; 2026-12-20): the menu offers Team songs. Only while
     # Planning Center is set up.
     "can_view_songs": bool(row[30]) and planning_center.is_configured(),
+    # Leads a group or team (group_leaders.py), which it need not be a member of: with in_a_group, whether the menu
+    # offers My groups/teams.
+    "leads_a_group": row[31],
   }
 
 

@@ -510,6 +510,8 @@ export interface AccountUser {
   share_lists: boolean
   // A member of at least one group (Drupal Groups): only then does the menu offer My schedule.
   in_a_group?: boolean
+  // Leads at least one group or team (a leader need not be in it): with in_a_group, the menu offers My groups/teams.
+  leads_a_group?: boolean
   // In a team whose Can View Songs is ticked (Drupal Teams; 2026-12-20), with Planning Center set up: the menu offers
   // Team songs (TeamSongsPage.tsx), the Planning Center songs to view, never download.
   can_view_songs?: boolean

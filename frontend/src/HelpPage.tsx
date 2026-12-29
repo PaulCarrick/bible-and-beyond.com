@@ -197,6 +197,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           group at the foot of the date&rsquo;s box (even when you have no task yourself that day): open it to see each
           of the group&rsquo;s tasks that day with who is doing it, or that no one is assigned to it yet. Click a
           name to see that person&rsquo;s picture, email address, phone and their note on the task.{' '}
+          <em>My groups/teams</em> is in the menu if you are in a group or team, or lead one: it lists them. If you lead
+          one, its name is a link: click it for a list of its members with their picture, email address, phone, birthday
+          and anniversary (click a picture to see it larger). Only a group&rsquo;s leader can open that list.{' '}
           If the church offers forms to everyone or to a group you are in,{' '}
           <em>My forms</em> is in the menu too: choose a form and <em>Fill it out here</em> (the form itself opens in the page: type in its boxes, then press <em>Send the form</em>), or{' '}
           <em>Download the form</em> to fill in with Adobe Acrobat or Adobe Reader and send with its own Submit button

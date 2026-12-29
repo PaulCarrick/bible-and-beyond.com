@@ -984,6 +984,47 @@ export function ledPersonPictureAddress(personId: number, taskId: number, onDate
   return `${mlServiceUrl}/scheduled-tasks/led-people/${personId}/picture?${ledPersonQuery(taskId, onDate)}`
 }
 
+// A group or team the member is in or leads (groups_and_teams.list_groups); only its leader may open it.
+export interface GroupOrTeam {
+  id: number
+  name: string
+  kind: 'group' | 'team'
+  is_leader: boolean
+}
+
+// A member of a group, as its leader sees them (groups_and_teams.list_members). id is their place in the group.
+// birthday and anniversary are a month and a day ("March 4"), never the year; empty when not known. picture is the
+// small picture as a data: address, and has_photo whether a full one may be opened.
+export interface GroupOrTeamMember {
+  id: number
+  name: string
+  email: string
+  phone: string
+  birthday: string
+  anniversary: string
+  picture: string | null
+  has_photo: boolean
+}
+
+export async function fetchMyGroupsAndTeams(): Promise<GroupOrTeam[]> {
+  const response = await fetch(`${mlServiceUrl}/my-groups-and-teams`, { credentials: 'include', cache: 'no-store' })
+  return (await readJson<{ groups: GroupOrTeam[] }>(response)).groups
+}
+
+// Only the group's leader gets an answer; anyone else is told the group was not found.
+export async function fetchMyGroupMembers(groupId: number): Promise<GroupOrTeamMember[]> {
+  const response = await fetch(`${mlServiceUrl}/my-groups-and-teams/${groupId}/members`, {
+    credentials: 'include',
+    cache: 'no-store',
+  })
+  return (await readJson<{ members: GroupOrTeamMember[] }>(response)).members
+}
+
+// The member's full picture, for an <img>; sent with the login cookie.
+export function myGroupMemberPictureAddress(groupId: number, memberId: number): string {
+  return `${mlServiceUrl}/my-groups-and-teams/${groupId}/members/${memberId}/picture`
+}
+
 // An open Planning Center People workflow card assigned to the member (planning_center_workflows.member_cards),
 // copied in by the Planning Center sync and shown read only on My schedule. address opens the workflow in
 // Planning Center, where the card is worked.
