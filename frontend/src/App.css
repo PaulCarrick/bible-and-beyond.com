@@ -6243,6 +6243,11 @@ div.welcome-lead > p {
   text-align: left;
 }
 
+/* The page behind does not scroll while the members are open, so there is only the list's own scroll bar. */
+:root:has(.my-group-window) {
+  overflow: hidden;
+}
+
 .my-group-window {
   display: flex;
   flex-direction: column;
