@@ -220,6 +220,12 @@ class GroupController extends ControllerBase {
       if (!empty($schedule['signature_name'])) {
         $what = $this->t('@what, signed “@signature”', ['@what' => $what, '@signature' => $schedule['signature_name']]);
       }
+      if (!empty($schedule['left_out_count'])) {
+        $what = $this->t('@what (@left_out)', [
+          '@what' => $what,
+          '@left_out' => $this->formatPlural($schedule['left_out_count'], '1 member left out', '@count members left out'),
+        ]);
+      }
       // Members who stopped it with the links in a scheduled email (this one, or all the group's scheduled
       // emails); they are still in the group (2026-11-17, the owner's request).
       if (!empty($schedule['stopped_count'])) {

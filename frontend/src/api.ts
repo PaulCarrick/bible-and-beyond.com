@@ -1449,6 +1449,7 @@ export async function saveConversationPost(
       send_copy: options.sendCopy ?? false,
       recipient_id: options.recipientId ?? null,
       to_group_id: options.toGroupId ?? null,
+      member_ids: options.memberIds ?? null,
     }),
   })
   return (await readJson<{ post: ConversationPost }>(response)).post
@@ -1500,7 +1501,9 @@ export async function answerMessageRequestByLink(token: string, accept: boolean)
 
 // The groups the logged-in member is in (the Prayer Wall's "Email <group>" choices).
 // is_leader: the member is the leader who gets a copy of every email to the group.
-export type MyGroup = { id: number; name: string; kind?: 'group' | 'team'; is_leader: boolean }
+// members: the others who can be emailed, by name; has_account is false for a contact, who is not told of a post.
+export type GroupMember = { id: number; name: string; has_account: boolean }
+export type MyGroup = { id: number; name: string; kind?: 'group' | 'team'; is_leader: boolean; members: GroupMember[] }
 
 export async function fetchMyGroups(signal?: AbortSignal): Promise<MyGroup[]> {
   const response = await fetch(`${mlServiceUrl}/my-groups`, { credentials: 'include', signal })

@@ -525,3 +525,20 @@ def test_a_message_sent_now_can_have_a_signature(outbox, signatures_of_the_leade
   assert "First Church" not in outbox["emails"][-1].get_body(("plain",)).get_content()
   with pytest.raises(GroupProblem, match="not one of the group leader's"):
     groups.send(group["id"], "message", {"subject": "Hi", "text": "Hello.", "signature_id": str(not_his["id"])}, "dave", pause=0)
+
+
+def test_some_members_can_be_left_out_and_later_members_still_get_it(outbox):
+  group = group_with_a_member()
+  ann = groups.add_member(group["id"], {"email": "ann@example.org", "name": "Ann"})
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="weekly", weekday=1, left_out_member_ids=[ann["id"]]), "dave", now=NOW)
+  assert schedule["left_out_member_ids"] == [ann["id"]]
+  # A change that does not say who is left out keeps it.
+  schedule = group_schedules.update_schedule(group["id"], schedule["id"], message(repeat="weekly", weekday=1), now=NOW)
+  assert schedule["left_out_member_ids"] == [ann["id"]]
+  assert group_schedules.list_schedules(group["id"])[0]["left_out_count"] == 1
+  groups.add_member(group["id"], {"email": "new@example.org", "name": "New"})
+  group_schedules.send_due(now=datetime.fromisoformat(schedule["next_run_at"]), pause=0)
+  assert group_schedules.list_schedules(group["id"])[0]["last_result"] == "2 emailed, 0 texted"
+  assert "ann@example.org" not in groups.get_copy(group["id"], groups.list_sent(group["id"])[0]["id"])["bcc"]
+  schedule = group_schedules.update_schedule(group["id"], schedule["id"], message(repeat="weekly", weekday=1, left_out_member_ids=[]), now=NOW)
+  assert schedule["left_out_member_ids"] == []

@@ -118,6 +118,7 @@ import prayer_list
 from conversations import (
   notify_group_post,
   ConversationProblem,
+  check_recipients,
   create_post,
   create_reply,
   delete_post,
@@ -3081,6 +3082,9 @@ class ConversationPostRequest(BaseModel):
   recipient_id: int | None = None
   # Conversations: a post to one of the member's groups (only its members see it); ignored on a change.
   to_group_id: int | None = None
+  # With share_with "group" or to_group_id: only these members are emailed (ids from /my-groups; nothing of it is
+  # kept); none given, everyone.
+  member_ids: list[int] | None = Field(default=None, max_length=1000)
 
 
 def conversations_account(request: Request) -> dict:
@@ -3184,6 +3188,7 @@ def my_groups_list(request: Request):
 def conversations_create(body: ConversationPostRequest, request: Request, background: BackgroundTasks):
   user = conversations_account(request)
   try:
+    check_recipients(body.member_ids)
     post = create_post(
       user["id"], body.title, body.body, body.board, body.is_anonymous, body.is_private, body.email_to_prayer_list,
       body.email_replies, body.share_with, body.share_group_id, body.recipient_id, body.to_group_id,
@@ -3192,13 +3197,13 @@ def conversations_create(body: ConversationPostRequest, request: Request, backgr
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   # A request for a group or its leader goes at once, after the answer (the page never waits for the mail server).
   if share_is_due(post["id"]):
-    background.add_task(send_shared_request, post["id"], body.send_copy)
+    background.add_task(send_shared_request, post["id"], body.send_copy, body.member_ids)
   if post["recipient"]:
     # A post to one member: the first time, their request to accept or decline; once accepted, a note it came.
     background.add_task(direct_posts.notify_post, post["id"])
   elif post["to_group"]:
     # A post to a group: its members are told the way each chose (never Get Conversation Posts).
-    background.add_task(notify_group_post, post["id"])
+    background.add_task(notify_group_post, post["id"], member_ids=body.member_ids)
   else:
     # Accounts with Get Conversation Posts are emailed a new Conversations post (never a Prayer Wall one).
     background.add_task(send_new_post_emails, post["id"])
@@ -3211,6 +3216,7 @@ def conversations_update(post_id: int, body: ConversationPostRequest, request: R
   was not emailed to before emails it."""
   user = conversations_account(request)
   try:
+    check_recipients(body.member_ids)
     post = update_post(
       user["id"], post_id, body.title, body.body, body.is_anonymous, body.is_private, body.email_to_prayer_list,
       body.email_replies, body.share_with, body.share_group_id,
@@ -3218,7 +3224,7 @@ def conversations_update(post_id: int, body: ConversationPostRequest, request: R
   except ConversationProblem as problem:
     raise HTTPException(status_code=problem.status_code, detail=str(problem))
   if share_is_due(post["id"]):
-    background.add_task(send_shared_request, post["id"], body.send_copy)
+    background.add_task(send_shared_request, post["id"], body.send_copy, body.member_ids)
   return {"post": post}
 
 

@@ -8,6 +8,7 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\SavedCardChoice;
+use Drupal\bible_admin\SendItTo;
 use Drupal\bible_admin\SendMeACopy;
 use Drupal\Core\Datetime\TimeZoneFormHelper;
 use Drupal\Core\Form\FormBase;
@@ -57,7 +58,7 @@ class GroupScheduleForm extends FormBase {
     $form['intro'] = [
       '#type' => 'html_tag',
       '#tag' => 'p',
-      '#value' => $this->t('For “@group”. It goes to every member who has not stopped the group\'s messages, by email (and by text to those who chose texts), within five minutes of the time chosen.', ['@group' => $group['name']]),
+      '#value' => $this->t('For “@group”. It goes by email (and by text to those who chose texts), within five minutes of the time chosen.', ['@group' => $group['name']]),
     ];
     $form['kind'] = [
       '#type' => 'radios',
@@ -97,6 +98,13 @@ class GroupScheduleForm extends FormBase {
       '#description' => $this->t('Up to 400 characters: the fewer the words, the larger they are written.'),
       '#states' => $what(['picture']),
     ];
+
+    // Those left out are what is kept (2026-12-29), so members who join later get it too.
+    $leftOut = array_map('intval', $schedule['left_out_member_ids'] ?? []);
+    $recipients = SendItTo::recipients($group);
+    $form_state->set('listed_member_ids', array_keys($recipients));
+    $form_state->set('left_out_member_ids', $leftOut);
+    $form['member_ids'] = SendItTo::element($group, $this->t('This is for this scheduled email only, each time it goes. Anyone who joins the group later gets it too.'), $leftOut);
 
     $form['when'] = ['#type' => 'fieldset', '#title' => $this->t('When')];
     $form['when']['repeat'] = [
@@ -211,6 +219,13 @@ class GroupScheduleForm extends FormBase {
     foreach (['kind', 'subject', 'repeat', 'on_date', 'day_of_month', 'weekday', 'week_of_month', 'send_time', 'timezone', 'signature_id'] as $name) {
       $details[$name] = (string) $form_state->getValue($name);
     }
+    // Someone left out before who is not listed now (they stopped the group's messages) stays left out.
+    $listed = $form_state->get('listed_member_ids');
+    $chosen = array_map('intval', (array) $form_state->getValue('member_ids'));
+    $details['left_out_member_ids'] = array_values(array_merge(
+      array_diff($listed, $chosen),
+      array_diff($form_state->get('left_out_member_ids'), $listed),
+    ));
     $details['show_sent_by'] = (bool) $form_state->getValue('show_sent_by');
     if ($form_state->hasValue('send_copy')) {
       $details['send_copy'] = (bool) $form_state->getValue('send_copy');

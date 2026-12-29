@@ -1409,7 +1409,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
             <strong>Sending a post to one of your groups or teams.</strong> <em>Send to</em> also lists the groups you are in
             (under <em>Your groups</em>) and the teams you serve on (under <em>Your teams</em>). Choose one and only you and the group&rsquo;s members see the post and its
             replies (and the site&rsquo;s administrators); each member is told of it the way they chose on their account
-            (email, text or both), unless they stopped the group&rsquo;s messages.
+            (email, text or both), unless they stopped the group&rsquo;s messages. <em>Send the email to</em> lists those
+            members by name, all of them selected; take someone off it and they are not told, though they can still read
+            the post.
           </li>
           <li>
             <strong>What not to post.</strong> Posts and replies should not contain profanity, political messages or
@@ -1482,7 +1484,9 @@ function HelpPage({ translations, onNavigate, hasMusic = false, hasMaps = false,
           leader has added you to a group, there are two more for each group: <em>Email</em> and the group&rsquo;s name
           sends it at once to everyone in that group, and <em>Email</em>, the group&rsquo;s name and{' '}
           <em>leader</em> sends it to its leader only; either way it carries your name, replies come to your email
-          address, and the request becomes private on the Prayer Wall. You can change the choice later with Edit (a
+          address, and the request becomes private on the Prayer Wall. For the whole group, <em>Send the email to</em>{' '}
+          lists its people by name, all of them selected, so you can leave someone out; the group&rsquo;s leader always gets
+          a copy. You can change the choice later with Edit (a
           group or leader chosen again is not emailed twice). Tick <em>Send me a copy</em> to get what was emailed at your
           own address too (it is not offered when you lead the group, as the leader gets a copy already). When
           a prayer is answered, tick <em>Answered</em> beside Edit and Delete under your request (no need to edit it):

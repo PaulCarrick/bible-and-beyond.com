@@ -1132,12 +1132,28 @@ def _saved_card(details: dict):
     raise GroupProblem(f"The card could not be attached: {problem}") from problem
 
 
+def _chosen_members(details: dict) -> list[int] | None:
+  """The members chosen on "Send it to" (group_members ids), or None for every member. An empty list is refused, so
+  choosing nobody never means everybody."""
+  if details.get("member_ids") is None:
+    return None
+  try:
+    member_ids = [int(member_id) for member_id in details["member_ids"]]
+  except (TypeError, ValueError) as error:
+    raise GroupProblem("The people chosen could not be read.") from error
+  if not member_ids:
+    raise GroupProblem("Choose at least one person to send it to.")
+  return member_ids
+
+
 def send(
   group_id: int, kind: str, details: dict, sent_by: str, pause: float = PAUSE_BETWEEN_MEMBERS, schedule: dict | None = None,
   copy_to: list[str] | None = None,
 ) -> dict:
   """Sends one message to every member who has not stopped them. details: subject and text (message, picture),
   card (verse, picture: the name from the preview) and verse (verse: translation, book, chapter, verse).
+  details["member_ids"]: only these members (the "Send it to" list; 2026-12-29); left out, every member. A scheduled
+  email has details["left_out_member_ids"] instead: everyone but these, so later members are included.
   schedule ({id, label}): sent by a scheduled email, which also skips the members who stopped it or all the
   group's scheduled emails, and gives the others its own stop links (compose_email).
   copy_to: who else gets a copy ("Send me a copy", email_copies.py); the leader always has one.
@@ -1153,6 +1169,7 @@ def send(
     signature = signature_words(leader_signature(group, details.get("signature_id")))
   subject, text, verse, card, words, link, html = _prepare(group, kind, details)
   card_attachment = kind == "message"
+  member_ids = _chosen_members(details)
 
   with connect() as connection:
     members = connection.execute(
@@ -1161,10 +1178,16 @@ def send(
              m.stopped_at IS NOT NULL OR (%(schedule)s::int IS NOT NULL AND (m.schedules_stopped_at IS NOT NULL
                OR EXISTS (SELECT 1 FROM group_schedule_stops s WHERE s.member_id = m.id AND s.schedule_id = %(schedule)s))),
              m.user_id IS NULL OR ((u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL) AND u.disabled_at IS NULL)
-      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %(group)s AND u.disabled_at IS NULL ORDER BY m.id
+      FROM group_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.group_id = %(group)s AND u.disabled_at IS NULL
+        AND (%(members)s::int[] IS NULL OR m.id = ANY(%(members)s::int[])) AND m.id <> ALL(%(left_out)s::int[]) ORDER BY m.id
       """,
-      {"group": group_id, "schedule": schedule["id"] if schedule else None},
+      {
+        "group": group_id, "schedule": schedule["id"] if schedule else None, "members": member_ids,
+        "left_out": details.get("left_out_member_ids") or [],
+      },
     ).fetchall()
+  if member_ids is not None and not members:
+    raise GroupProblem("None of the people chosen are in the group any more.")
   counts = {"emailed": 0, "texted": 0, "skipped": 0, "failed": 0}
   # Members reached by email, text or both (for the leader's copy).
   reached = 0
@@ -1397,13 +1420,14 @@ def member_recipient(group_id: int, member_id: int) -> tuple[str, str]:
 
 def send_prayer_request(
   group_id: int, share_with: str, author_id: int, author_name: str, author_email: str, title: str, text: str,
-  pause: float = PAUSE_BETWEEN_MEMBERS, copy_to_author: bool = False,
+  pause: float = PAUSE_BETWEEN_MEMBERS, copy_to_author: bool = False, member_ids: list[int] | None = None,
 ) -> dict:
   """A Prayer Wall request its author chose to email to their group ("Email <group>": every member but the author,
   each the way they chose, as a group message) or to its leader ("Email <group> leader": the leader's address
   only). Sent at once; the request is private on the site. Reply-To is the author, so answers go to them; the To
   shows the leader and members are hidden recipients, as for every group email. Recorded in the group's Sent
-  table (the subject only: the request is private). copy_to_author: "Send me a copy" (email_copies.py), once it reached
+  table (the subject only: the request is private). member_ids: only these members ("Send the email to"), else every
+  member; the leader's own copy goes either way. copy_to_author: "Send me a copy" (email_copies.py), once it reached
   someone. Returns the counts."""
   group = get_group(group_id)
   title_line = get_public_settings()["title"]
@@ -1464,9 +1488,10 @@ def send_prayer_request(
         SELECT m.user_id, COALESCE(u.email, m.email), m.stop_token, m.stopped_at IS NOT NULL,
                m.user_id IS NULL OR ((u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL) AND u.disabled_at IS NULL)
         FROM group_members m LEFT JOIN users u ON u.id = m.user_id
-        WHERE m.group_id = %s AND m.user_id IS DISTINCT FROM %s AND u.disabled_at IS NULL ORDER BY m.id
+        WHERE m.group_id = %s AND m.user_id IS DISTINCT FROM %s AND u.disabled_at IS NULL
+          AND (%s::int[] IS NULL OR m.id = ANY(%s::int[])) ORDER BY m.id
         """,
-        (group_id, author_id),
+        (group_id, author_id, member_ids, member_ids),
       ).fetchall()
     for user_id, address, token, stopped, confirmed in members:
       address = pii.decrypt(address)

@@ -8,6 +8,7 @@ use Drupal\bible_admin\BibleManager;
 use Drupal\bible_admin\BibleManagerException;
 use Drupal\bible_admin\GroupEditor;
 use Drupal\bible_admin\SavedCardChoice;
+use Drupal\bible_admin\SendItTo;
 use Drupal\bible_admin\SendMeACopy;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -15,7 +16,8 @@ use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Sends to every member of a group who has not stopped the group's messages (groups.py):
+ * Sends to the members of a group (groups.py): everyone who can get its messages, unless some are taken off the
+ * "Send it to" list for this one message (2026-12-29, the owner's request):
  * - message: a subject and words, by email and text as each member chose; with, if chosen, one of the sender's own
  *   saved verse cards (My cards on the site; 2026-11-26), shown in the email, attached to it and sent as a picture
  *   text;
@@ -49,7 +51,7 @@ class GroupSendForm extends FormBase {
     }
     $form_state->set('group_id', (int) $group['id']);
     $form_state->set('kind', $kind);
-    $active = count(array_filter($group['members'], fn ($member) => !$member['stopped']));
+    $recipients = SendItTo::recipients($group);
     $preview = $form_state->get('preview');
 
     $form['intro'] = [
@@ -61,6 +63,8 @@ class GroupSendForm extends FormBase {
         default => $this->t('By email, and by text to members who chose texts. Texts are short, so a long message is cut there (the email has it all). You can add one of your own verse cards (made on the site with Make your own card) below.'),
       },
     ];
+
+    $form['member_ids'] = SendItTo::element($group, $this->t('This is for this message only: the group stays as it is.'));
 
     if ($kind !== 'verse') {
       $form['subject'] = [
@@ -164,8 +168,8 @@ class GroupSendForm extends FormBase {
       $form['actions']['submit'] = [
         '#type' => 'submit',
         '#button_type' => 'primary',
-        '#value' => $this->formatPlural($active, 'Send to the 1 member', 'Send to the @count members'),
-        '#disabled' => $active === 0,
+        '#value' => $this->t('Send to the people selected'),
+        '#disabled' => !$recipients,
       ];
     }
     $form['actions']['cancel'] = [
@@ -215,6 +219,7 @@ class GroupSendForm extends FormBase {
     if ($kind === 'message') {
       $details += SavedCardChoice::details($form_state);
     }
+    $details['member_ids'] = array_map('intval', array_values((array) $form_state->getValue('member_ids')));
     $details['show_sent_by'] = (bool) $form_state->getValue('show_sent_by');
     $details['signature_id'] = (string) $form_state->getValue('signature_id');
     if ($form_state->getValue('send_copy')) {

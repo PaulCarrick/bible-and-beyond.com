@@ -1715,7 +1715,8 @@ class BibleManager {
   }
 
   /**
-   * Sends a message, a verse card or a picture message to every member of a group who has not stopped them.
+   * Sends a message, a verse card or a picture message to the members of a group chosen in $details['member_ids']
+   * (all of them when it is left out), except those who stopped its messages.
    * Returns the counts: emailed, texted, skipped and failed. A big group takes a while (one email at a time).
    */
   public function sendToGroup(int $groupId, string $kind, array $details): array {

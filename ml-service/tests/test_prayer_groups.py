@@ -78,7 +78,10 @@ def post(**options):
 def test_a_member_sees_their_groups():
   group, ann, bob = family()
   log_in("ann")
-  assert client.get("/my-groups").json() == {"groups": [{"id": group["id"], "name": "Carrick family", "kind": "group", "is_leader": False}]}
+  (mine,) = client.get("/my-groups").json()["groups"]
+  # The others by name only, never an address, for "Send the email to".
+  assert [(each["name"], each["has_account"]) for each in mine.pop("members")] == [("Bob Prayer", True), ("Pat", False)]
+  assert mine == {"id": group["id"], "name": "Carrick family", "kind": "group", "is_leader": False}
   client.cookies.clear()
   assert client.get("/my-groups").status_code == 401
 
@@ -104,6 +107,17 @@ def test_email_the_group_sends_at_once_makes_it_private_and_skips_the_author(out
   # Recorded with the subject only.
   record = groups.list_sent(group["id"])[0]
   assert record["subject"].startswith("Prayer request from Ann Prayer") and record["text"] == "" and record["emailed"] == 2
+
+
+def test_some_of_the_group_can_be_left_out_of_the_email(outbox):
+  group, ann, bob = family()
+  log_in("ann")
+  pat = next(each["id"] for each in client.get("/my-groups").json()["groups"][0]["members"] if each["name"] == "Pat")
+  assert post(share_with="group", share_group_id=group["id"], member_ids=[]).status_code == 422 and outbox == []
+  assert post(share_with="group", share_group_id=group["id"], member_ids=[pat]).status_code == 200
+  # Pat alone, then the leader's copy.
+  assert [email["X-Delivered-To"] for email in outbox] == ["pat@example.org", "paul@example.org"]
+  assert groups.list_sent(group["id"])[0]["skipped"] == 0
 
 
 def test_email_the_leader_goes_to_the_leader_only(outbox):

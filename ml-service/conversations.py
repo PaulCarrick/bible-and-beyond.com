@@ -228,9 +228,34 @@ def my_groups(user_id: int) -> list[dict]:
       """,
       (user_id,),
     ).fetchall()
+    members = connection.execute(
+      """
+      SELECT m.group_id, m.id, COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), ''), NULLIF(m.name, ''), 'A member'),
+             m.user_id IS NOT NULL
+      FROM group_members m LEFT JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = ANY(%s) AND m.user_id IS DISTINCT FROM %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL
+        AND (m.user_id IS NULL OR u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL)
+      ORDER BY 3, m.id
+      """,
+      ([row[0] for row in rows], user_id),
+    ).fetchall()
+  # members: the others who can be emailed, by name only, for "Send the email to" (2026-12-29); has_account is false for
+  # a contact, who cannot see a Conversations post and so is not told of one.
   # kind: 'group' or 'team' (migration 135): the page lists teams under "Your teams".
   # is_leader: the member is the leader every email to the group is copied to, so "Send me a copy" is not offered.
-  return [{"id": row[0], "name": row[1], "kind": row[2], "is_leader": row[3]} for row in rows]
+  return [
+    {
+      "id": row[0], "name": row[1], "kind": row[2], "is_leader": row[3],
+      "members": [{"id": member[1], "name": member[2], "has_account": member[3]} for member in members if member[0] == row[0]],
+    }
+    for row in rows
+  ]
+
+
+def check_recipients(member_ids: list[int] | None) -> None:
+  """"Send the email to": None is everyone; an empty list is refused, so choosing nobody never means everybody."""
+  if member_ids is not None and not member_ids:
+    raise ConversationProblem("Please choose at least one person to email.")
 
 
 def _checked_email_replies(board: str, email_replies: bool) -> bool:
@@ -471,10 +496,10 @@ def share_is_due(post_id: int) -> bool:
   return bool(row and row[0])
 
 
-def send_shared_request(post_id: int, send_copy: bool = False) -> dict | None:
+def send_shared_request(post_id: int, send_copy: bool = False, member_ids: list[int] | None = None) -> dict | None:
   """Emails a Prayer Wall request to the group or the group's leader its author chose (run after it is saved, as a
   background task, so the page never waits). Marks it sent first, so it never goes twice. send_copy: the author
-  gets a copy at their confirmed address, unless they lead the group (the leader has one). Returns the counts."""
+  gets a copy at their confirmed address, unless they lead the group (the leader has one). member_ids: only these of the group's members. Returns the counts."""
   import groups
 
   with connect() as connection:
@@ -497,6 +522,7 @@ def send_shared_request(post_id: int, send_copy: bool = False) -> dict | None:
     is_leader = any(group["id"] == group_id and group["is_leader"] for group in my_groups(author_id))
     return groups.send_prayer_request(
       group_id, share_with, author_id, author_name, author_email, title, text, copy_to_author=send_copy and is_confirmed and not is_leader,
+      member_ids=member_ids,
     )
   except Exception as problem:
     logger.error("Prayer request %s not emailed to its group: %s", post_id, type(problem).__name__)
@@ -941,9 +967,9 @@ def admin_delete_reply(reply_id: int) -> dict:
   return reply
 
 
-def notify_group_post(post_id: int, pause_seconds: float = 0.3) -> int:
+def notify_group_post(post_id: int, pause_seconds: float = 0.3, member_ids: list[int] | None = None) -> int:
   """After a post to a group (a background task): each member of the group with an open account, other than the
-  author and those who stopped the group's messages, is told the way they chose (email, text or both). Returns how
+  author and those who stopped the group's messages, is told the way they chose (email, text or both); with member_ids, only these. Returns how
   many were told. A failure is logged and never stops the others."""
   try:
     with connect() as connection:
@@ -957,8 +983,9 @@ def notify_group_post(post_id: int, pause_seconds: float = 0.3) -> int:
       author_id, title, text, author, group_name, group_id = row
       members = [each[0] for each in connection.execute(
         """SELECT m.user_id FROM group_members m JOIN users u ON u.id = m.user_id
-        WHERE m.group_id = %s AND m.user_id <> %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL""",
-        (group_id, author_id),
+        WHERE m.group_id = %s AND m.user_id <> %s AND m.stopped_at IS NULL AND u.disabled_at IS NULL
+          AND (%s::int[] IS NULL OR m.id = ANY(%s::int[]))""",
+        (group_id, author_id, member_ids, member_ids),
       ).fetchall()]
   except Exception as problem:
     logger.error("Group post %s notices not sent: %s", post_id, type(problem).__name__)

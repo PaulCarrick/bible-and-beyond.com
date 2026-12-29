@@ -86,7 +86,8 @@ def test_a_post_to_a_group_is_seen_and_told_only_to_its_members(mailbox):
   choir = make_group("Choir", [paul, ruth, quiet], stopped=[quiet])
   other = make_group("Ushers", [ruth])
   log_in("paul")
-  assert {"id": choir, "name": "Group posts test Choir", "kind": "group", "is_leader": False} in client.get("/my-groups").json()["groups"]
+  (mine,) = [group for group in client.get("/my-groups").json()["groups"] if group["id"] == choir]
+  assert mine["name"] == "Group posts test Choir" and [member["name"] for member in mine["members"]] == ["Ruth Test"]
   # Only a group the author is in; not to one member and a group at once.
   assert client.post("/conversations", json={"title": "No", "body": "<p>x</p>", "to_group_id": other}).status_code == 422
   assert client.post("/conversations", json={"title": "No", "body": "<p>x</p>", "to_group_id": choir, "recipient_id": ruth}).status_code == 422
@@ -109,3 +110,17 @@ def test_a_post_to_a_group_is_seen_and_told_only_to_its_members(mailbox):
   assert client.post(f"/conversations/{post_id}/replies", json={"body": "<p>Me too</p>"}).status_code == 404
   client.cookies.clear()
   assert "Practice moved" not in titles()
+
+
+def test_some_members_can_be_left_out_of_the_notice_of_a_group_post(mailbox):
+  paul, ruth, silas = sign_up("paul"), sign_up("ruth"), sign_up("silas")
+  choir = make_group("Choir", [paul, ruth, silas])
+  log_in("paul")
+  (mine,) = client.get("/my-groups").json()["groups"]
+  chosen = [member["id"] for member in mine["members"] if member["name"] == "Silas Test"]
+  answer = client.post("/conversations", json={"title": "Solo", "body": "<p>For Silas</p>", "to_group_id": choir, "member_ids": chosen})
+  assert answer.status_code == 200, answer.text
+  assert [email["To"] for email in mailbox["sent"]] == [f"silas@{DOMAIN}"]
+  # Ruth was not told, but is in the group, so she can still read it.
+  log_in("ruth")
+  assert "Solo" in titles()
