@@ -162,6 +162,31 @@ def test_a_message_goes_by_each_members_choice(outbox):
   assert groups.list_sent(group["id"])[0]["emailed"] == 3
 
 
+def test_a_message_can_leave_some_members_out(outbox):
+  group = new_group()
+  account("ann")
+  ann = groups.add_member(group["id"], {"email": f"ann@{DOMAIN}"})
+  pat = groups.add_member(group["id"], {"email": "pat@example.org", "name": "Pat"})
+  groups.add_member(group["id"], {"email": "sam@example.org", "name": "Sam"})
+  elsewhere = groups.add_member(new_group("Other")["id"], {"email": "eve@example.org", "name": "Eve"})
+  words = {"subject": "Potluck", "text": "Bring a dish."}
+  # Only those chosen; someone of another group is never reached, and Sam is not counted as skipped.
+  counts = groups.send(group["id"], "message", {**words, "member_ids": [ann["id"], str(pat["id"]), elsewhere["id"]]}, "dave", pause=0)
+  assert counts == {"emailed": 2, "texted": 0, "skipped": 0, "failed": 0}
+  assert [email["X-Delivered-To"] for email in outbox["emails"]] == [f"ann@{DOMAIN}", "pat@example.org", "dave@example.org"]
+  assert "it went to 2 members" in outbox["emails"][2].get_content()
+  sent = groups.list_sent(group["id"])[0]
+  assert sorted(groups.get_copy(group["id"], sent["id"])["bcc"]) == [f"ann@{DOMAIN}", "pat@example.org"]
+  # Choosing nobody never means everybody.
+  outbox["emails"].clear()
+  for nobody, problem in (([], "at least one"), ([elsewhere["id"]], "any more"), (["x"], "could not be read")):
+    with pytest.raises(GroupProblem, match=problem):
+      groups.send(group["id"], "message", {**words, "member_ids": nobody}, "dave", pause=0)
+  assert outbox["emails"] == [] and len(groups.get_group(group["id"])["members"]) == 3
+  # Left out (a scheduled email), it goes to everyone.
+  assert groups.send(group["id"], "message", words, "dave", pause=0)["emailed"] == 3
+
+
 def test_the_stop_link_stops_only_that_group(outbox):
   first, second = new_group("First"), new_group("Second")
   groups.add_member(first["id"], {"email": "pat@example.org", "name": "Pat"})

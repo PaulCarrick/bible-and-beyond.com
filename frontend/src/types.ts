@@ -722,6 +722,8 @@ export interface PostOptions {
   toGroupId?: number | null
   // With shareWith: a copy of that email goes to the author.
   sendCopy?: boolean
+  // Emailed to a group (shareWith 'group', or toGroupId): only these of its members; none given, everyone (2026-12-29).
+  memberIds?: number[] | null
 }
 
 export interface DevotionalSubscription {

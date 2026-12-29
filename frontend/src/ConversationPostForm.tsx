@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { AccountContext } from './AccountContext'
 import { fetchConversationMembers, fetchMyGroups, saveConversationPost } from './api'
 import type { MyGroup } from './api'
+import EmailRecipients from './EmailRecipients'
 import RichTextEditor from './RichTextEditor'
 import type { RichTextEditorHandle } from './RichTextEditor'
 import SendMeACopy from './SendMeACopy'
@@ -61,6 +62,14 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
   const [sendTo, setSendTo] = useState('')
   const recipientId = sendTo.startsWith('member:') ? sendTo.slice(7) : ''
   const toGroupId = sendTo.startsWith('group:') ? Number(sendTo.slice(6)) : null
+  // The group a new email goes to, and who of it was taken off the list (everyone is on it to start).
+  const isNewShare = isPrayer && sharingKind === 'group' && sharing !== sharingOf(post)
+  const emailedGroup = groups.find((group) => group.id === (isPrayer ? (isNewShare ? Number(sharingGroupId) : null) : toGroupId))
+  const emailedMembers = (emailedGroup?.members ?? []).filter((member) => isPrayer || member.has_account)
+  const [leftOutIds, setLeftOutIds] = useState<number[]>([])
+  const emailedIds = emailedMembers.map((member) => member.id).filter((id) => !leftOutIds.includes(id))
+  const chooseEmailed = (ids: number[]) =>
+    setLeftOutIds(emailedMembers.map((member) => member.id).filter((id) => !ids.includes(id)))
   const [members, setMembers] = useState<{ id: number; name: string }[]>([])
   const [memberFilter, setMemberFilter] = useState('')
   const canChooseRecipient = !isPrayer && !post
@@ -118,6 +127,10 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
       setErrorMessage('Please write something in the post.')
       return
     }
+    if (emailedMembers.length > 0 && emailedIds.length === 0) {
+      setErrorMessage('Please choose at least one person to email.')
+      return
+    }
     setIsSaving(true)
     setErrorMessage('')
     try {
@@ -132,11 +145,13 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
         shareWith: sharesWithGroup ? (sharingKind as 'group' | 'leader') : null,
         shareGroupId: sharesWithGroup ? Number(sharingGroupId) : null,
         sendCopy: sharesWithGroup && offersCopy && sendCopy,
+        memberIds: emailedMembers.length > 0 ? emailedIds : null,
       })
       if (!post) {
         setTitle('')
         setSharing('public')
         setSendCopy(false)
+        setLeftOutIds([])
         setEmailReplies(false)
         setSendTo('')
         setMemberFilter('')
@@ -204,9 +219,17 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
           </label>
           {toGroup && (
             <small className="prayer-sharing-note">
-              Only you and the members of {toGroup.name} will see it and its replies (and the site’s administrators). Each
-              member is told the way they chose on their account.
+              Only you and the members of {toGroup.name} will see it and its replies (and the site’s administrators). The
+              members are told of it the way each chose on their account.
             </small>
+          )}
+          {toGroup && emailedMembers.length > 0 && (
+            <EmailRecipients
+              members={emailedMembers}
+              selectedIds={emailedIds}
+              onChange={chooseEmailed}
+              note={`Someone left out can still read the post, as everyone in ${toGroup.name} can.`}
+            />
           )}
           {recipient && (
             <small className="prayer-sharing-note">
@@ -260,6 +283,14 @@ function ConversationPostForm({ post, board = 'conversations', onSaved, onCancel
             </select>
           </label>
           <small className="prayer-sharing-note">{sharingNote(sharing, groups)}</small>
+          {emailedGroup && emailedMembers.length > 0 && (
+            <EmailRecipients
+              members={emailedMembers}
+              selectedIds={emailedIds}
+              onChange={chooseEmailed}
+              note="The leader always gets a copy."
+            />
+          )}
           {offersCopy && <SendMeACopy isTicked={sendCopy} onChange={setSendCopy} />}
         </div>
       )}
@@ -302,7 +333,7 @@ function sharingNote(sharing: Sharing, groups: MyGroup[]): ReactNode {
     case 'prayer_list':
       return 'Everyone can read it, and it goes in the next weekly email to everyone who signed up for the prayer list.'
     case 'group':
-      return `Emailed now to everyone in ${groupName}, with your name; replies come to your email address. It is private on the Prayer Wall (the site owner and administrators can read it).`
+      return `Emailed now to ${groupName}, with your name; replies come to your email address. It is private on the Prayer Wall (the site owner and administrators can read it).`
     case 'leader':
       return `Emailed now to the leader of ${groupName} only, with your name; replies come to your email address. It is private on the Prayer Wall (the site owner and administrators can read it).`
     default:

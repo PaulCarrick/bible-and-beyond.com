@@ -341,6 +341,12 @@ sections:
       to, so no member sees anyone else's address. Each email has a link that stops that person's messages from this
       group (other groups are not affected). You get one copy of each, which says how many it reached. The page then
       says how many were emailed and texted, and the <em>Sent</em> table keeps a record.</p>
+      <p><strong>Send it to</strong>, on a message, a verse card and a picture message, lists the members with everyone
+      selected. To leave someone out of that one message, hold Ctrl (Command on a Mac) and click their name; a click
+      without it selects only that name. The group itself is not changed, and the next message starts with everyone
+      selected again. Members who stopped the group's messages or have not confirmed their address are not listed.
+      A scheduled email has the same list, and keeps your choice each time it goes; anyone who joins the group later
+      gets it too. The group's leader always gets a copy.</p>
       <p><strong>View</strong> at the end of a row in the <em>Sent</em> table shows a copy of that email as it went
       out: who it was from, the address it was to (yours), where replies go, every address it was emailed to as a
       hidden recipient (Bcc), the subject, and the email itself, with its formatting and picture (and its plain-text
@@ -402,7 +408,7 @@ sections:
       <p><strong>Send me a copy</strong> (unticked to start) emails you one copy, however many members it goes to, saying
       how many it reached. It is on these three and on scheduled emails (a copy each time one goes), but not when you
       lead the group or team, as the leader always gets a copy. The copy goes to the address of your Drupal account.</p>
-      <figure><img data-guide="group-send-message" alt="Send a message: the subject, the message in the editor with bold, a red word, a line in Georgia in dark blue and a list, and the Font, Size, Colour and Highlight buttons"><figcaption>Send a message. The button says how many it goes to.</figcaption></figure>
+      <figure><img data-guide="group-send-message" alt="Send a message: the subject, the message in the editor with bold, a red word, a line in Georgia in dark blue and a list, and the Font, Size, Colour and Highlight buttons"><figcaption>Send a message.</figcaption></figure>
       <figure><img data-guide="group-send-verse" alt="Send a verse card: the card shown, with Pick another verse and Send"><figcaption>Send a verse card.</figcaption></figure>
       <figure><img data-guide="group-send-picture" alt="Send a picture message: subject, words, the picture made, Make another picture and Send"><figcaption>Send a picture message, after Make the picture.</figcaption></figure>
       <h3>Scheduled emails</h3>

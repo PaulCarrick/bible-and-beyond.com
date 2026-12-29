@@ -2,7 +2,7 @@
 "at a specific day of the month or a date like the first Monday of the month ... a time as well ... the message
 to be set ... edited or removed").
 
-A schedule sends one of the group's three kinds (groups.py) to the whole group: a message (subject and words),
+A schedule sends one of the group's three kinds (groups.py) to the group, but for those left out of it: a message (subject and words),
 a verse card (a new random verse each time) or a picture message (the leader's words on a new random picture
 each time), by email and text as each member chose. When:
 
@@ -105,7 +105,7 @@ def describe(schedule: dict) -> str:
 COLUMNS = (
   "id, group_id, kind, subject, text, repeat, on_date, day_of_month, weekday, week_of_month, send_time, timezone, "
   "next_run_at, last_run_at, last_result, created_by, html, member_id, signature_id, show_sent_by, saved_card_id, "
-  "card_user_id, saved_video_id"
+  "card_user_id, saved_video_id, left_out_member_ids"
 )
 
 
@@ -147,6 +147,8 @@ def _public(schedule: dict) -> dict:
     "saved_card_id": schedule["saved_card_id"],
     # A message's card video (migration 156), or None.
     "saved_video_id": schedule["saved_video_id"],
+    # The members it leaves out ("Send it to", migration 169); they may have left the group since.
+    "left_out_member_ids": schedule["left_out_member_ids"],
   }
 
 
@@ -189,6 +191,7 @@ def list_schedules(group_id: int) -> list[dict]:
   return [
     _public(schedule) | {
       "stopped_count": stopped.get(schedule["id"], 0),
+      "left_out_count": sum(member_id in names for member_id in schedule["left_out_member_ids"]),
       "member_name": names.get(schedule["member_id"]) if schedule["member_id"] else None,
       "signature_name": signature_names.get(schedule["signature_id"]),
     }
@@ -262,6 +265,7 @@ def check(details: dict, now: datetime) -> dict:
 FIELDS = (
   "kind", "subject", "text", "html", "repeat", "on_date", "day_of_month", "weekday", "week_of_month", "send_time", "timezone", "next_run_at",
   "signature_id", "show_sent_by", "saved_card_id", "card_user_id", "saved_video_id",
+  "left_out_member_ids",
 )
 
 
@@ -278,11 +282,20 @@ def _card(schedule: dict, details: dict) -> None:
     schedule["card_user_id"], schedule["saved_video_id"] = video
 
 
+def _left_out(details: dict) -> list[int]:
+  """The members left out of it (details["left_out_member_ids"]), none when it does not say."""
+  try:
+    return sorted({int(member_id) for member_id in details.get("left_out_member_ids") or []})
+  except (TypeError, ValueError) as error:
+    raise GroupProblem("The people chosen could not be read.") from error
+
+
 def add_schedule(group_id: int, details: dict, created_by: str, now: datetime | None = None) -> dict:
   group = groups.get_group(group_id)
   schedule = check(details, now or datetime.now(timezone.utc))
   schedule["signature_id"] = groups.leader_signature(group, details.get("signature_id"))
   schedule["show_sent_by"] = details.get("show_sent_by", True) is not False
+  schedule["left_out_member_ids"] = _left_out(details)
   _card(schedule, details)
   with connect() as connection:
     if connection.execute("SELECT count(*) FROM group_schedules WHERE group_id = %s", (group_id,)).fetchone()[0] >= MAX_SCHEDULES_PER_GROUP:
@@ -304,6 +317,7 @@ def update_schedule(group_id: int, schedule_id: int, details: dict, now: datetim
   schedule = check(details, now or datetime.now(timezone.utc))
   schedule["signature_id"] = groups.leader_signature(groups.get_group(group_id), details.get("signature_id"))
   schedule["show_sent_by"] = details.get("show_sent_by", True) is not False
+  schedule["left_out_member_ids"] = _left_out(details) if "left_out_member_ids" in details else existing["left_out_member_ids"]
   if schedule["kind"] == "message" and any(
     existing[f"{name}_id"] and str(details.get(name) or "") == str(existing[f"{name}_id"]) for name in ("saved_card", "saved_video")
   ):
@@ -343,6 +357,7 @@ def schedule_member_email(group_id: int, member_id: int, details: dict, created_
     "timezone": str(details["timezone"]), "signature_id": groups.leader_signature(group, details.get("signature_id")),
     # An email to one member has no foot at all (groups.compose_email, personal).
     "show_sent_by": True,
+    "left_out_member_ids": [],
   }
   _card(schedule, details)
   schedule["next_run_at"] = next_occurrence(schedule, now or datetime.now(timezone.utc))
@@ -380,6 +395,7 @@ def _details_for(schedule: dict) -> dict:
   details = _details_of_kind(schedule)
   # Whether its emails end with the "Sent by …" line (migration 070).
   details["show_sent_by"] = schedule.get("show_sent_by", True) is not False
+  details["left_out_member_ids"] = schedule["left_out_member_ids"]
   return details
 
 
