@@ -6222,7 +6222,7 @@ div.welcome-lead > p {
 
 /* My groups/teams (the owner's request, 2026-12-29): the member's groups and teams, and, for a leader, a window over
    the page with the group's members in columns. The list scrolls inside the window, under its headings. */
-.my-groups-page h2 {
+.my-groups-page h2:has(+ .my-groups-list) {
   margin-top: 1.2rem;
 }
 
