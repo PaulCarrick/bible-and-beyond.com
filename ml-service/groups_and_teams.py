@@ -7,7 +7,8 @@ list_groups gives a member the names of the groups and teams they are in or lead
 list_members and member_picture answer only a leader of that very group (group_leaders.led_group_ids, asked each time);
 anyone else gets the same "not found" as for a group that does not exist.
 
-Birthdays and anniversaries are given as a month and a day, never the year, as the Birthday Reminders emails do.
+Birthdays and anniversaries are given with the year (the owner's request, the same day); one before 1900, which
+stands for a year that is not known, is given as the month and the day only.
 Closed accounts are left out, as in every other list. Nothing here is logged."""
 
 from datetime import date
@@ -42,13 +43,15 @@ def list_groups(user_id: int) -> list[dict]:
   return sorted(found, key=lambda group: (group["name"].casefold(), group["id"]))
 
 
-def _month_and_day(stored: str) -> str:
-  """"March 4" of a stored "1980-03-04"; "" for none, or for a value that is not a date."""
+def _long_date(stored: str) -> str:
+  """"March 4, 1980" of a stored "1980-03-04"; "March 4" when the year is before EARLIEST_YEAR (not known); "" for
+  none, or for a value that is not a date."""
   try:
     day = date.fromisoformat(stored)
   except ValueError:
     return ""
-  return f"{day:%B} {day.day}"
+  year = f", {day.year}" if day.year >= planning_center_details.EARLIEST_YEAR else ""
+  return f"{day:%B} {day.day}{year}"
 
 
 def _check_leader(connection, user_id: int, group_id: int) -> None:
@@ -85,8 +88,8 @@ def list_members(user_id: int, group_id: int) -> list[dict]:
       "name": ((contact_name if is_contact else account_name) or "").strip() or "A member",
       "email": pii.decrypt(contact_email if is_contact else account_email) or "",
       "phone": next((number for number in map(pii.decrypt, numbers) if number), ""),
-      "birthday": _month_and_day(details["birthday"]),
-      "anniversary": _month_and_day(details["anniversary"]),
+      "birthday": _long_date(details["birthday"]),
+      "anniversary": _long_date(details["anniversary"]),
       "picture": picture.get("picture"),
       "has_photo": bool(picture.get("photo")),
     })

@@ -98,6 +98,12 @@ def test_the_menu_is_told_who_is_in_or_leads_a_group(setup):
   assert flags == {"dan": (False, True), "jane": (True, False), "sam": (True, True), "lone": (False, False)}
 
 
+def test_a_year_that_is_not_known_is_left_out():
+  assert groups_and_teams._long_date("1885-03-04") == "March 4"
+  assert groups_and_teams._long_date("1900-03-04") == "March 4, 1900"
+  assert groups_and_teams._long_date("") == ""
+
+
 def test_a_leader_sees_the_members_and_their_details(setup):
   members = groups_and_teams.list_members(setup["dan"], setup["hospitality"])
   # By name, the contact among them and the closed account left out.
@@ -105,8 +111,7 @@ def test_a_leader_sees_the_members_and_their_details(setup):
   abby, jane, sam = members
   assert sam == {
     "id": setup["members"]["sam"], "name": "Sam Smith", "email": f"sam@{DOMAIN}", "phone": "+1 (360) 555-0101",
-    # The month and the day, never the year.
-    "birthday": "March 4", "anniversary": "June 18", "picture": None, "has_photo": False,
+    "birthday": "March 4, 1980", "anniversary": "June 18, 2005", "picture": None, "has_photo": False,
   }
   assert (jane["phone"], jane["birthday"], jane["anniversary"]) == ("", "", "")
   assert (abby["email"], abby["phone"], abby["birthday"]) == (f"abby@{DOMAIN}", "+1 (360) 555-0102", "")
