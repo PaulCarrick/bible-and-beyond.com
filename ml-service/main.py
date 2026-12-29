@@ -51,6 +51,7 @@ import verse_text
 import outside_bibles
 import scheduled_cards
 import scheduled_tasks
+import groups_and_teams
 import led_schedule
 import day_cards
 import message_cards
@@ -1406,6 +1407,37 @@ def led_person_picture(person_id: int, task_id: int, on_date: str, request: Requ
   try:
     found = led_schedule.person_picture(user["id"], person_id, task_id, _led_day(on_date))
   except led_schedule.PersonProblem as problem:
+    raise HTTPException(status_code=404, detail=str(problem))
+  return FileResponse(found["path"], media_type=found["media_type"], headers={
+    "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+  })
+
+
+@app.get("/my-groups-and-teams")
+def my_groups_and_teams(request: Request):
+  """My groups/teams: the names of the groups and teams the logged-in member is in or leads (groups_and_teams.py)."""
+  user = require_user(request, "Please log in to see your groups and teams.")
+  return JSONResponse({"groups": groups_and_teams.list_groups(user["id"])}, headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/my-groups-and-teams/{group_id}/members")
+def my_group_members(group_id: int, request: Request):
+  """The members of a group or team, with their details: only for its leader, 404 for anyone else."""
+  user = require_user(request, "Please log in to see your groups and teams.")
+  try:
+    members = groups_and_teams.list_members(user["id"], group_id)
+  except groups_and_teams.GroupNotFound as problem:
+    raise HTTPException(status_code=404, detail=str(problem))
+  return JSONResponse({"members": members}, headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/my-groups-and-teams/{group_id}/members/{member_id}/picture")
+def my_group_member_picture(group_id: int, member_id: int, request: Request):
+  """The full picture of someone in a group or team: only for its leader, 404 for anyone else."""
+  user = require_user(request, "Please log in to see your groups and teams.")
+  try:
+    found = groups_and_teams.member_picture(user["id"], group_id, member_id)
+  except groups_and_teams.GroupNotFound as problem:
     raise HTTPException(status_code=404, detail=str(problem))
   return FileResponse(found["path"], media_type=found["media_type"], headers={
     "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",

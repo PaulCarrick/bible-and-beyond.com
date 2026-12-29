@@ -4,10 +4,7 @@ header (default collapsed) at the bottom of the box? ... one section for each gr
 contain all the positions/tasks and what member is doing that position/task and specify if a position does not have
 someone.").
 
-Who leads a group: a site account leads the groups whose leader on the site (member_groups.owner_uid, a Drupal user)
-is its Drupal account, linked on Site users (users.drupal_uid), else the Drupal account with its email address when it
-is linked to none (as saved_cards.account_for_admin finds it); and the teams where Planning Center marks it a team
-leader (group_members.planning_center_leader).
+Who leads a group: see group_leaders.py.
 
 Which dates: from today on, each date on which something is scheduled for one of those groups' tasks. On such a date,
 every group they lead that has a task falling on it (admin_tasks.occurs_on) has a section listing each of those tasks
@@ -25,6 +22,7 @@ import groups
 import people_pictures
 import pii
 import planning_center
+from group_leaders import led_group_ids
 from search import connect
 
 # A task's fields that say which days it falls on (admin_tasks.occurs_on), with how many people it expects.
@@ -32,24 +30,6 @@ TASK_COLUMNS = """
   t.id, t.name, t.repeat, t.first_date, t.day_of_month, t.interval_count, t.weekdays, t.weeks_of_month,
   t.expected_occurrences, t.sheet_order, t.group_id, tp.planning_center_position_id
 """
-
-
-def led_group_ids(connection, user_id: int) -> list[int]:
-  """The groups and teams the member leads, as described above."""
-  rows = connection.execute(
-    """
-    SELECT g.id FROM member_groups g JOIN users u ON u.id = %(user)s
-    WHERE u.disabled_at IS NULL AND (
-      (g.owner_uid > 0 AND u.drupal_uid = g.owner_uid)
-      OR (u.drupal_uid IS NULL AND NOT u.shares_login AND u.email_lookup IS NOT NULL AND g.owner_email_lookup = u.email_lookup)
-      OR EXISTS (SELECT 1 FROM group_members m
-                 WHERE m.group_id = g.id AND m.user_id = u.id AND m.planning_center_leader)
-    )
-    ORDER BY g.id
-    """,
-    {"user": user_id},
-  ).fetchall()
-  return [row[0] for row in rows]
 
 
 def _person_name(name: str | None) -> str:
