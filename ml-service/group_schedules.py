@@ -14,11 +14,14 @@ each time), by email and text as each member chose. When:
 at a time of day in a time zone (the leader's own Drupal time zone to start). next_run_at keeps the next time in
 UTC. The five-minute job (scripts/send_devotional_emails.py) sends what is due: each schedule is claimed (its
 next time moved on) before it is sent, so nothing goes twice; a run missed by more than LATE_LIMIT (the job was
-not running) is skipped, not sent late. What was sent is recorded in group_messages like a send from the page.
+not running) is skipped, not sent late. "Skip sends" (2026-12-30, the owner's request) moves next_run_at past a
+number of its times, after which it goes on as usual; how many it is skipping is counted from next_run_at. What was
+sent is recorded in group_messages like a send from the page.
 """
 
 import calendar
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -37,6 +40,7 @@ WEEKS = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "last"}
 LATE_LIMIT = timedelta(hours=6)
 LOCK_NUMBER = 7281004
 MAX_SCHEDULES_PER_GROUP = 50
+MAX_SKIPPED = 52
 
 
 # --- when ----------------------------------------------------------------------------------------------------
@@ -84,6 +88,30 @@ def next_occurrence(schedule: dict, after: datetime) -> datetime | None:
   return None
 
 
+def occurrence_after_skipping(schedule: dict, after: datetime, count: int) -> datetime | None:
+  """The time a repeating schedule goes when its first `count` times after `after` are skipped."""
+  moment = next_occurrence(schedule, after)
+  for _ in range(count):
+    moment = next_occurrence(schedule, moment)
+  return moment
+
+
+def skipping(schedule: dict, now: datetime) -> int:
+  """How many of a repeating schedule's times from now on are skipped: those before its next_run_at."""
+  if schedule["repeat"] == "once" or schedule["next_run_at"] is None:
+    return 0
+  count = 0
+  moment = next_occurrence(schedule, now)
+  while moment is not None and moment < schedule["next_run_at"] and count < MAX_SKIPPED:
+    count += 1
+    moment = next_occurrence(schedule, moment)
+  return count
+
+
+def _local(moment: datetime | None, schedule: dict) -> str | None:
+  return moment.astimezone(ZoneInfo(schedule["timezone"])).strftime("%a %b %-d, %Y %-I:%M %p") if moment else None
+
+
 def describe(schedule: dict) -> str:
   """The schedule in words, such as "Every month on the first Monday at 9:00 AM (America/Chicago)"."""
   clock = schedule["send_time"].strftime("%I:%M %p").lstrip("0")
@@ -114,8 +142,9 @@ def _row(row) -> dict:
   return schedule
 
 
-def _public(schedule: dict) -> dict:
+def _public(schedule: dict, now: datetime | None = None) -> dict:
   """A schedule as the tool answers it (dates as text, the words for the page)."""
+  now = now or datetime.now(timezone.utc)
   return {
     "id": schedule["id"],
     "group_id": schedule["group_id"],
@@ -131,7 +160,10 @@ def _public(schedule: dict) -> dict:
     "timezone": schedule["timezone"],
     "description": describe(schedule),
     "next_run_at": schedule["next_run_at"].isoformat() if schedule["next_run_at"] else None,
-    "next_run_local": schedule["next_run_at"].astimezone(ZoneInfo(schedule["timezone"])).strftime("%a %b %-d, %Y %-I:%M %p") if schedule["next_run_at"] else None,
+    "next_run_local": _local(schedule["next_run_at"], schedule),
+    # "Skip sends": how many times are skipped before next_run_at, and when it would go with none skipped.
+    "skipping": skipping(schedule, now),
+    "unskipped_run_local": _local(next_occurrence(schedule, now), schedule),
     "last_run_at": schedule["last_run_at"].isoformat() if schedule["last_run_at"] else None,
     "last_result": schedule["last_result"],
     "created_by": schedule["created_by"],
@@ -309,12 +341,15 @@ def add_schedule(group_id: int, details: dict, created_by: str, now: datetime | 
 
 
 def update_schedule(group_id: int, schedule_id: int, details: dict, now: datetime | None = None) -> dict:
-  """Replaces a schedule's message and timing; its next time is worked out again from now. The card or video it already
-  has is kept when it is chosen again, even by someone other than whoever set it up."""
+  """Replaces a schedule's message and timing; its next time is worked out again from now, still skipping
+  as many sends as before (skip_sends) unless how it repeats was changed. The card or video it already has is kept when it is chosen again, even by someone other than whoever set it up."""
   existing = _get(schedule_id, group_id)
   if existing["member_id"] is not None:
     raise GroupProblem("A message to one member cannot be changed: remove it and write it again.")
-  schedule = check(details, now or datetime.now(timezone.utc))
+  now = now or datetime.now(timezone.utc)
+  schedule = check(details, now)
+  if schedule["repeat"] == existing["repeat"]:
+    schedule["next_run_at"] = occurrence_after_skipping(schedule, now, skipping(existing, now))
   schedule["signature_id"] = groups.leader_signature(groups.get_group(group_id), details.get("signature_id"))
   schedule["show_sent_by"] = details.get("show_sent_by", True) is not False
   schedule["left_out_member_ids"] = _left_out(details) if "left_out_member_ids" in details else existing["left_out_member_ids"]
@@ -372,6 +407,30 @@ def schedule_member_email(group_id: int, member_id: int, details: dict, created_
     ).fetchone()[0]
     email_copies.keep(connection, "schedule_id", schedule_id, details)
   return _public(_get(schedule_id, group_id))
+
+
+def skip_sends(group_id: int, schedule_id: int, count, now: datetime | None = None) -> dict:
+  """"Skip sends" on a repeating scheduled email (2026-12-30, the owner's request: "add a count to skip, an integer"):
+  its next `count` times are skipped, counted from now whatever was skipped before, and it then goes on as usual; 0
+  skips none. One that is due this minute and has not gone yet counts as the first."""
+  now = now or datetime.now(timezone.utc)
+  schedule = _get(schedule_id, group_id)
+  if schedule["repeat"] == "once":
+    raise GroupProblem("This email goes only once, so there is nothing after it to go on with: remove it, or change its date.")
+  if not re.fullmatch(r"[0-9]{1,3}", str(count).strip()) or int(count) > MAX_SKIPPED:
+    raise GroupProblem(f"Please give how many to skip as a whole number from 0 to {MAX_SKIPPED}.")
+  existing = schedule["next_run_at"]
+  start = min(now, existing - timedelta(microseconds=1))
+  schedule["next_run_at"] = occurrence_after_skipping(schedule, start, int(count))
+  with connect() as connection:
+    changed = connection.execute(
+      "UPDATE group_schedules SET next_run_at = %s, updated_at = now() WHERE id = %s AND next_run_at = %s RETURNING id",
+      (schedule["next_run_at"], schedule_id, existing),
+    ).fetchone()
+  if changed is None:
+    # The five-minute job took it (or someone changed it) since it was read.
+    raise GroupProblem("This email was sent or changed just now, so nothing was skipped. Please look at its next date and try again.")
+  return _public(schedule, now)
 
 
 def remove_schedule(group_id: int, schedule_id: int) -> dict:

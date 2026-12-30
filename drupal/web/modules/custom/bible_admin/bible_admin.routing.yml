@@ -769,6 +769,17 @@ bible_admin.group_schedule_remove:
     group_id: '\d+'
     schedule_id: '\d+'
 
+# Skip a number of a repeating scheduled email's next sends.
+bible_admin.group_schedule_skip:
+  path: '/admin/groups/{group_id}/schedules/{schedule_id}/skip'
+  defaults:
+    _form: '\Drupal\bible_admin\Form\SkipGroupScheduleForm'
+    _title: 'Skip sends'
+  requirements:
+    _custom_access: '\Drupal\bible_admin\GroupAccess::access'
+    group_id: '\d+'
+    schedule_id: '\d+'
+
 # Send a test of a scheduled email to the group's leader only.
 bible_admin.group_schedule_test:
   path: '/admin/groups/{group_id}/schedules/{schedule_id}/test'

@@ -427,6 +427,10 @@ sections:
       <p>Choose the time and the time zone (yours, to start). It goes within five minutes of that time. The
       <em>Scheduled</em> table shows when each goes next and how the last one went, with <em>Edit</em> and
       <em>Remove</em>. A one-time email shows <em>Done</em> once it has gone.</p>
+      <p><strong>Skip sends</strong> (in the same menu, for an email that repeats): type how many of its next sends to
+      skip, such as 1 for this week only. After those it goes on as usual, with nothing to change back. The table shows
+      the date it goes next and how many it is skipping. To undo it, open Skip sends again and type 0. Everyone in the
+      group is skipped, and nothing is sent to say so.</p>
       <p><strong>Send a test</strong> (in the same menu, after <em>Remove</em>) emails it now to the group's leader
       only, so you can see how it looks. It is exactly what each member gets: the same subject, words and stop links
       at the foot (the links in your test belong to no one, so they stop nothing). Members get nothing, nothing is
