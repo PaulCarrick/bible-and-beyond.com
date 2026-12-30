@@ -48,6 +48,11 @@ class SkipGroupScheduleForm extends FormBase {
       $this->messenger()->addWarning($this->t('This email goes only once, so there is nothing to skip: remove it, or change its date.'));
       return $back;
     }
+    // One that repeats but has no next time was stopped (found 2026-12-30: this page then failed).
+    if ($schedule['next_run_local'] === NULL) {
+      $this->messenger()->addWarning($this->t('This email is stopped and is not sending anything, so there is nothing to skip.'));
+      return $back;
+    }
     $form_state->set('group_id', (int) $group_id);
     $form_state->set('schedule_id', (int) $schedule_id);
     $what = match ($schedule['kind']) {
@@ -55,13 +60,13 @@ class SkipGroupScheduleForm extends FormBase {
       'picture' => $this->t('The picture message “@subject”', ['@subject' => $schedule['subject']]),
       default => $this->t('The message “@subject”', ['@subject' => $schedule['subject']]),
     };
+    $next = $schedule['skipping']
+      ? $this->formatPlural($schedule['skipping'], 'It is skipping 1 send now, so the next one goes on @next.', 'It is skipping @count sends now, so the next one goes on @next.', ['@next' => $schedule['next_run_local']])
+      : $this->t('The next one goes on @next.', ['@next' => $schedule['next_run_local']]);
     $form['about'] = [
       '#type' => 'html_tag',
       '#tag' => 'p',
-      '#value' => $this->t('@what goes: @when.', ['@what' => $what, '@when' => $schedule['description']]) . ' '
-        . ($schedule['skipping']
-          ? $this->formatPlural($schedule['skipping'], 'It is skipping 1 send now, so the next one goes on @next.', 'It is skipping @count sends now, so the next one goes on @next.', ['@next' => $schedule['next_run_local']])
-          : $this->t('The next one goes on @next.', ['@next' => $schedule['next_run_local']])),
+      '#value' => $this->t('@what goes: @when.', ['@what' => $what, '@when' => $schedule['description']]) . ' ' . $next,
     ];
     $form['count'] = [
       '#type' => 'number',
