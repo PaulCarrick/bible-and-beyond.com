@@ -136,6 +136,60 @@ def test_a_due_message_is_sent_once_and_moves_on(outbox):
   assert f"{groups.STOP_CODE_PLACEHOLDER}.s{schedule['id']}" in copy["text"] and f"{groups.STOP_CODE_PLACEHOLDER}.sall" in copy["text"]
 
 
+def test_the_next_sends_are_skipped_and_it_then_goes_on_as_usual(outbox):
+  group = group_with_a_member()
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="weekly", weekday=0), "dave", now=NOW - timedelta(hours=1))
+  before = NOW - timedelta(minutes=30)
+  skipped = group_schedules.skip_sends(group["id"], schedule["id"], 2, now=before)
+  assert local(skipped["next_run_at"]) == "Mon 2026-11-30 09:00" and skipped["skipping"] == 2
+  assert skipped["unskipped_run_local"] == "Mon Nov 16, 2026 9:00 AM"
+  # The count is from now, not added to the one before.
+  assert group_schedules.skip_sends(group["id"], schedule["id"], 2, now=before)["skipping"] == 2
+  for week in (0, 1):
+    assert group_schedules.send_due(NOW + timedelta(weeks=week, minutes=2), pause=0)["sent"] == 0
+  assert outbox["emails"] == []
+  assert group_schedules.skipping(group_schedules._get(schedule["id"], group["id"]), NOW + timedelta(minutes=2)) == 1
+  assert group_schedules.send_due(NOW + timedelta(weeks=2, minutes=2), pause=0)["sent"] == 1
+  after = group_schedules._get(schedule["id"], group["id"])
+  assert local(after["next_run_at"].isoformat()) == "Mon 2026-12-07 09:00"
+  assert group_schedules.skipping(after, NOW + timedelta(weeks=2, minutes=2)) == 0
+
+
+def test_a_skip_is_undone_kept_by_an_edit_and_dropped_when_the_repeat_changes():
+  group = group_with_a_member()
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="weekly", weekday=0), "dave", now=NOW)
+  group_schedules.skip_sends(group["id"], schedule["id"], 1, now=NOW)
+  edited = group_schedules.update_schedule(group["id"], schedule["id"], message(repeat="weekly", weekday=1), now=NOW)
+  assert local(edited["next_run_at"]) == "Tue 2026-11-24 09:00"
+  assert local(group_schedules.skip_sends(group["id"], schedule["id"], 0, now=NOW)["next_run_at"]) == "Tue 2026-11-17 09:00"
+  group_schedules.skip_sends(group["id"], schedule["id"], 3, now=NOW)
+  monthly = group_schedules.update_schedule(group["id"], schedule["id"], message(repeat="monthly_day", day_of_month=1), now=NOW)
+  assert local(monthly["next_run_at"]) == "Tue 2026-12-01 09:00"
+
+
+def test_one_that_is_due_and_has_not_gone_yet_can_still_be_skipped(outbox):
+  group = group_with_a_member()
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="weekly", weekday=0), "dave", now=NOW - timedelta(hours=1))
+  skipped = group_schedules.skip_sends(group["id"], schedule["id"], 1, now=NOW + timedelta(minutes=1))
+  assert local(skipped["next_run_at"]) == "Mon 2026-11-23 09:00"
+  assert group_schedules.send_due(NOW + timedelta(minutes=2), pause=0)["sent"] == 0
+
+
+@pytest.mark.parametrize("count", [-1, 53, "1.5", "two", "", None])
+def test_a_count_that_is_not_a_whole_number_is_refused(count):
+  group = group_with_a_member()
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="weekly", weekday=0), "dave", now=NOW)
+  with pytest.raises(GroupProblem, match="whole number"):
+    group_schedules.skip_sends(group["id"], schedule["id"], count, now=NOW)
+
+
+def test_a_one_time_message_cannot_be_skipped():
+  group = group_with_a_member()
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="once", on_date="2026-11-20"), "dave", now=NOW)
+  with pytest.raises(GroupProblem, match="only once"):
+    group_schedules.skip_sends(group["id"], schedule["id"], 1, now=NOW)
+
+
 def test_a_one_time_message_goes_once_and_a_verse_card_is_new_each_time(outbox):
   group = group_with_a_member()
   once = group_schedules.add_schedule(group["id"], {"kind": "verse", "repeat": "once", "on_date": "2026-11-16", "send_time": "09:30", "timezone": "America/Chicago"}, "dave", now=NOW)

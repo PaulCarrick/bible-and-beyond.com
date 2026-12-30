@@ -1780,6 +1780,16 @@ class BibleManager {
   }
 
   /**
+   * Skips a repeating scheduled email's next sends (0 skips none); it then goes on as usual. Returns the schedule.
+   */
+  public function skipGroupSchedule(int $groupId, int $scheduleId, int $count): array {
+    $group = $this->getGroup($groupId);
+    $schedule = $this->run(['skip-schedule', '--group=' . $groupId, '--schedule=' . $scheduleId, '--count=' . $count], 'manage_groups.py')['schedule'];
+    $this->logSchedule("set to skip $count of the scheduled", $schedule, $group);
+    return $schedule;
+  }
+
+  /**
    * Sends a scheduled email now to the group's leader only, as a test. Returns {to, schedule}.
    */
   public function testGroupSchedule(int $groupId, int $scheduleId): array {

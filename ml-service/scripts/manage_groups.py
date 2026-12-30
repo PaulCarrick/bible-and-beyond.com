@@ -40,6 +40,7 @@ tool's standard input as JSON, never as arguments, so they never show in the ser
     manage_groups.py get-schedule --group=ID --schedule=ID
     manage_groups.py update-schedule --group=ID --schedule=ID   input as add-schedule
     manage_groups.py remove-schedule --group=ID --schedule=ID
+    manage_groups.py skip-schedule --group=ID --schedule=ID --count=N   skip its next N sends (0: none), then go on
     manage_groups.py test-schedule --group=ID --schedule=ID     send it now to the group's leader only
 """
 
@@ -90,10 +91,12 @@ def parse_arguments(arguments=None):
     member.add_argument("--group", type=int, required=True)
     member.add_argument("--member", type=int, required=True)
     member.add_argument("--note", type=int)
-  for name in ("get-schedule", "update-schedule", "remove-schedule", "test-schedule"):
+  for name in ("get-schedule", "update-schedule", "remove-schedule", "test-schedule", "skip-schedule"):
     schedule = commands.add_parser(name)
     schedule.add_argument("--group", type=int, required=True)
     schedule.add_argument("--schedule", type=int, required=True)
+    if name == "skip-schedule":
+      schedule.add_argument("--count", required=True)
   sent_copy = commands.add_parser("sent-copy")
   sent_copy.add_argument("--group", type=int, required=True)
   sent_copy.add_argument("--message", type=int, required=True)
@@ -236,6 +239,8 @@ def run(arguments) -> dict:
     return {"ok": True, "schedule": group_schedules.update_schedule(arguments.group, arguments.schedule, read_input())}
   if command == "remove-schedule":
     return {"ok": True, "schedule": group_schedules.remove_schedule(arguments.group, arguments.schedule)}
+  if command == "skip-schedule":
+    return {"ok": True, "schedule": group_schedules.skip_sends(arguments.group, arguments.schedule, arguments.count)}
   if command == "test-schedule":
     return {"ok": True, **group_schedules.send_test(arguments.group, arguments.schedule)}
   if command == "my-cards":
