@@ -412,7 +412,8 @@ def schedule_member_email(group_id: int, member_id: int, details: dict, created_
 def skip_sends(group_id: int, schedule_id: int, count, now: datetime | None = None) -> dict:
   """"Skip sends" on a repeating scheduled email (2026-12-30, the owner's request: "add a count to skip, an integer"):
   its next `count` times are skipped, counted from now whatever was skipped before, and it then goes on as usual; 0
-  skips none. One that is due this minute and has not gone yet counts as the first."""
+  skips none. One that is due this minute and has not gone yet counts as the first. One that repeats but has no next
+  time was stopped (moved to another site, say), so it is refused: skipping must never start it again."""
   now = now or datetime.now(timezone.utc)
   schedule = _get(schedule_id, group_id)
   if schedule["repeat"] == "once":
@@ -420,6 +421,8 @@ def skip_sends(group_id: int, schedule_id: int, count, now: datetime | None = No
   if not re.fullmatch(r"[0-9]{1,3}", str(count).strip()) or int(count) > MAX_SKIPPED:
     raise GroupProblem(f"Please give how many to skip as a whole number from 0 to {MAX_SKIPPED}.")
   existing = schedule["next_run_at"]
+  if existing is None:
+    raise GroupProblem("This email is stopped and is not sending anything, so there is nothing to skip.")
   start = min(now, existing - timedelta(microseconds=1))
   schedule["next_run_at"] = occurrence_after_skipping(schedule, start, int(count))
   with connect() as connection:

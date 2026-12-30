@@ -183,6 +183,18 @@ def test_a_count_that_is_not_a_whole_number_is_refused(count):
     group_schedules.skip_sends(group["id"], schedule["id"], count, now=NOW)
 
 
+def test_a_stopped_repeating_one_can_be_read_and_a_skip_never_starts_it_again():
+  group = group_with_a_member()
+  schedule = group_schedules.add_schedule(group["id"], message(repeat="weekly", weekday=0), "dave", now=NOW)
+  with connect() as connection:
+    connection.execute("UPDATE group_schedules SET next_run_at = NULL WHERE id = %s", (schedule["id"],))
+  stopped = group_schedules.get_schedule(group["id"], schedule["id"])
+  assert stopped["next_run_local"] is None and stopped["skipping"] == 0 and stopped["unskipped_run_local"]
+  with pytest.raises(GroupProblem, match="stopped"):
+    group_schedules.skip_sends(group["id"], schedule["id"], 1, now=NOW)
+  assert group_schedules.get_schedule(group["id"], schedule["id"])["next_run_at"] is None
+
+
 def test_a_one_time_message_cannot_be_skipped():
   group = group_with_a_member()
   schedule = group_schedules.add_schedule(group["id"], message(repeat="once", on_date="2026-11-20"), "dave", now=NOW)

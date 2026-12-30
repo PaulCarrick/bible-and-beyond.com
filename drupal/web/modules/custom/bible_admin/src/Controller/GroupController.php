@@ -234,7 +234,7 @@ class GroupController extends ControllerBase {
           '@stopped' => $this->formatPlural($schedule['stopped_count'], '1 member stopped it', '@count members stopped it'),
         ]);
       }
-      $next = $schedule['next_run_local'] ?? (string) $this->t('Done (it was sent once)');
+      $next = $schedule['next_run_local'] ?? (string) ($schedule['repeat'] === 'once' ? $this->t('Done (it was sent once)') : $this->t('Stopped (it is not sending)'));
       if (!empty($schedule['skipping'])) {
         $next .= ' ' . $this->formatPlural($schedule['skipping'], '(skipping 1 before it)', '(skipping @count before it)');
       }
@@ -249,7 +249,7 @@ class GroupController extends ControllerBase {
         ] : [
           ['title' => $this->t('Edit'), 'url' => Url::fromRoute('bible_admin.group_schedule_edit', $parameters)],
           // For one that repeats: skip its next sends, then go on (2026-12-30, the owner's request).
-          ...($schedule['repeat'] === 'once' ? [] : [
+          ...($schedule['repeat'] === 'once' || $schedule['next_run_local'] === NULL ? [] : [
             ['title' => $this->t('Skip sends'), 'url' => Url::fromRoute('bible_admin.group_schedule_skip', $parameters)],
           ]),
           ['title' => $this->t('Remove'), 'url' => Url::fromRoute('bible_admin.group_schedule_remove', $parameters)],
