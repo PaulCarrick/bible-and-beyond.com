@@ -13,6 +13,30 @@ use Drupal\filter\Entity\FilterFormat;
 use Drupal\user\Entity\Role;
 
 /**
+ * Implements hook_install().
+ */
+function bible_admin_install(bool $is_syncing): void {
+  if (!$is_syncing) {
+    _bible_admin_use_theme_with_dark_mode();
+  }
+}
+
+/**
+ * Makes Drupal core's Default Admin theme the administration theme.
+ *
+ * It has a light and a dark appearance. It starts as Auto (each computer's own setting), and each user may choose
+ * Light or Dark on their own account's Edit page.
+ */
+function _bible_admin_use_theme_with_dark_mode(): void {
+  \Drupal::service('theme_installer')->install(['default_admin']);
+  \Drupal::configFactory()->getEditable('default_admin.settings')
+    ->set('enable_dark_mode', 'auto')
+    ->set('show_user_theme_settings', TRUE)
+    ->save();
+  \Drupal::configFactory()->getEditable('system.theme')->set('admin', 'default_admin')->save();
+}
+
+/**
  * Adds the "Website administrator" role: the website's own pages only.
  *
  * It may use the Bibles, Site settings and Site users pages and nothing of Drupal's own (content, blocks,
@@ -319,4 +343,12 @@ function bible_admin_update_11014(): string {
   $editor->setImageUploadSettings($wanted['image_upload']);
   $editor->save();
   return 'Added the Image button to the editor of messages, notices, signatures and tasks.';
+}
+
+/**
+ * Gives the admin pages a dark appearance: Drupal core's Default Admin theme (2026-12-31, the owner's request).
+ */
+function bible_admin_update_11015(): string {
+  _bible_admin_use_theme_with_dark_mode();
+  return 'The admin pages now use the Default Admin theme, which has a light and a dark appearance.';
 }

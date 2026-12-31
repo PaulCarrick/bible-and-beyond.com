@@ -49,7 +49,7 @@
 .scheduled-task-report th,
 .scheduled-task-report td {
   padding: 0.35rem 0.5rem;
-  border-bottom: 1px solid #c8ccd2;
+  border-bottom: 1px solid light-dark(#c8ccd2, #55585f);
   height: auto;
   text-align: left;
   vertical-align: top;
@@ -69,6 +69,15 @@
 
 /* Printing: only the report, with its own title; nothing of Drupal's page around it. */
 @media print {
+  /* Black on white paper, also when the admin pages are dark. */
+  html,
+  body,
+  .scheduled-task-report,
+  .scheduled-task-report * {
+    color: #000 !important;
+    background: #fff !important;
+  }
+
   body * {
     visibility: hidden;
   }

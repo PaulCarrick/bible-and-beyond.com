@@ -19,7 +19,7 @@ button.bible-admin-person-picture {
 }
 button.bible-admin-person-picture:hover,
 button.bible-admin-person-picture:focus-visible {
-  outline: 2px solid #1a6ebd;
+  outline: 2px solid light-dark(#1a6ebd, #7db8f0);
   outline-offset: 2px;
 }
 .bible-admin-person-picture img,
@@ -56,7 +56,7 @@ button.bible-admin-person-picture:focus-visible {
   border-radius: 8px;
 }
 .bible-admin-person-portrait-none {
-  color: #5b6b7c;
+  color: light-dark(#5b6b7c, #b4b6bb);
 }
 
 /* The window a click opens: over the page, like the verse a day pictures' window. */
@@ -79,7 +79,7 @@ body.bible-admin-person-window-open {
   max-width: min(1100px, 100%);
   max-height: 100%;
   border-radius: 8px;
-  background: #fff;
+  background: light-dark(#fff, #2a2a2d);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
@@ -88,7 +88,7 @@ body.bible-admin-person-window-open {
   align-items: center;
   gap: 1rem;
   padding: 0.6rem 0.6rem 0.6rem 1rem;
-  border-bottom: 1px solid #ddd;
+  border-bottom: 1px solid light-dark(#ddd, #55585f);
 }
 .bible-admin-person-window-header h2 {
   flex: 1;
@@ -101,14 +101,15 @@ body.bible-admin-person-window-open {
   border: 1px solid #999;
   border-radius: 8px;
   background: none;
+  color: inherit;
   font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
 }
 .bible-admin-person-window-close:hover,
 .bible-admin-person-window-close:focus-visible {
-  background: #eef4fb;
-  border-color: #1a6ebd;
+  background: light-dark(#eef4fb, #3b3b3f);
+  border-color: light-dark(#1a6ebd, #7db8f0);
 }
 .bible-admin-person-window-body {
   min-width: min(20rem, 80vw);

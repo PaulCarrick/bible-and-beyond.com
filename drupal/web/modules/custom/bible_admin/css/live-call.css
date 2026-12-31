@@ -2,7 +2,7 @@
 .bible-admin-live-call {
   margin-bottom: 1.5rem;
   padding-bottom: 1rem;
-  border-bottom: 1px solid #d3d4d9;
+  border-bottom: 1px solid light-dark(#d3d4d9, #55585f);
 }
 .bible-admin-live-call-buttons {
   display: flex;
@@ -21,7 +21,7 @@
   font-weight: 600;
 }
 .bible-admin-live-call-status.is-problem {
-  color: #b51c1c;
+  color: light-dark(#b51c1c, #ff9b94);
 }
 .bible-admin-live-call audio {
   display: none;

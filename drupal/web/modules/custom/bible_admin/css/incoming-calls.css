@@ -13,26 +13,26 @@
   padding: 0.35rem 0.8rem;
   border: 1px solid #8e929c;
   border-radius: 999px;
-  background: #fff;
-  color: #232429;
+  background: light-dark(#fff, #2a2a2d);
+  color: light-dark(#232429, #e6e7e9);
   cursor: pointer;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 }
 .bible-admin-incoming-switch[data-state="on"] {
   border-color: #1d7a3a;
-  background: #e8f5ec;
-  color: #14532a;
+  background: light-dark(#e8f5ec, #173d24);
+  color: light-dark(#14532a, #b7e4c4);
 }
 .bible-admin-incoming-switch[data-state="problem"] {
-  border-color: #b51c1c;
-  color: #b51c1c;
+  border-color: light-dark(#b51c1c, #ff9b94);
+  color: light-dark(#b51c1c, #ff9b94);
 }
 .bible-admin-incoming-call {
   margin-bottom: 0.5rem;
   padding: 0.9rem 1rem;
   border: 1px solid #8e929c;
   border-radius: 8px;
-  background: #fff;
+  background: light-dark(#fff, #2a2a2d);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 .bible-admin-incoming.is-ringing .bible-admin-incoming-call {

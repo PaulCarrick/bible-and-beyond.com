@@ -9,7 +9,7 @@
 
 .bible-admin-paste:focus,
 .bible-admin-paste:focus-within {
-  border-color: #1a6ebd;
+  border-color: light-dark(#1a6ebd, #7db8f0);
   outline: none;
   background: rgba(26, 110, 189, 0.05);
 }
@@ -26,7 +26,7 @@
 }
 
 .bible-admin-paste-hint {
-  color: #55565b;
+  color: light-dark(#55565b, #b4b6bb);
   font-size: 0.9em;
 }
 
@@ -52,6 +52,6 @@
 
 .bible-admin-paste-message:not(:empty) {
   margin-top: 0.35rem;
-  color: #3b3c40;
+  color: light-dark(#3b3c40, #d2d3d3);
   font-size: 0.9em;
 }

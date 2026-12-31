@@ -43,6 +43,11 @@ sections:
       Kindle books), Scheduled tasks and Verse a day pictures have a box above them: type part of a name, title,
       author or person and the list keeps only the rows with all your words as you type (<em>Show all</em> clears it).
       Site users has its own search. Many lists also sort when you click a column's heading (again to reverse it).</p>
+      <p><strong>Light or dark pages.</strong> The admin pages follow your computer or phone: dark when it is set to
+      dark, light otherwise. To choose for yourself, open your own account (the person icon near the foot of the menu, then
+      <em>Edit profile</em>), open <em>Default Admin theme settings</em>, turn on <em>Enable overrides</em>, choose
+      <em>Light</em>, <em>Dark</em> or <em>Auto</em> under Appearance and save. It is kept with your account, so it is the
+      same on every device, and no one else's pages change.</p>
       <p><strong>Who sees what</strong> depends on the roles of your Drupal account (People, then Edit beside a name, then Roles):</p>
       <ul>
         <li><strong>Administrator</strong>: everything, Drupal included.</li>
