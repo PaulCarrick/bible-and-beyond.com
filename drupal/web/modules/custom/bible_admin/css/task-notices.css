@@ -9,6 +9,6 @@
 
 .bible-admin-task-notice-words.is-off input,
 .bible-admin-task-notice-words.is-off textarea {
-  background-color: #f0f0f0;
+  background-color: light-dark(#f0f0f0, #3b3b3f);
   cursor: not-allowed;
 }

@@ -10,7 +10,7 @@
 }
 .verse-images-table .verse-image-enlarge:hover,
 .verse-images-table .verse-image-enlarge:focus-visible {
-  border-color: #1a6ebd;
+  border-color: light-dark(#1a6ebd, #7db8f0);
 }
 .verse-images-table .verse-image-enlarge img,
 .verse-images-table td > img {
@@ -27,14 +27,14 @@
   border: 1px solid transparent;
   border-radius: 4px;
   background: none;
-  color: #1a6ebd;
+  color: light-dark(#1a6ebd, #7db8f0);
   font-size: 1.05em;
   line-height: 1.4;
   cursor: pointer;
 }
 .verse-image-pencil:hover,
 .verse-image-pencil:focus-visible {
-  border-color: #1a6ebd;
+  border-color: light-dark(#1a6ebd, #7db8f0);
 }
 .verse-image-editor {
   display: inline-flex;
@@ -52,7 +52,7 @@
 }
 .verse-image-rename-message {
   flex-basis: 100%;
-  color: #b3261e;
+  color: light-dark(#b3261e, #ff9b94);
   font-size: 0.9em;
 }
 .verse-image-rename-message:empty {
@@ -79,7 +79,7 @@ body.verse-image-window-open {
   max-width: min(1100px, 100%);
   max-height: 100%;
   border-radius: 8px;
-  background: #fff;
+  background: light-dark(#fff, #2a2a2d);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
@@ -88,7 +88,7 @@ body.verse-image-window-open {
   align-items: center;
   gap: 1rem;
   padding: 0.6rem 0.6rem 0.6rem 1rem;
-  border-bottom: 1px solid #ddd;
+  border-bottom: 1px solid light-dark(#ddd, #55585f);
 }
 .verse-image-window-header h2 {
   flex: 1;
@@ -101,14 +101,15 @@ body.verse-image-window-open {
   border: 1px solid #999;
   border-radius: 8px;
   background: none;
+  color: inherit;
   font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
 }
 .verse-image-window-close:hover,
 .verse-image-window-close:focus-visible {
-  background: #eef4fb;
-  border-color: #1a6ebd;
+  background: light-dark(#eef4fb, #3b3b3f);
+  border-color: light-dark(#1a6ebd, #7db8f0);
 }
 .verse-image-window-body {
   min-width: min(20rem, 80vw);
@@ -125,7 +126,7 @@ body.verse-image-window-open {
 .verse-image-window-foot {
   margin: 0;
   padding: 0 1rem 0.8rem;
-  color: #555;
+  color: light-dark(#555, #b4b6bb);
   font-size: 0.9rem;
 }
 .verse-image-window-foot:empty {

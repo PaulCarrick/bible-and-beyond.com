@@ -5,8 +5,8 @@
   flex: none;
   width: 1.1em;
   height: 1.1em;
-  border: 0.18em solid #c8d6e8;
-  border-top-color: #1a6ebd;
+  border: 0.18em solid light-dark(#c8d6e8, #4a5568);
+  border-top-color: light-dark(#1a6ebd, #7db8f0);
   border-radius: 50%;
   vertical-align: -0.2em;
   animation: bible-admin-spin 0.8s linear infinite;
@@ -37,7 +37,7 @@
 }
 
 .bible-admin-upload-progress.is-problem {
-  color: #b5300f;
+  color: light-dark(#b5300f, #ff9b85);
 }
 
 .bible-admin-upload-progress.is-problem .bible-admin-spinner {

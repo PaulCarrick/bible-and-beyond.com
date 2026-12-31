@@ -3,7 +3,7 @@
 .bible-admin-bulk-upload {
   margin: 1rem 0 1.5rem;
   padding: 1rem 1.25rem;
-  border: 1px solid #d3d4d9;
+  border: 1px solid light-dark(#d3d4d9, #55585f);
   border-radius: 8px;
 }
 
@@ -23,12 +23,12 @@
 }
 
 .bible-admin-bulk-zone.is-over {
-  border-color: #1a6ebd;
+  border-color: light-dark(#1a6ebd, #7db8f0);
   background: rgba(26, 110, 189, 0.06);
 }
 
 .bible-admin-bulk-choose {
-  color: #1a6ebd;
+  color: light-dark(#1a6ebd, #7db8f0);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -65,7 +65,7 @@
 
 .bible-admin-bulk-hint {
   font-size: 0.85rem;
-  color: #55565b;
+  color: light-dark(#55565b, #b4b6bb);
 }
 
 .bible-admin-bulk-check {
@@ -102,19 +102,19 @@
 
 .bible-admin-bulk-size {
   margin: 0 0.75rem;
-  color: #55565b;
+  color: light-dark(#55565b, #b4b6bb);
 }
 
 .bible-admin-bulk-list li.is-done .bible-admin-bulk-status {
-  color: #2e7d32;
+  color: light-dark(#2e7d32, #81c995);
 }
 
 .bible-admin-bulk-list li.is-skipped .bible-admin-bulk-status {
-  color: #8a6d00;
+  color: light-dark(#8a6d00, #e3c04a);
 }
 
 .bible-admin-bulk-list li.is-failed .bible-admin-bulk-status {
-  color: #b5300f;
+  color: light-dark(#b5300f, #ff9b85);
   font-weight: 600;
 }
 

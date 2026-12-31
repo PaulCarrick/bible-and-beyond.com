@@ -1,7 +1,7 @@
 /* The song form's list of what is still needed before it can be sent (js/music-form-check.js). */
 .bible-admin-form-check {
   margin: 0.5rem 0 1rem;
-  color: #8a1c1c;
+  color: light-dark(#8a1c1c, #ff9b94);
 }
 .bible-admin-form-check p {
   margin: 0 0 0.25rem;
@@ -14,8 +14,8 @@
 .bible-admin-form-check-note {
   margin-top: 0.25rem;
   font-size: 0.9em;
-  color: #555;
+  color: light-dark(#555, #b4b6bb);
 }
 .bible-admin-form-check-note.is-problem {
-  color: #8a1c1c;
+  color: light-dark(#8a1c1c, #ff9b94);
 }
